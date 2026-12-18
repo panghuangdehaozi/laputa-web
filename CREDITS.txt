@@ -1,0 +1,13 @@
+云上庭园 · 声音制作说明
+
+《伴随着你》（君をのせて）器乐改编，原曲作曲 久石让。
+本地编写的编配、混音与音效，未使用电影录音或人声。
+钢琴音色 Salamander Grand Piano v3 by Alexander Holm, CC BY 3.0.
+https://archive.org/details/SalamanderGrandPianoV3
+https://creativecommons.org/licenses/by/3.0/
+https://tonejs.github.io/audio/salamander/
+Sampled keys selected and adapted in pitch, dynamics, duration, space and mix.
+弦乐、木管、竖琴、钟琴音色 Versilian Studios Chamber Orchestra 2 Community Edition,
+CC0, by Sam Gossner and contributors. https://versilian-studios.com/vsco-community/
+https://github.com/sgossner/VSCO-2-CE
+No external connections are used at playback.

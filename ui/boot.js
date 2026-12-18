@@ -1,0 +1,98 @@
+const byId=id=>document.getElementById(id)
+const panel=byId('start'), go=byId('go'), loading=byId('loading'), failure=byId('failure')
+const rail=loading.querySelector('.rail')
+const mobile=matchMedia('(pointer:coarse)').matches || (/Android|iPhone|iPad|iPod/.test(navigator.userAgent)) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1)
+document.body.classList.toggle('mobile',mobile)
+const lowMotion=matchMedia('(prefers-reduced-motion:reduce)').matches
+let failed=false,entered=false,level=0
+function fail(message){
+  if(failed)return
+  failed=true
+  document.body.classList.remove('leaving')
+  panel.hidden=false
+  loading.hidden=go.hidden=byId('hud').hidden=true
+  failure.querySelector('span').textContent=message
+  failure.hidden=false
+  document.dispatchEvent(new Event('voyage-end'))
+}
+byId('retry').onclick=()=>location.reload()
+window.addEventListener('error',e=>{
+  if(e.target instanceof HTMLScriptElement || (!entered && e.error))fail('画面未能启动，请检查网络和浏览器的硬件加速。')
+},true)
+function progress(value,caption){
+  if(failed)return
+  const p=Math.max(level,Math.floor(value))
+  if(caption&&byId('step').textContent!==caption)byId('step').textContent=caption
+  if(p===level)return
+  level=p
+  loading.style.setProperty('--p',p+'%')
+  rail.setAttribute('aria-valuenow',p)
+  byId('number').textContent=p+'%'
+}
+const nextPaint=()=>new Promise(resolve=>{
+  if(document.hidden)setTimeout(resolve,0)
+  else requestAnimationFrame(()=>setTimeout(resolve,0))
+})
+async function stage(value,caption){
+  if(failed)throw Error('Aborted')
+  progress(value,caption)
+  await nextPaint()
+}
+async function ready(start,enable){
+  if(failed)return
+  await stage(100,'拉普达就在眼前')
+  setTimeout(()=>{
+    if(failed)return
+    loading.hidden=true
+    go.hidden=false
+    go.onclick=()=>{
+      if(entered||failed)return
+      go.disabled=true
+      start()
+      entered=true
+      document.body.classList.add('leaving')
+      setTimeout(()=>{
+        if(failed)return
+        panel.hidden=byId('mist').hidden=true
+        document.body.classList.remove('leaving')
+        byId('hud').hidden=false
+        enable()
+      },lowMotion?0:2280)
+    }
+  },lowMotion?0:400)
+}
+const manifest=JSON.parse(byId('manifest').textContent)
+const total=Object.values(manifest).reduce((s,b)=>s+b.bytes,0)
+let received=0
+// Keep downloads concurrent with parsing the large 3D bundle. No base64 strings.
+async function read({url,bytes}){
+  const response=await fetch(url,{credentials:'omit'})
+  if(!response.ok)throw Error('Resource unavailable: '+url)
+  const reader=response.body.getReader()
+  const output=new Uint8Array(bytes)
+  let offset=0
+  for(;;){
+    const {value,done}=await reader.read()
+    if(done)break
+    output.set(value,offset)
+    offset+=value.byteLength
+    received+=value.byteLength
+    progress(received*54/total)
+  }
+  if(offset!==bytes)throw Error('Incomplete resource: '+url)
+  return output.buffer
+}
+const downloads=new Map(Object.entries(manifest).map(([key,entry])=>[key,read(entry).catch(e=>{
+  console.error(e)
+  fail('云端资源没有载入完整，请检查网络后重试。')
+  return null
+})]))
+window.voyage={stage,progress,ready,fail,mobile,lowMotion,load:async decode=>{
+  const data=Array.from(downloads,async ([key,pending])=>{
+    const bytes=await pending
+    downloads.delete(key)
+    if(!bytes)throw Error('Download failed')
+    await decode(key,bytes)
+  })
+  await Promise.all([...data,byId('art').decode()])
+}}

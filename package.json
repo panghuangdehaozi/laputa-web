@@ -1,0 +1,15 @@
+{
+  "name": "laputa-web",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "node tools/build.cjs",
+    "test": "node --test tools/web.test.cjs",
+    "preview": "node tools/serve.cjs",
+    "pretest": "npm run build"
+  },
+  "dependencies": {
+    "esbuild": "0.25.12",
+    "three": "0.170.0"
+  }
+}

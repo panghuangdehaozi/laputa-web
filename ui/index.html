@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#125a88">
+  <title>天空之城 · 云上庭园</title>
+  <meta name="description" content="跟着巴鲁和希达，乘鼓翼机环游拉普达。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 1Q-5 30 16 30Q37 30 16 1' fill='%2321bad9' stroke='%23ffe9a7' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="preload" as="image" href="@@COVER@@" fetchpriority="high">
+  <style>@@CSS@@</style>
+  <script defer src="@@BOOT@@"></script>
+  <script defer src="@@ENGINE@@"></script>
+</head>
+<body>
+  <main id="start" aria-labelledby="title">
+    <img id="art" src="@@COVER@@" alt="巴鲁和希达站在山坡上，远望云海中的拉普达" fetchpriority="high">
+    <div class="lettering">
+      @@PENDANT@@
+      <h1 id="title">天空之城</h1>
+      <div class="subtitle"><i></i>云上庭园<i></i></div>
+      <div class="departure">
+        <div id="loading">
+          <div class="rail" role="progressbar" aria-label="加载进度" aria-valuemax="100" aria-valuemin="0" aria-valuenow="0">
+            <div class="fill"></div>
+            <div class="runners">@@RUNNERS@@</div>
+          </div>
+          <div class="status"><span id="step">正在唤醒拉普达</span><span id="number">0%</span></div>
+        </div>
+        <button id="go" hidden>启程<svg aria-hidden="true" viewBox="0 0 27 14"><path d="M1 8h24L17 2M25 8l-5 4"/></svg></button>
+        <div id="failure" hidden role="alert"><span></span><button id="retry">重新加载</button></div>
+      </div>
+    </div>
+    <noscript>请开启 JavaScript 后重新加载。</noscript>
+  </main>
+  <div id="mist" aria-hidden="true"></div>
+  <nav id="hud" hidden>
+    <button id="guide" aria-expanded="false" aria-controls="help"><span class="desktop">按 <kbd>H</kbd> 查看操作指南</span><span class="touch">观赏指南</span></button>
+    <button id="audio" aria-label="静音" aria-pressed="true"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M4 11h4l6-5v16l-6-5H4Z" fill="currentColor" stroke="none"/><path d="M17 10q4 4 0 8m3-11q7 7 0 14" class="on"/><path class="off" d="m18 11 6 6m0-6-6 6"/></svg></button>
+    <section id="help" aria-label="操作指南" hidden>
+      <button id="close" aria-label="关闭指南">×</button>
+      <h2>云上漫游</h2>
+      <div class="desktop">
+        <p><kbd>G</kbd> 接管鼓翼机 / 交回巡航</p>
+        <p><kbd>W A S D</kbd> 移动　<kbd>Shift</kbd> 加速</p>
+        <p><kbd>Q</kbd> 下降　<kbd>E</kbd> 上升</p>
+        <p>拖动转向，滚轮调整远近</p>
+        <p>按住 <kbd>右键</kbd> 拖动可在飞行时环顾</p>
+        <p><kbd>R</kbd> 回到全景　<kbd>M</kbd> 声音</p>
+      </div>
+      <div class="touch">
+        <p>单指拖动，环顾整座城市</p>
+        <p>双指开合，拉近或拉远画面</p>
+        <p>松开手，静赏拉普达</p>
+      </div>
+      <footer>《伴随着你》 · 钢琴与弦乐改编</footer>
+    </section>
+  </nav>
+  <div id="notice" role="status"></div>
+  <script id="manifest" type="application/json">@@MANIFEST@@</script>
+</body>
+</html>
