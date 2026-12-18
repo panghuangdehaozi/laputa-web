@@ -51,7 +51,13 @@ let seed=32425
 function rnd(a=0,b=1){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return a+(b-a)*seed/4294967296}
 const pick=arr=>arr[floor(rnd(0,arr.length))],clamp=(v,a,b)=>max(a,min(b,v)),P=(x,y,z)=>new V(x,y,z),polar=(r,a,y)=>P(r*sin(a),y,r*cos(a)),up=P(0,1,0),D=pi/6
 const routes=[D,-D,3*D,-3*D,5*D,-5*D]
-const renderer=new T.WebGLRenderer({alpha:false,antialias:false,powerPreference:'high-performance'})
+let renderer
+try{
+ renderer=new T.WebGLRenderer({alpha:false,antialias:false,powerPreference:'high-performance'})
+}catch(error){
+ window.voyage.fail('无法启动 WebGL 2，请检查浏览器的硬件加速设置。')
+ throw error
+}
 document.body.prepend(renderer.domElement)
 const canvas=renderer.domElement,scene=new T.Scene(),cam=new T.PerspectiveCamera(17,1,.17,2200)
 renderer.debug.onShaderError=()=>showRenderFailure('着色器编译失败，请更新浏览器或显卡驱动。')

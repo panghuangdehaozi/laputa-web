@@ -17,19 +17,21 @@ h1{font:normal min(6.45vw,12vh)/1.26 var(--serif);letter-spacing:.085em;margin:.
 .subtitle{font:normal min(1.38vw,2.98vh)/1.4 var(--serif);letter-spacing:.59em;display:flex;align-items:center;gap:1em}
 .subtitle i{height:1px;width:3.55em;background:linear-gradient(90deg,transparent,#ffefcd)}
 .subtitle i+i{transform:rotate(180deg);margin-left:-.59em}
-.departure{width:86%;height:clamp(52px,9vh,94px);margin-top:min(5vh,3vw);display:grid;place-items:center}
-#loading{width:100%;padding-top:26px;--p:0%;transition:opacity .18s}
-.rail{height:3px;background:#eaf6ff59;box-shadow:0 1px 7px #17386963;border-radius:5px;position:relative}
-.fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#fffde6,#ffdb8a);width:var(--p);transition:width .34s var(--curve)}
-.runners{width:clamp(48px,5.5vw,91px);position:absolute;bottom:0;left:clamp(6%,var(--p),94%);transform:translateX(-50%);transition:left .34s var(--curve);filter:drop-shadow(0 1px 1px #fff7bd5c)}
-.runners svg{display:block;overflow:visible;width:100%}
-.bob{animation:hop .32s infinite ease-in-out alternate}
-.stride,.arm{transform-box:fill-box;transform-origin:top left;animation:step .36s infinite ease-in-out alternate}
-.arm,.back{transform-origin:top right;animation-direction:alternate-reverse}
-.boy .bob,.boy .stride,.boy .arm{animation-delay:-.21s}
-@keyframes hop{to{transform:translateY(-3px)}}
-@keyframes step{from{transform:rotate(-38deg)}to{transform:rotate(52deg)}}
-.status{display:flex;justify-content:space-between;padding-top:10px;letter-spacing:.1em;font:500 clamp(12px,1vw,18px)/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 4px #204376,0 1px 14px #214877}
+.departure{--cel:clamp(46px,min(5.7vw,9.6vh),94px);width:86%;height:calc(var(--cel) + 38px);margin-top:min(2.7vh,1.8vw);display:grid;place-items:center}
+#loading{width:100%;padding-top:var(--cel);--p:0%;--glide:.37s var(--curve)}
+.rail{height:4px;background:#eaf6ff70;box-shadow:0 1px 7px #17386972,inset 0 0 0 1px #fff5;border-radius:5px;position:relative}
+.fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#fffde6,#ffd079);width:var(--p);transition:width var(--glide);position:relative}
+.fill::after{content:"";position:absolute;right:-3px;top:-1px;width:6px;height:6px;border-radius:50%;background:#fffee4;box-shadow:0 0 6px 2px #ffda83}
+.track{position:absolute;bottom:2px;inset-inline:calc(var(--cel) * .6);transform:translateX(var(--p));transition:transform var(--glide);pointer-events:none}
+.runners{position:absolute;bottom:0;display:flex;align-items:end;transform:translateX(-50%);filter:drop-shadow(0 1px 1px #fff4c765) drop-shadow(0 2px 3px #112e5140)}
+/* Each row holds eight cels. Slide the shared texture under two fixed clips. */
+.runners span{position:relative;overflow:hidden;width:var(--cel);aspect-ratio:1;flex:none}
+.runners img{position:absolute;left:0;top:0;width:800%;height:200%;animation:run .6s steps(8) infinite}
+.runners .sheeta{width:calc(var(--cel) * .96);margin-right:calc(var(--cel) * -.12)}
+.sheeta img{animation-delay:-.15s}
+.pazu img{top:-100%}
+@keyframes run{to{transform:translateX(-100%)}}
+.status{display:flex;justify-content:space-between;padding-top:10px;letter-spacing:.1em;font:500 clamp(12px,1vw,18px)/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #103960,0 1px 7px #204376,0 1px 14px #214877}
 #go,#retry{border-radius:99px;background:#fffae9;color:#18517a;box-shadow:0 6px 21px #12395636,inset 0 0 0 2px #fffcf4,inset 0 0 0 3px #d9ab606e;transition:transform .27s var(--curve),background .3s}
 #go{display:flex;align-items:center;justify-content:center;gap:.8em;min-width:9.2em;font:600 clamp(16px,1.5vw,25px)/1.35 var(--serif);letter-spacing:.46em;padding:.68em 1.32em .68em 1.82em;animation:arrive .45s var(--curve) both}
 #go svg{width:1.2em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-width:1.4;transition:translate .3s}
@@ -73,20 +75,20 @@ footer{font-size:12px;padding-top:11px;margin-top:18px;border-top:1px solid #fff
  #start:before{background:radial-gradient(ellipse 39% 47% at 23% 30%,#06396f8c,transparent)}
 }
 @media(max-aspect-ratio:1/1){
- #art{height:80%;top:20%;object-position:74% 50%}
- #start{background:linear-gradient(#0a5591,#357db8)}
+ #start{--stride:clamp(48px,min(16vw,7.4vh),80px);--foot:max(2.5vh,env(safe-area-inset-bottom));background:linear-gradient(#0a5591,#357db8 52%,#234742 83%,#143848)}
+ /* Keep the runners below the feet of the two figures painted into the hill. */
+ #art{height:min(80%,calc((80% - var(--stride) - var(--foot) - 48px) / .86));top:20%;object-position:74% 50%;mask-image:linear-gradient(#000 88%,transparent);-webkit-mask-image:linear-gradient(#000 88%,transparent)}
  #start:before{background:linear-gradient(#11568f 5%,#1462a0 20%,transparent 34%,transparent 71%,#0d325686 94%,#152f4a99)}
  .lettering{inset:0;transform:none;width:auto;padding-top:max(3vh,env(safe-area-inset-top))}
  .lettering>svg{width:min(23vw,11vh)}
  h1{font-size:min(13vw,7.3vh);line-height:1.15}
  .subtitle{font-size:min(3.4vw,2vh)}
- .departure{position:absolute;bottom:max(4vh,env(safe-area-inset-bottom));width:min(70vw,370px)}
+ .departure{--cel:var(--stride);position:absolute;bottom:var(--foot);width:min(74vw,370px)}
  #go{font-size:20px}
- .runners{width:67px}
  .status{font-size:14px}
 }
 @media(max-height:480px) and (orientation:landscape){
- .departure{margin-top:3vh}.lettering{top:39%}.runners{width:43px}.status{padding-top:5px}
+ .departure{--cel:min(7vw,12vh);margin-top:2vh}.lettering{top:39%}.status{padding-top:5px}
 }
 @media(prefers-reduced-motion:reduce){
  *,:before,:after{animation:none!important;transition:none!important}

@@ -45,7 +45,7 @@ const slots = {
   CSS: transformSync(read('ui/screen.css'), {loader: 'css', minify: true}).code,
   MANIFEST: JSON.stringify(media),
   PENDANT: read('ui/pendant.svg'),
-  RUNNERS: read('ui/runners.svg')
+  RUNNERS: emit(fs.readFileSync('media/runners.webp'), 'webp')
 }
 const html = read('ui/index.html').replace(/@@(\w+)@@/g, (_, key) => {
   if (!slots[key]) throw Error('Unknown slot ' + key)
@@ -54,7 +54,7 @@ const html = read('ui/index.html').replace(/@@(\w+)@@/g, (_, key) => {
 fs.writeFileSync(path.join(out,'index.html'), html)
 fs.copyFileSync('ui/_headers', path.join(out, '_headers'))
 fs.writeFileSync(path.join(out, 'credits.txt'), read('CREDITS.txt') + '\n' + read('node_modules/three/LICENSE'))
-fs.writeFileSync(path.join(out, '404.html'), '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>云上庭园</title><a href="/">返回天空之城</a></html>')
+fs.writeFileSync(path.join(out, '404.html'), '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>拉普达</title><a href="/">返回天空之城</a></html>')
 // Only prune stale, generated content hashes under the checked asset directory.
 for (const file of fs.readdirSync(assets)) {
   if (/^[a-f0-9]{20}\.(bin|js|webp|mp3)$/.test(file) && !files.has(file)) fs.unlinkSync(path.join(assets,file))

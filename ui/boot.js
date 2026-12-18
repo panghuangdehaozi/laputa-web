@@ -16,8 +16,14 @@ function fail(message){
   document.dispatchEvent(new Event('voyage-end'))
 }
 byId('retry').onclick=()=>location.reload()
+// A CDN or extension can insert additional scripts. Only our own entry points
+// are required to start the scene, even if an injected script violates CSP.
+const world=byId('world')
+const sources=new Set([document.currentScript.src,world.src])
 window.addEventListener('error',e=>{
-  if(e.target instanceof HTMLScriptElement || (!entered && e.error))fail('画面未能启动，请检查网络和浏览器的硬件加速。')
+  if(entered||failed)return
+  if(e.target===world)fail('3D 程序下载失败，请检查网络后重试。')
+  else if(e.filename && sources.has(e.filename))fail('页面启动时发生错误，请重新加载。')
 },true)
 function progress(value,caption){
   if(failed)return

@@ -5,6 +5,7 @@ const {readFileSync,readdirSync}=require('node:fs')
 const {gunzipSync}=require('node:zlib')
 const {createHash}=require('node:crypto')
 const {join,resolve}=require('node:path')
+const {runInNewContext}=require('node:vm')
 const {buildSync}=require('esbuild')
 const root=resolve(__dirname,'..')
 const html=readFileSync(join(root,'dist/index.html'),'utf8')
@@ -14,7 +15,7 @@ const load=url=>readFileSync(join(root,'dist',url))
 test('Pages artifact only references local, content-addressed assets',()=>{
   assert.doesNotMatch(html,/@@\w+@@|(?:src|href)="https?:|type="file"/)
   const files=readdirSync(join(root,'dist/assets'))
-  assert.equal(files.length,Object.keys(manifest).length+3)
+  assert.equal(files.length,Object.keys(manifest).length+4)
   for(const name of files){
      assert.match(name,/^[0-9a-f]{20}\.(js|mp3|webp|bin)$/)
      assert.ok(html.includes('/assets/'+name),name)
@@ -27,6 +28,37 @@ test('Pages artifact only references local, content-addressed assets',()=>{
   assert.match(headers,/Cross-Origin-Resource-Policy: same-origin/)
   assert.match(headers,/! Access-Control-Allow-Origin/)
   assert.match(headers,/max-age=31536000, immutable/)
+  assert.match(headers,/public, no-cache, no-transform/)
+  assert.match(headers,/script-src 'self';/)
+})
+test('A blocked optional script cannot abort startup, but missing scene code does',()=>{
+  const scripts=Array.from(html.matchAll(/<script [^>]*defer src="([^"]+)"/g),m=>m[1])
+  assert.equal(scripts.length,2)
+  const boot={src:'https://site.test'+scripts[0]},world={src:'https://site.test'+scripts[1]}
+  const node={hidden:true,classList:{toggle(){},remove(){}},querySelector(){return node}}
+  const elements={world,manifest:{textContent:'{}'}}
+  const document={currentScript:boot,body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
+  const window={addEventListener(type,listener){if(type==='error')this.report=listener}}
+  runInNewContext(load(scripts[0]).toString(),{window,document,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  const analytics={src:'https://static.cloudflareinsights.com/beacon.min.js'}
+  window.report({target:analytics})
+  window.report({target:window,filename:analytics.src,error:new Error('third party')})
+  assert.equal(node.hidden,true)
+  window.report({target:world})
+  assert.equal(node.hidden,false)
+  assert.match(node.textContent,/下载失败/)
+})
+test('The two runners share a preloaded transparent eight-frame strip per character',()=>{
+  const sprites=Array.from(html.matchAll(/<span class="(?:sheeta|pazu)"><img src="([^"]+)"/g),m=>m[1])
+  assert.equal(sprites.length,2)
+  assert.equal(sprites[0],sprites[1])
+  assert.ok(html.includes('rel="preload" as="image" href="'+sprites[0]+'"'))
+  const bytes=load(sprites[0])
+  assert.equal(bytes.toString('ascii',8,16),'WEBPVP8X')
+  assert.ok(bytes[20]&0x10,'Expected an alpha channel')
+  const width=1+bytes.readUIntLE(24,3),height=1+bytes.readUIntLE(27,3)
+  assert.equal(width/8,height/2)
+  assert.equal(width%8,0)
 })
 test('Full-size resources survive packing and decompression',()=>{
   for(const [key,{url,bytes}] of Object.entries(manifest)){
