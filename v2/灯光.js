@@ -28,7 +28,7 @@ export function renderer(c){
 }
 export function studio(c,object,hi,TEX,gl=renderer(c)){
  const scene=new T.Scene()
- const env={...shadowKit(),uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
+ const env={...shadowKit(),uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const empty=new T.Texture()
  Object.assign(env,{uSkim:{value:Array.from({length:4},()=>new T.Vector4(100,100,0,1))},uMirror:{value:empty},uMirrorView:{value:new T.Matrix4()},uReflect:{value:0}})
@@ -470,9 +470,11 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    const withScale=!!state.scaleStudy
    if(withScale&&!anchorStudy){
      anchorStudy=comparison()
+     env.uStudyFeet.value=anchorStudy.footholds
      painter(anchorStudy,TEX,env)
      scene.add(anchorStudy)
    }
+   env.uStudyOn.value=withScale&&!state.traveller&&!state.shipY?1:0
    if(anchorStudy){
      anchorStudy.visible=withScale
      const dy=state.shipY||0

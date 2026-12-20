@@ -123,6 +123,8 @@ uniform float uScreen,uLeafVein,uCluster;
 uniform vec4 uSkim[4];
 uniform vec3 uLSole,uRSole;
 uniform sampler2D uStrideInk;
+uniform sampler2D uStudyFeet;
+uniform float uStudyOn;
 uniform mat4 uStepMatrix;
 float heelShade(vec3 p,vec3 sole){
   vec3 q=(p-sole)*vec3(1.,.95,1.);
@@ -1419,6 +1421,15 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
             +amber*(.174*source+.151*crest+.091*reflection);
       }
       final+=weight*wash;
+   }
+   if(uStudyOn>.5&&abs(p.y-1.256)<.045&&abs(p.z+32.98)<2.24&&abs(p.x)<7.81&&abs(uKind-14.)>.5){
+      float lane=floor(p.x/6.53+.5);
+      float x=(p.x-6.53*lane)/2.56;
+      if(abs(x)<.5){
+         vec2 chart=vec2((lane+1.5+x)/3.,(p.z+35.22)/4.48);
+         float under=texture2D(uStudyFeet,chart).r;
+         touch=max(touch,under*(.55+.45*max(.0,N.y)));
+      }
    }
    return tintAir(final*max(.517,1.-touch),fog*uMist);
 }
