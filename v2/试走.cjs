@@ -1,6 +1,6 @@
 // Offline exercise for the shipped single-file scene. Run node 试走.cjs.
 // No browser profile or network endpoint is needed. Give just "motion",
-// "keyboard" or "touch" as an argument to run a single part.
+// "jump", "keyboard" or "touch" as an argument to run a single part.
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const {pageURL,chrome}=require('./出图.cjs')
@@ -257,6 +257,80 @@ async function motion(browser){
  for(let [rms,peak] of summary.noise)assert(rms>.001&&peak<.997)
  await p.close()
 }
+// Exercise both character rigs over stairs, the upper pond, streets, ledges
+// and both hoist landings. One press has one takeoff and one landing.
+async function jumping(browser){
+ const p=await open(browser,9,false,true)
+ const r=await p.evaluate(async function leaps(){
+ const R=study.scene.travel
+ const report={leaps:0,frames:0,min:99,max:0,extreme:null,blocked:[],warnings:[],peak:0,hip:0,held:[],heights:[],clear:0}
+ const add=(i,s,x)=>{if(report.warnings.length<8)report.warnings.push([i,s,x])}
+ for(let boy of [false,true]){
+   for(let id of [15,38,39,34,46,47,33,37,9,41,13,23,24,30,26,22,51,61,12,58,35,14,43]){
+    for(let n of [0,1,2]){
+     const w=await R.enter(boy,id)
+     const hz=60,dt=1/hz,start=24
+     let peak=0,leave=0,events=0,hip=w.balance.world,last=0,alt=0,impact=0
+     for(let j=0;j<hz*2.1;j++){
+       const t=(j-start)*dt
+       const y=n===0?0:1
+       R.step(dt,{y,run:n===2,jump:t>=0&&(n===0?t<.03:true)})
+       const air=w.leap?.stage==='air'
+       if(air){
+          if(!last)leave++
+          const h=w.at.y-w.leap.base.y
+          alt=Math.max(alt,h*10);peak=Math.max(peak,(w.at.y-w.leap.launch)*10)
+          if(w.nav.contact(w.at.x,w.at.y,w.at.z,.025))report.clear++
+          if(w.impact?.t>w.clock-w.leap.airTime+.00001)add(id,'ghost feet',j)
+       }
+       if(w.impact?.landing&&w.impact.t>w.clock-dt-1e-10&&impact!==w.impact.t){events++;impact=w.impact.t}
+       last=air
+       const dy=Math.abs(hip-w.balance.world)
+       if(dy>report.hip){report.extreme=[id,n,boy,j,w.leap?.stage];report.hip=dy}
+       hip=w.balance.world
+       if(!Number.isFinite(w.at.y+w.measure.error+w.balance.world+w.heading))throw Error('invalid '+id+'-'+j)
+       if(w.measure.error>report.peak){report.peak=w.measure.error;report.error=[n,id,boy,j]}
+       if(air&&w.boy!==boy)throw Error('actor')
+       report.frames++
+     }
+     if(leave!==1||events!==1||w.leap||!w.nav.safe(w.at.x,w.at.z,w.at.y,.019))add(id,'jump',[n,boy,leave,events,w.at.toArray(),w.leap?.stage])
+     if(id===15)report.heights.push([boy,n,peak,alt])
+     if(peak<.153)report.blocked.push([boy,id,n,peak])
+     report.min=Math.min(report.min,peak);report.max=Math.max(report.max,peak)
+     report.leaps++
+     R.exit()
+    }
+   }
+   for(let hz of [30,60,120,144]){
+     let w=await R.enter(boy,15),p0=w.at.clone(),peak=0
+     for(let j=0;j<2*hz;j++){
+        let t=j/hz
+        R.step(1/hz,{y:1,run:true,jump:t>=.5&&t<=1.5})
+        peak=Math.max(peak,(w.at.y-p0.y)*10)
+     }
+     report.held.push([boy,hz,peak,w.at.distanceTo(p0)*10])
+     R.exit()
+   }
+ }
+ return report
+})
+ assert.deepEqual(r.warnings,[])
+ assert.deepEqual(r.blocked,[])
+ assert.equal(r.clear,0)
+ assert(r.peak<.002,'Unreachable ankle goal')
+ assert(r.hip<.164,'Abrupt change at '+JSON.stringify(r.extreme))
+ for(const boy of [false,true]){
+    const [tap,walk,run]=r.heights.filter(a=>a[0]===boy).map(a=>a[2])
+    assert(tap>.16&&tap<.363&&walk>tap+.25&&run>tap+.25)
+    const rates=r.held.filter(a=>a[0]===boy)
+    for(const s of rates){
+       assert(Math.abs(s[2]-rates[0][2])<.008)
+       assert(Math.abs(s[3]-rates[0][3])<.008)
+    }
+ }
+ console.log(r.leaps,'jumps',r.frames,'frames, same landing at 30/60/120/144Hz, peak step',r.hip.toFixed(4),JSON.stringify(r.extreme))
+ await p.close()
+}
 async function interactive(browser,touch=false){
  const id=touch?46:9
  const p=await open(browser,id,touch)
@@ -270,7 +344,7 @@ async function interactive(browser,touch=false){
  const who=name=>p.waitForFunction(n=>document.getElementById('playerName').textContent===n,name)
  const label=()=>p.textContent('#caption')
  const before=await label()
- if(touch)await act('walk');else await key('g')
+ if(touch)await act('walk');else await key('p')
  await joined();await who('希达');await wait(1185)
  assert(await pressed('wind'))
  assert(!await pressed('listen'))
@@ -281,6 +355,9 @@ async function interactive(browser,touch=false){
     const box=await p.locator('#stick').boundingBox()
     assert(box&&box.width>75)
     const x=box.x+box.width*.5,y=box.y+box.height*.5
+    await act('jump')
+    await wait(777)
+    assert(await pressed('wind'))
     await act('dash')
     assert(await pressed('dash'))
     await finger('touchStart',{x,y,id:1})
@@ -319,7 +396,7 @@ async function interactive(browser,touch=false){
     await p.keyboard.down('Shift');await wait(875)
     await key('c');await who('巴鲁');await wait(441);await picture(p,'K2')
     await p.keyboard.up('Shift');await p.keyboard.up('w');await wait(548)
-    await key('m')
+    await key('l')
     assert(await p.locator('#atlas').isVisible())
     const text=()=>p.textContent('#mapDistance')
     const distance=await text()
@@ -327,13 +404,20 @@ async function interactive(browser,touch=false){
     await key('r');await key('ArrowLeft');await wait(296)
     await picture(p,'K3');await key('0');await key('Escape')
     assert(await isWalking())
-    await key('Space');await wait(126)
-    assert(!await pressed('wind'))
+    await key('Space');await wait(180)
+    assert(await pressed('wind'),'Space must not pause motion')
+    await wait(570);await p.keyboard.down('Space');await wait(299)
+    await picture(p,'K5');await p.keyboard.up('Space');await wait(711)
+    assert(await pressed('wind'))
+    await key('h')
+    assert(await p.locator('#guide').isVisible())
+    await key('h')
+    await act('wind');assert(!await pressed('wind'))
     await p.mouse.move(529,389);await p.mouse.down()
     await p.mouse.move(741,284,{steps:13});await p.mouse.up();await p.mouse.wheel(0,-147)
-    await key('r');await key('h')
+    await key('r');await key('i')
     assert(await p.evaluate(()=>document.body.classList.contains('hidden')))
-    await key('h')
+    await key('i')
     assert(!await p.evaluate(()=>document.body.classList.contains('hidden')))
     const [shot]=await Promise.all([p.waitForEvent('download',{timeout:31500}),act('photo')])
     const png=await sharp(await shot.path()).metadata()
@@ -342,21 +426,21 @@ async function interactive(browser,touch=false){
     await p.keyboard.down('a');await wait(343)
     await p.evaluate(()=>window.dispatchEvent(new Event('blur')))
     await wait(806)
-    await key('m');const one=await text();await key('m');await wait(863)
-    await key('m');assert.equal(await text(),one,'Key still down after losing focus')
+    await key('l');const one=await text();await key('l');await wait(863)
+    await key('l');assert.equal(await text(),one,'Key still down after losing focus')
     await key('Escape');await p.keyboard.up('a')
     await key('Escape')
     assert(!await isWalking())
     assert.equal(await label(),before)
-    await key('v');await select(47);await key('g');await joined()
+    await key('v');await select(47);await key('p');await joined()
     await who('巴鲁')
     assert(!await pressed('listen'))
     await act('help');await wait(113);await picture(p,'K4')
-    await key('Escape');await key('g');assert(!await isWalking())
+    await key('Escape');await key('p');assert(!await isWalking())
     await key('v');await select(id)
  }
  assert.equal(await label(),before)
- console.log(touch?'Touch joysticks, boarding, map and orientation OK':'Keyboard, focus, switching, pause, sound, map, clean PNG and return OK')
+ console.log(touch?'Touch joysticks, boarding, map and orientation OK':'Keyboard, focus, switching, jump, pause, sound, map, clean PNG and return OK')
  await p.close()
 }
 async function run(){
@@ -364,7 +448,8 @@ async function run(){
  try{
     const filter=process.argv.slice(2),check=key=>!filter.length||filter.includes(key)
     if(check('motion'))await motion(browser)
-    if(check('keyboard'))await interactive(browser)
+    if(check('jump'))await jumping(browser)
+     if(check('keyboard'))await interactive(browser)
     if(check('touch'))await interactive(browser,true)
     assert.deepEqual(issues,[])
     console.log('Travel OK, no network activity or runtime errors.')

@@ -151,6 +151,7 @@ export function routesIn(root,wardrobe){
     }
  }
  async function ride(){
+    if(w?.leap)return false
     if(w&&(w.rest||nearby(w)))return takeSeat(w)
     if(!w||w.ferry.ride||w.ferry.wait||!onDeck(w,true))return false
     const who=w
@@ -184,6 +185,7 @@ export function routesIn(root,wardrobe){
     // A feather touch still has to complete a full transfer of weight.
     const amount=stick<.016?0:lerp(.165,1,stick)
     const direction=atan2(-dx,dy)
+    if(input.jumpTap||input.jump&&!w.heldJump)w.jumpBuffer=true
     while(offset>=fixed-1e-10){
        if(w.ferry.ride){
           level+=sail(w,fixed,cache)
@@ -196,7 +198,9 @@ export function routesIn(root,wardrobe){
        if(rate||abs(dx)>.115)manual=.371
        if(!manual&&dy>.177&&abs(dx)<.04&&input.heading==null)look+=arcGuide(w,look,fixed)
        const heading=input.heading??(look+direction)
-       const motion={heading,amount:input.amount??amount,run:!!input.run}
+       const motion={heading,amount:input.amount??amount,run:!!input.run,
+          pressed:w.jumpBuffer,jump:!!input.jump}
+       w.jumpBuffer=false
        if(w.rest){
           const camera=cameraRest(w,look,tilt,fixed,rate)
           look=camera[0];tilt=camera[1]

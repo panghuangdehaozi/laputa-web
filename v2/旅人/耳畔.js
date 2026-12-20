@@ -376,8 +376,8 @@ export function acoustics(ctx,seed=453216){
        if(step>=0&&a&&t-previous>.076){
           const n=Math.floor(random(0,7)),name=a.kind+'_'+Number(s.boy)+'_'+n
           if(!clips.has(name))clips.set(name,foot(ctx,a.kind,n,s.boy))
-          const level=(.394+.113*s.rush)*(.538+.462*limit(a.speed/1.2))*random(.82,1.084)*(a.gather?.461:1)
-          one(clips.get(name),t+.004,level,-a.side*.101*cos(s.turn),random(.94,1.079))
+          const level=(.394+.113*s.rush)*(.538+.462*limit(a.speed/1.2))*random(.82,1.084)*(a.gather?.461:1)*(1+.476*(a.landing||0))
+          one(clips.get(name),t+.004,level,-a.side*.101*cos(s.turn),random(.94,1.079)*(a.landing?.847:1))
           previous=t
        }
        step=s.touch

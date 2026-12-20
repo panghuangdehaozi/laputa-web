@@ -15,8 +15,8 @@ const mobile=()=>window.matchMedia('(pointer:coarse)').matches
 const lighting=['sun','dusk','plain']
 const icon=(button,key)=>button.querySelector('use').setAttribute('href','#i-'+key)
 const stage=$('model')
-let model,index=9,state,light='sun',ticket=0,settleTimer=0
-let free=false,softNotice=0,quick=false,backup=false
+let model,index=9,state,light='sun',ticket=0
+let free=false,softNotice=0,backup=false
 let down,hasMoved=false,scalePreference=null
 const dockCameras=[12,18,19,27,28,29,45,60]
 const evening=Object.fromEntries(evenings.map(v=>[v.i,v.file]))
@@ -100,7 +100,7 @@ function inform(){
  $('playerName').textContent=active
  $('other').textContent='换成'+next
  $('swap').setAttribute('aria-label','换成'+next+'，按 C 切换')
- stage.setAttribute('aria-label',active+'在拉普达漫游。按 WASD 行走，按住 Shift 奔跑，拖动调整视角。')
+ stage.setAttribute('aria-label',active+'在拉普达漫游。按 WASD 行走，按住 Shift 奔跑，按空格跳跃，拖动调整视角。')
  document.title=active+' · 拉普达漫游'
  area()
 }
@@ -155,7 +155,7 @@ async function join(){
     toggleClean(false)
     controls.activate(true)
     stage.focus({preventScroll:true})
-    gesture.clear();clearTimeout(settleTimer);quick=false
+    gesture.clear()
     oldWind=running
     map.begin(actor);inform();winds(true);arrive(run)
     // The second passenger can be tailored while the first is exploring.
@@ -240,7 +240,7 @@ function toggleClean(next){
  document.body.classList.toggle('hidden',next)
  document.querySelector('.hud').inert=next
  layers(false)
- if(next)notice('轻点画面或按 H 恢复界面',1600)
+ if(next)notice('轻点画面或按 I 恢复界面',1600)
  else $('notice').hidden=true
 }
 function isClean(){return document.body.classList.contains('hidden')}
@@ -250,7 +250,7 @@ let dt=0
 let running=!mobile()&&!reduce.matches,elapsed=0,then=0,raf=0
 function signal(){
  const button=$('wind')
- const title=hiking?(running?'暂停漫游':'继续漫游')+'  空格':(running?'暂停风与水':'播放风与水')+'  空格'
+ const title=hiking?(running?'暂停漫游':'继续漫游'):(running?'暂停风与水':'播放风与水')
  button.title=title
  button.setAttribute('aria-label',title)
  button.setAttribute('aria-pressed',String(running))
@@ -259,7 +259,7 @@ function signal(){
 function tick(now){
  raf=0
  if(backup||!running||!model||document.hidden)return
- if(!headingOut&&!quick&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!$('photo').disabled){
+ if(!headingOut&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!$('photo').disabled){
     const step=then?now-then:0
     if(!then||hiking||step>=14.1){
        dt=Math.min(hiking?.125:.072,step*.001)
@@ -284,25 +284,27 @@ function winds(enable){
 function draw(dTime=0,size=null){
  if(!model||backup||!state)return
  const W=Math.max(2,innerWidth),H=Math.max(2,innerHeight)
- const ratio=size?size:quick?Math.min(bright(),980/Math.max(W,H),1):Math.min(bright(),(running?(mobile()?1080:hiking?1496:1664):2880)/Math.max(W,H))
+ // Movement changes the camera, never the backing store or shader quality.
+ // Budget in physical pixels, so a wide window keeps its horizontal detail.
+ const ratio=size||Math.min(bright(),Math.sqrt((mobile()?1843200:3840000)/(W*H)))
  const w=Math.max(2,Math.round(W*ratio)),h=Math.max(2,Math.round(H*ratio))
  try{
    if(hiking){
      const view=model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged)
      framingChanged=false
      model.draw({...view,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
-   }else model.draw({...state,time:elapsed,live:running&&!size},w,h,quick&&!size)
+   }else model.draw({...state,time:elapsed,live:running&&!size},w,h,false)
  }catch(e){
    console.error(e)
    failover()
  }
 }
-function request(fast=false){
- quick=fast
- clearTimeout(settleTimer)
- if(!model||backup)return
- if(!ticket)ticket=requestAnimationFrame(()=>{ticket=0;draw()})
- if(fast)settleTimer=setTimeout(()=>request(),167)
+function request(){
+ if(!model||backup||ticket)return
+ // During navigation the normal frame loop draws the latest camera pose.
+ // A second pending frame would starve input and freeze the water on drag.
+ if(running&&raf&&!headingOut&&!gallery.open&&!guide.open&&!map.dialog.open)return
+ ticket=requestAnimationFrame(()=>{ticket=0;draw()})
 }
 function fill(number,text){
  $('percent').textContent=Math.round(number)+'%'
@@ -412,18 +414,18 @@ function setZoom(f,x=innerWidth/2,y=innerHeight/2){
    state.moveY-=factor*(y-height/2)
  }
 }
-function adjust(fast=true){
+function adjust(){
  free=true
  state.moveX=clamp(state.moveX,-81,81)
  state.moveY=clamp(state.moveY,-81,81)
  $('hint').classList.remove('active')
  $('section').textContent='自由视角'
  $('note').textContent='方位 '+Math.round(((state.az%360)+360)%360)+'° · 俯仰 '+Math.round(state.el)+'°'
- request(fast)
+ request()
 }
 function zoomButton(f){
  if(hiking){model.travel.lens(f);if(!running){framingChanged=true;request()};return}
- setZoom(f);adjust(false)
+ setZoom(f);adjust()
 }
 function pan(dx,dy){
  const k=state.span*framing(state,innerWidth,innerHeight)/Math.max(1,Math.min(innerHeight,innerWidth))
@@ -472,7 +474,6 @@ function attachMotion(){
    if(!gesture.delete(e.pointerId))return
    if(!gesture.size){
       if(isClean()&&!hasMoved&&e.type==='pointerup')toggleClean(false)
-      if(quick)request()
    }
  }
  for(const key of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(key,release)
@@ -569,7 +570,6 @@ function save(){
  const copy=document.createElement('canvas')
  // Use a separate canvas so that the downloaded file contains only the scene.
  try{
-   clearTimeout(settleTimer);quick=false
    draw(0,ratio)
    copy.width=stage.width;copy.height=stage.height
    copy.getContext('2d').drawImage(stage,0,0)
@@ -641,26 +641,31 @@ function keys(){
    if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented)return
    const k=e.key.toLowerCase()
    if(map.dialog.open)return
-    if(gallery.open||guide.open){if(k==='v'&&gallery.open)gallery.close();return}
+    if(gallery.open||guide.open){
+      if(k==='v'&&gallery.open&&!e.repeat)gallery.close()
+      if(k==='h'&&guide.open&&!e.repeat)guide.close()
+      return
+    }
    if(k==='escape'){
       if(!panel.hidden)layers(false)
       else if(isClean())toggleClean(false)
       else if(hiking||headingOut)leave()
       return
    }
-   if(k==='g'&&!backup&&!e.repeat){if(hiking||headingOut)leave();else join()}
-   else if(hiking&&k==='m'&&!e.repeat)$('map').click()
+   if(k==='p'&&!backup&&!e.repeat){if(hiking||headingOut)leave();else join()}
+   else if(hiking&&k==='l'&&!e.repeat)$('map').click()
    else if(hiking&&k==='b'&&!e.repeat)$('listen').click()
    else if(hiking&&k==='t'){if(!e.repeat)ride()}
    else if(hiking&&controls.down(e)){}
    else if(k===' '&&!backup){
-      if(e.target.closest?.('button')&&e.target.matches(':focus-visible')&&e.target!==$('wind'))return
-      if(!e.repeat){controls.reset();winds(!running)}
+      // Space is a jump input. Outside a walk it must never stop the scene.
+      if(e.target.closest?.('button')&&e.target!==$('wind')&&e.target.matches(':focus-visible'))return
    }
    else if(k==='arrowleft')advance(-1)
    else if(k==='arrowright')advance(1)
    else if(k==='v')$('book').click()
-   else if(k==='h')toggleClean(!isClean())
+   else if(k==='h'&&!e.repeat)$('help').click()
+   else if(k==='i'&&!e.repeat)toggleClean(!isClean())
    else if(k==='f')$('full').click()
    else if(k==='0')recenter()
    else if(k==='home')select(9)
@@ -671,7 +676,7 @@ function keys(){
    e.preventDefault()
  })
  document.addEventListener('pointerdown',e=>{if(!panel.hidden&&!panel.contains(e.target)&&!$('layers').contains(e.target))layers(false)})
- window.addEventListener('resize',()=>request(true))
+ window.addEventListener('resize',()=>request())
  stage.addEventListener('webglcontextlost',e=>{e.preventDefault();failover()})
 }
 export function start(p){

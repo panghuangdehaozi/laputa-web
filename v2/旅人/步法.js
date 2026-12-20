@@ -1,3 +1,4 @@
+import {prepareLeap,airborne} from './跃步.js'
 import {footing,matchTread,beatMatch} from './梯距.js'
 import {noticeVisitor} from '../凝望.js'
 import {T,V,unit,both,smooth,clamp,lerp} from './pattern.js'
@@ -118,7 +119,7 @@ export function walker(nav,actor,at,heading,time=0){
     if(p===w.actor)return
     w.actor=p;w.boy=p.m.boy;w.settle=0;w.peer=0;w.recover=0;w.fish=null;w.hat=0;w.wave=false;w.horizon=false;w.lastHorizon=-23;w.keepsake=false;w.idle=0;w.greeted=-30
     w.passage=w.token=w.interlude=w.passPhase=w.appeal=w.sidle=0
-    if(!w.active)resetFeet(w)
+    if(!w.active&&!w.leap)resetFeet(w)
     balance(w,goal,0);perform(w)
  }
  w.step=(input,dt)=>advance(w,input,dt)
@@ -565,13 +566,16 @@ function swing(w,f,motion,dt){
    if(t>=1){
       f.air=null;f.rock=-heel;f.strike=-heel;f.age=0;f.lift=0
       w.jolt=min(1,w.jolt+.28*step+.13*running)
-      w.touch++
-      const hit=w.nav.probe(f.mark.x,f.mark.z,f.mark.y,.014,.024)
-      const stone=isFinite(hit)&&w.nav.surface?w.nav.surface():''
-      const kind=/hoistCart|teak/.test(stone)?'board':/lawn|leaves|grout|loam|bush/.test(stone)?'turf':
-        /bronze|patina|ropeIron|pipe|moorRail|oldGold|inlay|harbour/.test(stone)?'brass':w.nav.berth?'quay':'flagstone'
-      w.impact={t:w.clock,speed:w.pace,gather:a.gather,side:f.s,kind}
+      impact(w,f,0,a.gather)
    }
+}
+function impact(w,f,landing=0,gather=false){
+   w.touch++
+   const hit=w.nav.probe(f.mark.x,f.mark.z,f.mark.y,.014,.024)
+   const stone=isFinite(hit)&&w.nav.surface?w.nav.surface():''
+   const kind=/hoistCart|teak/.test(stone)?'board':/lawn|leaves|grout|loam|bush/.test(stone)?'turf':
+     /bronze|patina|ropeIron|pipe|moorRail|oldGold|inlay|harbour/.test(stone)?'brass':w.nav.berth?'quay':'flagstone'
+   w.impact={t:w.clock,speed:landing?max(w.pace,1.4):w.pace,landing,gather,side:f.s,kind}
 }
 function ground(w,f,dt){
    f.age+=dt
@@ -657,10 +661,18 @@ function kick(w,motion,dt){
    w.drive=follow(w.drive,clamp(step,-.967,.967)*smooth(.03,.61,w.strength),35.,dt)
    w.sweep=follow(w.sweep,w.drive,26.,dt)
 }
+function landingStone(w,base,p,yaw){
+   const landing={...w,at:base}
+   return settleFoot(landing,foothold(landing,p,yaw,true))
+}
 function advance(w,input,dt){
    w.clock+=dt
-   const m=motor(w,input,dt)
-   kick(w,m,dt)
+   if(prepareLeap(w,input,dt))airborne(w,input,dt,landingStone,impact)
+   else{
+      const m=motor(w,input,dt)
+      kick(w,m,dt)
+      if(w.leap?.stage==='load')w.idle=0
+   }
    attention(w,dt)
    noticeVisitor(w,dt)
    balance(w,goal,dt)

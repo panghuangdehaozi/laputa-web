@@ -1,3 +1,4 @@
+import {leapArms} from './跃步.js'
 import {vane,lookout} from '../看云台.js'
 import {seatedFrame,seatedUpper,seatedKit} from './坐憩.js'
 import {heartbeat,steadyBag} from './随身物.js'
@@ -155,7 +156,7 @@ export function attention(w,dt){
    const later=u>pause&&u<=pause+dt&&!salute&&t-(w.lastHorizon??-19)>6.
    const rest=u>(w.stretchAt??21.38)
    // Let an unfinished gesture trail off when movement is resumed.
-   if(!w.rest&&(first||later||rest)&&w.settle<.004&&!w.ferry?.ride){
+   if(!w.rest&&!w.leap&&(first||later||rest)&&w.settle<.004&&!w.ferry?.ride){
       if(rest)w.stretchAt=u+17.82+4.6*sin(t*.942)
       const roof=w.at.y>=31.96
       // A wave needs room. Don't call a butterfly in the shaded lower
@@ -379,7 +380,7 @@ function accessories(w,dt,pose){
  spring('tilt',movement.bend,13.05,.696)
  spring('sway',.158*w.lean-.061*w.drag+.053*w.strength,15.1,.528)
  spring('twist',w.twist,16.3,.534)
- spring('bounce',.791*w.jolt-.346*w.running*cos(2.*w.cycle-.218)-.071*w.drag,17.82,.385)
+ spring('bounce',.791*w.jolt+.454*(w.leap?.fall||0)-.287*(w.leap?.reach||0)-.346*w.running*cos(2.*w.cycle-.218)-.071*w.drag,17.82,.385)
 }
 function gesturePose(w){
  const {boy,strength:k}=w
@@ -456,12 +457,13 @@ export function balance(w,goal,dt){
     smooth(.061,.391,w.idle)*w.riser
  const z=.008*w.lean-.015*w.brake+.013*r-.031*w.slope*k-.053*w.peer-.018*w.recover+
     support*clamp(stagger,-.116,.141)
- const ground=(w.level-w.at.y)*10
+ const airborne=w.leap?.stage==='air'
+ const ground=airborne?0:(w.level-w.at.y)*10
  // At a stop, let the feet report the level of their own stone. The
  // filtered terrain spans several steps and is only a guide in transit.
  const onStone=1-smooth(.042,.689,w.pace)
  const lower=min(w.feet[0].mark.y,w.feet[1].mark.y)
- const landing=lerp(ground,(lower-w.at.y)*10,onStone)
+ const landing=airborne?0:lerp(ground,(lower-w.at.y)*10,onStone)
  const uphill=smooth(.067,.366,w.ramp)*k
  const stairs=max(w.grade,w.riser)*k
  const walkerWave=-.016*cos(beat+1.455),runWave=.024*cos(beat+.386)
@@ -475,6 +477,10 @@ export function balance(w,goal,dt){
     const lift=w.ferry
     y-=.051*max(0,lift.accel)+.0081*lift.pulse
     y+=.012*max(0,-lift.accel)+.0013*sin(21.37*w.clock)*lift.velocity
+ }
+ if(w.leap){
+    const j=w.leap
+    y-=j.duck*(.107-.018*r)+.023*j.tuck
  }
  let ceiling=y+.12
  for(const [i,s] of both.entries()){
@@ -506,7 +512,7 @@ export function balance(w,goal,dt){
  }
  const floor=w.at.y*10
  y=softMin(y,ceiling,.013)
- const prior=w.balance?.world??(y+floor)
+ const prior=airborne?floor+w.balance.y:(w.balance?.world??(y+floor))
  let world=y+floor
  if(dt>0){
     const oldSpeed=w.balance.velocity
@@ -535,7 +541,7 @@ export function perform(w){
  pelvis.position.set(x,y,z)
  const catchBreath=(.165-.037*breath)*w.recover
  const climb=max(0,w.ramp)*k
- const tilt=.041*k+.156*r+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath
+ const tilt=.041*k+.156*r+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath+.214*(w.leap?.duck||0)+.068*(w.leap?.tuck||0)
  const look=w.look+.438*(w.glance||0)+.19*w.twist
  const roll=-.093*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
  n.waist.rotation.set(tilt,.129*stride+.097*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
@@ -551,6 +557,10 @@ export function perform(w){
  n.head.rotation.set(-.704*tilt+.016*cos(1.889*pace)+.022*k*sin(beat-.6)-headTilt,
     look*(1-.886*reach)+reach*(boy?.369*study-.194*tug:-.114+.056*tug)+.004*stride-.058*w.drive-.034*w.sweep+.019*sin(1.581*pace)-(w.wave?.013:w.horizon?.011:boy?.062:.243)*gesture,
     .043*rock+.014*sin(1.346*pace)+.037*w.bias+.036*w.twist,'YXZ')
+ if(w.leap){
+    n.head.rotation.x+=.122*w.leap.fall-.087*w.leap.reach
+    n.waist.rotation.y-=.046*w.leap.side*w.leap.reach
+ }
  const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
  p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
     .214*sin(1.377*pace)+1.87*headTilt+.17*r-(boy?1.143*study:1.137+.217*admire)*reach,0,.732+.122*breath-.27*r+.244*gesture+.209*reach)
@@ -578,6 +588,7 @@ export function perform(w){
     else if(w.wave)waveHello(p,w.hat,w.settle,w)
     else petal(p,w.hat,w.settle)
  }
+ leapArms(w,n)
  seatedUpper(w,p,n)
  inertia(w,p,n,tilt,stride)
  seatedKit(w,p,n)

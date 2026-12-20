@@ -4,6 +4,13 @@ const $=id=>document.getElementById(id)
 const clamp=(v,l=0,h=1)=>Math.min(h,Math.max(l,v))
 const keyboard=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE'])
 export function motionInput(actions){
+ const leap=$('jump')
+ let pointer=null,buttonJump=false,tap=false
+ function push(){
+    if(!active)return
+    actions.resume()
+    tap=true
+ }
  const held=new Set(),stick=$('stick'),thumb=$('thumb'),dash=$('dash')
  let id=null,axisX=0,axisY=0,sprinting=false,active=false
  let prev=0
@@ -14,6 +21,8 @@ export function motionInput(actions){
  }
  function reset(){
     held.clear()
+    pointer=null;buttonJump=tap=false
+    leap.classList.remove('pressed')
     id=null;axisX=axisY=0;prev=0
     thumb.style.transform=''
     stick.classList.remove('steer')
@@ -21,6 +30,11 @@ export function motionInput(actions){
  function down(e){
     if(!active)return false
     const k=e.code
+    if(k==='Space'||e.key===' '){
+       if(!e.repeat&&!held.has('Space'))push()
+       held.add('Space')
+       return true
+    }
     if(keyboard.has(k)){
        if(!held.has(k)&&!k.startsWith('Shift'))actions.resume()
        held.add(k)
@@ -52,8 +66,22 @@ export function motionInput(actions){
     id=null;axisX=axisY=0;thumb.style.transform='';stick.classList.remove('steer')
  }
  stick.oncontextmenu=e=>e.preventDefault()
+ leap.onpointerdown=e=>{
+    if(pointer!==null||!active)return
+    pointer=e.pointerId
+    leap.setPointerCapture(pointer)
+    leap.classList.add('pressed')
+    push()
+ }
+ leap.onpointerup=leap.onpointercancel=leap.onlostpointercapture=e=>{
+    if(e.pointerId!==pointer)return
+    pointer=null
+    leap.classList.remove('pressed')
+ }
+ leap.oncontextmenu=e=>e.preventDefault()
+ leap.onclick=e=>{if(!e.detail&&e.pointerType!=='touch')push()}
  dash.onclick=()=>{enable(!sprinting);actions.resume()}
- window.addEventListener('keyup',e=>held.delete(e.code))
+ window.addEventListener('keyup',e=>held.delete(e.key===' '?'Space':e.code))
  window.addEventListener('blur',reset)
  document.addEventListener('visibilitychange',reset)
  const curve=v=>Math.sign(v)*clamp((Math.abs(v)-.153)/.814)
@@ -61,13 +89,16 @@ export function motionInput(actions){
     let x=axisX+on('KeyD','ArrowRight')-on('KeyA','ArrowLeft')
     let y=axisY+on('KeyW','ArrowUp')-on('KeyS','ArrowDown')
     let rotate=on('KeyQ')-on('KeyE'),run=sprinting||!!on('ShiftLeft','ShiftRight')
+    let padHeld=false
     // A connected standard pad may take over without a mode switch.
     if(navigator.getGamepads)try{
        const pad=Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')
        if(pad){
           const key=i=>!!pad.buttons[i]?.pressed
           x+=curve(pad.axes[0]||0);y-=curve(pad.axes[1]||0)
-          run||=key(0)||key(7)
+          run||=key(7)||key(10)
+          padHeld=key(0)
+          if(padHeld&&!buttonJump)push()
           const buttons=Number(key(2))+2*Number(key(11))+4*Number(key(3))
           if(buttons&1&&!(prev&1))actions.swap()
           if(buttons&2&&!(prev&2))actions.center()
@@ -76,7 +107,9 @@ export function motionInput(actions){
           R.orbit(-2.77*dt*curve(pad.axes[2]||0),1.74*dt*curve(pad.axes[3]||0))
        }
     }catch{}
-    R.step(dt,{x,y,rotate,run})
+    buttonJump=padHeld
+    R.step(dt,{x,y,rotate,run,jump:held.has('Space')||pointer!==null||padHeld,jumpTap:tap})
+    tap=false
  }
  return {poll,down,reset,activate(v){active=v;reset();enable(false)}}
 }

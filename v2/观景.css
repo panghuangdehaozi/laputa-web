@@ -277,7 +277,7 @@ noscript{position:fixed;bottom:15%;z-index:10;text-align:center;width:100%}
 
 
 /* The warm button opens a trail near the current view. */
-#walk,#returnBar,#dash,#stick{
+#walk,#returnBar,:is(#dash,#jump),#stick{
  background:var(--veil);border:1px solid #fffad765;backdrop-filter:var(--blur);
  box-shadow:0 3px 18px #052d351f;border-radius:36px
 }
@@ -296,7 +296,7 @@ noscript{position:fixed;bottom:15%;z-index:10;text-align:center;width:100%}
 }
 #wandering{position:absolute;inset:0;pointer-events:none}
 .walking footer,.walking #layers,.walking #hint{display:none}
-#statusBar,#returnBar,#dash,#stick{position:absolute;bottom:var(--bottom)}
+#statusBar,#returnBar,:is(#dash,#jump),#stick{position:absolute;bottom:var(--bottom)}
 #statusBar{left:var(--left);text-shadow:0 1px 5px #052c38f2,0 0 10px #0c282ac9}
 .who{display:flex;align-items:center;gap:17px}
 #playerName{font:600 clamp(24px,1.6vw,31px)/1.2 var(--serif);letter-spacing:.2em}
@@ -308,7 +308,7 @@ noscript{position:fixed;bottom:15%;z-index:10;text-align:center;width:100%}
 #returnBar button{border-radius:34px;gap:9px;height:43px;padding:0 17px;font-size:14px}
 #returnBar kbd{font-size:12px;border-color:#fff8}
 #swap .icon{color:var(--gilt)}#returnBar #return{color:var(--ink);background:#fff9e7}
-#stick,#dash{display:none;touch-action:none}
+#stick,:is(#dash,#jump){display:none;touch-action:none}
 @media(max-width:1270px){
  #hint{display:none}
 }
@@ -347,24 +347,26 @@ noscript{position:fixed;bottom:15%;z-index:10;text-align:center;width:100%}
  #stick:before{position:absolute;inset:11%;content:'';border:1px dashed #ffffec83;border-radius:50%}
  #thumb{width:39%;aspect-ratio:1;border-radius:50%;background:#fff9e9ea;box-shadow:0 1px 10px #0a303e47;transition:transform .12s}
  .steer #thumb{transition:none;background:#fff7d9}
- #dash{display:flex;flex-direction:column;gap:3px;right:var(--right);width:68px;height:68px;font-size:12px;bottom:calc(var(--bottom) + 62px)}
- #dash .icon{width:26px;height:26px}
- #dash[aria-pressed=true]{background:#fff7df;color:#123d44}
+ :is(#dash,#jump){display:flex;flex-direction:column;gap:3px;right:var(--right);width:68px;height:68px;font-size:12px;bottom:calc(var(--bottom) + 62px)}
+ :is(#dash,#jump) .icon{width:26px;height:26px}
+ #jump{right:calc(var(--right) + 80px)}
+ #jump.pressed,:is(#dash,#jump)[aria-pressed=true]{background:#fff7df;color:#123d44}
  #statusBar{bottom:auto;top:calc(var(--top) + 72px)}
  .bindings{display:none}
  #returnBar kbd{display:none}
  .walking #rail{display:none}
 }
 @media(pointer:coarse) and (orientation:portrait){
- #dash{bottom:calc(var(--bottom) + 87px)}
+ :is(#dash,#jump){bottom:calc(var(--bottom) + 87px)}
  #stick{bottom:calc(var(--bottom) + 74px)}
 }
 @media(pointer:coarse) and (max-height:560px){
  #statusBar{top:calc(var(--top) + 54px)}
  .who{gap:10px}#playerName{font-size:19px}
  #neighbourhood{font-size:12px}#returnBar button{height:34px}
- #dash{width:58px;height:58px;bottom:calc(var(--bottom) + 53px)}
- #dash .icon{width:22px;height:22px}
+ #jump{right:calc(var(--right) + 69px)}
+ :is(#dash,#jump){width:58px;height:58px;bottom:calc(var(--bottom) + 53px)}
+ :is(#dash,#jump) .icon{width:22px;height:22px}
 }
 @media(max-width:360px){
  #walk{font-size:12px;padding:0 9px;gap:5px}

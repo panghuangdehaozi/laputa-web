@@ -533,7 +533,7 @@ export function atlas(){
  dialog.addEventListener('keydown',e=>{
     if(e.ctrlKey||e.altKey||e.metaKey)return
     const key=e.key.toLowerCase()
-    if(key==='m'){if(!e.repeat)dialog.close()}
+    if(key==='l'){if(!e.repeat)dialog.close()}
     else if(key==='+'||key==='=')expand(1.4)
     else if(key==='-')expand(1/1.4)
     else if(key==='home'||key==='0')home()
