@@ -1391,6 +1391,35 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       final=mix(final,cave,shade);
       fog*=1.-.959*max(ceiling,room);
    }
+   if(r<32.34&&p.z< -18.&&p.y>1.04&&p.y<8.68&&uNoPaint<.5){
+      const float pitch=6.28318530718/30.;
+      float a=atan(-p.x,-p.z),gate=floor(.5+a/pitch);
+      float u=(a-pitch*gate)*30.72;
+      float side=abs(gate);
+      float radial=r-29.688;
+      float w=side<.5?1.424:side<1.5?1.286:1.17;
+      float dx=abs(u)-(w-.162);
+      float dy=abs(p.y-1.633);
+      if(side<1.5)dy=min(dy,abs(p.y-(gate<-.5?4.944:gate>.5?4.143:5.13)));
+      float source=exp(-3.03*(dx*dx+radial*radial+dy*dy));
+      float crest=side<.5?exp(-2.32*(u*u+pow(abs(p.y-7.112),2.)+.74*pow(abs(radial-.676),2.))):0.;
+      float apron=exp(-10.17*abs(p.y-1.254))*max(0.,N.y);
+      float reflection=exp(-4.7*dx*dx-.76*radial*radial)*apron*(.13+detail.g+grit*.41);
+      float band=(1.-smoothstep(1.48,2.36,abs(u)))*smoothstep(28.712,29.391,r)*(1.-smoothstep(30.8,32.34,r));
+      float weight=band*(1.-smoothstep(.713,.812,abs(a)))*(1.-smoothstep(7.86,8.68,p.y));
+      float outward=smoothstep(-.38,.71,-N.z);
+      vec3 stone=vec3(.167,.201,.272)*(.51+.442*outward+.49*edge)*(.48+.44*big.g);
+      vec3 amber=vec3(.94,.569,.24)*(.83+.47*uHour);
+      vec3 wash=stone*(.24+.25*max(.0,detail.g))+amber*(.407*source+.212*crest+.226*reflection);
+      if(uKind>39.5&&uKind<40.5)final=mix(final,vec3(1.23,1.024,.589),weight*.91);
+      else if(abs(uKind-39.)<.5||abs(uKind-44.)<.5){
+         float lightness=.271+.54*max(.0,dot(N,normalize(vec3(.497,.768,-.372))));
+         wash=c*(lightness+.041)*(.629+.53*detail.r)+
+            vec3(.864,.756,.612)*(.063+.129*max(.0,edge))*(.31+.69*outward)
+            +amber*(.174*source+.151*crest+.091*reflection);
+      }
+      final+=weight*wash;
+   }
    return tintAir(final*max(.517,1.-touch),fog*uMist);
 }
 `

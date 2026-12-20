@@ -47,6 +47,9 @@ export function airspace(object,parcels=new Map()){
     }
  }
  add(object)
+ // Beyond each open sill is a reserved volume with no rooms yet. Keep
+ // the inspection camera on the exterior side of the twilight falloff.
+ const exterior=object.children.some(o=>o.userData.source==='dockReturns')
  function layers(extra=null,dy=0,noTree=false){
     if(extra===scale&&dy===offset&&noTree===hidden)return
     if(extra!==scale){
@@ -159,8 +162,11 @@ export function airspace(object,parcels=new Map()){
     if(abs(X)>61||abs(Z)>61||Y>86||Y< -53)return far
     const x=X*density-.5,y=Y*density-.5,z=Z*density-.5
     const i=floor(x),j=floor(y),k=floor(z),u=x-i,v=y-j,w=z-k
-    return (1-w)*((1-v)*((1-u)*sample(i,j,k)+u*sample(i+1,j,k))+v*((1-u)*sample(i,j+1,k)+u*sample(i+1,j+1,k)))+
+    const solid=(1-w)*((1-v)*((1-u)*sample(i,j,k)+u*sample(i+1,j,k))+v*((1-u)*sample(i,j+1,k)+u*sample(i+1,j+1,k)))+
        w*((1-v)*((1-u)*sample(i,j,k+1)+u*sample(i+1,j,k+1))+v*((1-u)*sample(i,j+1,k+1)+u*sample(i+1,j+1,k+1)))
+    if(!exterior||Y<.52||Y>31.8||X*X+Z*Z>900)return solid
+    const radius=sqrt(X*X+Z*Z)
+    return min(solid,max(radius-28.688,.77-Y,Y-30.1),max(radius-29.677,22.91-Y,Y-31.534))
  }
  const a=new Vector3(),n=new Vector3(),step=new Vector3()
  function normal({x,y,z}){

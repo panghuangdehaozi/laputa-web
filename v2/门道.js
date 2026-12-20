@@ -98,6 +98,178 @@ export function whiteDoor(W,center,a,r,H,slot){
  tint('ivory')
 }
 
+// The recessed stone reveal has a bevel at both ends. Draw the ribs
+// and fittings entirely within the wall return. Leave the dock axes free.
+function deepReveal(W,k,p,at){
+ const {tint,lathe,beam,box,cyl,oval,sweep}=W
+ const rail=(ink,s,e,w,t=w,n=7)=>{tint(ink);beam(p(...s),p(...e),w,t,n)}
+ const boss=(ink,x,y,z,r,d,n=16)=>rail(ink,[x,y,z],[x,y,z+d],r,r,n)
+ const curve=(ink,points,w,n=6,steps=14)=>{
+    tint(ink);sweep(points.map(q=>p(...q)),[w,w],n,steps)
+ }
+ const ring=(ink,x,y,z,r,w,from=0,to=TAU)=>{
+    curve(ink,Array.from({length:17},(_,i)=>{
+       const f=from+(to-from)*i/16
+       return [x+r*cos(f),y+r*sin(f),z]
+    }),w,7,to-from>PI*1.5?32:18)
+ }
+ const center=k===0,outer=Math.abs(k)>1
+ const height=outer?5.188:5.865
+ const rise=center?1.82:outer?1.57:1.63
+ const width=center?1.424:outer?1.17:1.286
+ arch(W,p,height,width,rise,outer?1.432:.812,-1.687,.392,21,(i,key)=>key?'oldGold':(i+k)%4?'flint':'slab',.038)
+ arch(W,p,height,width+.082,rise+.082,.172,-1.382,.318,23,'vault')
+ arch(W,p,height,width-.045,rise-.045,.123,-1.559,.275,19,'harbour')
+ arch(W,p,height,width-.052,rise-.057,.039,-1.444,.042,17,'oldGold')
+ for(let side of [-1,1]){
+    const rows=outer?9:11
+    const step=(height-1.25)/rows
+    for(let i=0;i<rows;i++){
+       const y=1.25+step*(i+.5)
+       at((i*side+k)%5?'flint':'vault',side*(width+.46),y,-1.626,.92,step-.008,.461)
+       at('vault',side*(width+.28),y,-1.28,.406,step-.009,.31)
+    }
+    const x=width*side
+    tint('harbour')
+    lathe(p(x,1.251,-1.419),[[.167,0],[.172,.121],[.131,.168],[.119,.321],[.082,.351],
+       [.077,height-1.56],[.141,height-1.489],[.149,height-1.3],[.21,height-1.276],[.21,height-1.236]],12)
+    for(let y of [1.392,1.586,height-.239,height-.111]){
+       tint('oldGold');cyl(p(x,y,-1.419),.158,.161,.034,12)
+    }
+    const light=(y,s)=>{
+       at('harbour',x,y,-1.339,s*.267,.19*s,.21*s)
+       rail('oldGold',[x,y,-1.346],[x-.172*side*s,y,-1.032],.039*s)
+       const foot=p(x-.172*side*s,y,-1.032)
+       tint('oldGold');lathe(foot,[[0,-.133],[.071,-.091],[.094,-.072],[.089,-.042],[0,-.042]],10)
+       tint('honeyGlass');lathe(foot,[[.061,-.046],[.084,.054],[.049,.141],[0,.161]],10)
+       tint('harbour');lathe(foot,[[.085,.078],[.076,.112],[.085,.126],[.047,.173],[0,.217]],10)
+       for(let i=0;i<5;i++){
+          const f=i*TAU/5
+          beam(foot.clone().add(polar(.075,f,-.064)),foot.clone().add(polar(.083,f,.096)),.006,.008,4)
+       }
+    }
+    light(1.61,.94)
+    if(!outer)light(k<0?4.92:k>0?4.12:5.111,1.323)
+    for(let z of [-1.387,-.926,-.41,.611]){
+       at('harbour',side*(width-.273),1.256,z,.251,.018,.063)
+       at('oldGold',side*(width-.273),1.266,z,.237,.004,.017)
+    }
+ }
+ if(outer){
+    const s=k>0?1:-1,h=height+rise-.031
+    rail('harbour',[s*.851,h-.51,-1.38],[s*.54,h-.953,-1.38],.038)
+    rail('oldGold',[s*.537,h-.964,-1.38],[s*.537,h-.17,-1.38],.022)
+    boss('harbour',s*.537,h-.927,-1.46,.173,.159)
+    boss('oldGold',s*.537,h-.927,-1.296,.149,.031)
+    boss('cargoGlass',s*.537,h-.927,-1.265,.123,.047)
+    boss('honeyGlass',s*.537,h-.927,-1.219,.074,.017)
+    return
+ }
+ if(center){
+    // Winged navigator above the broad central arch. The suspension and
+    // the inner two arcs are separated so a changing view reveals the rim.
+    const y=7.112
+    at('harbour',0,7.811,-.599,.148,.42,.391)
+    rail('oldGold',[0,7.884,-.458],[0,y+.273,-.458],.053)
+    ring('harbour',0,y,-.49,.413,.038)
+    ring('oldGold',0,y,-.43,.397,.014)
+    ring('oldGold',0,y,-.47,.28,.026,-.767,PI+.767)
+    for(let side of [-1,1]){
+       for(let i=0;i<3;i++){
+          const wing=[[.244,-.251],[.434,-.157],[.634,.012],[.79,.193],[1.132,.267]]
+          const pt=wing.map(([x,h],j)=>[side*(x+.048*i),y+h-.112*i,-.431-.058*i-.029*j])
+          curve(i===0?'oldGold':'harbour',pt,i===0?.036:.045)
+          if(i===1)curve('oldGold',pt.map(([x,h,z])=>[x,h,z+.037]),.011,5)
+       }
+       rail('harbour',[.374*side,y+.128,-.479],[1.234*side,7.461,-.927],.062,.043)
+       rail('oldGold',[.316*side,y-.259,-.515],[1.422*side,7.106,-.521],.022,.034)
+       rail('oldGold',[.394*side,y-.134,-.495],[.394*side,y-.518,-.566],.021,.037)
+       rail('harbour',[.764*side,y+.114,-.612],[.868*side,y-.214,-.692],.033)
+       tint('oldGold');oval(p(.413*side,y-.417,-.513),.053,.056,.047)
+       rail('oldGold',[0,y,-.469],[.393*side,y-.249,-.479],.016,.037)
+    }
+    for(let i=0;i<12;i++){
+       const a=i*TAU/12,r=i%3?.326:.18
+       rail('oldGold',[.402*sin(a),y+.402*cos(a),-.456],[r*sin(a),y+r*cos(a),-.456],.024,i%3?.013:.036,6)
+    }
+    boss('harbour',0,y,-.531,.201,.113)
+    boss('oldGold',0,y,-.425,.172,.042)
+    boss('cargoGlass',0,y,-.384,.147,.025)
+    tint('honeyGlass');oval(p(0,y,-.354),.111,.138,.062,PI,2)
+    rail('oldGold',[0,y-.369,-.46],[0,y-.738,-.46],.063,.004)
+    for(let i=0;i<2;i++)ring('oldGold',0,y-.407-.083*i,-.456,.087-.017*i,.011)
+    return
+ }
+ if(k>0){
+    // Paired guide sheaves for the landing tackle. The free chain rests
+    // in a shallow curve where the unloaded hook would be tied back.
+    const f=.633
+    for(let y of [6.122,6.373])at('harbour',0,y,-.782,3.286,.076,.172)
+    for(let i=0;i<11;i++){
+       const a=(i-5)*.257
+       rail('oldGold',[a-.117,6.144,-.724],[a+.117,6.361,-.724],.029)
+    }
+    for(let [x,y,r] of [[f,6.05,.359],[-.841,6.333,.23]]){
+       boss('ropeIron',x,y,-.997,r,.237,24)
+       ring('oldGold',x,y,-.714,r*.89,.039)
+       for(let j=0;j<8;j++){
+          const t=TAU*j/8
+          rail('harbour',[x,y,-.666],[x+r*sin(t),y+r*cos(t),-.691],.027,.012,6)
+       }
+       boss('oldGold',x,y,-.728,.092,.104,10)
+       boss('harbour',x,y,-.628,.032,.027,6)
+       const seat=x>0?7.82:7.685
+       rail('harbour',[x,y,-.822],[x,seat+.161,-.822],.053)
+       tint('oldGold');lathe(p(x,seat,-.822),[[.055,-.231],[.078,-.182],[.081,-.121],[.151,-.048],[.151,.081]],9)
+    }
+    boss('harbour',-1.521,4.71,-1.386,.176,.701)
+    boss('oldGold',-1.521,4.71,-.709,.078,.059,9)
+    at('harbour',-1.654,4.71,-.713,.38,.312,.116)
+    curve('hawser',[[-1.521,4.693,-.754],[-1.413,4.71,-.757],[-1.083,6.25,-.753],[-.952,6.542,-.753],[-.558,6.54,-.753],[.689,6.398,-.737]],.027)
+    rail('ropeIron',[f+.28,6.121,-.828],[f+.28,4.181,-.828],.025)
+    for(let i=0;i<30;i++){
+       const y=6.104-i*.0631
+       if(i%2===1)ring('oldGold',f+.28,y,-.821,.04,.008)
+       else rail('ropeIron',[f+.28,y-.052,-.808],[f+.28,y+.052,-.808],.013)
+    }
+    const x=f+.28
+    tint('harbour');lathe(p(x,4.115,-.824),[[.031,-.129],[.124,-.077],[.164,.019],[.126,.117],[.051,.174]],8)
+    tint('oldGold');cyl(p(x,4.146,-.824),.174,.171,.041,8)
+    curve('oldGold',[[x,4.046,-.82],[x+.028,3.952,-.82],[x-.099,3.846,-.82],[x-.06,3.728,-.82],[x+.075,3.735,-.82],[x+.119,3.832,-.82]],.027)
+ }else{
+    // Twin patinated ducts swept around the relief valve, with staggered
+    // bolted sleeves and a small pair of inspection leads.
+    for(let i=0;i<2;i++){
+       const x=-1.337+i*.204,h=6.17-i*.276,z=-.891-i*.149
+       const route=[[x,1.273,z],[x,3.47,z],[x,h-.264,z],[x+.136,h+.014,z],
+          [x+.46,h+.047,z],[-.322,h+.025,z],[.157,h+.092,z],[.417,h+.341,z],[.433,h+.712,z],[.433,8.077,z]]
+       curve(i?'oldGold':'pipe',route,i?.054:.097,10,27)
+       tint('harbour');lathe(p(.433,7.85,z),[[.107,-.21],[.13,-.146],[.126,-.052],[.167,-.027],[.167,.132]],10)
+       tint('oldGold');cyl(p(.433,7.756,z),.141,.145,.032,10)
+       for(let y of [1.477,2.33,3.1,4.41,h-.31]){
+          tint('harbour');cyl(p(x,y,z),.129-i*.046,.124-i*.046,.104,11)
+          tint('oldGold');cyl(p(x,y+.052,z),.131-i*.046,.122-i*.046,.019,11)
+       }
+    }
+    curve('ropeIron',[[-1.757,6.271,-.793],[-.91,5.763,-.747],[.371,5.66,-.763],[1.12,6.306,-.928],[1.214,7.467,-.964]],.019)
+    boss('oldGold',-1.559,6.172,-.918,.087,.184)
+    at('harbour',1.201,7.297,-.97,.162,.25,.165)
+    for(let y of [2.337,4.372,5.759]){
+       at('harbour',-1.441,y,-.816,.617,.063,.071)
+       for(let x of [-1.593,-1.125])boss('oldGold',x,y,-1.354,.043,.602,7)
+    }
+    for(let i=0;i<2;i++){
+       const y=4.451+i*1.592,r=.248-i*.082
+       const x=-1.322+i*1.244
+       boss('harbour',x,y,-1.247,r*.701,.547)
+       boss('oldGold',x,y,-.731,r*.52,.117)
+       ring('valve',x,y,-.53,r,.022)
+       for(let j=0;j<6;j++)rail('valve',[x,y,-.574],[x+r*cos(j*PI/3),y+r*sin(j*PI/3),-.53],.019)
+       boss('oldGold',x,y,-.686,.048,.204,9)
+    }
+ }
+}
+
 export function landingGates(W){
  const {group,tint,box,beam,lathe,oval,cyl}=W
  const R=rng(38167)
@@ -139,8 +311,8 @@ export function landingGates(W){
        for(let m=0;m<7;m++)at(m%2?'vault':'oldPaving',side*1.341,1.23,.738-m*.264,.437,.065,.254)
        for(let z of [.689,-.42,-.953])at('moorRail',side*1.333,1.263,z,.451,.009,.038)
     }
-    // One carved circular boss on the deepest face, visible only in
-    // oblique views. It hangs from the arch, clear of the reserved volume.
+    deepReveal(W,k,p,at)
+    // Slim fixing studs mark the first rib of the stone return.
     for(let i=0;i<17;i++){
        const t=(i+.5)*PI/17
        const at=(d,z)=>p((1.63+d)*cos(t),5.865+(2.118+d)*sin(t),z)

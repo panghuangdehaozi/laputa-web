@@ -133,6 +133,8 @@ function loadV2(){
       export {navigation} from './v2/航行/领航.js'
       export {pack,recover,forDisplay} from './v2/装箱.js'
       export {airspace} from './v2/航行/空域.js'
+      export {walker} from './v2/旅人/步法.js'
+      export {player} from './v2/旅人/players.js'
       export {views} from './v2/机位.js'
       export {porch} from './v2/檐下.js'
       export {streets} from './v2/阶街.js'
@@ -144,7 +146,7 @@ function loadV2(){
   new Function('module','exports','require',source)(mod,mod.exports,require)
   return mod.exports
 }
-const {T,navigation,airspace,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
+const {T,navigation,airspace,walker,player,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
 test('The GPU transfer retains collision positions, wall UVs and the folded-leaf sign',()=>{
   const group=new T.Group()
   const front=new T.Vector3(.311,.517,-.603).normalize()
@@ -271,6 +273,71 @@ test('Swept cameras slide off walls but pass through a narrow arch opening',()=>
   assert.ok(p.z>1.98)
   assert.ok(air.beam(p.set(0,1.34,-1),new T.Vector3(0,0,1),2)<1)
   assert.ok(air.beam(p.set(0,.482,-1),new T.Vector3(0,0,1),2)===2)
+})
+
+// Run the shipped joint hierarchy and pose solver without a GL context.
+const ground={land:()=>0,probe:()=>0,surface:()=>'flagstone',contact:()=>null,move(p,x,z){p.x+=x;p.z+=z;return Math.hypot(x,z)}}
+function rig(boy){
+  return player({make({joints},{extra}){
+    const link={}
+    for(const {name,parent,pt} of joints){
+      const node=new T.Object3D()
+      link[name]=node;node.name=name;node.position.set(...pt)
+      if(parent!==-1)link[parent].add(node)
+    }
+    return {link,nodes:Object.values(link),root:new T.Group(),uniforms:extra,footprints:[new T.Vector4(),new T.Vector4()],
+      refresh(){link.root.updateMatrixWorld(true)}}
+  }},boy)
+}
+function stepTrace(actor,press,run){
+  const w=walker(ground,actor,new T.Vector3(),0),frames=[],stages=[]
+  const position=key=>new T.Vector3().setFromMatrixPosition(actor.link[key].matrixWorld)
+  for(let t=0;t<365;t++){
+    const jump=t>=180&&t<180+press
+    w.step({amount:1,heading:0,run,jump},1/120)
+    w.pose()
+    const stage=w.leap?.stage??'ground'
+    if(stages.at(-1)!==stage)stages.push(stage)
+    const lead=joint=>position(joint+'1').z-position(joint+'-1').z
+    frames.push({stage,y:10*w.at.y,z:10*w.at.z,arm:lead('hand'),knee:lead('knee'),
+      width:position('shoe1').x-position('shoe-1').x,bend:w.leap?.duck||0})
+  }
+  assert.deepEqual(stages,['ground','load','air','land','ground'])
+  const speed=(frames[179].z-frames[119].z)*2
+  const peak=Math.max(...frames.map(f=>f.y))
+  assert.equal(frames.at(-1).y,0)
+  assert.ok(frames.slice(120,180).every(f=>f.width>.069&&f.width<.147))
+  for(const state of ['load','land'])assert.ok(frames.some(f=>f.stage===state&&f.bend>.35))
+  return {speed,peak,air:frames.filter(f=>f.stage==='air')}
+}
+test('Both walkers sprint, gather, exchange the lead in flight and absorb one touchdown per press',()=>{
+  for(const boy of [false,true]){
+    const actor=rig(boy)
+    const walk=stepTrace(actor,1,false)
+    const sprint=stepTrace(actor,168,true)
+    assert.ok(walk.speed>1.25&&walk.speed<1.7)
+    assert.ok(sprint.speed>6.2&&sprint.speed<7.1)
+    assert.ok(walk.peak>.249&&walk.peak<.371)
+    assert.ok(sprint.peak>.777&&sprint.peak<.94)
+    assert.ok(sprint.air.length>walk.air.length*1.45)
+    for(const sign of [-1,1]){
+      assert.ok(sprint.air.some(f=>sign*f.knee>.19&&sign*f.arm<-.34))
+    }
+  }
+})
+test('Flight approaches open sills without entering the unfinished space past the wall',()=>{
+  const root=new T.Group(),marker=new T.Object3D()
+  marker.userData.source='dockReturns'
+  root.add(marker)
+  const air=airspace(root)
+  for(const [level,end] of [[1.52,28.74],[24.55,29.73]]){
+    const eye=new T.Vector3(0,level,-32)
+    assert.ok(air.move(eye,new T.Vector3(0,0,8)))
+    // The last swept step may stop up to .026 scene units short.
+    assert.ok(eye.z<=-end+.002&&eye.z>=-end-.026)
+    assert.ok(!air.move(eye,new T.Vector3(0,0,-3)))
+  }
+  assert.equal(air.move(new T.Vector3(0,33,-31),new T.Vector3(0,0,9)),false)
 })
 test('Pages contains V2 navigation, both original light maps, and the launch screen',()=>{
   assert.match(html,/id="go"/)
