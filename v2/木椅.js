@@ -81,7 +81,7 @@ export function benchWood(W){
 function pier(W,b,stars){
  const {sample:p,a}=b
  const {box,beam,tint,lathe,oval}=W
- // A shallow level foundation over the worn, uneven flags. Widen the 
+ // A shallow level foundation over the worn, uneven flags. Widen the
  // landing to keep the two shuffling steps on the same stone.
  tint(stars?'oldPaving':'paver')
  box(p(0,.052,-.0131),.441,.024,.262,a)

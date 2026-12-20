@@ -7,7 +7,7 @@ import {v,polar,D,PI,cos,sin} from './造型.js'
 // rain ledges and load-bearing spurs on the west are heavier and plainer.
 export function emblems(W){
  const {box,put,arc,lathe,beam,tint,oval,group}=W
- 
+
  function course(r,a,y=0){
     const point=(u,h,z=.01)=>polar(r+z,a+u/r,h+y)
     const slab=(u,h,z,width,height,depth)=>box(point(u,h,z),width,height,depth,a+u/r)

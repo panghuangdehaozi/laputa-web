@@ -140,7 +140,7 @@ export function pilotCap(b){
  // Sample the shaped lower edge, not the unpressed pattern. Keep the
  // moving fringe tucked under the canvas until it clears both hems.
  const hem=edgeBand
- // A thin return below the band joins it to the darker lining. 
+ // A thin return below the band joins it to the darker lining.
  b.patch(6,88,(u,v)=>{
     const i=Math.round(u*88)%88,frac=1-v
     return [hem.getX(i)*(1.-.13*frac),hem.getY(i)+.16+.76*frac,hem.getZ(i)*(1.-.13*frac)]

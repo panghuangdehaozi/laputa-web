@@ -64,7 +64,7 @@ export function lilies(root){
       ns.push(v())
       return i
    }
-   
+
    function face(a,b,c,d){ii.push(a,b,c);if(d!=null)ii.push(a,c,d)}
    let colors=[0x65934c,0x6b9e57,0x447c4d,0x79a84e,0x448965,0x81a049,0x578c44]
    const color=colors[floor(u(0,colors.length))]

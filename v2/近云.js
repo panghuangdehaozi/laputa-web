@@ -11,7 +11,7 @@ const bank=`
  uniform float time,level,night;
  uniform vec2 extent;
  uniform highp sampler3D curl;
- 
+
  float puff(vec3 p,vec3 center,vec3 r){
     return (length((p-center)/r)-1.)*min(r.x,min(r.y,r.z));
  }
@@ -68,7 +68,7 @@ const bank=`
          vec3 detail=textureAt(q-flow);
          float down=1.-smoothstep(8.,31.,abs(world.x));
          float sdf=base-detail.x*(1.-.367*down);
-         
+
          ds=clamp(.413+.337*abs(sdf),.422,3.78);
          float rho=1.-smoothstep(-.84,1.78,sdf);
          rho*=smoothstep(.5,25.,abs(world.x)+1.33*detail.x);
