@@ -149,6 +149,32 @@ async function motion(browser){
       check(!w.rest&&!w.poseAt&&start.distanceTo(w.at)<.001&&w.measure.y>.581,'Seat release '+i)
       data.rests++
    }
+   // Approach the curved pond from both directions. Include the alternate
+   // seams beside the centre line and look under each shoe, not just the hip.
+   data.pond={trips:0,depth:0}
+   for(const boy of [false,true])for(const run of [false,true]){
+      const profile=boy?[[-.054,.103],[.015,.104],[.114,.104],[.144,.095],[.162,.083]]:
+         [[-.042,.084],[.037,.084],[.098,.083],[.126,.078]]
+      for(const offset of [0,-.06,.06])for(const back of [false,true]){
+         const [x,z]=back?[20.847,-3.0238]:[20.322,-2.779]
+         const w=await R.enter(boy,33,16,[x+.4226*offset,z+.9063*offset,back?295:115,back?32.113:32.063])
+         const halt=run?84:275,v=w.at.clone()
+         for(let j=0;j<halt+66;j++){
+            pose(w,j>=15&&j<halt?{y:1,run}:{})
+            const {at,heading}=w,s=Math.sin(heading),c=Math.cos(heading)
+            for(const p of w.balance.foot)for(const [front,bottom] of profile){
+               v.set(0,-bottom,front).applyQuaternion(p.axis).add(p.goal)
+               const u=at.x+.1*(s*v.z+c*v.x),z=at.z+.1*(c*v.z-s*v.x)
+               const height=R.ground.probe(u,z,at.y+v.y*.1,.036,.072)
+               const depth=(height-at.y)*10-v.y
+               data.pond.depth=Math.max(data.pond.depth,depth)
+               check(depth<.035,'Foot in pond step '+[boy,run,offset,back,j,depth])
+            }
+         }
+         check(w.distance>5.45,'Blocked pond path')
+         data.pond.trips++
+      }
+   }
    // When the camera is below the arch at the east stairs, a ray down
    // from above the player can also find the top of the lintel. It is a
    // separate floor and must not lift the camera through the stone.

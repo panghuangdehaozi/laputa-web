@@ -1,6 +1,8 @@
 import * as T from 'three'
 import {Workshop,V,tau} from './workshop.js'
 export {T,V,tau}
+// Scene units. The body and the sole have to agree on which curbs are walkable.
+export const maxRise=.028
 export const unit=.0025, both=[-1,1], clamp=(t,a=0,b=1)=>Math.min(b,Math.max(a,t)), lerp=(a,b,t)=>a+(b-a)*t,
  bell=(x,w=1)=>Math.exp(-x*x/(w*w)), spow=(x,p)=>Math.sign(x)*Math.abs(x)**p,
  smooth=(lo,hi,x)=>{let t=clamp((x-lo)/(hi-lo));return t*t*(3-2*t)},

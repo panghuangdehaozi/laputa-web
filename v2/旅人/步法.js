@@ -1,7 +1,7 @@
 import {prepareLeap,airborne,travelSpeed} from './跃步.js'
 import {footing,matchTread,beatMatch} from './梯距.js'
 import {noticeVisitor} from '../凝望.js'
-import {T,V,unit,both,smooth,clamp,lerp} from './pattern.js'
+import {T,V,unit,both,smooth,clamp,lerp,maxRise} from './pattern.js'
 import {ahead,across,groundRadius,rollSole} from './shoes.js'
 import {euler} from './pose.js'
 import {perform,attention,balance} from './神态.js'
@@ -63,8 +63,16 @@ function reachable(w,step){
    // riser allowances from toe, heel and the previous guessed height.
    // Over a known flight the swing predicts a second tread a fraction
    // of a second before the root clears the first one.
-   const stepHeight=w.flight&&w.speed>.474&&w.riser>.292?.0452:.0246
+   const stepHeight=w.flight&&w.speed>.474&&w.riser>.292?.0452:maxRise+.0004
    return abs(q.y-p.y)<stepHeight+max(0,d-.025)*(w.riser>.26?.74:.495)
+}
+function stableStep(w,step){
+   if(reachable(w,step))return true
+   // A thin joint exposes the subfloor to the root for one or two ticks.
+   // The swinging foot has already selected its lodgement. Compare it with
+   // the floor across the stride before dropping it to a different level.
+   const d=step.mark.y-w.at.y,h=w.level-w.at.y
+   return d*h>0&&abs(d)-min(.009,abs(h))<=maxRise+.0004
 }
 function settleFoot(w,step){
    if(reachable(w,step))return step
@@ -77,7 +85,7 @@ function settleFoot(w,step){
    const safe=p.clone().addScaledVector(across(w.heading),side)
    safe.addScaledVector(ahead(a),-.0052)
    let best=Infinity,result
-   const support=(x,z)=>nav.land(x,z,p.y,.0239,.0246)
+   const support=(x,z)=>nav.land(x,z,p.y,maxRise+.0004,maxRise+.0004)
    for(let i=0;i<=6;i++){
       const q=step.mark.clone().lerp(safe,i/6)
       const y=support(q.x,q.z),front=support(q.x+toe*x,q.z+toe*z),
@@ -467,7 +475,7 @@ function swing(w,f,motion,dt){
    if(t>=lerp(.739,.32,clamp(hazard*1.51))&&!a.seated){
       a.seated=true
       a.target=settleFoot(w,foothold(w,a.target.mark,a.target.yaw,true))
-   }else if(a.seated&&!reachable(w,a.target))a.target=settleFoot(w,a.target)
+   }else if(a.seated&&!stableStep(w,a.target))a.target=settleFoot(w,a.target)
    // Avoid popping across a tread when a run is released into a walk.
    // Ease the free ankle over the remaining arc, converging to the exact
    // selected stone with zero residual at touchdown.
@@ -707,6 +715,32 @@ function advance(w,input,dt){
    noticeVisitor(w,dt)
    balance(w,goal,dt)
 }
+// The heel on the upper stone can lag behind a descending ankle, especially
+// after sprinting over a curb. Test the actual rocker profile in world space,
+// where it rolls away from the nominal foot mark. Leave the stance anchor fixed.
+const flats=[[-.0425,.08449],[.037,.084],[.1024,.08389],[.126,.078]]
+const boots=[[-.0565,.10437],[.015,.10437],[.1174,.10437],[.144,.095],[.162,.083]]
+function overLip(w,f,support){
+   const a=f.air
+   if(!a&&abs(f.rock)<.019||w.leap?.stage==='air')return
+   const {at,heading,nav}=w
+   const dh=cos(heading),sh=sin(heading),p=support.goal
+   const x=at.x+(dh*p.x+sh*p.z)/M,z=at.z+(dh*p.z-sh*p.x)/M
+   const v=V(),pos=w.boy?boots:flats
+   let lift=0
+   for(const [front,sole] of pos){
+      v.set(0,-sole,front).applyQuaternion(support.axis)
+      const px=x+(dh*v.x+sh*v.z)/M,pz=z+(dh*v.z-sh*v.x)/M
+      const y=at.y+(p.y+v.y)/M,h=nav.probe(px,pz,y,.032,.002)
+      lift=max(lift,(h-y)*M)
+   }
+   if(a){
+      // Ease the heel down as soon as it clears the edge.
+      lift=max(lift,((a.over||0)-.021-.021*w.running)*(1-smooth(.825,1,a.progress)))
+      a.over=lift
+   }
+   p.y+=lift
+}
 // Goals in metres, in the actor's yaw-aligned performance space.
 export function goal(w,f){
    const inv=euler(0,-w.heading)
@@ -715,5 +749,6 @@ export function goal(w,f){
    const support=rollSole(w.boy,point,yaw,f.rock,f.lift)
    support.goal.y+=groundRadius(w.boy,f.pitch+f.rock)-groundRadius(w.boy,f.rock)+.016*abs(f.roll)
    support.axis.copy(euler(f.pitch+f.rock,yaw,f.roll))
+   overLip(w,f,support)
    return support
 }

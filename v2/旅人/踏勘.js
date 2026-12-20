@@ -7,6 +7,7 @@ import {corbeilles} from '../花境.js'
 import {site} from '../园丁.js'
 import {compass} from '../鼓翼机.js'
 import * as T from 'three'
+import {maxRise} from './pattern.js'
 const {sin,cos,hypot,min,max,abs,floor,sqrt}=Math
 const MASK=1048575,STRIDE=MASK+1
 // Flat ranges in typed arrays avoid keeping half a million JS arrays alive.
@@ -163,7 +164,7 @@ export function* surveyBatches(root,berth=false,cached=null){
  }
  // Span a narrow mortar joint with the sole but never bridge a missing
  // section of pavement. A high riser is left for the next actual step.
- function land(x,z,y,up=.028,down=.048,strict=false){
+ function land(x,z,y,up=maxRise,down=.048,strict=false){
     const h=probe(x,z,y,up,down)
     if(strict&&h===-Infinity)return h
     if(h>y-.0051)return h
