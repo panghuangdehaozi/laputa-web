@@ -24,11 +24,11 @@ export function fracture(W,r,a,b,y,h,t,which){
    }
    put(W.raw(xyz,ii))
  }
- function ashlar(corners,front,back,bevel=.032,j=0){
+ function ashlar(corners,front,back,bevel=.032,j=0,noise=R){
    const n=corners.length
    const x=corners.reduce((s,pt)=>s+pt[0],0)/n,z=corners.reduce((s,pt)=>s+pt[1],0)/n
    const slim=Math.min(...corners.map(([u,q])=>Math.hypot(u-x,q-z)))
-   const ring=(d,offset,disp)=>corners.map(([u,q])=>face(u+(x-u)*offset/slim+R(-j,j)*disp,q+(z-q)*offset/slim+R(-j,j)*.68*disp,d+R(-j,j)*.36))
+   const ring=(d,offset,disp)=>corners.map(([u,q])=>face(u+(x-u)*offset/slim+noise(-j,j)*disp,q+(z-q)*offset/slim+noise(-j,j)*.68*disp,d+noise(-j,j)*.36))
    rock([ring(front,bevel,.35),ring(front-bevel*1.123,0,.16),ring(back+bevel,0,1.),ring(back,bevel*.7,1.)])
  }
  function run(u,U,q,Q,half,slump=0){
@@ -250,10 +250,74 @@ export function fracture(W,r,a,b,y,h,t,which){
           tint('stone')
           ashlar([arcPoint(a,w),arcPoint(a-.007,-.085),arcPoint(b-.09,-.084),arcPoint(b-.042,.226),arcPoint(b-.104,w)],-.509,-depth-.065,.039,.127)
        }else{
-          ashlar([arcPoint(a,w),arcPoint(a,-.085),arcPoint(b,-.084),arcPoint(b,w)],depth+R(.179,.249),-depth-.107,.036,.03)
+          ashlar([arcPoint(a,w),arcPoint(a,-.085),arcPoint(b,-.084),arcPoint(b,w)],depth+R(.179,.249),.476,.036,.03)
           ashlar([arcPoint(a,w+.183),arcPoint(a,w-.009),arcPoint(b,w-.009),arcPoint(b,w+.183)],depth+.26,depth-.19,.018,.044)
        }
     }
+    // Split the spring along the direction of the vault. The exposed
+    // bedding, inner archivolt and outer ring break at different angles.
+    // Firmer blocks near the pier hold the load. The last two have sunk.
+    const splitStone=rng(2953)
+    const inner=(angle,e,slip=0)=>{
+       const [x,z]=arcPoint(angle,e)
+       return [x+.037+.054*slip,z-.019-.108*slip]
+    }
+    const M=[0,.174,.388,.559,.73,.856,1.061,1.207,1.417,1.536]
+    for(let j=0;j<9;j++){
+       const a=M[j]+.003,b=M[j+1]-.004
+       const fall=[0,.11,.08,.14,.197,.28,.92,.667,1.714][j]
+       const rim=j===8?-.297:j===7?-.398:-.281+splitStone(-.04,.072)
+       const point=(u,d)=>inner(u,d,fall)
+       const end=j===8?b-.082:b-.017
+       const out=depth+splitStone(.128,.266)+(j===6?.241:j===3?.094:0)
+       tint(j===2||j===7?'pier':j===1?'flint':'slab')
+       ashlar([point(a,.668),point(a,rim),point(end,rim-.022),
+          point(b,.214),point(b-.021,.693)],-.486,-out,.039,j===8?.071:.029,splitStone)
+       // The string course is missing at the fallen haunch.
+       if(j!==5&&j!==7){
+          tint(j===8?'slab':'stone')
+          ashlar([point(a,.749),point(a,.568),point(b-.024,.54),point(b-.017,.741)],
+             -depth+.086,-out-.071,.019,.027,splitStone)
+       }
+       const slate=j===7?-.21:j===6?-.298:-.173
+       tint(j%3?'flint':'kelpStone')
+       ashlar([point(a,.051),point(a-.004,slate),point(b-.012,slate),point(b,.074)],
+          .637,-.531,.031,.036,splitStone)
+    }
+    // Small fired wedges line the soffit, interrupted by exposed ties
+    // and a short crumbling joint. Stretcher courses meet the pier below.
+    for(let j=0;j<22;j++){
+       if([9,15,16,20].includes(j))continue
+       const a=.069*j+.003,b=a+.064
+       const dip=splitStone(.206,.301)+(j>13?.084:0)+(j===18?.148:0)
+       const w=j<4?-.718:splitStone(-.849,-.681)
+       tint(j%6===1?'slab':j%4===1?'flint':'umber')
+       ashlar([arcPoint(a,-.019),arcPoint(a,-dip),arcPoint(b-.007,-dip-.014),
+          arcPoint(b,.052)],w+.692,w,.018,.031,splitStone)
+    }
+    for(let i=0;i<6;i++){
+       const lo=3.334+i*.496,hi=lo+.483
+       const x=splitStone(4.235,4.302)
+       tint(i===0?'pier':i===2?'flint':'slab')
+       ashlar([[3.344,lo],[x,lo],[x-.011,hi],[3.353,hi]],-.511,-1.529,.044,.034,splitStone)
+    }
+    // A dog cramp survives under the broken outer row. Its heels reach
+    // into separate stones. The second has pulled out and turned down.
+    for(const [a,d,twist] of [[.613,-.938,0],[1.144,-.156,.182],[1.418,.722,.412]]){
+       const p=(angle,dr,z)=>face(...arcPoint(angle,-dr),d+z)
+       tint('patina')
+       const path=[p(a-.085,.037,0),p(a-.075,.452,0),p(a+.022,.509,.015),p(a+.066,.471+twist*.65,.026),p(a+.107,.096+twist*1.48,.037)]
+       for(let k=1;k<path.length;k++)beam(path[k-1],path[k],.04,.044,7)
+       tint('bronze')
+       for(let j=1;j<=3;j++)oval(path[j],.063,.059,.066,0,1)
+       if(twist>.341){
+          const pin=path.at(-1),elbow=pin.clone().add(v(-.047,-.109,-.077))
+          beam(pin,elbow,.043,.036,9)
+          beam(elbow,elbow.clone().add(v(-.118,-.098,.165)),.047,.024,10)
+          oval(pin,.059,.067,.057,0,1)
+       }
+    }
+    tint('stone')
     run(.055,7.39,11.963,12.18,depth+.103,-.339)
     run(.09,6.561,12.192,12.569,depth+.241,-.181)
     run(L-.73,L,12.09,12.518,depth+.236,.083)
@@ -783,6 +847,94 @@ export function fracture(W,r,a,b,y,h,t,which){
     colony(3.722,12.531,.319,.56,11)
     colony(3.534,12.144,.948,.261,7)
     colony(4.662,11.539,1.362,.524,8)
+    // Only the facing failed on this side. The older, concentric wall
+    // continues under the shear. Set its bonding courses back far enough
+    // to catch a continuous shadow from the rough lip of the outer stone.
+    tint('wall')
+    arc(r-1.306,.221,A-.007,B+.005,y+5.968,y+12.407,24)
+    for(let row=0;row<11;row++){
+       const q=6.061+row*.572
+       let x=0
+       while(x<L-.054){
+          const step=x+(x===0&&row%2?.653:R(1.061,1.763))
+          const end=step>L-.464?L:step
+          const slump=.031*sin(1.24*x+.61*row),rise=.031*sin(1.24*end+.61*row)
+          tint(row===3?'pier':row===7?'slab':R()<.64?'stone':'flint')
+          ashlar([[x,q+slump],[end-.021,q+rise],[end-.021,q+.555+rise],[x,q+.555+slump]],
+             -1.141+R(-.047,.042),-1.491-.033*sin(3.071*x+row),.026,.028)
+          x=end
+       }
+    }
+    // The exposed inner cylinder is tied into the adjoining wall below
+    // the walkway. Two diminishing haunches catch the thrust of the span.
+    tint('slab')
+    for(const [v,q,H,reach] of [[.034,5.247,.152,.314],[.03,5.416,.271,.438],
+        [.056,5.71,.227,.395],[.162,5.966,.146,.449],[.134,10.091,.224,.369]]){
+       arc(r-1.239-reach*.5,reach+.153,A+v/r,B-v/r,y+q,y+q+H,22)
+    }
+    for(const U of [.428,L-.428]){
+       // Corbel followed by a short pilaster. All of the return remains
+       // within two units of the wall and below the original promenade.
+       for(const [k,x] of [4.576,5.056,5.41,5.872,6.326,6.941,7.554,8.267,8.95,9.324,9.623,9.847,10.134].entries()){
+          const w=(k===1||k===2||k===3||k>8)?.456:.346
+          const d=[1.487,1.756,1.919,1.894,1.815,1.817,1.801,1.821,1.865,1.951,2.067,2.157,2.027][k]
+          const end=[5.051,5.407,5.857,6.317,6.927,7.542,8.252,8.936,9.319,9.612,9.851,10.122,10.378][k]
+          tint(k===1||k===9?'pier':'stone')
+          ashlar([[U-w,x],[U+w,x],[U+w,end],[U-w,end]],-1.18,-d,.042,.022)
+       }
+    }
+    tint('pier')
+    for(let i=0;i<13;i++){
+       const p=i*PI/13+.002,e=p+PI/13-.004
+       const at=(a,t)=>[L*.5+(3.01+t)*cos(a),6.813+(2.49+t)*sin(a)]
+       ashlar([at(p,0),at(p,.383),at(e,.383),at(e,0)],-1.387,-1.748,.031,.023)
+    }
+    // An old wind rose, visible in fragments behind the lost facing. Its
+    // laurel, hub, cracks and bronze ties all sit on the radius of the
+    // inner drum, so the relief turns away properly in a grazing view.
+    const dial=(a,h)=>[3.727+cos(a)*h,9.323+sin(a)*h]
+    function course(inside,outside,front,back,n,ink,start=0,missing=[]){
+       for(let i=0;i<n;i++){
+          if(missing.includes(i))continue
+          const t=i*PI*2/n+start,e=t+PI*2/n-.009
+          tint(ink[i%ink.length])
+          ashlar([dial(t,inside),dial(t,outside),dial((t+e)*.5,outside),
+            dial(e,outside),dial(e,inside)],
+            front+R(-.018,.014),back,.017,.023)
+       }
+    }
+    course(1.434,1.789,-.816,-1.28,27,['flint','stone','slab','stone','pier'],.042,[2,3,15,19])
+    course(1.61,1.79,-.748,-.883,27,['stone','slab'],.042,[1,2,3,15,16,19])
+    course(1.296,1.46,-.789,-1.183,39,['patina','patina','bronze'],.034,[3,4,5,6,28])
+    // Patinated metal catches light on bevels, not a self-lit clock face.
+    course(.139,1.332,-.919,-1.253,24,['pipe','patina','pipe','pipe'],.003)
+    for(let i=0;i<12;i++){
+       const t=.151+i*PI/6,span=i%3?.997:1.263
+       if(i===2||i===8)continue
+       tint(i%3?'bronze':'oldGold')
+       ashlar([dial(t-.193,.448),dial(t-.143,.799),dial(t,span),dial(t+.143,.799),
+          dial(t+.193,.448),dial(t,.338)],-.714+R(-.026,.033),-.994,.017,.013)
+       tint('patina')
+       ashlar([dial(t,.453),dial(t+.068,.753),dial(t,span-.024),dial(t-.057,.751)],-.684,-.784,.012,.007)
+    }
+    course(.294,.517,-.654,-1.02,15,['bronze','oldGold'],.08)
+    tint('patina')
+    beam(face(3.727,9.323,-.987),face(3.727,9.323,-.593),.316,.309,24)
+    tint('bronze')
+    beam(face(3.727,9.323,-.648),face(3.727,9.323,-.54),.247,.189,16)
+    // A loose tooth on the broken return and pieces of reddish bedding.
+    for(const [x,z,d,J] of [[3.156,7.821,-.873,1],[4.636,7.131,-.607,-1],[2.005,10.25,-.537,1],[5.689,9.147,-.649,-1]]){
+       for(let i=0;i<4;i++){
+          const t=z+i*.133,w=.418+R(-.151,.176),p=x-J*i*.064
+          tint(i===1?'umber':'flint')
+          ashlar([[p-w,t],[p+.11,t],[p+.126,t+.129],[p-w+.018,t+.125]],d+R(-.078,.102),-1.223,.018,.028)
+       }
+    }
+    grow([[5.33,11.366,-1.288,.136],[5.143,10.522,-.918,.122],[4.863,10.418,-.623,.095],
+       [4.554,10.136,-.489,.078],[4.222,10.046,-.507,.058],[4.159,9.739,-.586,.042],
+       [4.363,9.218,-.644,.035],[4.311,8.829,-.581,.027],[4.518,8.459,-.723,.007]])
+    colony(4.892,10.441,-.573,.263,7)
+    colony(3.089,7.982,-.777,.237,6)
  }
  tint()
 }
