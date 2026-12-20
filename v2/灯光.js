@@ -501,7 +501,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    const bosque=cam===walk&&!state.clay&&!hideCrown&&cam.position.y>29.5&&cam.position.y<50&&Math.hypot(cam.position.x,cam.position.z)<37
    motes.visible=bosque&&!state.plain&&!state.isolate
    poolMirror(cam,state,w,h,quick)
-   pick(cam===walk?cam:null)
+   pick(cam===walk?cam:null,live,live&&depthHaze.visible)
    gl.setRenderTarget(target);gl.render(scene,cam)
    pick(null)
    u.groveDepth.value=key.shadow.map?.texture??empty

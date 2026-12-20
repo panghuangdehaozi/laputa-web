@@ -117,15 +117,28 @@ export function workshop(){
  function box(p,w,h,d,a=0){
    put(cached('box',()=>new T.BoxGeometry()),p,a,[w,h,d])
  }
+ // Projection replaces the primitive UVs. Every cap sector in the stock
+ // cylinder uses a separate (but identical) centre. Reuse the first
+ // index on each cap, leaving the hard seam along the rim intact.
+ function turned(f,n){
+    const g=new T.CylinderGeometry(f,1,1,n)
+    const ix=g.index.array
+    for(const {start,count,materialIndex} of g.groups){
+       if(!materialIndex)continue
+       const center=ix[start+2]
+       for(let j=start+5;j<start+count;j+=3)ix[j]=center
+    }
+    return g
+ }
  function cyl(p,rt,rb,h,s=24){
    const f=+(rt/rb).toFixed(5)
-   put(cached('c'+s+':'+f,()=>new T.CylinderGeometry(f,1,1,s)),p,0,[rb,h,rb])
+   put(cached('c'+s+':'+f,()=>turned(f,s)),p,0,[rb,h,rb])
  }
  function beam(x,y,r1,r2=r1,N=8){
    const dir=y.clone().sub(x)
    const q=new T.Quaternion().setFromUnitVectors(U,dir.clone().normalize())
    const f=+(r2/r1).toFixed(3)
-   put(cached('b'+N+':'+f,()=>new T.CylinderGeometry(f,1,1,N)),x.clone().lerp(y,.5),q,[r1,dir.length(),r1])
+   put(cached('b'+N+':'+f,()=>turned(f,N)),x.clone().lerp(y,.5),q,[r1,dir.length(),r1])
  }
  function oval(p,rx,ry,rz,a=0,n=1){
    put(cached('o'+n,()=>{const g=new T.IcosahedronGeometry(1,n);g.deleteAttribute('uv');return mergeVertices(g)}),p,a,[rx,ry,rz])

@@ -129,7 +129,10 @@ function project(mesh){
    const px=Math.abs(d.x),py=Math.abs(d.y),pz=Math.abs(d.z)
    const axis=py>px&&py>pz?1:px>pz?0:2
    for(let m=0;m<3;m++){
-     const id=I[m+i],key=axis*N+id
+     // A supplied unwrap already resolves the seam. Splitting the
+     // same vertex again on the dominant projection axis wastes memory.
+     const id=I[m+i],custom=grain&&Number.isFinite(grain.getX(id))
+     const key=custom?id:axis*N+id
      if(!indexMap[key]){
        const n3=count*3,n2=count*2
        const x=vert.getX(id),y=vert.getY(id),z=vert.getZ(id)
@@ -138,7 +141,7 @@ function project(mesh){
        nor[n3]=nx;nor[n3+1]=ny;nor[n3+2]=nz
        uv[n2]=(axis===0?z:x)*pitch
        uv[n2+1]=(axis===1?z:y)*pitch
-       if(grain&&Number.isFinite(grain.getX(id))){
+       if(custom){
          uv[n2]=grain.getX(id);uv[n2+1]=grain.getY(id)
        }
        col.copy(base)

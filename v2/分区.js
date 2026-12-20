@@ -56,6 +56,67 @@ function parcel(o){
  indices.set(copy)
  return plan
 }
+
+// Match detail to the projected size of the small embellishments. Never
+// drop a primary canopy, wall, trunk or roof with this test. Use each
+// parcel's closest point so the nearest blossoms stay at full detail.
+function range(o){
+ const {surface,source}=o.userData
+ switch(surface){
+   case 'pollen':case 'tuft':return 25
+   case 'twigs':return source==='canopy'?49:33
+   case 'corolla':return 31
+   case 'pad':return 31
+   case 'frond':
+      if(/^(chosenBeds|flowerbeds|gardenWork|garden|inTheJoints|wayside|verge|mossBanks)$/.test(source))return 41
+      if(/^(evergreen|boughs|canopy|wildBark|roots)$/.test(source))return 63
+      return 84
+ }
+ return Infinity
+}
+// Reject a sector only if its entire projection is behind the central
+// drum, or behind the unbroken underside of the garden. Cylinders and
+// planes here are inset from the actual stone. No frame history is used.
+function massing(){
+ let x,y,z,r,nx,nz,enabled=false
+ function update(cam,full){
+    enabled=full
+    if(!full)return
+    x=cam.position.x;y=cam.position.y;z=cam.position.z
+    r=Math.sqrt(x*x+z*z);nx=x/(r||1);nz=z/(r||1)
+ }
+ function behind(box){
+    if(!enabled)return false
+    const l=box.min,h=box.max
+    if((y>31.424&&h.y<31.284)||(y<31.284&&l.y>31.424)){
+       // Extremal squared radius on this convex projection occurs at a
+       // corner. The two horizontal faces are homothetic about the eye.
+       const dy=31.351-y
+       let hidden=true
+       for(let v=0;v<2;v++){
+          const t=dy/((v?l.y:h.y)-y)
+          const u=max(abs(x+t*(l.x-x)),abs(x+t*(h.x-x)))
+          const w=max(abs(z+t*(l.z-z)),abs(z+t*(h.z-z)))
+          if(u*u+w*w>1062.){hidden=false;break}
+       }
+       if(hidden)return true
+    }
+    if(r<29.65||y>=31.35&&l.y>=31.35||y<1.18&&h.y<1.18)return false
+    const a=nx*l.x,b=nx*h.x,c=nz*l.z,d=nz*h.z
+    const near=max(a,b)+max(c,d)
+    if(near>23.94)return false
+    const far=min(a,b)+min(c,d)
+    const lateral=max(abs(min(nz*l.x,nz*h.x)-max(nx*l.z,nx*h.z)),
+       abs(max(nz*l.x,nz*h.x)-min(nx*l.z,nx*h.z)))
+    // Intersect every sightline with the same vertical section of the
+    // opaque cylinder. Clip only when the whole projected box fits.
+    const u=near<-.21?0:near<11.93?12:near<19.9?20:24
+    const back=(r-u)/(r-far),front=(r-u)/(r-near)
+    if((lateral*front)**2+u*u>803.)return false
+    return y+(l.y-y)*(l.y>y?back:front)>1.18&&y+(h.y-y)*(h.y>y?front:back)<31.35
+ }
+ return {update,behind}
+}
 const identity=new T.Matrix4()
 // The walk index addresses triangles by number, so zoning must happen
 // first. Keep the draw intervals in the same order on both sides of the
@@ -75,16 +136,22 @@ export function partitions(gl,object,eye,mirror){
     })):parcel(o)
     if(part){
        if(part[part.length-1].end!==o.geometry.index.count)throw Error('视野索引与模型不符 '+o.name)
+       part.maxRange=range(o)
        parcels.set(o,part)
     }
  }
  const shadowBounds=new T.Frustum()
  let camera=null,reflection=false,nearShadow=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
- function prepare(c){
+ const walls=massing()
+ let limits=false,angular=1
+ function prepare(c,lod=false,fixed=false){
     camera=c;fresh=true
     if(!c)return
     reflection=c===mirror
+    limits=lod&&!reflection
+    walls.update(c,fixed&&!reflection)
+    angular=min(2.75,max(.861,c.projectionMatrix.elements[5]*.515))
     c.updateMatrixWorld()
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
  }
@@ -101,11 +168,14 @@ export function partitions(gl,object,eye,mirror){
     const part=(c===camera||depth)&&!group?parcels.get(o):null
     if(!part)return direct.call(gl,c,s,g,m,o,group)
     const old=g.drawRange,first=old.start,count=old.count
+    const limit=limits&&!depth?part.maxRange*angular:Infinity
     let begin=-1,last=0
     // Very small holes cost less than an additional state change.
     for(let i=0;i<part.length;i++){
        const k=part[i],box=k.b
        if(!depth&&reflection&&box.max.y<32.06||!bounds.intersectsBox(box))continue
+       if(limit!==Infinity&&box.distanceToPoint(c.position)>limit)continue
+       if(!depth&&walls.behind(box))continue
        if(begin===-1)begin=k.begin
        else if(k.begin-last>7611){
           g.setDrawRange(begin,last-begin)
