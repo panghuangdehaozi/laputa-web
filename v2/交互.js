@@ -63,8 +63,9 @@ function takeControl(){
  if(!fitted){notice('鼓翼机正在准备，请稍后再试');return}
  const handingBack=nav.mode==='pilot'&&!wasOnFoot
  if(!handingBack)dissolve()
+ resetMotion()
  if(!wasOnFoot||nav.mode!=='pilot')nav.take(reduce.matches)
- resetMotion();layers(false)
+ layers(false)
  $('hint').classList.remove('active')
  stage.focus({preventScroll:true})
  showMode();winds(true)
@@ -440,8 +441,9 @@ function update(){
  const angles=free?'方位 '+Math.round(((state.az%360)+360)%360)+'° · 俯仰 '+Math.round(state.el)+'°':''
  document.body.classList.toggle('quay-level',index===29||index===37)
  $('caption').textContent=!showScale&&v.scaleStudy?({27:'泊位入口',28:'空港仰视',29:'沿岸石台'}[index]||v.title):v.title
- $('viewIndex').textContent=v.serial+' / '+order.length
- $('section').textContent=free?'自由视角':sections[v.part][0]
+ const sunset=light==='dusk'&&evenings.find(o=>o.i===index)
+ $('viewIndex').textContent=(sunset?sunset.serial:v.serial)+' / '+(order.length+evenings.length)
+ $('section').textContent=free?'自由视角':sunset?'黄昏 · '+sunset.title:sections[v.part][0]
  $('note').textContent=free?angles:showScale===!!v.scaleStudy&&state.hideCrown===!!v.hideCrown?v.note:
    state.hideCrown?'暂时移开树冠与高枝，俯看庭院。':showScale?(state.shipY?'此处显示升入前的舰体参照。':'舰长按 312 米推演。尺标人群共 216 人。'):v.scaleStudy?'空港状态，舰体和临时栈桥已隐藏。':'树冠与高枝已恢复。'
  if(backup)$('note').textContent=({28:'泊位开口按 345 × 105 米预留，参照舰长 312 米。',22:'睡莲与白塔的倒影相映。',11:'移开树冠与高枝后的石路、双池和白塔。'})[index]||v.note
@@ -633,7 +635,9 @@ function arrange(){
        if(BOOK[i])image.src=BOOK[i]
        image.alt=''
        const nm=document.createElement('span'),num=document.createElement('small')
-       num.textContent=views[i].serial
+       const dusk=evenings.find(o=>o.i===i)
+       num.textContent=views[i].serial+(dusk?' / '+dusk.serial:'')
+       if(dusk)b.title='黄昏视图 '+dusk.serial+' · '+dusk.title
        nm.append(num,views[i].title)
        b.append(image,nm);group.appendChild(b)
        b.onclick=()=>{gallery.close();select(i)}

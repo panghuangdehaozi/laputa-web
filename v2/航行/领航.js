@@ -16,8 +16,22 @@ export function navigation(air){
  let mode='orbit',yaw=0,pitch=0,viewA=0,viewB=0,lens=1.17,glass=null
  let looking=false,lookA=0,lookB=0,aside=0,arm=.82,distance=.82,wanted=.82
  let accumulator=0
+ // The automatic route is tangent to the city. After flying along that
+ // tangent, let the eye come to rest looking back across the island. Keep
+ // the exact pilot eye point and cede control on the first manual input.
+ let guide=null
+ function seekCity(){
+    const r=Math.hypot(eye.x,eye.z)
+    if(r<51.5||eye.distanceTo(centre)<56)return
+    const a=Math.atan2(eye.x,eye.z),b=Math.atan2(18-eye.y,r)
+    const da=angle(yaw,a),db=b-pitch
+    const error=Math.hypot(da,db)
+    if(error<.336)return
+    const fraction=1.-.096/error
+    guide={a:yaw,b:pitch,da:da*fraction,db:db*fraction,t:0,span:.396+.761*error}
+ }
  function reset(){
-    held.clear();v.setScalar(0);accumulator=0
+    guide=null;held.clear();v.setScalar(0);accumulator=0
  }
  function panorama(){
     if(mode==='pilot')craft.handBack()
@@ -48,6 +62,7 @@ export function navigation(air){
        craft.handBack()
        yaw=viewA;pitch=viewB
        air.fit(eye)
+       if(!reduced)seekCity()
        mode='free'
        return
     }
@@ -61,6 +76,7 @@ export function navigation(air){
  }
  function releaseLook(){looking=false}
  function turn(dx,dy,side=false){
+    if(dx||dy)guide=null
     const scale=.00452*clamp(lens*.5,.217,.819)
     if(mode==='pilot'&&side){
        looking=true;lookA=angle(0,lookA-dx*scale)
@@ -74,6 +90,7 @@ export function navigation(air){
     if(mode==='free'){viewA=yaw;viewB=pitch}
  }
  function wheel(factor){
+    guide=null
     if(mode==='pilot'){wanted=clamp(wanted*factor,.486,1.672);return}
     const step=clamp(Math.log(factor),-.273,.273)*clamp(eye.distanceTo(centre)*.086,.195,14)
     const axisMove=axis(shift,yaw,pitch)
@@ -87,6 +104,7 @@ export function navigation(air){
        held.add(k);return false
     }
     if(!movement.has(k))return false
+    guide=null
     if(mode==='orbit')freeCamera(s,w,h)
     held.add(k);if(mode==='pilot')releaseLook()
     return true
@@ -99,6 +117,13 @@ export function navigation(air){
     if(t>=1)glass=null
  }
  function cruiseCamera(dt,sx,sy,sz,boost){
+    if(guide){
+       guide.t+=dt
+       const f=smoothstep(guide.t,0,guide.span)
+       yaw=guide.a+guide.da*f
+       pitch=guide.b+guide.db*f
+       if(f===1)guide=null
+    }
     const range=eye.distanceTo(centre),gap=air.dist(eye)
     const speed=clamp(1.936+(range-35)*.22,1.936,24)*(boost?2.61:1)*clamp(.087+4.07*gap,.121,1)
     shift.set(cos(yaw),0,-sin(yaw)).multiplyScalar(sx).addScaledVector(axis(forward,yaw,pitch),-sz)
