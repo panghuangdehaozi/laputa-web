@@ -27,6 +27,9 @@ const cuts=[
   drag:[[.2,2.18,-12,-11,1.24,1],[2.22,9.34,-47,3.5,1.44,1]]},
  {i:23,boy:false,sec:11,sun:56,clock:2,gesture:[.36,8.27],
   drag:[[5.32,10.61,39,-2.7,.91]]},
+ {i:49,start:[32.70515,34.10461,223.8,12.63073],boy:false,sec:19,sun:0,clock:3,sink:15.25,
+  jump:[[.605,1.108]],move:[[.32,1.85,1],[16.06,18.54]],
+  drag:[[1.91,6.02,127,-17,.83],[6.02,9.76,93,5,.91],[9.76,14.69,140,18,1.24],[14.73,18.82,0,-7,1.01]]},
  {i:46,boy:true,sec:32,sun:-33,clock:16,move:[[.4,7.31,1],[7.31,8.61],[28.18,29.57],[29.57,31.63,1]],gesture:[9.13],
   drag:[[0,3.3,0,-8.12,1.38],[5.13,8.32,0,4.2,.99],[9.67,16.64,72,3,1.1],[17.15,24.5,98,-5,1.01],[24.91,28.13,10,-4,.94]]},
  {i:9,flight:true,sec:12,sun:42,clock:9}
@@ -38,7 +41,7 @@ async function init({cut,fps,rate,width}){
  const audio=new OfflineAudioContext(2,sec*rate,rate),sound=study.acoustics(audio)
  const rad=Math.PI/180
  const F=cut.flight?study.navigation():null
- const w=F?null:await R.enter(boy,i,clock)
+ const w=F?null:await R.enter(boy,i,clock,cut.start)
  const beats=[]
  if(F){await scene.outfit();F.take(false)}
  sound.hush(false,0)
@@ -99,9 +102,10 @@ async function init({cut,fps,rate,width}){
     const key=move.find(([a,b])=>a<=t&&t<b)
     const theta=shift-(key?.[3]||0)*rad
     const pressed=jump.some(([a,b])=>a<=t&&t<b)
-    const input=key?{x:Math.sin(theta),y:Math.cos(theta),run:!!key[2]}:{}
+    const input=key?{x:Math.sin(theta),y:Math.cos(theta),run:!!key[2]}:{run:t<cut.sink}
     R.step(dt,{...input,jump:pressed})
     if(w.leap?.stage==='air')event('leap')
+    if(w.leap?.glide>.8)event('glide')
     const v=R.frame(dt,sun,dusk,j===0)
     sound.mix(study.listen(w,R.facing),t)
     state.foot=Math.max(w.measure.error,state.foot)
