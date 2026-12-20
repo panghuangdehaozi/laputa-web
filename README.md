@@ -31,6 +31,7 @@ npm run preview
 
 打开 [本地预览](http://127.0.0.1:4173/)。`npm test` 会先生成 `dist/`，再检查资源、响应头、启动失败回退、两版飞行、接管交接、跨帧率模拟和墙体碰撞。
 
+- `npm run test:city` 分别从单个和多个后台线程生成整座城市，逐组对照几何、颜色、可见范围、花丛位置与可行走地形。
 - `npm run test:browser` 使用本机 Chrome 运行 1080p、桌面缩放和手机竖屏回归。可通过 `CHROME_PATH` 指定浏览器可执行文件。
 - `npm run build` 生成 V2 网页。只发布 `dist/`，通过 HTTP 或 HTTPS 访问。
 - `npm run build:classic` 使用原有 `src/` 重新生成旧网页，输出目录仍然是 `dist/`。再次执行 `npm run build` 切回 V2。

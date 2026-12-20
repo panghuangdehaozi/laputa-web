@@ -9,6 +9,7 @@
     "test": "node --test tools/web.test.cjs",
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
+    "test:city": "node --test tools/geometry.test.cjs",
     "test:browser": "npm run build && node --test tools/preview.test.cjs"
   },
   "dependencies": {

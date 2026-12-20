@@ -1,6 +1,6 @@
 import {v,polar,PI,TAU,D,sin,cos,rng,max,min,lerp} from './造型.js'
 const breaks=[[-2.8,-2.46],[-2.298,-1.9],[-1.3,-.92],[1.54,1.78],[.248,.5]]
-const piers=[]
+export const piers=[]
 // The five remnants of the aqueduct's old balustrade rest on the same masonry
 // line. Fallen voussoirs, surviving caps and small bronze water gauges alternate.
 export function coping(W){
@@ -94,7 +94,7 @@ export function coping(W){
          for(let m of [0,4])put(W.raw(rows[m].flatMap(p=>p.toArray()),[0,1,2,0,2,3,0,3,4]))
        }
      }
-     piers.push({q,a0,pos,intact,H,ord,k})
+     piers.push({a0,pos,intact,H,ord,k})
    }
  }
  W.tint()
@@ -102,7 +102,8 @@ export function coping(W){
 
 export function aqueductFern(S,heightAt){
  const owner='chosenBeds',R=rng(7100114)
- for(let {q,a0,pos,intact,H,ord,k} of piers){
+ for(let {a0,pos,intact,H,ord,k} of piers){
+   const q=(r,az,y)=>polar(r,az,y+32,pos.x,pos.z)
    const bias=a0+PI+(ord%2?1:-1)*(intact?.739:.332)
    for(let m=0;m<(intact?9:6);m++){
      const angle=bias+R(-.52,.44)

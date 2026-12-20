@@ -20,7 +20,11 @@ import {quayLights} from './泊岸.js'
 import {pendent} from './悬根.js'
 import {windfalls} from './落叶.js'
 import {land} from './鼓翼机.js'
-import {gardens} from './花境.js'
+import {gardens,nectar} from './花境.js'
+import {ferns} from './长阶.js'
+import {cracks} from './庭院.js'
+import {piers} from './泉垣.js'
+import {origins} from './星廊.js'
 import {sentinel} from './园丁.js'
 import {lilies} from './睡莲.js'
 import {koi} from './锦鲤.js'
@@ -61,9 +65,18 @@ export function grow(kind){
  const obj=new T.Group()
  if(kind==='dwellings')obj.userData=dwellings(obj,lots)
  else if(kind==='waters'){
-    waters(obj)
-    obj.userData.stop=obj.children.length
-    land(obj)
+    // The pools, the terrace and the small garden beds share a height
+    // field. Build them here while the main worker lays out the streets.
+    const w=workshop()
+    terrace(w);highTurf(w)
+    const court=w.finish()
+    const end=court.children.length
+    waters(court)
+    sentinel(court);gardens(court)
+    land(court)
+    court.userData={end,ferns:ferns.splice(0),cracks:cracks.splice(0),
+       piers:piers.splice(0),origins:origins.splice(0),nectar:nectar.splice(0)}
+    return court
  }else throw Error('Unexpected region '+kind)
  return obj
 }
@@ -83,8 +96,8 @@ export function* construct(parallel=false,deferPaint=false){
  flowers.fronts=fronts
  waterways(w)
  yield [50,'架设泊位']
- terrace(w)
- highTurf(w)
+ const streetsEnd=ferns.length
+ if(!parallel){terrace(w);highTurf(w)}
  yield [58,'托起树冠']
  if(!parallel)oldTree(w)
  details(w,runners.scrub)
@@ -105,7 +118,18 @@ export function* construct(parallel=false,deferPaint=false){
     const junction=obj.children.findIndex(o=>o.userData.source==='gardenWork')
     if(junction<0||!leaves.length||!wood.length)throw Error('Could not place the canopy')
     const rest=obj.children.slice(junction)
-    obj.add(...wood,...rest,...supply.dwellings.children)
+    const court=supply.waters
+    const anchors=court.userData
+    obj.add(...court.children.slice(0,anchors.end),...wood,...rest,...supply.dwellings.children)
+    // Structured cloning strips vector methods. Rebind just the two ends
+    // of each crack and preserve the order of the street and garden joints.
+    const vector=p=>new T.Vector3().copy(p)
+    ferns.splice(streetsEnd,0,...anchors.ferns.map(([p,a,s])=>[vector(p),a,s]))
+    cracks.length=piers.length=origins.length=nectar.length=0
+    origins.push(...anchors.origins)
+    for(const [a,b,age] of anchors.cracks)cracks.push([vector(a),vector(b),age])
+    piers.push(...anchors.piers)
+    nectar.push(...anchors.nectar)
     planting=supply.dwellings.userData
     for(const rows of [planting.beds,planting.trails]){
       for(const row of rows)row[0]=new T.Vector3().copy(row[0])
@@ -113,12 +137,8 @@ export function* construct(parallel=false,deferPaint=false){
  }else planting=dwellings(obj,lots)
  plant(obj,runners,planting,flowers,cliff,leaves)
  yield [79,'绘制光影']
- if(supply)obj.add(...supply.waters.children.slice(0,supply.waters.userData.stop))
- else waters(obj)
- sentinel(obj)
- gardens(obj)
  if(supply)obj.add(...supply.waters.children)
- else land(obj)
+ else{waters(obj);sentinel(obj);gardens(obj);land(obj)}
  cushions(obj)
  windfalls(obj)
  if(!deferPaint)pigment(obj)

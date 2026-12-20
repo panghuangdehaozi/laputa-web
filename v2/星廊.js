@@ -4,7 +4,7 @@ import {v,polar,PI,TAU,D,sin,cos,rng,max,min,lerp} from './造型.js'
 // Sight ports on two different azimuths. The absence of a central bay is
 // deliberate. On the solstices the cloud line is visible through the ring.
 const axis=polar(1,2.94,.71).normalize(),center=v(-30.95,32.428,1.5)
-const origins=[]
+export const origins=[]
 // The weighted bead on the equatorial ring is a point of interest at
 // eye level. Use its actual bearing for attention and the striking train.
 export const sidereal=t=>-.093*t+.0023*sin(12.56637*t)
@@ -49,7 +49,7 @@ export function sightPorts(W,P){
      tint(pat);cyl(p(0,.217),.162,.149,.013,18)
      if(h<.3){
        tint(body);cyl(p(.041,.317),.124,.143,.129,8)
-       origins.push({p,a,h:.352,d:.152,j,site:wing})
+       origins.push({O,a,h:.352,d:.152,j,site:wing})
        continue
      }
      tint(body)
@@ -70,7 +70,7 @@ export function sightPorts(W,P){
          tint(k%2?'paver':'stone')
          box(p(0,h-.012+R(0,.045)).add(polar(.068,th,0)),.087,.098,.081,th)
        }
-       origins.push({p,a,h:h+.038,d:.112,j,site:wing})
+       origins.push({O,a,h:h+.038,d:.112,j,site:wing})
        continue
      }
      tint('slab')
@@ -112,7 +112,7 @@ export function sightPorts(W,P){
        tint(i%2?'oldGold':'inlay')
        put(W.raw([tile(.058,t,.023),tile(.022,t-.64,.023),tile(.022,t+.64,.023),tile(.004,t,.037)].flatMap(p=>p.toArray()),[0,1,3,0,3,2,1,2,3]))
      }
-     origins.push({p,a,h:h+.478,d:.201,j,site:wing})
+     origins.push({O,a,h:h+.478,d:.201,j,site:wing})
    }
    for(let j=0;j<n;j++){
      const stub=j===n-1
@@ -168,14 +168,14 @@ export function sightPorts(W,P){
 
 export function runners(S){
  const R=rng(78904),owner='chosenBeds'
- for(let {p,a,h,d,j,site} of origins){
+ for(let {O,a,h,d,j,site} of origins){
+   const base=v(O.x,O.y+h,O.z)
    const lush=site&&j===1||!site&&j===0||h<1.5
    const n=lush?15:6
    for(let k=0;k<n;k++){
      const branch=k/n*2-.81
      const off=branch*d*1.36
      const az=a+PI
-     const base=p(0,h)
      const at=(u,t,r)=>base.clone().add(polar(u,a+PI/2,t)).add(polar(r,az,0))
      const len=R(.205,lush?1.279:.606)*min(1,h*.901)
      const hue=[0x6b9937,0x397d43,0x91b945,0x4e812d,0x89a454][k%5]

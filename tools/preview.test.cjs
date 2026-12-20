@@ -15,7 +15,7 @@ async function inspect(profile,check){
     const p=await browser.newPage(profile),issues=[]
     const origin='http://127.0.0.1:'+http.address().port
     p.on('pageerror',e=>issues.push(e.message))
-    p.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(0,500))})
+    p.on('console',m=>{if(m.type()==='error'||m.text().includes('建模线程已切换到兼容模式'))issues.push(m.text().slice(0,500))})
     p.on('response',r=>{if(r.status()>=400)issues.push(r.status()+' '+r.url())})
     p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))issues.push('external request')})
     await p.addInitScript(()=>{
