@@ -1,3 +1,4 @@
+import {navigation} from './航行/领航.js'
 import {fromLift} from './云梯.js'
 import {riverAngle} from './旧渡.js'
 import {prospect} from './西台.js'
@@ -8,6 +9,7 @@ import {motionInput} from './旅人/行走.js'
 import {framing} from './取景.js'
 import {views,order,sections,evenings} from './机位.js'
 
+const web=typeof PAGES!=='undefined'&&PAGES?window.voyage:null
 const $=id=>document.getElementById(id)
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 const bright=()=>Math.min(2.2,window.devicePixelRatio||1)
@@ -24,6 +26,67 @@ const gesture=new Map()
 const gallery=$('gallery'),guide=$('guide'),panel=$('panel')
 const step=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 
+
+let nav=null,fitted=false,shimmer=0,orientTime=0
+const inSky=()=>nav&&nav.mode!=='orbit'
+function resetMotion(){controls.reset();nav?.reset();gesture.clear()}
+function showMode(){
+ const pilot=nav?.mode==='pilot'
+ const label=pilot?'交回巡航':'接管鼓翼机'
+ $('helm').title=label+'  G'
+ $('helm').setAttribute('aria-label',label+'，按 G')
+ $('helm').setAttribute('aria-pressed',String(pilot))
+ document.body.dataset.camera=hiking?'walk':nav?.mode||'orbit'
+ if(!inSky()||hiking)return
+ $('viewIndex').textContent=pilot?'G':'W A S D'
+ $('section').textContent=pilot?'巴鲁 · 希达':'自由视角'
+ $('caption').textContent=pilot?'双人鼓翼机':'云上漫游'
+ $('note').textContent=pilot?'左键转向　右键环顾　按 G 交回巡航':'Q 下降　E 上升　Shift 加速　R 回到全景'
+ stage.setAttribute('aria-label',$('caption').textContent+'。'+$('note').textContent)
+ document.title=$('caption').textContent+' · 拉普达'
+}
+function dissolve(){
+ if(reduce.matches)return
+ const screen=$('dissolve')
+ screen.getAnimations().forEach(a=>a.cancel())
+ clearTimeout(shimmer)
+ screen.width=stage.width;screen.height=stage.height
+ screen.getContext('2d').drawImage(stage,0,0)
+ screen.hidden=false
+ screen.animate([{opacity:1},{opacity:0}],{duration:380,easing:'ease-in-out',fill:'both'})
+ shimmer=setTimeout(()=>{screen.hidden=true;screen.width=screen.height=1},430)
+}
+function takeControl(){
+ if(!nav||backup||headingOut)return
+ const wasOnFoot=hiking
+ if(hiking)leave()
+ if(!fitted){notice('鼓翼机正在准备，请稍后再试');return}
+ const handingBack=nav.mode==='pilot'&&!wasOnFoot
+ if(!handingBack)dissolve()
+ if(!wasOnFoot||nav.mode!=='pilot')nav.take(reduce.matches)
+ resetMotion();layers(false)
+ $('hint').classList.remove('active')
+ stage.focus({preventScroll:true})
+ showMode();winds(true)
+ notice(handingBack?'已交回巡航　·　自由视角':'已接管鼓翼机　·　按 G 交回巡航',1800)
+}
+function moveInAir(e){
+ if(!nav||hiking||headingOut||backup)return false
+ const before=nav.mode
+ if(!nav.key(e,state,innerWidth,innerHeight))return false
+ if(before!==nav.mode){
+    layers(false);$('hint').classList.remove('active');showMode()
+ }
+ if(!running)winds(true)
+ return true
+}
+function shiftInAir(dt){
+ if(!nav)return
+ nav.advance(dt)
+ if(!inSky()&&mobile()&&index===9&&!reduce.matches&&!gesture.size&&elapsed-orientTime>3){
+    state.az+=dt*2.69*clamp((elapsed-orientTime-3)*.5,0,1)
+ }
+}
 
 // Keep the album camera, light, layers and free framing intact while roaming.
 let onFoot=false,hiking=false,headingOut=false,boy=false,changeToken=0,party=0,oldWind=false
@@ -138,7 +201,7 @@ function readyShoes(){
 async function join(){
  if(!model||backup||headingOut||hiking)return
  const run=++party
- headingOut=true
+ headingOut=true;nav?.reset()
  $('hint').classList.remove('active')
  settingOut()
  $('walk').disabled=true
@@ -149,7 +212,7 @@ async function join(){
  try{
     const actor=await model.travel.enter(boy,index,elapsed,null,state.scaleStudy)
     if(run!==party||backup||!actor)return
-    headingOut=false;hiking=true
+    headingOut=false;hiking=true;showMode()
     $('wandering').hidden=false
     document.body.classList.add('walking')
     toggleClean(false)
@@ -247,7 +310,7 @@ function isClean(){return document.body.classList.contains('hidden')}
 
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 let dt=0
-let running=!mobile()&&!reduce.matches,elapsed=0,then=0,raf=0
+let running=(!mobile()||!!web)&&!reduce.matches,elapsed=0,then=0,raf=0
 function signal(){
  const button=$('wind')
  const title=hiking?(running?'暂停漫游':'继续漫游'):(running?'暂停风与水':'播放风与水')
@@ -258,15 +321,17 @@ function signal(){
 }
 function tick(now){
  raf=0
- if(backup||!running||!model||document.hidden)return
+ if(backup||!running||!model||document.hidden||web&&document.body.classList.contains('boot'))return
  if(!headingOut&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!$('photo').disabled){
     const step=then?now-then:0
-    if(!then||hiking||step>=14.1){
+    if(!then||step>0){
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
+       if(!hiking)shiftInAir(dt)
        if(hiking){controls.poll(model.travel,dt);ears.advance(model.travel);map.record(model.travel.hero);area()}
        then=now
        draw(dt,null)
+       if(web)web.tick(dt,elapsed,hiking,model.camera,nav)
     }
  }else then=0
  if(!backup&&running)raf=requestAnimationFrame(tick)
@@ -293,7 +358,10 @@ function draw(dTime=0,size=null){
      const view=model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged)
      framingChanged=false
      model.draw({...view,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
-   }else model.draw({...state,time:elapsed,live:running&&!size},w,h,false)
+   }else{
+     const view=nav&&(fitted||inSky())?nav.frame(state,w,h):state
+     model.draw({...view,time:elapsed,live:running&&!size},w,h,false)
+   }
  }catch(e){
    console.error(e)
    failover()
@@ -307,6 +375,7 @@ function request(){
  ticket=requestAnimationFrame(()=>{ticket=0;draw()})
 }
 function fill(number,text){
+ if(web){web.progress(54+45*number/100,text);return}
  $('percent').textContent=Math.round(number)+'%'
  $('step').textContent=text
  $('line').style.width=number+'%'
@@ -321,7 +390,9 @@ function fallbackImage(){
 }
 function failover(){
  if(backup)return
- backup=true;leave()
+ backup=true;leave();nav=null
+ if(web){cancelAnimationFrame(raf);web.fail('三维画面未能启动，请检查浏览器的 WebGL 2 和硬件加速。');return}
+ $('helm').hidden=true;$('flightGuide').hidden=true
  $('walk').hidden=true;$('walkGuide').hidden=true
  cancelAnimationFrame(raf);raf=0
  stage.hidden=true
@@ -347,7 +418,7 @@ function update(){
  const angles=free?'方位 '+Math.round(((state.az%360)+360)%360)+'° · 俯仰 '+Math.round(state.el)+'°':''
  document.body.classList.toggle('quay-level',index===29||index===37)
  $('caption').textContent=!showScale&&v.scaleStudy?({27:'泊位入口',28:'空港仰视',29:'沿岸石台'}[index]||v.title):v.title
- $('number').textContent=v.serial+' / '+order.length
+ $('viewIndex').textContent=v.serial+' / '+order.length
  $('section').textContent=free?'自由视角':sections[v.part][0]
  $('note').textContent=free?angles:showScale===!!v.scaleStudy&&state.hideCrown===!!v.hideCrown?v.note:
    state.hideCrown?'暂时移开树冠与高枝，俯看庭院。':showScale?(state.shipY?'此处显示升入前的舰体参照。':'舰长按 312 米推演。尺标人群共 216 人。'):v.scaleStudy?'空港状态，舰体和临时栈桥已隐藏。':'树冠与高枝已恢复。'
@@ -364,9 +435,11 @@ function update(){
  for(const id of lighting)$(id).setAttribute('aria-pressed',String(light===id))
  for(const b of $('contents').querySelectorAll('button[data-index]'))b.setAttribute('aria-current',String(+b.dataset.index===index))
  document.body.classList.toggle('flat',state.plain)
+ showMode()
 }
 function select(i,restore=false){
- leave()
+ leave();nav?.panorama();orientTime=elapsed
+ $('notice').hidden=true
  free=false;layers(false)
  if(views[i])index=i
  const scene=views[index]
@@ -380,7 +453,7 @@ function select(i,restore=false){
       if(!dockCameras.includes(index))state.scaleStudy=previous.scaleStudy
     }
  }else fallbackImage()
- if(!restore&&location.protocol!=='file:'){
+ if(!web&&!restore&&location.protocol!=='file:'){
    const url=new URL(location.href);url.searchParams.set('view',index)
    try{history.replaceState(null,'',url)}catch{}
  }
@@ -425,6 +498,7 @@ function adjust(){
 }
 function zoomButton(f){
  if(hiking){model.travel.lens(f);if(!running){framingChanged=true;request()};return}
+ if(inSky()){nav.wheel(f);if(!running)winds(true);return}
  setZoom(f);adjust()
 }
 function pan(dx,dy){
@@ -443,7 +517,9 @@ function attachMotion(){
    if(e.button>2)return
    layers(false);$('hint').classList.remove('active')
    stage.setPointerCapture(e.pointerId)
-   gesture.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey})
+   orientTime=elapsed
+   if(inSky()&&e.button===0)nav.releaseLook()
+   gesture.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey,right:e.button===2})
    if(gesture.size===1){down={x:e.clientX,y:e.clientY};hasMoved=false}
    else hasMoved=true
  })
@@ -459,6 +535,13 @@ function attachMotion(){
       else orbitWhileWalking(dx,dy)
       return
    }
+   orientTime=elapsed
+   if(inSky()){
+      if(gesture.size===2)zoomButton(before/separation())
+      else nav.turn(dx,dy,a.right)
+      if(!running)winds(true)
+      return
+   }
    if(gesture.size===2){
      const [p,q]=gesture.values()
      setZoom(before/separation(),(p.x+q.x)/2,(p.y+q.y)/2)
@@ -472,6 +555,7 @@ function attachMotion(){
  })
  function release(e){
    if(!gesture.delete(e.pointerId))return
+   orientTime=elapsed
    if(!gesture.size){
       if(isClean()&&!hasMoved&&e.type==='pointerup')toggleClean(false)
    }
@@ -482,7 +566,8 @@ function attachMotion(){
    if(e.ctrlKey&&e.deltaMode===1)return
    e.preventDefault()
    const factor=Math.exp(clamp(e.deltaY*(e.deltaMode?32:1)*.00105,-.48,.48))
-   if(hiking)return zoomButton(factor)
+   orientTime=elapsed
+   if(hiking||inSky())return zoomButton(factor)
    setZoom(factor,e.clientX,e.clientY)
    adjust()
  },{passive:false})
@@ -506,7 +591,7 @@ function arrange(){
    groups.scrollTop=block.offsetTop-groups.offsetTop-12
    mark(i)
  }
- for(const [j,[label,ids]] of sections.entries()){
+ if(!web)for(const [j,[label,ids]] of sections.entries()){
     const button=document.createElement('button')
     button.setAttribute('aria-label',label)
     const short=['云海','环城','巨树','花园','街巷','船坞','比例','云梯','泉池']
@@ -549,7 +634,7 @@ function arrange(){
  }
  outside(gallery);outside(guide);outside(map.dialog)
  $('book').onclick=()=>{
-   layers(false);controls.reset();gallery.showModal()
+   layers(false);resetMotion();gallery.showModal()
    scrollTo(views[index].part)
    requestAnimationFrame(()=>{
      const current=groups.querySelector('[aria-current=true]')
@@ -558,7 +643,7 @@ function arrange(){
    })
  }
  $('closeBook').onclick=()=>gallery.close()
- $('help').onclick=()=>{layers(false);controls.reset();guide.showModal();guide.scrollTop=hiking?$('walkGuide').offsetTop-21:0}
+ $('help').onclick=()=>{layers(false);resetMotion();guide.showModal();guide.scrollTop=!web&&hiking?$('walkGuide').offsetTop-21:0}
  $('closeGuide').onclick=()=>guide.close()
 }
 function save(){
@@ -584,12 +669,28 @@ function save(){
  }catch(e){notice('保存失败，请尝试缩小窗口后重试')}
  finally{$('photo').disabled=false;request()}
 }
+let theme
+function music(){
+ if(web){web.sound.toggle();return}
+ if(typeof MUSIC==='undefined'||!MUSIC)return
+ if(!theme){
+    theme=new Audio(MUSIC)
+    theme.volume=.44;theme.loop=true
+    document.addEventListener('visibilitychange',()=>{
+       if(document.hidden){theme.wasPlaying=!theme.paused;theme.pause()}
+       else if(theme.wasPlaying)theme.play().catch(()=>{})
+    })
+ }
+ if(theme.paused)theme.play().then(()=>notice('《伴随着你》 · 钢琴与弦乐改编')).catch(()=>notice('当前浏览器无法播放音乐'))
+ else{theme.pause();notice('音乐已关闭')}
+}
 function keys(){
  $('map').onclick=()=>{
     if(!hiking||backup)return
     controls.reset();map.show(model.travel,identity(boy),lastPlace)
  }
  $('cancelEntry').onclick=leave
+ $('helm').onclick=takeControl
  $('walk').onclick=join
  $('walk').onpointerenter=$('walk').onfocus=readyShoes
  $('return').onclick=leave
@@ -605,7 +706,7 @@ function keys(){
  $('scale').onclick=()=>toggle('scale')
  $('visit').onclick=()=>{scalePreference=true;select(28)}
  $('hide').onclick=()=>toggleClean(true)
- $('retry').onclick=()=>{const url=new URL(location.href);url.searchParams.set('view',index);url.searchParams.set('light',light);if(url.href===location.href)location.reload();else location.replace(url.href)}
+ $('retryModel').onclick=()=>{const url=new URL(location.href);url.searchParams.set('view',index);url.searchParams.set('light',light);if(url.href===location.href)location.reload();else location.replace(url.href)}
  $('photo').onclick=save
  $('listen').onclick=async()=>{
     if(!hiking||backup)return
@@ -620,9 +721,11 @@ function keys(){
  const observeAudio=new MutationObserver(hush)
  for(let d of [gallery,guide,map.dialog])observeAudio.observe(d,{attributes:true,attributeFilter:['open']})
  window.addEventListener('pagehide',()=>{ears.close();speaker()})
- $('wind').onclick=()=>{controls.reset();winds(!running)}
+ $('wind').onclick=()=>{resetMotion();winds(!running)}
  signal()
- document.addEventListener('visibilitychange',()=>{if(!backup)winds(running)})
+ window.addEventListener('blur',resetMotion)
+ window.addEventListener('keyup',e=>nav?.up(e))
+ document.addEventListener('visibilitychange',()=>{resetMotion();if(!backup)winds(running)})
  reduce.addEventListener('change',e=>{if(e.matches)winds(false)})
  for(let id of lighting)$(id).onclick=()=>changeLight(id)
  $('full').hidden=!document.fullscreenEnabled
@@ -638,7 +741,7 @@ function keys(){
    btn.setAttribute('aria-label',btn.title);request()
  })
  window.addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented)return
+   if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.body.classList.contains('boot'))return
    const k=e.key.toLowerCase()
    if(map.dialog.open)return
     if(gallery.open||guide.open){
@@ -652,18 +755,22 @@ function keys(){
       else if(hiking||headingOut)leave()
       return
    }
-   if(k==='p'&&!backup&&!e.repeat){if(hiking||headingOut)leave();else join()}
+   if(k==='m'&&!e.repeat)music()
+   else if(k==='g'&&!backup&&!e.repeat)takeControl()
+   else if(k==='p'&&!backup&&!e.repeat){if(hiking||headingOut)leave();else join()}
    else if(hiking&&k==='l'&&!e.repeat)$('map').click()
    else if(hiking&&k==='b'&&!e.repeat)$('listen').click()
    else if(hiking&&k==='t'){if(!e.repeat)ride()}
    else if(hiking&&controls.down(e)){}
+   else if(k==='r'&&!e.repeat)select(9)
+   else if(moveInAir(e)){}
    else if(k===' '&&!backup){
       // Space is a jump input. Outside a walk it must never stop the scene.
       if(e.target.closest?.('button')&&e.target!==$('wind')&&e.target.matches(':focus-visible'))return
    }
-   else if(k==='arrowleft')advance(-1)
-   else if(k==='arrowright')advance(1)
-   else if(k==='v')$('book').click()
+   else if(!web&&k==='arrowleft')advance(-1)
+   else if(!web&&k==='arrowright')advance(1)
+   else if(!web&&k==='v')$('book').click()
    else if(k==='h'&&!e.repeat)$('help').click()
    else if(k==='i'&&!e.repeat)toggleClean(!isClean())
    else if(k==='f')$('full').click()
@@ -690,16 +797,29 @@ export function start(p){
 }
 export async function reveal(studio){
  model=studio
- attachMotion()
+ nav=navigation(model.air())
+ if(!mobile()||matchMedia('(any-pointer:fine)').matches){
+    fill(96,'准备双人鼓翼机')
+    try{await model.outfit();fitted=true}
+    catch(e){if(web)throw e;console.warn('座舱装配失败',e)}
+ }else{
+    $('helm').hidden=true
+    $('flightGuide').hidden=true
+ }
  draw()
  if(backup)return
  fill(100,'云海就绪')
  await step()
+ if(web){
+    await new Promise(resolve=>web.ready(web.sound.start,resolve))
+    if(backup)return
+ }
+ attachMotion()
  document.body.classList.remove('boot')
  winds(running)
  if(onFoot){onFoot=false;await join();return}
  if(!mobile()&&(navigator.deviceMemory??8)>=6)setTimeout(readyShoes,1276)
- if(!mobile()&&innerWidth>1080&&index===9){
+ if(!mobile()&&innerWidth>1080&&index===9&&document.body.dataset.camera==='orbit'){
    $('hint').classList.add('active')
    setTimeout(()=>$('hint').classList.remove('active'),4200)
  }

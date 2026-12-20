@@ -299,8 +299,7 @@ export async function weather(data){
  if(!globalThis.DecompressionStream)return null
  const set={}
  await Promise.all(Object.entries(data).map(async([id,code])=>{
-    const str=atob(code),packed=new Uint8Array(str.length)
-    for(let i=0;i<packed.length;i++)packed[i]=str.charCodeAt(i)
+    const packed=typeof code==='string'?Uint8Array.from(atob(code),v=>v.charCodeAt(0)):code
     const plain=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
     const src=new Uint8Array(await new Response(plain).arrayBuffer())
     const n=src.length/2,raw=new Uint8Array(src.length)

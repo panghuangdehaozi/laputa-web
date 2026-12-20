@@ -111,5 +111,5 @@ export function partitions(gl,object,eye,mirror){
        g.setDrawRange(first,count)
     }
  }
- return prepare
+ return Object.assign(prepare,{parcels})
 }

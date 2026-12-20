@@ -4,7 +4,8 @@ import {lighter,seam} from './轻装.js'
 import {player,tailor} from './players.js'
 
 function assemble(boy){
- const light=Uint8Array.from(atob(LOOMS[+boy]),c=>c.charCodeAt(0))
+ const cloth=LOOMS[+boy]
+ const light=typeof cloth==='string'?Uint8Array.from(atob(cloth),c=>c.charCodeAt(0)):cloth
  const same=()=>lighter(tailor(boy),light)
  if(typeof Worker==='undefined')return Promise.resolve().then(same)
  return new Promise((resolve,reject)=>{

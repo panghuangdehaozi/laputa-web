@@ -55,31 +55,9 @@ function secure(n){
  }
 }
 
-export function assembleVehicle(packet,TEX,env){
- const {parts,joints}=packet
- const n={},nodes=[],root=new T.Group()
- root.name='双人鼓翼机'
- root.scale.setScalar(.1)
- const raw=new Float32Array(joints.length*16)
- const matrices=new T.DataTexture(raw,4,joints.length,T.RGBAFormat,T.FloatType)
- for(let j of joints){
-    const o=new T.Object3D()
-    n[j.name]=o;o.position.set(...j.pt);nodes.push(o)
-    if(j.parent!==-1)n[j.parent].add(o)
- }
- secure(n)
- for(let {surface,a,b,color,joint,uv,index,limit} of parts){
-    const g=new T.BufferGeometry()
-    for(let [name,x,size] of [['position',a,3],['normal',b,3],['color',color,3],['uv',uv,2],['joint',joint,1]])
-       g.setAttribute(name,new T.BufferAttribute(x,size,name==='color'))
-    g.setIndex(new T.BufferAttribute(index,1))
-    const o=new T.Mesh(g)
-    o.name='cruise_'+surface;o.userData={surface,source:'airframe',painted:true,limit}
-    o.frustumCulled=false;o.receiveShadow=true
-    root.add(o)
- }
- pigment(root,true);painter(root,TEX,env)
- for(let o of root.children){
+// The tiny geometry used while compiling and the finished craft must
+// request the same program before the first frame.
+export function linkRig(o,matrices=null){
     const mat=o.material,base=mat.onBeforeCompile
     mat.customProgramCacheKey=()=> 'laputa-vehicle'
     mat.onBeforeCompile=shader=>{
@@ -107,7 +85,33 @@ export function assembleVehicle(packet,TEX,env){
          .replace('washes(p.xz*vec2(8.116,8.372)+vec2(.682,-.58)*p.y*5.46)','washes(vSkin.xz*vec2(.8116,.8372)+vec2(.682,-.58)*vSkin.y*.546)')
          .replace('washes((p.xy+vec2(.435,-.814)*p.z)*54.381)','washes((vSkin.xy+vec2(.435,-.814)*vSkin.z)*5.4381)')
     }
+}
+
+export function assembleVehicle(packet,TEX,env){
+ const {parts,joints}=packet
+ const n={},nodes=[],root=new T.Group()
+ root.name='双人鼓翼机'
+ root.scale.setScalar(.1)
+ const raw=new Float32Array(joints.length*16)
+ const matrices=new T.DataTexture(raw,4,joints.length,T.RGBAFormat,T.FloatType)
+ for(let j of joints){
+    const o=new T.Object3D()
+    n[j.name]=o;o.position.set(...j.pt);nodes.push(o)
+    if(j.parent!==-1)n[j.parent].add(o)
  }
+ secure(n)
+ for(let {surface,a,b,color,joint,uv,index,limit} of parts){
+    const g=new T.BufferGeometry()
+    for(let [name,x,size] of [['position',a,3],['normal',b,3],['color',color,3],['uv',uv,2],['joint',joint,1]])
+       g.setAttribute(name,new T.BufferAttribute(x,size,name==='color'))
+    g.setIndex(new T.BufferAttribute(index,1))
+    const o=new T.Mesh(g)
+    o.name='cruise_'+surface;o.userData={surface,source:'airframe',painted:true,limit}
+    o.frustumCulled=false;o.receiveShadow=true
+    root.add(o)
+ }
+ pigment(root,true);painter(root,TEX,env)
+ for(let o of root.children)linkRig(o,matrices)
  function pose(state,distance){
     const {phase,power,steer,control,fold}=state
     root.position.copy(state.at)

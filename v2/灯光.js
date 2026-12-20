@@ -15,6 +15,7 @@ import {atmosphere} from './天风.js'
 import {sward} from './草叶.js'
 import {shoal} from './锦鲤.js'
 import {streamPaint} from './瀑布.js'
+import {airspace} from './航行/空域.js'
 import {framing,reframe} from './取景.js'
 import {comparison} from './尺度.js'
 import {painter} from './绘制.js'
@@ -389,7 +390,9 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
  const mesh=new T.Mesh(new T.PlaneGeometry(2,2),sh)
  mesh.frustumCulled=false;quad.add(mesh)
  const center=v(0,17,0)
- let anchorStudy
+ let anchorStudy,skyway
+ function air(){return skyway??=airspace(object,pick.parcels)}
+ let currentCamera=ortho
  let oldX=-1,oldY=-1,last='-'
  function draw(state,w,h,quick=false){
    state=reframe(state,w,h)
@@ -399,7 +402,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    }
    const extent=span*framing(state,w,h)
    const width=extent*Math.max(1,w/h),height=extent*Math.max(1,h/w)
-   const cam=state.distance?walk:ortho
+   const cam=currentCamera=state.distance?walk:ortho
    u.persp.value=state.distance?1:0
    if(state.distance){
       walk.fov=2*Math.atan(height/(2*state.distance))/D
@@ -465,6 +468,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
         m.position.y=ship?dy:0
      }
    }
+   skyway?.layers(withScale?anchorStudy:null,withScale?(state.shipY||0):0,!!hideCrown)
    const signature=[+live,+quick,+hideCrown,+hideWall,hour,state.sun??0,+withScale,state.shipY||0,state.traveller?.ferry?.ride?'rise':state.traveller?.ferry?.height>10?'landing':'lower'].join()
    const changed=signature!==last
    if(changed){
@@ -492,5 +496,5 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    }
    gl.setRenderTarget(null);gl.render(quad,lens)
  }
- return {draw,gl,wardrobe,object,outfit,travel:routesIn(object,wardrobe)}
+ return {draw,gl,wardrobe,object,outfit,air,get camera(){return currentCamera},travel:routesIn(object,wardrobe)}
 }

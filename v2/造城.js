@@ -1,3 +1,4 @@
+import {linkRig} from './航行/载具.js'
 import {nectar} from './花境.js'
 import * as T from 'three'
 import {pigment} from './材质.js'
@@ -96,13 +97,16 @@ export function prepare(gl,tex){
  gl.render(scene,eye)
  const g=new T.BoxGeometry(),a=new T.Group()
  scene.add(a)
- for(let surface of ['wall','spray']){
+ const surfaces=['wall','spray']
+ if(!matchMedia('(pointer:coarse)').matches)surfaces.push('vessel')
+ for(let surface of surfaces){
     const o=new T.Mesh(g)
     o.receiveShadow=o.castShadow=true
     o.userData={surface,foliage:surface==='spray'}
     a.add(o)
  }
  pigment(a,true);painter(a,{...tex,plan:tex.field},{})
+ if(surfaces.length>2)linkRig(a.children[2])
  return gl.compileAsync(scene,eye).then(()=>{
    gl.setRenderTarget(null)
    return ()=>{

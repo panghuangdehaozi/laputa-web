@@ -145,13 +145,65 @@ varying vec3 portraitAxis;
 varying float padForce;
 varying vec3 eye;
 uniform mat4 toLocal;
+// Both riders share local coordinates with the hinged pan. Stationary
+// benches still use their separate flat support surface below.
+vec3 seatContact(vec3 p){
+ if(fitPart<.5||(fitPart>3.5&&fitPart<5.5)||padSeat.w<=0.)return p;
+ vec3 q=p;
+ float y=q.y-padSeat.x;
+ float z=q.z-padSeat.y;
+ float x=abs(q.x);
+ if(fitPart<1.5){
+    // A padded seat is a unilateral contact constraint. The cloth can
+    // squash against it or roll over the edge but the cushion cannot pull.
+    // Superelliptic top sewn to the actual rounded edge of the upholstery.
+    vec2 r=abs(vec2(x,z+.03024))/vec2(.21336,.15036);
+    vec2 profile=pow(min(r,vec2(2.)),vec2(3.89105));
+    float level=profile.x+profile.y;
+    float lip=.06384*padSeat.z*(1.-pow(max(.173,1.-.969*level),.257))-.00024;
+    lip-=.00345*(1.-smoothstep(.081,.402,abs(level-.751)));
+    float contact=(1.-smoothstep(1.042,1.768,level))*smoothstep(-.182,-.097,y);
+    float d=y+lip;
+    q.y+=contact*.5*(sqrt(d*d+.000006)-d)*(1.-smoothstep(.012,.08,y));
+ }else if(fitPart<2.5||fitPart>5.5){
+    // The plaits slide up the rounded rear cushion at low air speeds.
+    vec2 centre=vec2(.235,.392);
+    vec2 r=vec2(-z,y)-centre;
+    vec2 expand=vec2(.099,.047);
+    float v=length(r/expand);
+    vec2 push=r/(.0001+v);
+    float weight=(1.-smoothstep(.141,.212,x))*.5*(1.-v+sqrt((v-1.)*(v-1.)+.00013));
+    q.yz+=vec2(push.y,-push.x)*weight;
+ }else if(fitPart<3.5){
+    // The canvas compresses against the seat, leaving the two rigid
+    // rings and their stitched returns above it on the bag frame.
+    if(y>=.117)return p;
+    float hem=1.-smoothstep(.072,.117,y);
+    float edge=padSeat.y-.109;
+    float h=edge-q.z;
+    q.z+=hem*.46*(h+sqrt(h*h+.00012))*(1.-smoothstep(.16,.235,x));
+    // The gusset unfolds under its own weight, then flattens against the
+    // cushion. The lower piping and thread follow the same pressure field.
+    vec2 r=pow(min(vec2(2.),abs(vec2(x,q.z-padSeat.y+.03024))/vec2(.21336,.15036)),vec2(3.89105));
+    float load=1.-smoothstep(.014,.087,y);
+    float level=r.x+r.y;
+    float lip=.06384*padSeat.z*(1.-pow(max(.231,1.-.965*level),.257))-.00104;
+    lip-=.00331*(1.-smoothstep(.114,.412,abs(level-.75)));
+    float d=y+lip-.0181*load;
+    q.y+=hem*smoothstep(.118,.153,x)*(1.-smoothstep(.92,1.5,level))*(.5*(sqrt(d*d+.000024)-d)-.0181*load);
+ }
+ return mix(p,q,padSeat.w);
+}
 void main(){
  mat4 m=bone();
  place=(m*vec4(flex(position),1.)).xyz;
  rest=400.*vec3(position.xy+selvage,position.z);
  portraitAxis=m[0].xyz;
  padForce=0.;
- if(padSeat.w>.001&&(abs(fitPart-1.)<.1||abs(fitPart-3.)<.1)){
+ if(padSeat.x>.05&&padSeat.w>.001){
+    place=seatContact(place);
+    padForce=padSeat.w*(1.-smoothstep(.001,.028,abs(place.y-padSeat.x)));
+ }else if(padSeat.w>.001&&(abs(fitPart-1.)<.1||abs(fitPart-3.)<.1)){
     float contact=1.-smoothstep(padSeat.z-.025,padSeat.z+.012,place.z);
     float floorY=padSeat.y;
     float cushion=contact*padSeat.w*smoothstep(.296,.364,place.y);
@@ -202,14 +254,14 @@ float townLight(vec3 p){
    vec4 ok;
    for(int j=0;j<4;j++){
       vec2 uv=(b+vec2(mod(float(j),2.),float(j/2))+.5)/dim;
-      float datum=dot(texture2D(district,uv),vec4(.99609375,.00389099,.000015198,.0000000596));
+      float datum=dot(textureLod(district,uv,0.),vec4(.99609375,.00389099,.000015198,.0000000596));
       ok[j]=step(sh.z-.000006,datum);
    }
    return mix(mix(ok.x,ok.y,f.x),mix(ok.z,ok.w,f.x),f.y);
 }
 float castShadow(vec3 p){
    vec3 uv=(ownShade*vec4(p,1.)).xyz;
-   float v=texture2D(castInk,uv.xy).r;
+   float v=textureLod(castInk,uv.xy,0.).r;
    float occ=smoothstep(.0,.00189,uv.z-v);
    return (.32+.68*townLight(p))*(1.-.86*occ);
 }

@@ -44,6 +44,7 @@
 <canvas id="model" tabindex="0" role="img" aria-label="可旋转的拉普达整城外观模型"></canvas>
 <img id="fallback" hidden alt="拉普达定帧">
 </main>
+<canvas id="dissolve" width="1" height="1" hidden aria-hidden="true"></canvas>
 <div class="hud">
 <header>
 <button type="button" id="home" title="回到云海初见" aria-label="回到云海初见"><svg class="seal" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
@@ -59,6 +60,7 @@
 <button id="plain" type="button" title="素幕" aria-label="素幕" class=""><svg class="icon" aria-hidden="true"><use href="#i-plain"/></svg><span>素幕</span></button>
 </div>
 <div class="tools">
+<button id="helm" type="button" aria-label="接管鼓翼机，按 G" title="接管鼓翼机  G" aria-pressed="false"><svg class="icon" viewBox="0 0 28 28" aria-hidden="true"><path d="M13 12C8 6 3.2 5 2.3 7.4s3.6 6.5 9.1 6.8m3.6-2.2c5-6 9.8-7 10.7-4.6s-3.6 6.5-9.1 6.8M11 15c-3.9-.3-8 2-7.5 4.1S9 21.2 12 17m5-2c3.9-.3 8 2 7.5 4.1s-5.5 2.1-8.5-2M14 10c-2.4 0-3.2 5.8 0 13 3.2-7.2 2.4-13 0-13Z"/><circle cx="14" cy="7.4" r="2.2"/></svg></button>
 <button id="listen" title="开启环境声  B" type="button" aria-pressed="false" aria-label="开启环境声"><svg class="icon" aria-hidden="true"><use href="#i-mute"/></svg></button>
 <button id="wind" type="button" aria-pressed="false" title="播放风与水" aria-label="播放风与水"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
 <button id="photo" type="button" title="保存无界面画面" aria-label="保存无界面画面" class=""><svg class="icon" aria-hidden="true"><use href="#i-cam"/></svg></button>
@@ -78,7 +80,7 @@
 </aside>
 <footer>
 <section id="legend" aria-live="polite">
-<div class="meta"><span id="number"></span><i></i><span id="section"></span></div>
+<div class="meta"><span id="viewIndex"></span><i></i><span id="section"></span></div>
 <h1 id="caption"></h1><p id="note"></p>
 </section>
 <div class="controls">
@@ -109,8 +111,8 @@
  <button id="jump" type="button" aria-label="跳跃，长按跳高"><svg viewBox="0 0 24 24" class="icon" aria-hidden="true"><path d="M4 20h16M6 10l6-6 6 6M12 4v12" stroke="currentColor" fill="none" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg><span>跳跃</span></button>
  <button id="dash" type="button" aria-label="切换走路和跑步" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-dash"/></svg><span>跑步</span></button>
 </section>
-<div id="hint"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg><span id="tips">拖动旋转　滚轮缩放　右键平移</span></div>
-<div id="warn" hidden>当前显示离线定帧 <button id="retry">重试 3D</button></div>
+<div id="hint"><svg class="icon" aria-hidden="true"><use href="#i-pointer"/></svg><span id="tips">拖动环顾　G 驾驶　P 漫游</span></div>
+<div id="warn" hidden>当前显示离线定帧 <button id="retryModel">重试 3D</button></div>
 <section id="panel" hidden aria-label="图层设置">
 <div class="bar"><h2>模型图层</h2><button id="dismiss" type="button" title="关闭图层设置" aria-label="关闭图层设置" class=""><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
 <button id="crown" role="switch" aria-checked="true"><span>树冠与高枝</span><i></i></button>
@@ -168,7 +170,14 @@
 <dt>切换视角</dt><dd><kbd>←</kbd>　<kbd>→</kbd>　图录 <kbd>V</kbd></dd>
 <dt>操作指南</dt><dd><kbd>H</kbd>　打开或收起</dd>
 <dt>隐藏界面</dt><dd><kbd>I</kbd>　轻点画面恢复</dd>
+<dt>音乐</dt><dd><kbd>M</kbd>　《伴随着你》钢琴与弦乐改编</dd>
 <dt>全屏</dt><dd><kbd>F</kbd></dd>
+</dl>
+<dl id="flightGuide">
+<dt>自由视角</dt><dd>按 <kbd>WASD</kbd> 离开环绕视角，拖动画面转向，<kbd>R</kbd> 回到全景。</dd>
+<dt>双人飞行</dt><dd><kbd>G</kbd>　接管鼓翼机，再按一次交回巡航。巴鲁驾驶，希达坐后排。</dd>
+<dt>转向</dt><dd>左键拖动转向，右键拖动环顾。滚轮调节跟随距离。</dd>
+<dt>移动</dt><dd><kbd>WASD</kbd> 移动，<kbd>Q</kbd> 下降，<kbd>E</kbd> 上升，按住 <kbd>Shift</kbd> 加速。</dd>
 </dl>
 <dl id="walkGuide">
 <dt>入城漫游</dt><dd><kbd>P</kbd>　从当前景点附近出发</dd>
@@ -179,12 +188,12 @@
 <dt>旅途小憩</dt><dd>走近长椅或踏上西门云梯，点提示或按 <kbd>T</kbd> 坐下、起身或搭乘云梯。</dd>
 <dt>环境声</dt><dd><kbd>B</kbd>　开关脚步、风、水与鸟鸣，默认关闭。</dd>
 <dt>换人</dt><dd><kbd>C</kbd>　在希达与巴鲁之间切换</dd>
-<dt>退出漫游</dt><dd><kbd>Esc</kbd>　返回出发前的机位</dd>
+<dt>退出漫游</dt><dd><kbd>P</kbd> 或 <kbd>Esc</kbd>　返回出发前的机位</dd>
 </dl>
 <p id="modeGuide">点击左上角的城徽返回整城。「模型图层」可以暂时移开树冠，或加入战舰和人群对照尺度。</p>
 <a class="link" href="00_外观图录.html" id="archive">打开高清图录 <svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></a>
 </dialog>
-<section id="loading" role="status">
+<section id="studyLoading" role="status">
 <div class="front">
 <div class="imprint"><svg class="seal" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
 <path d="M32 12C39 23 45 28 51 32L32 57 13 32C19 28 25 23 32 12Z"/>
@@ -195,7 +204,7 @@
 <h2>拉普达</h2>
 <p>LAPUTA</p></div>
 <div class="journey">
-<div class="track"><b id="line"></b></div>
+<div class="studyTrack"><b id="line"></b></div>
 <div class="progress"><span id="step">展开图卷</span><output id="percent">0%</output></div></div>
 </div>
 </section>

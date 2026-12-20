@@ -1,4 +1,6 @@
 import {listen,acoustics} from './旅人/耳畔.js'
+import {navigation} from './航行/领航.js'
+import {prefabricate} from './航行/载具.js'
 import {weather} from './天风.js'
 import {firstPlatform} from './旅人/随行.js'
 import {cutCloth} from './旅人/同行者.js'
@@ -10,16 +12,16 @@ import {views} from './机位.js'
 import {start,fill,reveal,failover,step} from './交互.js'
 
 const canvas=document.getElementById('model')
-const params=new URLSearchParams(location.search)
-const hi=params.has('capture')
-async function run(){
+const online=typeof PAGES!=='undefined'&&PAGES
+const params=new URLSearchParams(online?'':location.search)
+const hi=!online&&params.has('capture')
+export async function run(){
  if(!hi){
     start(params)
     fill(6,'展开图卷')
     await step()
     if(!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:true}))return failover()
  }
- const sky=weather(WEATHER)
  let sequence=6
  const report=(percent,title)=>{
    if(hi||percent<sequence)return
@@ -30,8 +32,16 @@ async function run(){
  const boy=params.get('walk')==='pazu'
  const platform=warm?firstPlatform(Number(params.get('view'))||9):null
  const building=threaded?assemble(report,platform):null
- if(warm)cutCloth(boy)
+ if(online)await window.voyage.assets
+ const sky=weather(WEATHER)
+ if(warm){
+    cutCloth(boy).catch(()=>{})
+    if(!matchMedia('(pointer:coarse)').matches){
+       cutCloth(!boy).catch(()=>{});prefabricate().catch(()=>{})
+    }
+ }
  const tex=await palettes(IMAGES,p=>report(7+29*p,'调配色彩'))
+ if(online)for(const url of Object.values(IMAGES))URL.revokeObjectURL(url)
  report(39,'砌筑城垣')
  const gl=renderer(canvas)
  const ready=hi?null:prepare(gl,tex)
@@ -44,7 +54,7 @@ async function run(){
  if(!hi){report(94,'点亮云海');await step()}
  if(hi){
    const info=group.children.map(o=>({name:o.name,faces:o.geometry.index.count/3}))
-   window.study={info,views,scene,listen,acoustics,
+   window.study={info,views,scene,listen,acoustics,navigation:()=>navigation(scene.air()),
    render(i,size=1300,over={}){
      const s={...views[i],...over}
      scene.draw(s,size,over.height||size)
@@ -52,7 +62,7 @@ async function run(){
    }}
  }else{await reveal(scene);clear?.()}
 }
-run().catch(e=>{
+if(!online)run().catch(e=>{
  window.failed=e.message
  console.error(e.stack)
  if(!hi)failover()

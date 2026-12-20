@@ -1,5 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),{join}=path
-const locations=[path.join(__dirname,'node_modules'),path.resolve(__dirname,"../../.studio/node_modules")]
+const locations=[path.join(__dirname,'node_modules'),path.join(__dirname,'../node_modules'),path.resolve(__dirname,"../../.studio/node_modules")]
 const get=id=>require(require.resolve(id,{paths:locations}))
 const esbuild=get('esbuild'),sharp=get('sharp')
 const src=f=>join(__dirname,f)
@@ -41,7 +41,9 @@ async function build(){
  const looms=['A','B'].map(id=>fs.readFileSync(src('旅人/'+id+'.ao')).toString('base64'))
  const js='const LOOMS='+JSON.stringify(looms)+',WARDROBE='+JSON.stringify(bundle('旅人/裁衣线程.js'))+';\nconst AIRFRAME='+JSON.stringify(bundle('航行/装配线程.js'))+',WORKSHOP='+JSON.stringify(bundle('造城线程.js'))+';\n'+bundle('展台.js')
  const lic=fs.readFileSync(path.resolve(path.dirname(require.resolve('three',{paths:locations})),"../LICENSE"),'utf8')
- const file=html.replace('/*ENTRY*/',()=>('const WEATHER='+JSON.stringify(weather)+',BOOK='+JSON.stringify(book)+',IMAGES='+JSON.stringify(data)+';\n'+js.split('</script').join('<\\/script'))).replace('<!--LICENSE-->',()=>'<!--'+lic+'-->')
+ const musicPath=[out('media/theme.mp3'),src('素材/theme.mp3')].find(f=>fs.existsSync(f))
+ const theme=musicPath?'data:audio/mpeg;base64,'+fs.readFileSync(musicPath).toString('base64'):''
+ const file=html.replace('/*ENTRY*/',()=>('const MUSIC='+JSON.stringify(theme)+',WEATHER='+JSON.stringify(weather)+',BOOK='+JSON.stringify(book)+',IMAGES='+JSON.stringify(data)+';\n'+js.split('</script').join('<\\/script'))).replace('<!--LICENSE-->',()=>'<!--'+lic+'-->')
  fs.writeFileSync(out('00_拉普达外观.html'),file)
  console.log('Built HTML',Math.round(Buffer.byteLength(file)/1024),'KiB')
  if(process.argv.includes('--mesh')){

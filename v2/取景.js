@@ -27,6 +27,7 @@ export function reframe(state,w,h){
 }
 export function framing(state,w,h){
  const i=state.i,aspect=w/h
+ if(state.airborne)return Math.min(1,aspect)
  if(state.traveller)return Math.min(1,aspect)*(1+.157*blend(aspect))
  if(i===18)return Math.min(1.69,Math.max(1,1.737/Math.max(1,aspect)))
  if([12,27,28].includes(i)){
