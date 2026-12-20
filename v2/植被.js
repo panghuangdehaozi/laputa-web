@@ -370,7 +370,7 @@ function bed(root){
  const pinna=[[0,0,0,.592],[.314,-.064,.009,.747],[.513,0,.039,1.074],
     [.388,.072,.007,.825],[.651,-.059,.002,.899],[.724,.055,-.014,.978],[1,0,-.039,1.233]]
  function frond(owner,p,n,length,az,light,hue){
-    if((owner==='chosenBeds'&&p.x>7&&p.x<11&&p.z>16.73&&p.z<19.2)||(owner==='wildBark'||owner==='roots')&&p.y<34.12&&length>.035||owner==='windowBox'||owner==='neighbourhood')
+    if((owner==='chosenBeds'&&p.x>7&&p.x<11&&p.z>16.73&&p.z<19.2)||(owner==='wildBark'||owner==='roots')&&p.y<35.81&&length>.035||owner==='windowBox'||owner==='neighbourhood')
        return fern(owner,p,n,length,az,light,hue)
     const B=chunk(owner,'frond')
     const dir=polar(.71,az,.21).addScaledVector(n,.84).normalize()

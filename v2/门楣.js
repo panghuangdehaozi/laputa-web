@@ -1,5 +1,16 @@
 import * as T from 'three'
 import {v,polar,rng,TAU,D,sin,cos,PI,min,max} from './造型.js'
+// A bracket springing from the curved wall, cut back underneath the lip.
+function corbel(){
+ const shape=new T.Shape()
+ shape.moveTo(-.061,-.157)
+ for(const [u,h] of [[.037,-.147],[.042,-.131],[.031,-.11],[.041,-.072],[.077,-.027],[.109,-.018],[.105,.004],[.143,.011],[.142,.061],[.086,.091],[-.061,.087]])
+    shape.lineTo(u,h)
+ shape.closePath()
+ const g=new T.ExtrudeGeometry(shape,{depth:.124,bevelEnabled:false})
+ return g.translate(0,0,-.062).rotateY(-PI*.5)
+}
+let bracket
 export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot){
  const {box,put,cyl,lathe,beam,tint}=W
  const R=rng(Math.floor(x*1061+z*716))
@@ -10,7 +21,10 @@ export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot){
  if(style!==3)for(let k=0;k<2*n;k++){
     const a=axis+k*PI/n
     if(!visible(a)||R()<.073)continue
-    box(near(.034,a,top-.504),.131,.23,.19,a)
+    // The two western buttress roots have carried away the stretch
+    // above the blocked window. The first intact bracket sits outside each fork.
+    if(slot===18&&k>=14&&k<=18)continue
+    put(bracket??=corbel(),near(0,a,top-.504),a)
  }
  W.tint('bronze')
  lathe(v(x,top,z),[[r*.943,-.24],[r*1.047,-.213],[r*1.052,-.146],[r*1.029,-.114]],42)

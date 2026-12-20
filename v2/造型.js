@@ -172,6 +172,9 @@ export function workshop(){
    return mesh
  }
  function sweep(points,radii,n=10,segments=0,ridges=0,ground=null){
+   const mature=part.owner==='roots'&&part.pigment==='bark'&&!ground&&n>=8&&Math.max(...radii)>.182
+   const seed=points[0].x*.419+points[0].z*.471
+   if(mature)n=max(n,Math.max(...radii)>.57?32:21)
    const path=new T.CatmullRomCurve3(points)
    const steps=segments||max(6,points.length*3),rows=[],trace=[],profile=[]
    for(let i=0;i<=steps;i++){
@@ -188,7 +191,15 @@ export function workshop(){
      const r=lerp(profile[j],profile[j+1],at-j),p=ground?line.getPoint(at/steps):trace[i]
      const row=[]
      for(let k=0;k<n;k++){
-       const a=TAU*k/n,b=r*(1+ridges*(.7*sin(5*a+t*5)+.3*sin(9*a+t*4)))
+       const a=TAU*k/n
+       let b=r*(1+ridges*(.7*sin(5*a+t*5)+.3*sin(9*a+t*4)))
+       if(mature){
+          const lobe=sin(a*3.+seed+t*7.21)
+          const hollow=.5+.5*cos(7*a+seed+.676*cos(t*8.27+a)+t*5.16)
+          const swell=sin(a*2.0-seed+t*9.76)*.067+.037*lobe
+          const ridge=.144*hollow**4-.054+.017*cos(11.*a+seed-3.71*t)
+          b+=r*(swell+ridge)
+       }
        row.push(p.clone().addScaledVector(frames.normals[i],cos(a)*b).addScaledVector(frames.binormals[i],sin(a)*b))
      }
      rows.push(row)
@@ -203,17 +214,34 @@ export function workshop(){
    const geo=skin(rows.map(row=>[...row,row[0]]),false,false)
    const tint=[],len=line.getLength(),radius=Math.max(...radii),repeat=Math.max(1,Math.ceil(TAU*radius/5.69))
    const nn=geo.attributes.normal
+   // Keep the seam at an integer turn. On a bend, the outside has a
+   // longer way to travel than the inside. Integrate that difference
+   // along each ridge, fading out old turns to avoid accumulating twist.
+   const bend=mature?new Float32Array(n):null
    let grain=0
    for(let i=0;i<=steps;i++){
      const a=i*(n+1),b=a+n,t=i/steps
      const join=v().fromBufferAttribute(nn,a).add(v().fromBufferAttribute(nn,b)).normalize()
      nn.setXYZ(a,join.x,join.y,join.z);nn.setXYZ(b,join.x,join.y,join.z)
-     // Integrate local circumference so bark can turn onto the thinner
-     // roots without stretching into a set of parallel lines.
-     if(i>0)grain+=len/steps/Math.max(1.71,Math.min(5.34,TAU*.5*(profile[i]+profile[i-1])/repeat))
+     if(i>0){
+        const pitch=max(mature?.865:1.71,min(5.34,PI*(profile[i]+profile[i-1])/repeat))
+        const d=len/steps
+        grain+=d/pitch
+        if(mature){
+           const decay=Math.exp(-d/(pitch*.49))
+           for(let k=0;k<n;k++){
+              const arc=rows[i][k].distanceTo(rows[i-1][k])
+              bend[k]=max(-.253,min(.253,bend[k]*decay+.834*(arc-d)/pitch))
+           }
+        }
+     }
      for(let k=0;k<=n;k++){
         const angle=k/n,d=grain
-        tint.push(repeat*angle+.061*sin(d*5.11)+.041*d,d+.047*sin(angle*TAU*3+t*5.46))
+        if(mature){
+           const p=k%n
+           const dv=.509*bend[p]+.2455*(bend[(p+1)%n]+bend[(p+n-1)%n])
+           tint.push(repeat*angle+.026*sin(d*4.047+seed)+.031*d,d+dv+.019*sin(angle*TAU*3+t*5.46))
+        }else tint.push(repeat*angle+.061*sin(d*5.11)+.041*d,d+.047*sin(angle*TAU*3+t*5.46))
      }
    }
    geo.setAttribute('grainMap',new T.Float32BufferAttribute(tint,2))

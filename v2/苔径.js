@@ -29,7 +29,18 @@ export function epiphytes(root,S,sample,doorstep){
           const along=U.clone().multiplyScalar(cos(a)).addScaledVector(V,sin(a))
           const across=V.clone().multiplyScalar(cos(a)).addScaledVector(U,-sin(a))
           const q=p.clone().addScaledVector(across,R(-.137,.155)*sz).addScaledVector(n,-.042*sz)
-          S.patch(part,'spray',Math.floor(R(0,16)),q,along.multiplyScalar(l),across.multiplyScalar(l*.836),n,l*(.693-.294*near),hue,R(.757,1.194),3,2,k%2!==0,0,.761)
+    // At walking distance grow directly out of a bark fissure. The
+          // thin end is rooted in the surface even where the wall shows through.
+          const tile=Math.floor(R(0,16)),sun=R(.757,1.194)
+          if(!upper&&(y<35.81||y<37.19&&(x<-20.6||x>7&&z>6.))&&l>.041){
+             const toe=p.clone().addScaledVector(n,-.024*l)
+             const bend=toe.clone().addScaledVector(n,.257*l).addScaledVector(along,l*.172)
+             const tip=bend.clone().addScaledVector(n,.312*l).addScaledVector(across,l*.181)
+             S.tendril(part,[toe,bend,tip],l*.041)
+             S.frond(part,toe,n,l*.647,A+a+.697,sun*.887,hue)
+             S.frond(part,bend,n,l*.744,A+a-.668,sun,hue)
+             if(l>.171)S.frond(part,tip,n,l*.584,A-a+.437,sun*1.1,hue)
+          }else S.patch(part,'spray',tile,q,along.multiplyScalar(l),across.multiplyScalar(l*.836),n,l*(.693-.294*near),hue,sun,3,2,k%2!==0,0,.761)
        }
        if(n.y>.189&&F()<.196&&vel>.411){
           const H=F(.113,.331)*(1.-.639*near)
@@ -62,14 +73,18 @@ export function epiphytes(root,S,sample,doorstep){
        }
     })
  }
- // Root fissures on the west face are sheltered by the roof. Each leaf
+ // Root fissures below the domes are sheltered by the roof. Each leaf
  // unrolls along a bent rachis, with the last pinnae meeting over its tip.
  // Re-project each old guide onto the new folded root. Several of these
  // herbs grow on a buttress that can move as the western apron is edited.
  const bark=root.getObjectByName('roots').geometry
  const P=bark.attributes.position,N=bark.attributes.normal
  const anchors=[]
- for(let i=0;i<P.count;i++)if(P.getX(i)<-21.69&&P.getY(i)>31.9&&P.getY(i)<38.3&&P.getZ(i)>-3.84&&P.getZ(i)<1.7)anchors.push(i)
+ for(let i=0;i<P.count;i++){
+    const x=P.getX(i),y=P.getY(i),z=P.getZ(i)
+    if(y<=31.9||y>=38.3)continue
+    if(x<-21.69&&z>-3.84&&z<1.7||x>8.8&&x<11.35&&z>6.75&&z<10.91)anchors.push(i)
+ }
  function rootAt(p,n){
     let best=8,id=-1
     for(let j of anchors){
@@ -85,7 +100,12 @@ export function epiphytes(root,S,sample,doorstep){
     [-23.306,34.446,-.651,.169,-2.11,5,2],[-22.766,33.759,-2.846,.287,-1.662,4,2],
     [-23.101,36.188,-1.773,.537,-1.891,7,0],[-21.754,36.419,.636,.276,-1.271,5,1],
     [-23.373,35.42,-.985,.219,-1.093,8,2],[-22.725,37.247,.542,.433,-1.342,7,1],
-    [-24.142,32.801,.025,.21,-1.616,4,0]]){
+    [-24.142,32.801,.025,.21,-1.616,4,0],
+    [-22.919,34.77,-1.469,.207,-1.734,6,2],[-22.914,35.49,-1.17,.264,-1.497,5,1],
+    [10.49,34.92,9.737,.318,1.244,4,1],[10.37,35.432,9.24,.368,1.417,6,0],
+    [10.552,33.41,10.258,.181,1.173,6,2],[10.42,35.43,8.47,.256,1.443,5,1],
+    [10.135,35.151,7.56,.268,1.091,7,2],[9.784,34.216,7.579,.299,.611,5,1],
+    [9.603,32.796,7.786,.327,.872,6,0],[10.117,34.653,9.491,.107,2.27,3,0]]){
     const N=polar(1,az,0),base=rootAt(v(x,y,z),N),ram=base.clone().addScaledVector(N,-.038)
     for(let j=0;j<n;j++){
        const a=az+2.414*j,sp=W(.31,1.07),hue=[0x78ab35,0xb8ce38,0x739f27,0x86c34e,0x419358,0x61ad44][W(0,6)|0]
