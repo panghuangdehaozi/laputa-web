@@ -994,15 +994,17 @@ function fitCrown(root){
  const box=new T.Box3()
  for(const o of sprigs)if(o.userData.source!=='boughs')box.union(o.geometry.boundingBox)
  const c=box.getCenter(v()),s=box.getSize(v())
- const X=54/s.x,Y=(62.5-45.)/(box.max.y-45.),Z=40.26/s.z
+ const X=54/s.x,Y=(62.5-46.146)/(box.max.y-45.),Z=46.28/s.z
  for(const o of sprigs){
     const {position:P,normal:N}=o.geometry.attributes
     const branch=o.userData.source==='boughs'
     const n=v()
     for(let i=0;i<P.count;i++){
        const x=P.getX(i),y=P.getY(i),z=P.getZ(i)
-       const q=branch?clamp((y-40.)/5.):1.
-       P.setXYZ(i,lerp(x,(x-c.x)*X-2.65,q),lerp(y,(y-45.)*Y+45.,q),lerp(z,(z-c.z)*Z-5.3,q))
+       // Transform the low branch tips with their leaves. Only the neck
+       // inside the old trunk is stationary.
+       const q=branch?clamp(max((y-39.36)/5.,((x+2.65)**2+(z+5.3)**2-15.)/102.)):1.
+       P.setXYZ(i,lerp(x,(x-c.x)*X-2.65,q),lerp(y,(y-45.)*Y+46.146,q),lerp(z,(z-c.z)*Z-5.3,q))
        n.set(N.getX(i)/lerp(1,X,q),N.getY(i)/lerp(1,Y,q),N.getZ(i)/lerp(1,Z,q)).normalize()
        N.setXYZ(i,n.x,n.y,n.z)
     }
