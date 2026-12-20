@@ -281,19 +281,20 @@ function waveHello(p,t,gain,w){
    const bend=arc(t,.116,.997,2.796,3.771)*gain
    const beat=arc(t,.883,1.263,2.292,2.626)
    const body=ori(n.waist)
-   const swing=beat*sin(t*9.148-2.343)
-   const trail=beat*sin(t*9.148-2.977)
-   const moving=beat*cos(t*9.148-2.343)
+   const phase=(t-1.146)*(p.m.boy?8.826:8.119)+.157*sin(4.528*t)
+   const swing=beat*sin(phase)
+   const trail=beat*sin(phase-.591)
+   const moving=beat*cos(phase)
    a.position.y+=.015*raise
-   const target=loc(a).add(V(-.152+.046*swing,.111+.008*moving,.153+.022*trail).applyQuaternion(body))
+   const target=loc(a).add(V(-.231+.034*swing,.125+.011*moving,.099+.017*trail).applyQuaternion(body))
    const rest=[a,e,h].map(b=>b.quaternion.clone())
-   const up=V(.382*trail-.127,1,.157+.096*moving).normalize()
+   const up=V(.296*trail-.123,1,.143+.073*moving).normalize()
    const y=up.clone().negate()
    const z=V(.16,.155,1).cross(y).normalize()
    const x=y.clone().cross(z)
    const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
    q.premultiply(body)
-   arm(p,-1,target,q,.024,V(-.66,-1,-.279).applyQuaternion(body))
+   arm(p,-1,target,q,.024,V(-.837,-1,-.296).applyQuaternion(body))
    const twist=new T.Quaternion(0,h.quaternion.y,0,h.quaternion.w).normalize()
    const roll=new T.Quaternion().slerp(twist,.691)
    e.quaternion.multiply(roll)
@@ -569,7 +570,7 @@ export function perform(w){
     n.waist.rotation.y+=.112*j.lead-.336*j.bank
  }
  const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
- p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
+ p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.wave?.039:w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
     .214*sin(1.377*pace)+1.87*headTilt+.17*r-(boy?1.143*study:1.137+.217*admire)*reach,0,.732+.122*breath-.27*r+.244*gesture+.209*reach)
  p.life.set(.039+.13*gesture+.16*reach+.059*tug+.074*breath+.45*w.fatigue+.128*r,.162+.633*gesture+.556*reach+.49*admire*keepsake-.31*r-.332*tug+.073*sin(1.317*pace),.018+.07*w.fatigue,.116+.052*sin(2.973*t))
  for(const [i,s] of both.entries()){
@@ -591,8 +592,8 @@ export function perform(w){
       wrist.rotation.x+=.077*press-.029*huff*breath
   }
  if(!w.keepsake&&(gesture>.00001||w.hat>.073&&w.hat<4.116&&w.settle>.001)){
-    if(boy||w.horizon)capHold(p,w.hat,w.settle,!boy)
-    else if(w.wave)waveHello(p,w.hat,w.settle,w)
+    if(w.wave)waveHello(p,w.hat,w.settle,w)
+    else if(boy||w.horizon)capHold(p,w.hat,w.settle,!boy)
     else petal(p,w.hat,w.settle)
  }
  leapArms(w,n)

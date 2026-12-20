@@ -240,19 +240,32 @@ async function motion(browser){
          const a=await R.enter(who,id)
          // Aim at a physical stopping point. A faster runner reaches it sooner.
          const [brake,stop]=id===34?[6.78,8.373]:[2.438,3.671]
-         let wave=0,offer=0
+         let wave=0,offer=0,replied=0
+         const hand=[]
          for(let j=0;j<540;j++){
             const q=pose(a,{y:a.distance<stop?1:0,run:a.distance<brake})
             const visitor=a.greeting
             if(visitor){
                if(a.wave&&a.settle>0)wave=Math.max(wave,a.hat)
                offer=Math.max(offer,visitor.offer)
+               if(visitor.reply>.738)replied++
+               if(a.wave&&a.settle>.9&&a.hat>1.263&&a.hat<2.296){
+                  const bones=a.actor.link
+                  // A raised, moving hand outside the head silhouette, not a
+                  // hand resting on the brim. Measure in shoulder widths.
+                  const at=name=>bones[name].matrixWorld.elements
+                  const width=Math.abs(at('arm1')[12]-at('arm-1')[12])
+                  const side=(at('arm-1')[12]-at('hand-1')[12])/width
+                  const rise=(at('hand-1')[13]-at('arm-1')[13])/width
+                  if(side>.236&&rise>.057)hand.push(side)
+               }
                check(Math.abs(visitor.boot[1]-visitor.boot[0])<.697,'Keeper overextended')
             }
             if(j%61===0)scene.draw(q,640,360,false)
          }
          check(wave>2.43&&offer>.7&&a.greeting.steps>=2,'Missed greeting '+[id,a.distance,wave,offer,a.greeting?.steps])
-         data.greetings.push([who,id,a.greeting.steps])
+         check(replied>24&&hand.length>36&&Math.max(...hand)-Math.min(...hand)>.064,'Unclear wave and reply '+[who,id,replied,hand.length,Math.min(...hand),Math.max(...hand)])
+          data.greetings.push([who,id,a.greeting.steps,hand.length,replied])
       }
    }
    // A side-on walk can hide a bowed knee. Exercise the same street

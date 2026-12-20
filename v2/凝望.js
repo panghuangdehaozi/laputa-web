@@ -11,6 +11,8 @@ const sCurve=t=>(t=clamp(t,0,1),t*t*t*(10+t*(6*t-15)))
 const smooth=(x,l,h)=>smoothstep(x,l,h)
 const {min,max,sqrt}=Math
 const feet=[-1,1]
+const offerFlex=[-.219,-.198,-.318,-.463,-.349,-.222,-.097]
+const offerSplay=[.091,.067,-.022,-.037,-.051,-.034,-.023]
 function turnBody(v,toward,near,dt){
   const tracking=near>.115
   v.lost=tracking?0:v.lost+dt
@@ -101,7 +103,11 @@ export function noticeVisitor(w,dt){
  v.nod=fade(v.nod,clamp(lean,-.207,.459)+.196*contact,4.473,dt)
  v.tilt=fade(v.tilt,.092*sin(turn)*near-.084*watch-.062*contact,2.157,dt)
  const reach=watch*smooth(d,.176,.344)*(1-smooth(abs(turn),.638,1.24))
- v.offer=fade(v.offer,reach*(v.seen?sin(PI*clamp((v.beat-.763)/3.552,0,1))**2:0),4.119,dt)
+ // The forearm opens into the space beside the body. A beat of stillness
+ // keeps the end of the greeting readable before the wrist drifts down.
+ const wait=v.seen?sCurve((v.beat-.82)/1.83)*(1.-sCurve((v.beat-3.46)/1.938)):0
+ v.offer=fade(v.offer,reach*wait,6.28,dt)
+ v.reply=fade(v.reply,v.offer,5.421,dt)
 }
 // Measure from each hip to the actual ankle ball. The supporting leg
 // limits the hip height near the end of the swing, before the toe touches.
@@ -208,12 +214,17 @@ export function keeper(group){
     for(let s of [-1,1]){
        for(let j=0;j<7;j++){
           const lag=sin(.762*t-.31*j+.66*s)-sin(-.31*j+.66*s)
-          const flex=s<0?[-.027,-.017,-.09,-.177,-.23,-.216,-.116][j]:.009
+          const forward=s>0?offerFlex[j]:0
+          const delay=s>0?j*.143:0
+          const extend=(1.-delay)*signal+delay*(r?.reply||0)
           const drag=force*s*(.061-.0087*j)
-          adjust(n['sleeve'+s+'_'+j],.005*lag-.028*tilt+.012*listen*(s-j*.231)+flex*signal+drag,
-                 j<2?-.022*force:0,.0043*s*lag+(j<2?.038*s*signal:0))
+          const balance=s>0?offerSplay[j]:j<2?-.038:0
+          adjust(n['sleeve'+s+'_'+j],.005*lag-.028*tilt+.012*listen*(s-j*.231)+forward*extend+drag,
+                 (j<2?-.022*force:0)+(s>0?.021*extend:0),.0043*s*lag+balance*extend)
        }
-       adjust(n['hand'+s],.029*sin(t*1.44)+.136*s*listen-(s<0?.068*signal:0),.076*gaze,.017*sin(1.241*t)+(s<0?.294*signal:0))
+       const palm=s>0?r?.reply||0:0
+       adjust(n['hand'+s],.029*sin(t*1.44)+.103*s*listen-.247*palm,
+              .076*gaze-.107*palm,.017*sin(1.241*t)+.178*palm)
     }
     // Short, discontinuous head turns with a longer rest on the perch.
     // The feet remain fixed even at the top of the little wing stretch.
