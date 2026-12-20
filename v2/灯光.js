@@ -147,6 +147,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
  const detailTarget=v()
  let detailKey=''
  scene.add(rim,rim.target,fill)
+ env.leafField={value:TEX.field}
  const wardrobe=companions(scene,env,gl,rim,hi)
  let vehicle=null,travellers=null,hangar
  function outfit(){

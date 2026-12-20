@@ -1,3 +1,4 @@
+import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass} from './鼓翼机.js'
 import {woodTexture} from './根影.js'
@@ -126,6 +127,7 @@ uniform sampler2D uStrideInk;
 uniform sampler2D uStudyFeet;
 uniform float uStudyOn;
 uniform mat4 uStepMatrix;
+${skylights}
 float heelShade(vec3 p,vec3 sole){
   vec3 q=(p-sole)*vec3(1.,.95,1.);
   return exp(-dot(q,q)*6271.)*.32+exp(-dot(q,q)*1762.)*.213;
@@ -172,18 +174,29 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       float radius=uScreen<1.5?.061:uScreen<2.5?.19:.059;
       float closeup=(1.-smoothstep(reach,reach+radius,along))*smoothstep(.044,.111,along);
       float fade=(1.-smoothstep(radius,radius+.061,side))*closeup;
-      if(uScreen>2.5)fade*=smoothstep(.011,.054,p.y-uWalker.y);
-      if(uScreen>3.5){
-         // Keep a clear eye line even when a trailing frond swings through
-         // the lens. Only the part between the traveller and the eye fades.
-         float local=1.-smoothstep(.061,.173,distance(p,cameraPosition));
-         float gate=(1.-smoothstep(.073,.134,side))*smoothstep(.003,.076,along);
-         float aim=mix(uWalker.y+.084,cameraPosition.y,clamp(along/reach,0.,1.));
-         float overlap=1.-smoothstep(.124,.196,abs(p.y-aim));
-         fade=max(local,gate*overlap*smoothstep(.0,.048,p.y-uWalker.y));
+      if(uScreen>2.5){
+         // A layer of foreground foliage parts along the view. Use leaf
+         // shapes anchored in the garden for its edge, never a mesh of
+         // isolated screen pixels that twinkles in front of the player.
+         vec3 eyeLine=cameraPosition-uWalker.xyz-vec3(0.,.087,0.);
+         float depth=clamp(dot(cameraPosition-p,eyeLine)/max(.00001,dot(eyeLine,eyeLine)),0.,1.);
+         vec3 veil=cameraPosition-eyeLine*depth;
+         float lightwell=length((veil-p)*vec3(1.,.804,1.));
+         float radius=mix(.242,.065,depth);
+         float mask=1.-smoothstep(radius,radius+.084,lightwell);
+         float limb=smoothstep(.009,.06,along)*smoothstep(-.021,.044,p.y-uWalker.y);
+         float local=1.-smoothstep(.091,.207,distance(cameraPosition,p));
+         float open=max(local,max(mask,fade)*limb);
+         if(open>.999)discard;
+         if(open>.001){
+            vec2 uvLeaf=p.xz*2.62+vec2(.823,-1.712)*p.y;
+            vec3 mark=texture2D(uFan,uvLeaf).rgb;
+            if(open>.074+.852*mark.g)discard;
+         }
+      }else{
+         float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+         if(grain<fade)discard;
       }
-      float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-      if(grain<fade)discard;
    }
    // A petal closer than the lens hood should not flash across the frame.
    if((abs(uKind-10.)<.5||abs(uKind-28.)<.5||abs(uKind-47.)<.5||abs(uKind-38.)<.5)&&distance(p,cameraPosition)<.084) discard;
@@ -588,6 +601,18 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       float gilt=lamina*(.105+.468*bounce)*(.377+.623*smoothstep(-.65,.44,s));
       if(abs(uKind-4.)<.5)sun+=(1.-sun)*gilt;
       if(foliage)sun+=lamina*.321*bounce*(1.-sun);
+      float distToEye=distance(p,cameraPosition);
+      // Light escaping the main crown also passes between the smaller
+      // trees. Keep mortar, contact shadows and the dark base of the roots.
+      if(p.y<41.8&&distToEye<27.){
+         float beam=bowerLight(p,uSun,uTime,uWashes)*(1.-smoothstep(12.,27.,distToEye));
+         float groundLight=beam*(1.-.621*contact.a)*(1.-.366*uHour);
+         float faceSun=smoothstep(-.316,.635,s);
+         float opening=mix(.086,.968,faceSun)*groundLight;
+         if(foliage)opening=max(opening,groundLight*(.293+.456*up));
+         sun+=opening*(1.-sat01(sun))*(1.-.775*shadow);
+         ambient*=1.+.114*beam;
+      }
       // Skylight reflected back into scalloped shade.
       ambient*=1.+envelope*(.076*canopy-.057+.037*flecks.g);
    }
@@ -867,6 +892,12 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
           final+=vec3(.027,.039,.059)*(1.-fade)*(.347+.762*high);
           final+=vec3(.173,.115,.054)*tip*smoothstep(.573,.839,ridgeLight);
       }
+   }
+   if(uLeafVein>.5&&vInk.y>1.47&&vInk.y<1.67&&uNoPaint<.5){
+      vec3 vein=texture2D(uFan,p.xz*.846+p.y*vec2(-.666,.711)).rgb;
+      vec3 accent=mix(vec3(.062,.239,.133),vec3(.286,.516,.153),vein.b);
+      final=mix(final,accent,.391*smoothstep(.162,.832,vein.g));
+      final*=.804+.613*vein.r;
    }
    if(uLeafVein>.5&&vInk.y>2.91&&uNoPaint<.5){
       float u=abs(vInk.x),t=vInk.y-3.;
@@ -1504,7 +1535,9 @@ export function painter(root,TEX,env){
  for(const mesh of root.children){
    if(!mesh.isMesh)continue
    let mat=mesh.material
-   const plant=mesh.userData?.foliage&&['spray','trails','sprigs','frond','twigs','pollen'].includes(mesh.userData.surface)
+   const {surface,foliage}=mesh.userData||{}
+    const plant=surface==='fir'||surface==='bush'||
+       foliage&&['spray','trails','sprigs','frond','twigs','pollen','camphor'].includes(surface)
    const kind=block[mesh.userData?.source]||(plant?4:0)
    if(kind){
      const key=kind+'-'+mat.id

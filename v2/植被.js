@@ -91,12 +91,12 @@ function bed(root){
  // A tuft hugs a twig in three dimensions. Its top and two lobed skirts
  // sample the same paint atlas. The lower ring curls back into the supporting
  // foliage, giving a closed silhouette for views along the rim of the tree.
- function tufted(B,cell,p,right,up,out,bend,hue,light,reverse){
+ function tufted(B,cell,p,right,up,out,bend,hue,light,reverse,closed=false){
     const mid=B.p.length/3
     const w=right.length(),h=up.length(),U=right.clone().normalize(),V=up.clone().normalize(),N=out.clone().normalize()
     const phase=13.371*p.x+7.031*p.z+11.872*p.y
     const pitch=sin(phase*.66),tilt=cos(3.381*phase)
-    const count=w>1.22?9:w>.64?7:6
+    const count=closed?(w>.69?10:7):w>1.22?9:w>.64?7:6
     const amp=(.78+.14*tilt)*min(.75*w,bend)
     const offset=(.111+.071*pitch)*amp
     tone.setHex(hue)
@@ -111,7 +111,10 @@ function bed(root){
        B.c.push(clamp(tone.r*k)*255,clamp(tone.g*k)*255,clamp(tone.b*k)*255)
        B.p.push(q.x,q.y,q.z);B.n.push(n.x,n.y,n.z)
        const uvx=reverse?.5-x:.5+x
-       B.uv.push((cell%4+.006+.988*clamp(uvx))*.25,1.-((cell>>2)+.006+.988*clamp(.5-y))*.25)
+       if(closed&&B.id!=='spray'){
+          const u=.5+.964*(uvx-.5),t=.5-.96*y
+          B.uv.push((cell%2+.008+.984*clamp(u))*.5,1.-((cell>>1)+.008+.984*clamp(t))*.5)
+       }else B.uv.push((cell%4+.006+.988*clamp(uvx))*.25,1.-((cell>>2)+.006+.988*clamp(.5-y))*.25)
     }
     point(.029*pitch,.053*tilt,0,.637*amp,.094*tilt,.074*pitch,1,1.143)
     for(let ring=0;ring<2;ring++)for(let j=0;j<count;j++){
@@ -127,10 +130,71 @@ function bed(root){
        if(!ring)B.ii.push(mid,u,vv)
        else B.ii.push(u,u+count,vv,vv,u+count,vv+count)
     }
+    // Fold the underside back into a twig. From a street beneath the
+    // bough, the lower mantle closes the open arc left by a single cap.
+    if(closed){
+       const underside=mid+count*2+1
+       point(-.081*pitch,.069*tilt,1,-.616*amp,-.123*pitch,.066*tilt,-.335,.754)
+       for(let j=0;j<count;j++){
+          const k=mid+count+1
+          B.ii.push(underside,k+(j+1)%count,k+j)
+       }
+    }
+ }
+ // A single hanging willow leaf. The pale tip turns out from the dark
+ // rachis and both tapered edges fold around the central rib.
+ function lance(owner,p,az,l,w,lean,roll,hue,level){
+    const B=chunk(owner,'frond'),i=B.p.length/3
+    const sinA=sin(az),cosA=cos(az),x=cos(roll)*cosA-sin(roll)*sinA,z=-cos(roll)*sinA-sin(roll)*cosA
+    tone.setHex(hue)
+    function add(t,u,h,k){
+       const reach=l*(lean*t*(1.073-.429*t)+h)
+       const turn=w*(u+.38*roll*t*t)
+       const n=N1.set(sinA+.41*u*x,.267+.563*lean-.415*t,cosA+.41*u*z).normalize()
+       B.p.push(p.x+reach*sinA+turn*x,p.y-l*t+.119*turn*roll,p.z+reach*cosA+turn*z)
+       B.n.push(n.x,n.y,n.z)
+       B.c.push(clamp(tone.r*k*level)*255,clamp(tone.g*k*level)*255,clamp(tone.b*k*level)*255)
+       B.uv.push(u*.411,3+t)
+    }
+    add(0,0,0,.576)
+    add(.294,-.864,.027,.876);add(.397,0,.097,1.087);add(.273,1.,.021,.794)
+    add(.713,-.672,.047,.923);add(.623,.729,.026,1.015)
+    add(1,0,-.033,1.236)
+    B.ii.push(i,i+1,i+2,i,i+2,i+3,i+1,i+4,i+2,i+3,i+2,i+5,i+2,i+4,i+6,i+2,i+6,i+5)
+ }
+ function knot(owner,p,u,vv,hue,light,spin){
+    const B=chunk(owner,'frond'),offset=B.p.length/3
+    const H=min(u.length(),vv.length())*.222
+    const verts=9,axis=vv.clone().normalize(),side=u.clone().normalize()
+    tone.setHex(hue)
+    const add=(x,z,y,lum)=>{
+       const pt=Q1.copy(p).addScaledVector(u,x).addScaledVector(vv,z)
+       pt.y+=H*y
+       const n=N1.copy(side).multiplyScalar(x).addScaledVector(axis,z)
+       n.y=y*.36+.215;n.normalize()
+       B.p.push(pt.x,pt.y,pt.z)
+       B.n.push(n.x,n.y,n.z)
+       B.uv.push(x,1.57+.22*z)
+       B.c.push(clamp(tone.r*lum)*255,clamp(tone.g*lum)*255,clamp(tone.b*lum)*255)
+    }
+    add(.03,-.056,.657,light)
+    add(-.051,.028,-.512,.619*light)
+    for(let i=0;i<verts;i++){
+       const a=TAU*i/verts+spin,skew=cos(5.*a)+sin(8.124*a+.532)
+       const r=.219+.026*skew
+       add(r*cos(a),r*sin(a),.127*sin(a*3.)+.081*cos(5.833*a),(.825+.064*skew)*light)
+       const j=offset+2+i,k=offset+2+(i+1)%verts
+       B.ii.push(offset,k,j,offset+1,j,k)
+    }
+ }
+ function tuft(owner,cell,p,right,up,out,w,hue,level,flip){
+    tufted(chunk(owner,'spray'),cell,p,right,up,out,w,hue,level,flip,true)
  }
  function patch(owner,id,cell,p,right,up,out,bend,hue,level,sx=1,sy=1,reverse=false,conform=0,normalMix=.32,origin=[0,0]){
    const B=chunk(owner,id),base=B.p.length/3
-   if((owner==='chosenBeds'||owner==='wildBark'||owner==='wayside'&&right.length()>.066||owner==='canopy'||owner==='evergreen'||owner==='hangingGarden'||owner.startsWith('garden'))&&id==='spray')return tufted(B,cell,p,right,up,out,bend,hue,level,reverse)
+   if((id==='camphor'||id==='sprigs')&&owner.startsWith('garden')&&right.length()>.222)
+      return tufted(B,cell,p,right,up,out,bend,hue,level,reverse,true)
+   if((owner==='chosenBeds'||owner==='wildBark'||owner==='wayside'&&right.length()>.066||owner==='canopy'||owner==='evergreen'||owner==='hangingGarden'||owner.startsWith('garden'))&&id==='spray')return tufted(B,cell,p,right,up,out,bend,hue,level,reverse,owner.startsWith('garden')&&p.y<34&&right.length()>.12)
    const {p:P,n:N,uv:Q,ii:I,c:C}=B
    const U=right.clone().normalize(),V=up.clone().normalize()
    const norm=out.clone().normalize()
@@ -554,7 +618,7 @@ function bed(root){
     B.ii.push(k,k+1,k+2,k,k+2,k+3)
     for(let j=k+1;j<=k+5;j++)if((j-k)%3)B.ii.push(j,j+3,j+1,j+1,j+3,j+4)
  }
- return {patch,blade,tendril,frond,bloom,ivy,velvet,finish,geranium}
+ return {patch,knot,lance,tuft,blade,tendril,frond,bloom,ivy,velvet,finish,geranium}
 }
 function surface(mesh,density,R,fn){
  const {position:P,normal:N}=mesh.geometry.attributes,idx=mesh.geometry.index.array
@@ -793,6 +857,25 @@ function foliage(root,S,zone='both'){
        if(k%2===0)S.frond(owner,p,out,w*.783,aa,tips(.76,1.356),k%3===0?0x81ac59:0x538048)
      }
    }
+   // At the lowest whorl the camera sees the dark backs of the sprays.
+   // Grow short clusters on the exposed underside and bend them downward
+   // into their own stems. Use a separate stream for these local tips.
+   const under=rng(589236+P.count)
+   surface(mesh,49,under,(p,n)=>{
+      if(n.y>-.29||p.y>33.09||doorstep(p,.273))return
+      const az=Math.atan2(n.x,n.z),hang=under(.059,.154)
+      const edge=polar(under(.37,.711),az,-under(.43,.85)).normalize()
+      const a=p.clone().addScaledVector(n,-.019)
+      const fork=p.clone().addScaledVector(edge,.417*hang)
+      const end=p.clone().addScaledVector(edge,hang)
+      const light=under(.65,1.013)+.117*cos(3.746*az+p.x)
+      S.tendril(owner,[a,fork,end],.0028)
+      const axis=polar(1,az+under(-.493,.676),-.433).normalize()
+      const w=hang*under(1.21,2.37)
+      S.patch(owner,'sprigs',under(0,4)|0,fork,polar(w,az+PI*.5,under(-.22,.29)*w),
+         polar(.4*w,az,.76*w),axis,w*.47,0xa9c892,light,3,3,under()>.5)
+      if(under()<.573)S.frond(owner,fork,edge,hang*.829,az+under(-.678,.682),.59+.621*light,0x63915b)
+   })
    surface(mesh,45.76,R,(p,n)=>{
       if(p.y<32||n.y<-.63||doorstep(p,.374))return
       const w=R(.134,.376)*(n.y>.59?.881:1),s=sunrise(p,n),id=R()<.805?'spray':'sprigs'

@@ -206,7 +206,88 @@ export function orchard(root,S,doorstep,scrub=[]){
  }
  for(let i=0;i<stock.i.length;i+=3)B.tri('orchard',stock.i[i],stock.i[i+1],stock.i[i+2])
  B.commit(root)
- for(let [p,a,tilt,w,h,cell,sheet,bias,dye,droop,roll,detail] of [...stock.pads,...hedges.pads]){
+ // Broadleaf crowns are made of nested sprays on the same terminal
+ // forks as the wood. Shade is a closed, irregular volume. The individual
+ // tips project from it in several directions, with light on the upper side.
+ // Map the terminal forks before adding foliage. Fronds in deep shade
+ // would be fully covered by several neighbouring masses of leaves.
+ const cells=new Map(),key=(x,z)=>x*251+z
+ for(const [p,,,r,,,sheet,,,droop] of stock.pads){
+    if(sheet>1||r*scale<=.207)continue
+    const q=city(p),w=r*scale
+    q.y-=droop*w*.17
+    const id=key(Math.floor(q.x*.667),Math.floor(q.z*.667))
+    if(!cells.has(id))cells.set(id,[])
+    cells.get(id).push({q,w})
+ }
+ function layers(pt){
+    const X=Math.floor(pt.x*.667),Z=Math.floor(pt.z*.667)
+    let shade=0
+    for(let i=X-1;i<=X+1;i++)for(let j=Z-1;j<=Z+1;j++){
+       const around=cells.get(key(i,j))
+       if(!around)continue
+       for(const {q,w} of around){
+          const d=(pt.x-q.x)**2+(pt.z-q.z)**2+(1.68*(pt.y-q.y))**2
+          if(d<w*w*.317&&d>.000001&&++shade>=3)return shade
+       }
+    }
+    return shade
+ }
+ const flutter=rng(8411571)
+ function cluster(pt,az,w,h,tilt,cell,tone,bias,dye){
+    const shade=layers(pt)
+    const d=min(w*.84,h+.126*w)
+    const side=polar(w,az+PI*.5,0),front=polar(d,az,0)
+    const base=pt.clone().addScaledVector(front,.034)
+    const light=1.041+bias
+    const tip=base.clone()
+    const ra=flutter(.053,.106),spin=flutter(-.968,.982)
+    const peak=base.y+h*(.073+.023*sin(tilt))
+    if(w>.315){
+       const ink=dye===5?0x77a334:dye===2?0x729846:dye===6?0x608e42:0x588346
+       // A tucked inner whorl anchors both the back and the lit rim.
+       S.knot(owner,base,side,front,ink,.89+bias,spin)
+    }
+    const count=w>.645?5:3
+    for(let i=0;i<=count;i++){
+       const crown=i===count,angle=spin+TAU*(i+flutter(-.201,.201))/count
+       const x=cos(angle),y=sin(angle)
+       const A=az+PI*.5-angle
+       const r=crown?0:flutter(.166,.315)
+       tip.copy(base).addScaledVector(side,r*x).addScaledVector(front,r*y)
+       tip.y=crown?peak:base.y+w*(ra*sin(3.1*angle)+.024*cos(az)+flutter(-.058,.048))
+       const width=w*(crown?.622:flutter(.37,.542))
+       const lean=crown?flutter(.983,1.37):flutter(.297,.93)
+       const U=polar(width,A+PI/2,width*flutter(-.147,.147))
+       const V=polar(-sin(lean),A,cos(lean)).multiplyScalar(width*flutter(.69,1.01))
+       const out=polar(cos(lean),A,sin(lean))
+       const map=crown||i%3===0?'sprigs':'camphor'
+       const lum=light*(crown?1.168:flutter(.877,1.064))
+       const sunny=dye===5?0xaccf48:dye===2?0xb7d968:0x91bf5b
+       if(crown||i%2===1){
+          S.tuft(owner,(cell*3+i)%16,tip,U,V,out,width*(crown?.482:.376),tone,lum,flutter()>.5)
+          if(w>.414&&crown&&shade<3){
+             const reach=polar(width*.338,A,width*.024)
+             const low=tip.clone().addScaledVector(out,.031*w).addScaledVector(U,-.216)
+             const high=tip.clone().addScaledVector(out,.059*w).addScaledVector(U,.229)
+             S.frond(owner,low,reach.clone().normalize(),.286*w,A-1.616,.839+lum*.433,sunny)
+             if(shade<2)S.frond(owner,high,polar(.774,A+1.77,.541),.207*w,A+.496,.945+lum*.214,sunny)
+          }
+       }else S.patch(owner,map,(cell+i)%4,tip,U,V,out,width*.168,tone,lum,2,2,flutter()>.5,0,.812)
+       if(!crown&&(i%2===0||r>.278)){
+          // Short sprays curl down from the fork as well as up from it.
+          // Vary the direction of the lower leaves and overlap the stem.
+          const a=A+flutter(-.544,.733)
+          const bottom=tip.clone().addScaledVector(out,-.045*width)
+          bottom.y-=w*flutter(.036,.092)
+          const fall=width*flutter(.531,.802)
+          const rim=polar(fall,a+PI*.5,fall*flutter(-.368,.34))
+          S.patch(owner,'sprigs',(cell+3*i+1)%4,bottom,rim,polar(-.191*fall,a,.719*fall),
+             polar(.973,a,.319),fall*.266,dye===5?0xabdc68:0xcdffaf,.93*lum,2,2,flutter()>.5,0,.639)
+       }
+    }
+ }
+ for(const pads of [stock.pads,hedges.pads])for(const [p,a,tilt,w,h,cell,sheet,bias,dye,droop,roll,detail] of pads){
     const N=polar(cos(tilt),a,sin(tilt)),u=polar(w*scale,a+PI/2,roll*w*scale)
     const up=polar(-h*scale*sin(tilt),a,h*scale*cos(tilt))
     const pt=city(p);pt.y-=droop*w*scale*.17
@@ -214,7 +295,11 @@ export function orchard(root,S,doorstep,scrub=[]){
     const hue=sheet===2&&cell===3?0xffefea:palettes[dye]
     const t=N.clone().lerp(v(0,1,0),.286).normalize()
     const handed=R()<.5
-    const broad=(sheet===0||sheet===1)&&w*scale>.372
+    if(pads===stock.pads&&sheet<2&&w*scale>.207){
+       cluster(pt,a,w*scale,h*scale,tilt,cell,hue,bias,dye)
+       continue
+    }
+    const broad=sheet<2&&w*scale>.372
     S.patch(owner,map,cell,pt,u,up,t,w*scale*(broad?.638:.439),hue,1.061+bias,broad?4:min(3,detail),broad?3:detail,handed,0,.621)
     // Buds at the edge grow back into the crown, so a broad laurel viewed
     // edge on still has an irregular outline.
@@ -227,29 +312,51 @@ export function orchard(root,S,doorstep,scrub=[]){
        S.patch(owner,'sprigs',(cell+2)%4,branch,tw,high,t2,w*scale*.214,hue,.934+bias,2,2,!handed,0,.546)
     }
  }
- // Slender pendant willow leaves share a continuous filament. They are
- // actual small folded blades, including where the broad brush ends.
- for(let [P0,Q,b,len,ground,k] of stock.tendrils){
-    const p=city(P0),q=city(Q)
-    const rise=p.clone().lerp(q,.619).add(polar(R(-.043,.039),b+PI*.5,R(.012,.079)))
-    const length=min(q.y-ground*scale-.09,len*scale*R(.94,1.39))
-    const ang=b+R(-.79,.71),curve=R(-.136,.161),hook=R(.063,.174)
-    const path=[p,rise,q]
-    for(let i=1;i<=12;i++){
-       const t=i/12
-       const pt=q.clone().add(polar(length*(hook*sin(t*2.79)+.118*t),ang,-length*t*(.72+.28*t)))
-       pt.add(polar(curve*length*sin(3.813*t),ang+PI/2,0));path.push(pt)
-       const u=ang+((i+k)%2?1:-1)*R(.76,1.59)+.67*sin(t*3.834)
-       // A willow blade curves down into a soft point.
-       const L=R(.072,.129)*(1-.3*t),w=R(.006,.018)
-       const tip=pt.clone().add(polar(L*.47,u,-L))
-       const B=pt.clone().lerp(tip,.419).add(polar(L*.114,u,L*.024))
-       const left=polar(w,u+PI*.5,.003),mid=polar(.01,u,0)
-       const tone=R()<.54?0x82ae2d:0x97c741
-       const cell=R()<.67?0:1
-       S.patch(owner,'varieties',0,B,polar(w*3.9,u+PI/2,.015),pt.clone().sub(tip),polar(1,u,.23),.018,tone,1.23,1,2,cell===0)
+ // Grow a fan of hanging switches from each willow spur. The leaves
+ // and filaments share their attachment points and the same wind field.
+ const willow=rng(220934)
+ for(const [P0,Q,b,len,ground,k,breadth,tilt,shade,roll] of stock.tendrils){
+    const p=city(P0),q=city(Q),L=len*scale,spread=breadth*scale
+    const width=spread*willow(.29,.479),height=q.y-ground*scale
+    const peak=p.clone().lerp(q,.604).add(polar(.079,b+.5*PI,willow(.043,.191)))
+    S.tendril(owner,[p,peak,q],.0096)
+    const tone=willow(0,1)+.126*sin(b*4.74)+shade
+    const pale=tone>.721,deep=tone<.319
+    const shadeA=deep?0x58913f:pale?0xb1cf47:0x7eaf3c
+    const shadeB=deep?0x4b884f:pale?0xc5dc55:0x9bc74b
+    const count=k%4===0?3:4
+    const brush=willow(.71,1.26),length=min(L*brush,height-.164)
+    for(let h=0;h<count;h++){
+       const lane=h===0?0:(h%2?1:-1)*willow(.5,1.)
+       const angle=b+lane*willow(.39,.946)+willow(-.272,.272)
+       const skew=willow(-.057,.096)+roll*.23
+       const fall=length*(h===0?1:h===3?willow(.277,.571):willow(.48,.926))
+       const sway=willow(.057,.164),bend=willow(-.136,.092)
+       const twist=willow(0,TAU),light=willow(.763,1.224)+.068*lane+.168*shade
+       const stalk=[q],steps=Math.max(8,Math.ceil(fall*10.34))
+       const leafScale=willow(.072,.134)+.028*width
+       const side=b+PI*.5
+       const reach=(.121+tilt+willow(-.041,.14))*spread
+       for(let i=1;i<=steps;i++){
+          const t=i/steps,s=1.-(1.-t)**4
+          const u=sway*fall*sin(2.37*t)+reach*s+skew*t
+          const cross=(lane*width+fall*bend*sin(3.36*t+twist))*s
+          const y=q.y-fall*(.589*t+.411*t*t)+.079*sin(t*3.66)*width
+          const pt=polar(u,angle,y,q.x,q.z).add(polar(cross,side,0))
+          const prev=stalk.at(-1)
+          stalk.push(pt)
+          for(let j=0;j<2;j++){
+             const a=angle+(j?1:-1)*willow(.612,1.627)+.471*sin(5*t+twist)
+             const bud=prev.clone().lerp(pt,willow(.06,.393)+.52*j)
+             const size=leafScale*(1.1-.216*t)*willow(.751,1.297)
+             const w=size*willow(.087,.177)
+             const lean=willow(.329,.849)+.272*(1.-t)
+             S.lance(owner,bud,a,size,w,lean,willow(-.783,.839),willow()<.49?shadeA:shadeB,light*(.796+.356*t))
+          }
+       }
+       S.lance(owner,stalk.at(-1),angle,.106,.012,.261,.614,shadeB,light)
+       S.tendril(owner,stalk,h?.0046:.0073)
     }
-    S.tendril(owner,path,.0041)
  }
  for(let [p,a,l] of stock.festoons){
     const root=city(p),L=l*scale*R(.133,.412),az=a+R(-1.16,1.167)

@@ -1,3 +1,4 @@
+import {skylights} from '../叶隙.js'
 import {billows} from './drape.js'
 const flexible=`
 attribute vec2 links;
@@ -236,7 +237,11 @@ varying vec3 eye;
 uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
-uniform float dayEnd;
+uniform float dayEnd,sunTime,upperLeaves;
+uniform vec3 sunDirection;
+uniform mat4 gardenPose;
+uniform sampler2D leafField;
+${skylights}
 float hash21(vec2 p){
   vec3 p3=fract(p.xyx*vec3(.11369,.13787,.09987));
   p3+=dot(p3,p3.zyx+19.19);
@@ -267,6 +272,12 @@ float castShadow(vec3 p){
 }
 float shelterAt(vec3 p){return .709*(1.-townLight(p));}
 vec3 air(vec3 c,vec3 p){
+   vec3 world=(gardenPose*vec4(p,1.)).xyz;
+   if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){
+      float shaft=bowerLight(world,sunDirection,sunTime,leafField);
+      float lift=shaft*(1.-.674*dayEnd)*(1.-.765*townLight(p));
+      c+=lift*(c*vec3(.342,.233,.103)+vec3(.061,.037,.013));
+   }
    vec3 morning=c*vec3(1.032,1.002,.959)+vec3(.013,.021,.034);
    vec3 amber=c*vec3(1.094,.881,.841)+vec3(.055,.038,.079);
    return mix(morning,amber,dayEnd);

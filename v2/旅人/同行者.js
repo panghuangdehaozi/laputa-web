@@ -45,7 +45,8 @@ export function companions(scene,env,gl,rim,hi){
  })
  const stamp=new T.Scene(),sun=new T.OrthographicCamera(-1.18,1.18,1.18,-1.18,.2,7)
  const origin=v().set(0,.756,0),bias=m().makeScale(.5,.5,.5).setPosition(.5,.5,.5)
- const common={ownShade:{value:m()},castInk:{value:atlas.depthTexture},dayEnd:env.uHour}
+ const common={ownShade:{value:m()},castInk:{value:atlas.depthTexture},dayEnd:env.uHour,
+   sunDirection:env.uSun,leafField:env.leafField||{value:null},sunTime:env.uTime||{value:0},upperLeaves:env.uTree||{value:0}}
  const cache=new Map(),pending=new Map()
  function make({body,joints},{outfit,extra}){
     const palette=new Float32Array(joints.length*16),g=body.geometry
@@ -65,7 +66,7 @@ export function companions(scene,env,gl,rim,hi){
        key.setX(i,classes[j]);sel.setXY(i,pt.x,pt.y)
     }
     g.setAttribute('fitPart',key);g.setAttribute('selvage',sel)
-    const uniforms={...extra,...common,light:{value:v()},toLocal:{value:m()},
+    const uniforms={...extra,...common,gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
        paletteTex:{value:tex},district:{value:null},cityShade:{value:m()}}
     const root=new T.Group();root.scale.setScalar(.1);root.visible=false
     scene.add(root)
@@ -119,6 +120,7 @@ export function companions(scene,env,gl,rim,hi){
  let active=null,crew=null
  function light(actor){
     actor.root.updateMatrixWorld(true)
+    actor.uniforms.gardenPose.value.copy(actor.root.matrixWorld)
     actor.uniforms.toLocal.value.copy(actor.root.matrixWorld).invert()
     actor.uniforms.light.value.copy(env.uSun.value).transformDirection(actor.uniforms.toLocal.value)
  }

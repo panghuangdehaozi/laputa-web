@@ -151,9 +151,7 @@ export class Nursery {
        let b=angle+u(-1.71,1.71)
        let q=offset(end,b,r*u(.137,.6),u(-.06,.08)*r)
        const len=min(q.y-p.y-.23,r*u(.61,1.46)),w=r*u(.327,.821)
-       const c=offset(q,b,.06*r,-.426*len)
-       this.pad(c,b,u(.032,.314),w*.876,len*(k%3===1?.817:.943),0,2,u(-.137,.043),5,.129,u(-.152,.18),4)
-       this.tendrils.push([end,q,b,len,p.y,k])
+       this.tendrils.push([end,q,b,len,p.y,k,w,u(.032,.314),u(-.137,.043),u(-.152,.18)])
      }
    }
  }
