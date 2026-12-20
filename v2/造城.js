@@ -79,7 +79,7 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
  })
 }
 
-// Compile the two large lighting passes while the worker builds the meshes.
+// Compile the shared and specialized paints while the workers build the meshes.
 // A frame in an empty target establishes the actual clipping and light counts.
 export function prepare(gl,tex){
  const scene=new T.Scene(),eye=new T.PerspectiveCamera(60,1,.1,32)
@@ -98,8 +98,9 @@ export function prepare(gl,tex){
  gl.render(scene,eye)
  const g=new T.BoxGeometry(),a=new T.Group()
  scene.add(a)
- const surfaces=['wall','spray']
- if(!matchMedia('(pointer:coarse)').matches)surfaces.push('vessel')
+ const surfaces=['wall','spray','bronze','ivory','bark','bush','lawn','lane','teak']
+ const rig=!matchMedia('(pointer:coarse)').matches
+ if(rig)surfaces.push('vessel')
  for(let surface of surfaces){
     const o=new T.Mesh(g)
     o.receiveShadow=o.castShadow=true
@@ -108,7 +109,7 @@ export function prepare(gl,tex){
  }
  const sample={...tex,plan:tex.field,wood:tex.field,canopy:tex.field,fans:tex.field}
  pigment(a,true);painter(a,sample,{})
- if(surfaces.length>2)linkRig(a.children[2])
+ if(rig)linkRig(a.children.at(-1))
  // Prepare the instanced lawn shader alongside the city. The same
  // signature is used by the first grass tile after taking a character.
  const lawn=new T.Mesh(g,swardMaterial(sample,{}).mat)

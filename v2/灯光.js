@@ -497,7 +497,6 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    highShadow(state,cam,changed||!!state.traveller?.ferry?.ride)
    if(!showPlane(state,cam))wardrobe.display(state.traveller)
    u.cloudiness.value=skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
-   if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick)
    u.cloudFront.value=updraft?.draw(cam,state,w,h,quick)??0
    blades(cam,state,quick)
    const bosque=cam===walk&&!state.clay&&!hideCrown&&cam.position.y>29.5&&cam.position.y<50&&Math.hypot(cam.position.x,cam.position.z)<37
@@ -506,6 +505,9 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    pick(cam===walk?cam:null,live,live&&depthHaze.visible)
    gl.setRenderTarget(target);gl.render(scene,cam)
    pick(null)
+   // Resolve the multisample colour before testing coverage. The wing film,
+   // thin vegetation and every partially covered edge still need the sky.
+   if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick,target.texture)
    u.groveDepth.value=key.shadow.map?.texture??empty
    u.groveGain.value=bosque?(state.shafts??1):0
    if(bosque){

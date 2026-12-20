@@ -30,7 +30,8 @@ uniform mat4 cameraFrame;
 uniform vec2 lens;
 uniform vec3 eye,light;
 uniform float tm,inspection;
-uniform sampler2D aerial;
+uniform sampler2D aerial,coverage;
+uniform vec2 skyStep;
 uniform highp sampler3D banks,towers,tufts;
 ${sail}
 float randomize(vec2 p){
@@ -146,6 +147,18 @@ vec3 distant(vec3 d,float sun,float t0,float jitter){
  return sum.rgb+(1.-sum.a)*beyond(d,sun);
 }
 void main(){
+ // Resolve opacity over the full bilinear footprint of this cloud texel.
+ // For up to two source pixels per axis one side extends at most two
+ // pixels either way. Four bilinear samples cover the whole 4x4 square.
+ if(skyStep.x>0.){
+   vec2 size=vec2(textureSize(coverage,0));
+   vec2 p=floor(gl_FragCoord.xy*skyStep+.5);
+   vec2 a=(p-1.)/size,b=(p+1.)/size;
+   if(min(min(textureLod(coverage,a,0.).a,textureLod(coverage,b,0.).a),
+          min(textureLod(coverage,vec2(a.x,b.y),0.).a,textureLod(coverage,vec2(b.x,a.y),0.).a))==1.){
+     gl_FragColor=vec4(0.);return;
+   }
+ }
  vec3 d=normalize(mat3(cameraFrame)*vec3((v*2.-1.)*lens,-1.));
  float sun=max(dot(light,d),0.);
  float centre=-dot(eye,d);
@@ -317,7 +330,7 @@ export async function weather(data){
 export function atmosphere(gl,TEX,env,hi){
  if(!TEX.weather)return null
  const target=new T.WebGLRenderTarget(2,2,{depthBuffer:false})
- const U={aerial:{value:TEX.aerial},cameraFrame:{value:new T.Matrix4()},lens:{value:new T.Vector2()},
+ const U={skyStep:{value:new T.Vector2()},coverage:{value:null},aerial:{value:TEX.aerial},cameraFrame:{value:new T.Matrix4()},lens:{value:new T.Vector2()},
     eye:{value:new T.Vector3()},light:env.uSun,tm:{value:0},inspection:{value:1}}
  for(const [id,map] of Object.entries(TEX.weather))U[id]={value:map}
  const s=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -327,12 +340,18 @@ export function atmosphere(gl,TEX,env,hi){
  let last='',windTime=-1
  const d=new T.Vector3()
  return {texture:target.texture,
-   render(cam,state,w,h,quick){
+   render(cam,state,w,h,quick,coverage){
      const now=state.time??0,rotation=state.bearing??0
      const limit=quick?278000:state.traveller&&state.live?393216:hi?3850000:1140000
      const k=Math.min(1,Math.sqrt(limit/(w*h)))
      const key=[w,h,state.az,state.el,state.distance,state.span,...state.focus,state.sun,+state.dusk,state.moveX,state.moveY,rotation,+quick].join()
-     if(key===last&&Math.abs(now-windTime)<.074)return
+     // One masked frame is view dependent, even with an unmoved camera
+     // (wings, branches and actors move). Only reuse complete backgrounds.
+     if(key===last&&!U.skyStep.value.x&&Math.abs(now-windTime)<.074)return
+     const tw=Math.round(w*k),th=Math.round(h*k)
+     if(coverage&&cam.isPerspectiveCamera&&w<=tw*2&&h<=th*2&&state.live&&key!==last)U.skyStep.value.set(w/tw,h/th)
+     else U.skyStep.value.set(0,0)
+     U.coverage.value=coverage
      windTime=now;last=key
      cam.updateMatrixWorld()
      const m=U.cameraFrame.value
@@ -355,7 +374,7 @@ export function atmosphere(gl,TEX,env,hi){
        m.premultiply(twist);p.applyMatrix4(twist)
      }
      U.tm.value=now*.51+3.148
-     target.setSize(Math.round(w*k),Math.round(h*k))
+     target.setSize(tw,th)
      gl.setRenderTarget(target);gl.render(s,eye)
    }
  }

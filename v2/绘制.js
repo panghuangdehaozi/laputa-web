@@ -1532,9 +1532,8 @@ export function painter(root,TEX,env){
  TEX.fans??=fansTexture()
  TEX.plan??=planTexture(root)
  TEX.canopy??=skyField(root)
- // All opaque pigments use the same program, even if a mesh needs only
- // vertex paint. Blending stays in the render state. No extra compile when
- // the koi, windscreens or flower petals first come into view.
+ // Specialize the most frequent stone, leaf and timber surfaces. Other
+ // details share the general shader. Both use the same pigment formulas.
  if(!TEX.white){
    const fill=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1)
    fill.needsUpdate=true;TEX.white=fill
@@ -1588,6 +1587,7 @@ export function painter(root,TEX,env){
    if(!id)mat.alphaTest=0
    mat.map=TEX[id]??TEX.white
    if(!mat.transparent)mat.blending=T.NoBlending
+   const specialized=mat.alphaTest>0?11:[1,3,4,5,8,16,17].includes(mat.userData.kind)?mat.userData.kind:0
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
      shader.vertexShader='attribute vec2 school;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -1680,14 +1680,15 @@ export function painter(root,TEX,env){
        if(abs(uKind-28.)<.5&&uv.x<=-2.)vInk.x=fract(-uv.x*.5)*2.;
        vec3 anchor=(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5)?position:transformed;
        vWorld=(modelMatrix*vec4(anchor,1.)).xyz;`)
-     const pigment=mat.alphaTest>0?fragment.replace('uniform float uKind;','const float uKind=11.;'):fragment
+     const pigment=specialized?fragment.replace('uniform float uKind;',`const float uKind=${specialized}.;`):fragment
+     if(specialized)shader.vertexShader=shader.vertexShader.replace('uniform float uTime,uKind;',`uniform float uTime;const float uKind=${specialized}.;`)
      shader.fragmentShader=shader.fragmentShader
        .replace('#include <map_fragment>',limestone)
        .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
        .replace('void main() {',pigment+'\nvoid main() {')
        .replace(/#include <lights_lambert_fragment>[\s\S]*?#include <opaque_fragment>/,'vec3 outgoingLight=toPaint(diffuseColor.rgb,normal,uSun,getShadowMask());\nif(abs(uKind-7.)<.5&&uNoPaint<.5){float slope=abs(dot(normal,normalize(vViewPosition)));diffuseColor.a=.219+.67*pow(1.-slope,1.08);}\nif(abs(uKind-7.)>.5&&(uKind<34.5||uKind>36.5))diffuseColor.a=1.;\n#include <opaque_fragment>')
    }
-   mat.customProgramCacheKey=()=> 'paint-laputa-v2'
+   mat.customProgramCacheKey=()=> 'paint-laputa-v2:'+specialized
    mat.needsUpdate=true
  }
 }
