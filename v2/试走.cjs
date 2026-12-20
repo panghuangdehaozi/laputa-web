@@ -86,7 +86,7 @@ async function motion(browser){
       }
       data.peaks.push([walk,peak,w.touch])
       check(w.speed<.011&&!w.active&&w.touch>=10,'Stop or footstep error')
-      check(peak>2.8&&walk>.89&&walk<2.,'Walk and sprint')
+      check(peak>6.21&&walk>1.29&&walk<1.56,'Walk and sprint '+[walk,peak])
    }
    // Board by walking over the seam, change actor half way up, turn around,
    // wait until both sets of sliding doors open, and leave at the opposite stop.
@@ -165,10 +165,11 @@ async function motion(browser){
       data.lookout.push([who,+w.distance.toFixed(2),seen])
       for(let id of [34,35]){
          const a=await R.enter(who,id)
-         const points=id===34?[118,171]:[56,79]
+         // Aim at a physical stopping point. A faster runner reaches it sooner.
+         const [brake,stop]=id===34?[6.78,8.373]:[2.438,3.671]
          let wave=0,offer=0
          for(let j=0;j<540;j++){
-            const q=pose(a,{y:j<points[1]?1:0,run:j<points[0]})
+            const q=pose(a,{y:a.distance<stop?1:0,run:a.distance<brake})
             const visitor=a.greeting
             if(visitor){
                if(a.wave&&a.settle>0)wave=Math.max(wave,a.hat)
@@ -177,7 +178,7 @@ async function motion(browser){
             }
             if(j%61===0)scene.draw(q,640,360,false)
          }
-         check(wave>2.43&&offer>.7&&a.greeting.steps>=2,'Missed greeting '+id)
+         check(wave>2.43&&offer>.7&&a.greeting.steps>=2,'Missed greeting '+[id,a.distance,wave,offer,a.greeting?.steps])
          data.greetings.push([who,id,a.greeting.steps])
       }
    }

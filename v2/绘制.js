@@ -527,8 +527,18 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
    if(uNoPaint>.5){c=vec3(.903,.88,.814);}
    float touch=0.;
    if(uWalker.w>.5&&dot(p-uWalker.xyz,p-uWalker.xyz)<.476){
-      shadow*=1.-.835*footfall(p);
+      // A broad sky occlusion is still visible in the tree's shade.
+      // Separate it from the small contact patch and the sunlit silhouette.
+      float ink=footfall(p);
+      float shade=1.-shadow;
+      shadow*=1.-.835*ink;
       touch=heelShade(p,uLSole)+heelShade(p,uRSole);
+      vec3 body=uWalker.xyz-p;
+      float height=clamp(body.y,0.,.14);
+      vec2 ground=body.xz*.94+(.5*(uLSole.xz+uRSole.xz)-p.xz)*.06;
+      float sky=exp(-dot(ground,ground)/(.00114+.0176*height));
+      float rise=(1.-smoothstep(.103,.187,height))*(1.-smoothstep(.009,.056,-body.y));
+      touch+=rise*smoothstep(.27,.88,N.y)*((.222+.08*shade)*sky/(1.+8.6*height)+.086*ink*shade);
       if(uWalker.w>1.){
         float seat=exp(-dot(p.xz-uWalker.xz,p.xz-uWalker.xz)*1626.-132.*abs(p.y-uWalker.y-.039));
         touch=mix(touch,.218*touch+.448*seat,uWalker.w-1.);

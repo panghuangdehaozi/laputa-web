@@ -8,38 +8,59 @@ const {min,max,sin,cos,hypot,atan2,abs,exp,sqrt}=Math
 const ease=(a,b,k,dt)=>b+(a-b)*exp(-k*dt)
 const wrap=x=>atan2(sin(x),cos(x))
 const G=18.4
+// The ground motor and air steering share one speed scale in metres per second.
+export function travelSpeed(boy,run){
+   return run?(boy?6.78:6.48):(boy?1.486:1.397)
+}
 
 export function prepareLeap(w,input,dt){
    const tap=input.pressed||input.jump&&!w.heldJump
    w.heldJump=!!input.jump
    let j=w.leap
-   if(tap&&(!j||j.stage==='land'&&j.t>.146)&&!w.rest&&!w.ferry?.ride&&!w.ferry?.wait){
-      // Let the current foot take the impulse without waiting for a new step.
-      const duration=lerp(.124,.074,clamp(w.pace/3.55))
+   if(tap&&(!j||j.stage==='land'&&j.t>.151)&&!w.rest&&!w.ferry?.ride&&!w.ferry?.wait){
+      // Start the push on the current support foot, without squaring up.
+      const running=clamp(w.pace/5.21)
+      const duration=lerp(.127,.082,running)
+      const last=w.jumpSide??(w.boy?-1:1)
       w.leap=j={stage:'load',t:0,duration,duck:0,swing:0,spread:0,reach:0,fall:0,
-         tuck:0,side:w.boy?1:-1,pose:0,pressure:0,cut:false,velocity:0}
+         tuck:0,side:-last,pose:0,pressure:0,cut:false,velocity:0,
+         push:0,bank:0,stretch:0,lead:0,switchFeet:false,loft:0}
       w.idle=0
    }
    if(!j)return false
    j.t+=dt
    if(j.stage==='land'){
-      const t=j.t
-      j.duck=(.28+.72*smooth(0,.079,t))*(1.-smooth(.079,.308,t))*j.pressure
-      j.pose=1.-smooth(.052,.302,t)
-      j.swing=-.146+.57*smooth(0,.104,t)
-      j.spread=.193+.158*smooth(.0,.086,t)
-      j.fall=1.-smooth(.0,.205,t)
-      if(t>.314)w.leap=null
+      // Force arrives at the foot, then the hip and finally the shoulders.
+      // A running touchdown flows straight into the next footfall.
+      const t=j.t,run=w.running
+      const settle=lerp(.352,.193,run)
+      const peak=lerp(.095,.061,run)
+      const sink=smooth(.0,peak,t),rise=smooth(peak,settle,t)
+      j.duck=(.27+.73*sink)*(1.-rise)*j.pressure
+      j.pose=1.-smooth(.032,settle,t)
+      j.swing=lerp(j.catchAngle,.454,smooth(.0,peak+.041,t))
+      j.spread=lerp(j.catchSpread,.118,smooth(.014,settle,t))
+      j.fall=1.-smooth(.023,settle,t)
+      j.bank=j.landing*.069*j.pose*(1.-.59*sink)
+      j.lead=j.catchLead*(1.-smooth(.0,.8*settle,t))
+      j.loft=-.628*smooth(.012,peak,t)*(1.-rise)
+      j.tuck=0;j.reach=0;j.stretch=0;j.push=0
+      if(t>settle)w.leap=null
       return false
    }
    w.idle=0
    if(j.stage==='load'){
       const u=j.t/j.duration
-      // Compress before lifting the heels. Hands sweep behind the hips.
-      j.duck=smooth(0,.61,u)*(1.-.714*smooth(.61,1.,u))*(1.-.292*w.running)
-      j.pose=smooth(0,.783,u)
-      j.swing=.606-.341*smooth(.65,1.,u)
-      j.spread=.096
+      // Knees lead the counter-movement. Elbows go back a beat later
+      // and are still travelling as the toes release.
+      j.duck=smooth(0,.516,u)*(1.-.761*smooth(.516,1.,u))*(1.-.49*w.running)
+      j.pose=smooth(0,.779,u)*(1.-.68*w.running)
+      j.swing=.832-.438*smooth(.574,1.,u)
+      j.push=smooth(.55,1.,u)
+      j.spread=.084+.063*j.duck
+      j.lead=.582*w.drive*w.running
+      j.bank=j.side*.036*j.duck
+      j.loft=-.422*j.push
       if(u<1)return false
       j.base=w.at.clone()
       j.source=w.feet.map(f=>{
@@ -50,12 +71,14 @@ export function prepareLeap(w,input,dt){
       // Preserve the leg that is already rising. At rest use a small
       // asymmetry instead of launching with the knees spread.
       const [a,b]=j.source
-      const bias=b.z-a.z+.53*(b.y-a.y)
-      j.side=abs(bias)>.044?Math.sign(bias):w.boy?1:-1
+      const bias=b.z-a.z+.71*(b.y+b.lift-a.y-a.lift)
+      j.side=abs(bias)>.044?Math.sign(bias):j.side
+      w.jumpSide=j.side
+      j.landing=j.side;j.takePace=w.speed;j.fromArm=j.lead
       j.speedX=w.speed*sin(w.heading)
       j.speedZ=w.speed*cos(w.heading)
       j.launch=j.base.y
-      j.velocity=(w.boy?4.41:4.29)+.154*w.running
+      j.velocity=(w.boy?4.59:4.49)+.133*w.running
       j.stage='air';j.t=0
       j.airTime=0
       w.idle=0
@@ -67,10 +90,10 @@ export function prepareLeap(w,input,dt){
 export function airborne(w,input,dt,plant,touch){
    const j=w.leap,{base,source}=j
    const desire=input.amount||0,angle=input.heading??w.heading
-   const m=desire*(input.run?(w.boy?4.07:3.84):(w.boy?1.48:1.4))
+   const m=desire*travelSpeed(w.boy,input.run)
    // Air control redirects momentum but cannot instantly reverse a sprint.
    const diffX=m*sin(angle)-j.speedX,diffZ=m*cos(angle)-j.speedZ
-   const change=min(1,dt*(desire?5.36:3.983)/max(.001,hypot(diffX,diffZ)))
+   const change=min(1,dt*(desire?7.72:6.34)/max(.001,hypot(diffX,diffZ)))
    j.speedX+=diffX*change;j.speedZ+=diffZ*change
    const direction=atan2(j.speedX,j.speedZ),v=hypot(j.speedX,j.speedZ)
    const turn=clamp(wrap(direction-w.heading),-3.29*dt,3.29*dt)*smooth(.075,.643,v)
@@ -120,66 +143,95 @@ export function airborne(w,input,dt,plant,touch){
    const height=max(0,y-base.y)*10
    const down=j.velocity<0
    const remaining=down?(sqrt(j.velocity*j.velocity+2*G*height)+j.velocity)/G:1
-   const recovery=1.-smooth(0,.141,remaining)
-   const up=smooth(0,.143,j.airTime)
-   const rise=smooth(.0,.207,j.airTime)
+   // The arc is ballistic. Phase the body from actual vertical speed and
+   // time to contact, so the catch is earlier on ascending steps.
+   const recovery=1.-smooth(.0,.151,remaining)
+   const age=j.airTime
+   const up=smooth(0,.119,age),rise=smooth(.018,.191,age)
    const land=down&&height<=.00001
-   const footTravel=smooth(.083,1.51,w.pace),run=w.running
-   j.fall=smooth(-.7,3.63,-j.velocity)
-   j.duck=.286*(1.-up)+.28*recovery
-   j.swing=.265-.856*up+.412*smooth(.07,.21,j.airTime)*j.fall
-   j.spread=.096+.201*rise+.256*j.fall-.36*recovery
-   j.tuck=rise*(1.-recovery)
-   j.reach=up*(1.-recovery)
-   j.pose=1
+   const footTravel=smooth(.09,1.53,w.pace),run=w.running
+   const lift=smooth(.0,.127,age)
+   const crest=smooth(2.49,-1.26,j.velocity)
+   const drop=smooth(.34,-4.13,j.velocity)
+   const fold=smooth(.049,.228,age)*(1.-smooth(.185,1.,drop))
+   const reach=smooth(.135,.372,age)
+   const finish=1.-recovery
+   const blend=smooth(.0,.138,age)
+   // One long bounding stride during a held running jump. A short tap
+   // lands on the original lead foot. Pick the landing leg only once.
+   if(!j.chosen&&age>=.129){
+      j.chosen=true
+      j.switchFeet=j.takePace>2.42&&j.velocity>2.24
+      if(j.switchFeet)j.landing=-j.side
+   }
+   const pass=j.switchFeet?smooth(.193,.502,age):0
+   const arc=sin(Math.PI*pass)
+   const scissor=1.-2.*pass
+   const arms=j.switchFeet?1.-2.*smooth(.218,.548,age):1.
+   j.fall=drop
+   j.duck=.239*(1.-up)*(1.-.49*run)+.27*recovery
+   j.push=1.-rise
+   j.swing=.394-1.34*lift+.333*crest+.693*drop
+   j.spread=.096+.152*rise+.434*reach-.324*recovery
+   j.tuck=fold*finish
+   j.reach=rise*finish
+   j.pose=1.-.68*run*(1.-smooth(0,.098,age))
+   j.stretch=rise*(1.-.64*crest)*finish
+   j.bank=j.side*(.113*rise+.037*crest-.057*recovery)*scissor
+   j.lead=lerp(j.fromArm,j.side*arms*(.313+.352*footTravel),rise)
+   j.loft=-.48*(1.-up)+.68*crest+.374*drop-1.034*recovery
    w.at.set(base.x,max(y,base.y),base.z)
    w.level=ease(w.level,base.y+.374*(w.at.y-base.y),23,dt)
    w.levelSpeed=0
    const d=ahead(w.heading),side=across(w.heading)
    for(let [i,f] of w.feet.entries()){
-      const s=f.s,lead=s===j.side,o=source[i]
-      const lateral=s*(w.boy?.076:.068)
-      const travel=lerp(.046,.174+.067*run,footTravel)
-      const extend=lead?travel*(.829+.395*j.fall):-.086-travel*(.882-.412*j.fall)
-      const Y=lead?.09+.147*footTravel+.041*run-.055*j.fall:.129+.056*run+.049*j.fall
-      const foot=lerp(o.z,extend,smooth(0,.237,j.airTime))
-      const lift=lerp(o.y,Y,up)
-      // An extended leg comes forward as the other boot folds behind.
-      // Land on the selected pavement, not a flat copy of the launch pad.
-      const fore=lead?.021+.135*footTravel+.041*run:-.033-.104*footTravel-.034*run
+      const s=f.s,start=s===j.side,lead=s===j.landing,o=source[i]
+      const swing=start?1.-pass:pass
+      const lateral=s*((w.boy?.076:.068)+(.016+.009*run)*arc+.012*fold)
+      // The knee draws up, the heel folds under it, then the lower
+      // leg opens forward just before the new support foot takes load.
+      const rear=-.079-.197*footTravel-.124*run+.092*crest+.06*arc-.135*drop
+      const front=.019+.084*footTravel+.024*run+.122*fold+.097*drop+.073*run*drop
+      const extend=lerp(rear,front,swing)
+      const rearY=.037+.071*run+.118*crest+.074*arc-.057*drop
+      const frontY=.079+.047*footTravel+.124*fold+.042*run+.061*arc-.08*drop
+      const Y=lerp(rearY,frontY,swing)
+      const foot=lerp(o.z,extend,smooth(0,.168,age))
+      const raised=lerp(o.y+o.lift,Y,blend)
+      const fore=lead?.037+.129*footTravel+.086*run:-.047-.121*footTravel-.143*run
       const goal=base.clone().addScaledVector(side,.1*lateral).addScaledVector(d,fore*.1)
-      const yaw=w.heading+s*(.047+.039*(1.-footTravel))
+      const yaw=w.heading+s*(.038+.057*(1.-footTravel))
       const contact=recovery?plant(w,base,goal,yaw):null
       f.mark.copy(w.at).addScaledVector(side,.1*lerp(o.x,lateral,up)).addScaledVector(d,foot*.1)
-      f.mark.y+=lift*.1
+      f.mark.y+=raised*.1
       if(contact){
-         // On a step the trailing heel must not reach down to the
-         // previous riser while the leading foot is still in the air.
-         // Carry it through into the first swing after impact.
          if(!lead&&w.speed>.184)contact.mark.y=max(contact.mark.y,
-            base.y+.0043*smooth(.184,2.36,w.speed))
+            base.y+(.0055+.009*run)*smooth(.184,2.36,w.speed))
          const offset=max(0,w.at.y-base.y)
          f.mark.lerp(contact.mark,recovery)
          f.mark.y+=offset*recovery
       }
-      f.yaw=w.heading+lerp(lerp(o.yaw,.035*s,up),wrap((contact?.yaw??yaw)-w.heading),recovery)
+      f.yaw=w.heading+lerp(lerp(o.yaw,s*(.027+.055*fold),up),wrap((contact?.yaw??yaw)-w.heading),recovery)
       f.pitch=lerp(o.pitch*(1.-up),contact?.pitch||0,recovery)
-      f.roll=lerp(o.roll,0,up)+(contact?.roll||0)*recovery
-      f.rock=lerp(lerp(o.rock,lead?.162+.203*(1.-footTravel)-.136*j.fall:.531+.156*run-.212*j.fall,up),lead?-.052:.091*footTravel,recovery)
-      f.lift=o.lift*(1.-up);f.age=0;f.strike=f.rock
+      f.roll=lerp(o.roll,.032*s*fold,up)+(contact?.roll||0)*recovery
+      const point=lerp(.741+.312*run-.173*crest,.557-.184*crest-.461*drop,swing)
+      f.rock=lerp(lerp(o.rock,point,up),lead?-.047:.55*footTravel,recovery)
+      f.lift=0;f.age=0;f.strike=f.rock
    }
-   const reach=j.side*(.23+.572*footTravel)
-   w.stride=ease(w.stride,reach,15.2,dt);w.follow=ease(w.follow,w.stride,13.,dt)
-   w.drive=ease(w.drive,reach,13.3,dt);w.sweep=ease(w.sweep,w.drive,11.2,dt)
+   const stride=j.side*scissor*(.241+.565*footTravel)
+   w.stride=ease(w.stride,stride,19.2,dt);w.follow=ease(w.follow,w.stride,13.,dt)
+   w.drive=ease(w.drive,stride,16.3,dt);w.sweep=ease(w.sweep,w.drive,13.2,dt)
+   w.echo=ease(w.echo,w.follow,15,dt)
    if(land){
       w.at.copy(base);w.level=base.y;w.active=false
       w.phase=w.cycle=w.order=0;w.lastKick=w.clock-.34
       w.stride=clamp((w.feet[1].mark.clone().sub(w.feet[0].mark)).dot(d)*10/.64,-1,1)
       j.stage='land';j.t=0
+      j.catchSpread=j.spread;j.catchAngle=j.swing;j.catchLead=j.lead
       j.pressure=clamp(-j.velocity/4.48,.58,1.173)
       j.duck=.28*j.pressure
       w.jolt=min(1,.64*j.pressure)
-      touch(w,w.feet[j.side===1?1:0],j.pressure)
+      touch(w,w.feet[j.landing===1?1:0],j.pressure)
    }
 }
 
@@ -192,17 +244,53 @@ export function leapArms(w,n){
  for(let s of [-1,1]){
     const arm=n['arm'+s],elbow=n['elbow'+s],palm=n['hand'+s]
     const bag=w.boy&&s>0
-    const front=s===j.side?-1:1
-    const lead=front*(.175+.33*w.strength)*j.reach*(1.-.51*j.fall)
-    const lift=j.stage==='land'?-.074*j.duck:0
-    const gesture=j.swing-lead+.14*j.fall*(1.-w.running)-.063*j.reach*s
-    const open=.186+j.spread*(w.boy?.914:1.14)+.086*Number(bag)+.051*s*j.reach
-    arm.rotation.x=lerp(arm.rotation.x,gesture,weight)
-    arm.rotation.z=lerp(arm.rotation.z,s*open,weight)
-    arm.rotation.y*=1.-.66*weight
-    elbow.rotation.x=lerp(elbow.rotation.x,-.364-.31*j.reach-.256*max(lead,0)+lift,weight)
-    elbow.rotation.z=lerp(elbow.rotation.z,-.106*s-.115*s*j.fall,weight)
-    palm.rotation.x=lerp(palm.rotation.x,.105-.232*j.tuck+.191*j.fall,weight)
-    palm.rotation.z+=s*.114*weight*j.fall
+    const running=w.running
+    const lead=-s*j.lead
+    const trailing=max(0,-lead),reaching=max(0,lead)
+    const float=j.reach*(.52+.48*j.tuck)
+    const open=.194+j.spread*(w.boy?.75:.93)*(1.-.445*running)+.114*Number(bag)
+       +float*(w.boy?.091:.192)*(1.-.824*running)
+       +.093*s*j.side*float+.129*trailing-.196*reaching
+    const sweep=j.tuck*j.side*s
+    const throwArm=(w.boy?.76:.91)*max(0,-sweep)
+    const trail=max(0,sweep)
+    // Accelerate the high elbow first. The other arm trails behind, then
+    // opens for balance. The upper body stays clear of the satchel.
+    const drive=j.swing*(1.-.693*running)+.052*running-.122*float
+    const angle=drive-lead*(.946+.119*j.stretch)+.126*trailing-.086*j.fall-.123*j.duck
+        +.428*trail*running-.278*throwArm
+    const fold=.341+.526*running+.367*j.stretch+.435*reaching-.134*trailing+.193*j.duck-.125*j.fall-.241*trail+.227*throwArm
+    arm.position.y+=weight*(.026*reaching+.025*j.stretch+.025*throwArm-.014*j.duck)
+    arm.position.z+=weight*(.028*lead+.016*j.stretch)
+    arm.rotation.x=lerp(arm.rotation.x,angle,weight)
+    arm.rotation.z=lerp(arm.rotation.z,s*max(.204,open),weight)
+    arm.rotation.y=lerp(arm.rotation.y,-s*(.087+.234*reaching+.061*j.stretch),weight)
+    elbow.rotation.x=lerp(elbow.rotation.x,-fold,weight)
+    elbow.rotation.z=lerp(elbow.rotation.z,-s*(.111+.069*j.fall+.058*reaching),weight)
+    palm.rotation.x=lerp(palm.rotation.x,.083-.255*j.stretch+.195*j.fall+.121*trailing,weight)
+    palm.rotation.z+=s*(.149*j.fall-.156*j.reach)*weight
+    // Follow the knee past the descending palm instead of sweeping the
+    // hand through it as the leading leg changes. Release over a soft band.
+    const local=(node,y=0)=>n.hips.worldToLocal(node.localToWorld(V(0,y,0)))
+    const knee=local(n['knee'+s]),hip=local(n['leg'+s])
+    const a=local(palm,-.071),b=local(palm),c=local(elbow)
+    const gap=(p,a,b)=>{
+       const line=b.clone().sub(a)
+       const t=clamp(p.clone().sub(a).dot(line)/max(.0001,line.lengthSq()))
+       return p.distanceTo(line.multiplyScalar(t).add(a))
+    }
+    const near=min(gap(a,hip,knee),gap(b,hip,knee),gap(knee,b,c))
+    const margin=(w.boy?.143:.168)-near
+    const extra=weight*(margin<=-.03?0:margin>=.03?margin:(margin+.03)**2/.12)
+    arm.rotation.z+=s*1.832*extra
+    elbow.rotation.z+=s*1.171*extra
+    // Open the fingers a little later than the elbow during the catch.
+    const relax=j.pose*(.428*float+.397*j.fall)*(w.boy?.727:1.)
+    for(let i=0;i<4;i++){
+       const key='finger'+s+'_'+i
+       n[key].rotation.x+=.088*relax*(i-1.5)
+       n[key].rotation.z*=1.-.614*relax
+       n[key+'b'].rotation.z*=1.-.727*relax
+    }
  }
 }

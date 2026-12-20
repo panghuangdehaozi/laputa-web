@@ -1,4 +1,4 @@
-import {prepareLeap,airborne} from './跃步.js'
+import {prepareLeap,airborne,travelSpeed} from './跃步.js'
 import {footing,matchTread,beatMatch} from './梯距.js'
 import {noticeVisitor} from '../凝望.js'
 import {T,V,unit,both,smooth,clamp,lerp} from './pattern.js'
@@ -191,7 +191,7 @@ function motor(w,input,dt){
    w.riser=follow(w.riser,grip,19,dt)
    const grade=max(w.grade,w.riser*.911)
    const fast=smooth(1.51,3.48,w.speed)
-   const rush=input.run?(boy?4.07:3.836):(boy?1.486:1.397)
+   const rush=travelSpeed(boy,input.run)
    const reverse=smooth(1.02,2.18,abs(dir))
    // A quick reversal loads the near leg first. Avoid turning a sprint
    // sideways in one frame, or forcing a minimum turning circle at rest.
@@ -222,7 +222,7 @@ function motor(w,input,dt){
    target*=1.-.447*w.transfer*(1.-.652*grip)
    w.room=Infinity
    if(grip<.11&&grade<.433&&(target>.02||w.speed>.05)&&nav.contact){
-      const probe=.077+.043*fast
+      const probe=.077+.043*fast+.069*smooth(3.65,6.55,w.speed)
       const touch=nav.contact(x,at.y,z,probe)
       if(touch){
          const toward=-sin(w.heading)*touch.x-cos(w.heading)*touch.z
@@ -230,7 +230,7 @@ function motor(w,input,dt){
             const room=max(0,probe-touch.depth-.054)
             const slow=smooth(.367,.816,toward)
             if(slow>.68)w.room=room/toward
-            const bound=min(sqrt(21.8*room*M),13.3*room*M)
+            const bound=min(sqrt((21.8+13.*smooth(3.34,6.28,w.speed))*room*M),13.3*room*M)
             const crawl=room<.0021?0:bound
             target=lerp(target,min(target,crawl),slow)
             if(slow>=.562&&room<.0021)target=0
@@ -254,7 +254,8 @@ function motor(w,input,dt){
    }
    w.asked=desire
    const release=desire?7.94:lerp(w.finish||7.94,7.94,grade)
-   const push=(target>before?(input.run?9.34:5.63):(before>1.66?13.94:release))
+   const push=(target>before?(input.run?15.46-4.17*smooth(4.72,6.78,before):5.63):
+      (before>1.66?13.94+9.72*smooth(2.42,5.39,before):release))
    const intended=towards(before,target,push*dt)
    const speed=.5*(intended+before)
    const length=nav.move(at,sin(w.heading)*speed*dt/M,cos(w.heading)*speed*dt/M)*M
@@ -291,7 +292,10 @@ function motor(w,input,dt){
    w.levelSpeed+=((goal-w.level)*rate*rate-1.86*rate*w.levelSpeed)*dt
    w.level+=w.levelSpeed*dt
    const walk=w.boy?.352:.367
-   const run=w.boy?.263:.259
+   // Run faster by lengthening the suspended stride. Keep the old frequency
+   // through a corner and let a staircase decide its own rhythm.
+   const sprint=smooth(3.09,6.34,w.pace)*(1.-grade)
+   const run=lerp(w.boy?.263:.259,w.boy?.225:.222,sprint)
    // A few related steps form a phrase. The walking lines do not drift, as
    // cadence changes the reach and timing of the loose foot, never a planted one.
    const beat=w.clock+(boy?1.467:0.)
@@ -319,7 +323,8 @@ function launch(w,f,gather=false){
    // the hanging foot is ready to land. Its arc has its own clock.
    const turning=max(w.transfer,smooth(.367,.953,abs(w.guide))*(1-smooth(1.11,3.143,w.speed)),smooth(1.67,6.28,abs(w.turn))*(1-smooth(.26,1.42,w.speed)))
    const running=clamp(r+.67*Number(w.hurry)*smooth(.8,2.68,w.speed))
-   let duration=lerp(w.boy?.295:.305,w.boy?.382:.377,running)*lerp(1,w.cadence,.71)
+   const sprint=smooth(3.11,6.44,max(w.speed,w.hurry?min(5.32,w.speed+.97):0))*(1.-grade)
+   let duration=lerp(w.boy?.295:.305,lerp(w.boy?.382:.377,w.boy?.351:.346,sprint),running)*lerp(1,w.cadence,.71)
    const first=w.order===0||w.clock-w.lastKick>1.5
    if(first)duration=lerp(duration,w.boy?.266:.272,1.-running)
    if(w.hurry&&step<.52)duration=.267
@@ -339,7 +344,7 @@ function nominate(w,f,motion,u){
    const accel=motion.acceleration,stop=accel<0?min(time,max(0,-speed/accel)):time
    const touchdown=max(.0,speed+accel*stop)
    const edge=max(w.grade,smooth(.074,.419,abs(w.slope)))
-   const lead=min(.237-.031*running,.467*touchdown*max(.131,2*period-air.duration))*
+   const lead=min(.237-.031*running+.064*smooth(3.62,6.62,touchdown),.454*touchdown*max(.091,2*period-air.duration))*
         (1-edge*lerp(.198,.407,smooth(.086,-.35,w.slope)))
    const d=min((speed+.5*accel*stop)*stop+lead,(w.room+.015)*M)
    const amount=air.gather?0:clamp(touchdown*1.069)
@@ -501,27 +506,32 @@ function swing(w,f,motion,dt){
    // ankles pass and let the heel reach ahead only once the thigh slows.
    const climb=climbing*max(w.riser,w.grade)
    const down=descending*max(w.riser,w.grade)
-   const riseOff=(a.gather?.012:a.first?.024:lerp(.024,.032,step)+.071*running*(1-.92*climb))*a.quality
+   const riseOff=(a.gather?.012:a.first?.024:lerp(.024,.032,step)+(.071+.028*smooth(3.68,6.59,w.pace))*running*(1-.92*climb))*a.quality
    const arc=lerp(1.-.109*sin(PI*t)+.264*cos(2*PI*t),1.+.58*sin(2*PI*t),running)
    const height=riseOff*arc+.034*abs(rise)+(.043-.017*running-.017*climb)*rough
    const stepHeight=lerp(height,.023+.008*running,down)
+   const sprint=running*smooth(3.19,6.29,w.pace)*followThrough*(1.-rough)
+   // At full speed the heel rises as soon as weight leaves the toe.
+   // Keep the shin folded until the knee passes the standing leg.
+   const recoil=smooth(0,.195,t)*(1.-smooth(.225,.513,t))
+   const unfold=smooth(.414,.696,t)*(1.-smooth(.702,.989,t))
    // Clear the first and the last exposed edge earlier. On the descent
    // unfold the knee into the drop, without first pulling the heel up.
    const edge=1-smooth(.224,.328,rise)
    const tipUp=(.052+.049*edge)*smooth(.0,.278,t)*(1.-smooth(.257,.573,t))
-   f.lift=shock*stepHeight+tipUp*climbing
+   f.lift=shock*stepHeight+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
    const travel=ahead(w.heading),side=across(w.heading)
    f.mark.addScaledVector(side,s*shock*(.00053+.00019*(1.-step)+.00042*running))
    // A foot leaving the ground folds behind the thigh. Keep a live arc
    // on a tight bend; never pull a free ankle sideways past the other shin.
    let d=(f.mark.x-w.at.x)*travel.x+(f.mark.z-w.at.z)*travel.z
    const sx=((f.mark.x-w.at.x)*side.x+(f.mark.z-w.at.z)*side.z)*s
-   const reach=.0401+.0006*w.running+.0062*climbing
+   const reach=.0401+.0006*w.running+.0046*smooth(3.18,6.47,w.pace)+.0062*climbing
    // The fastest swing is the first stride across a curb. Soften the
    // horizontal reach in advance and release it at heel strike.
    const softness=.0046+.0099*runningFlight*sin(PI*t)**2
    const ease=(z,l)=>z<=l-softness?z:l-softness+softness*Math.tanh((z-l+softness)/softness)
-   const front=.0303-.0065*w.running
+   const front=.0303-.0065*w.running+.0056*smooth(3.62,6.59,w.pace)-.0117*sprint*unfold*(1.-smooth(.603,.882,t))
    f.mark.addScaledVector(travel,(d>0?ease(d,front):-ease(-d,reach))-d)
    // Unload the heel before turning the shoe. Brake its angular motion
    // along the end of a short pivot so the toe plants without a snap.
@@ -653,8 +663,9 @@ function kick(w,motion,dt){
    w.cycle=w.phase*PI
    // As the leg folds for a run the knee leads the shoe. Drive each
    // shoulder from the opposite thigh, allowing the wrist to trail behind.
-   const carrier=-w.side*cos(w.cycle+.578+.271*w.running)
-   const range=(.788-.066*w.running)*w.strength*(1.-.369*w.grade)
+   const sprint=w.running*smooth(3.32,6.28,w.pace)*(1.-w.grade)
+   const carrier=-w.side*cos(w.cycle+.578+.271*w.running-.638*sprint)
+   const range=(.788-.066*w.running+.067*sprint)*w.strength*(1.-.369*w.grade)
    const rise=clamp(w.phase*3.01)
    const step=lerp(w.stride+.324*(w.stride-w.follow),range*carrier,
      (.358+.527*w.running)*rise*Number(w.active))
@@ -663,7 +674,20 @@ function kick(w,motion,dt){
 }
 function landingStone(w,base,p,yaw){
    const landing={...w,at:base}
-   return settleFoot(landing,foothold(landing,p,yaw,true))
+   let contact=settleFoot(landing,foothold(landing,p,yaw,true))
+   // A lower stair within toe reach can pull the whole hip down mid-air.
+   // Shorten this landing stride to share the supporting tread instead.
+   if(contact.mark.y<base.y-.004){
+      const dx=sin(w.heading),dz=cos(w.heading)
+      const lead=(p.x-base.x)*dx+(p.z-base.z)*dz
+      for(const ratio of [.39,.68,.87,1.]){
+         const q=p.clone().addScaledVector(ahead(w.heading),-(lead+.0049)*ratio)
+         const other=settleFoot(landing,foothold(landing,q,yaw,true))
+         if(abs(base.y-other.mark.y)<abs(base.y-contact.mark.y))contact=other
+         if(abs(contact.mark.y-base.y)<.0034)break
+      }
+   }
+   return contact
 }
 function advance(w,input,dt){
    w.clock+=dt
@@ -671,7 +695,13 @@ function advance(w,input,dt){
    else{
       const m=motor(w,input,dt)
       kick(w,m,dt)
-      if(w.leap?.stage==='load')w.idle=0
+      if(w.leap?.stage==='load'){
+         w.idle=0
+         // Roll off the ball of a loaded foot, keeping the toe on its stone.
+         const j=w.leap
+         for(const f of w.feet)if(!f.air)
+            f.rock=max(f.rock,(.347-.071*j.side*f.s)*j.push*(1.-.57*w.running))
+      }
    }
    attention(w,dt)
    noticeVisitor(w,dt)

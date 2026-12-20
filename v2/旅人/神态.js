@@ -331,7 +331,8 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
  const pivot=abs(bend)*(1.-.49*r)
  const phrase=.073*sin(1.137*clock+2.13)+.046*sin(2.42*clock)
  const walk=k*(1.-r)
- const arcSize=(boy?.401:.399)+.557*r+phrase*k*(1.-.461*r)
+ const sprint=r*smooth(3.21,6.35,w.pace)*(1.-w.grade)
+ const arcSize=(boy?.401:.399)+.557*r+.161*sprint+phrase*k*(1.-.461*r)
  for(let s of both){
     const bag=boy&&s>0,lag=s*(follow-stride),near=s*stride
     const trail=s*(w.echo-follow)
@@ -346,8 +347,8 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
     const open=slack+(bag?.132+.093*back:.019)+k*.012+abs(w.twist)*.063+.164*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
-    const position=(bag?.076:.069)-.048*k+.139*r+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
-    const elbow=(bag?.414:boy?.303:.268)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back
+    const position=(bag?.076:.069)-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
+    const elbow=(bag?.414:boy?.303:.268)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
     n['arm'+s].rotation.set(position,s*(.006+.063*near+.034*rock-.235*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
     n['hand'+s].rotation.set(.097+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend)
@@ -367,8 +368,8 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
 // while the first plait stays on the nape. A turn, a landing and a stop
 // are independent impulses. Evaluate on the fixed clock, never on draw.
 function accessories(w,dt,pose){
- const movement=w.bobState??={bend:0,tilt:0,sway:0,bounce:0,twist:0}
- const forces=w.bobRates??={bend:0,tilt:0,sway:0,bounce:0,twist:0}
+ const movement=w.bobState??={bend:0,tilt:0,sway:0,bounce:0,twist:0,lift:0}
+ const forces=w.bobRates??={bend:0,tilt:0,sway:0,bounce:0,twist:0,lift:0}
  const spring=(name,target,h,damping)=>{
     const v=(forces[name]+h*h*(target-movement[name])*dt)/(1.+dt*2.*damping*h)
     forces[name]=v
@@ -380,6 +381,7 @@ function accessories(w,dt,pose){
  spring('tilt',movement.bend,13.05,.696)
  spring('sway',.158*w.lean-.061*w.drag+.053*w.strength,15.1,.528)
  spring('twist',w.twist,16.3,.534)
+ spring('lift',w.leap?.loft||0,17.3,.568)
  spring('bounce',.791*w.jolt+.454*(w.leap?.fall||0)-.287*(w.leap?.reach||0)-.346*w.running*cos(2.*w.cycle-.218)-.071*w.drag,17.82,.385)
 }
 function gesturePose(w){
@@ -409,7 +411,7 @@ function inertia(w,p,n,lean,twist){
        for(let i=0;i<=6;i++){
           const cur=n['braid'+s+'_'+i],f=i/6,phi=cycle-1.14*f-.183*s
           const gravity=(.281+.773*smooth(0,.572,f))*lerp(loadState.bend,loadState.tilt,.847*f)
-          const back=brush*min(1.,.68+f*1.95)+f*(.076*k+.118*r)*sin(2*phi)-.078*w.lean*f+loadState.sway*f-.943*gravity
+          const back=brush*min(1.,.68+f*1.95)+f*(.076*k+.118*r)*sin(2*phi)-.078*w.lean*f+loadState.sway*f-.943*gravity+.57*f*loadState.lift
           const tail=f*(.201*w.pendulum-.282*w.twist+.269*(loadState.twist-w.twist))+.093*f*sin(phi+.49)*k+.041*s*abs(w.aim)
           cur.rotation.x+=back-droop;cur.rotation.z+=tail-sway
           droop=back;sway=tail
@@ -425,7 +427,7 @@ function inertia(w,p,n,lean,twist){
     b.rotation.x+=.081+.138*w.echo+.066*w.sweep+.044*w.brake-.096*w.lean
     b.rotation.z+=.014+.075*w.twist+.074*r*sin(2*cycle-.643)-.193*(loadState.twist-w.twist)+.046*loadState.bounce
     b.position.x-=.009+.016*w.pendulum
-    b.position.y+=-.002+(.013*k*sin(2*cycle-1.26)+.027*loadState.bounce)*(1.-.846*w.appeal)
+    b.position.y+=-.002+(.013*k*sin(2*cycle-1.26)+.027*loadState.bounce+.031*loadState.lift)*(1.-.846*w.appeal)
     b.position.z-=.023+.009*k-.018*w.echo+.097*loadState.sway
  }
 }
@@ -437,7 +439,8 @@ export function balance(w,goal,dt){
  const stride=clamp(.992*w.stride,-1,1),swing=w.follow
  const pace=t+(boy?.639:0)
  const phase=w.cycle,beat=2*phase
- const carryWeight=-w.side*sin(phase+.389-.612*r)*k
+ const float=w.leap?.stage==='air'?w.leap.pose:0
+ const carryWeight=-w.side*sin(phase+.389-.612*r)*k*(1.-float)
  const left=.566*carryWeight+.33*w.bias
  const foot=w.feet.map(f=>goal(w,f))
  const breathing=.668*sin(2.11*pace)+.207*cos(2.547*pace)+.12*sin(1.31*pace)
@@ -466,7 +469,7 @@ export function balance(w,goal,dt){
  const landing=airborne?0:lerp(ground,(lower-w.at.y)*10,onStone)
  const uphill=smooth(.067,.366,w.ramp)*k
  const stairs=max(w.grade,w.riser)*k
- const walkerWave=-.016*cos(beat+1.455),runWave=.024*cos(beat+.386)
+ const walkerWave=-.016*cos(beat+1.455),runWave=.024*cos(beat+.386-1.62*smooth(3.12,6.42,w.pace))
  const slope=smooth(.076,.528,abs(w.slope))
  const length=(m.seat-m.ankle)*unit-.00187
  let y=landing-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
@@ -480,7 +483,8 @@ export function balance(w,goal,dt){
  }
  if(w.leap){
     const j=w.leap
-    y-=j.duck*(.107-.018*r)+.023*j.tuck
+    y-=j.duck*(.147-.044*r)+.036*j.tuck
+    y+=.03*j.stretch-float*k*lerp(walkerWave,runWave,r)*(1.-.486*stairs)
  }
  let ceiling=y+.12
  for(const [i,s] of both.entries()){
@@ -541,7 +545,7 @@ export function perform(w){
  pelvis.position.set(x,y,z)
  const catchBreath=(.165-.037*breath)*w.recover
  const climb=max(0,w.ramp)*k
- const tilt=.041*k+.156*r+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath+.214*(w.leap?.duck||0)+.068*(w.leap?.tuck||0)
+ const tilt=.041*k+.156*r+.057*r*smooth(3.68,6.24,w.pace)+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath+.333*(w.leap?.duck||0)+.115*(w.leap?.tuck||0)-.127*(w.leap?.stretch||0)
  const look=w.look+.438*(w.glance||0)+.19*w.twist
  const roll=-.093*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
  n.waist.rotation.set(tilt,.129*stride+.097*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
@@ -558,8 +562,11 @@ export function perform(w){
     look*(1-.886*reach)+reach*(boy?.369*study-.194*tug:-.114+.056*tug)+.004*stride-.058*w.drive-.034*w.sweep+.019*sin(1.581*pace)-(w.wave?.013:w.horizon?.011:boy?.062:.243)*gesture,
     .043*rock+.014*sin(1.346*pace)+.037*w.bias+.036*w.twist,'YXZ')
  if(w.leap){
-    n.head.rotation.x+=.122*w.leap.fall-.087*w.leap.reach
-    n.waist.rotation.y-=.046*w.leap.side*w.leap.reach
+    const j=w.leap
+    n.head.rotation.x+=.146*j.fall-.131*j.stretch+.073*j.duck
+    n.head.rotation.z+=.394*j.bank
+    n.waist.rotation.z-=.891*j.bank
+    n.waist.rotation.y+=.112*j.lead-.336*j.bank
  }
  const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
  p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
