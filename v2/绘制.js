@@ -1270,6 +1270,34 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       float sky=smoothstep(.49,.68,clouds.r)*view;
       final=c*vec3(.651,.641,.629)*(.772+.281*shadow+.216*view);
       final+=vec3(.071,.093,.126)*(.423+.62*view+.705*sky)*(.231+shadow);
+      // The leaded lights sit inside a deep reveal. Reflect an opening in
+      // the canopy on their outer face, darken the putty lines and let a few
+      // fine amber ripples break the skyline near the edges of older panes.
+      vec2 uv=vInk;
+      float glazed=step(0.,uv.x)*step(0.,uv.y)*step(uv.x,1.)*step(uv.y,1.);
+      vec2 border=min(uv,1.-uv);
+      float edge=min(border.x,border.y);
+      float farLight=1.-smoothstep(.089,.488,max(fwidth(uv.x),fwidth(uv.y)));
+      float visible=glazed*farLight;
+      vec2 side=vec2(N.z,-N.x);
+      vec2 face=vec2(dot(p.xz,side),p.y);
+      vec3 bead=washes(face*vec2(12.751,6.48));
+      vec2 dir=vec2(dot(ray.xz,side),ray.y);
+      vec2 film=dir+vec2(.012,.019)*(bead.rb-.54)+.032*(detail.gr-.5);
+      vec3 bow=washes(vec2(.63,.88)*film+vec2(.042,.107)*face);
+      float roofLine=smoothstep(.386,.688,bow.r+.231*dir.y+.113*dir.x-.121*bow.g);
+      vec3 leaf=washes(face*.91+film*.547);
+      float opening=smoothstep(.468,.573,leaf.r*.526+.474*bow.b+.112*ray.y);
+      vec3 canopy=mix(vec3(.083,.136,.161),vec3(.261,.373,.243),leaf.g*.74);
+      vec3 cloudSky=mix(vec3(.283,.521,.617),vec3(.877,.857,.712),opening*.784);
+      vec3 wash=mix(canopy,cloudSky,roofLine);
+      float slant=.096+pow(max(0.,1.-abs(dot(N,eye))),1.8)*.263;
+      float highlight=fract(face.x*.687+face.y*1.142+.459*film.y+.169*bow.g+.026*bead.g);
+      float edgeLight=smoothstep(.008,.052,edge)*(1.-smoothstep(.052,.127,edge));
+      float sunline=(1.-smoothstep(.015,.058,abs(highlight-.372)))*.064*view*(.38+.742*opening);
+      final=mix(final,wash,(.186+.123*view+.12*shadow+slant)*visible);
+      final*=1.-visible*(.273*(1.-smoothstep(0.,.173,edge))+.139*(1.-uv.y));
+      final+=vec3(.894,.981,1.)*visible*(.096*edgeLight*(bead.g*.7+.53*view)+sunline)*(.36+.731*shadow);
       final+=.378*pow(max(0.,dot(ray,uSun)),38.)*shadow;
       final=mix(final,final*vec3(1.31,.91,.819)+vec3(.161,.073,.017)*sky,uHour);
    }

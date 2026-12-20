@@ -18,28 +18,69 @@ export function casement(W,x,z,r,axis,y,w,h,tier,slot,bay,form,style){
  const point=q=>[rake*cos(q),shoulder+sin(q)*lift]
  const opened=tier>0&&(style===3?seed%6===1:seed%12===2)
  const broken=seed%11===3&&tier>0
+ const bottom=.052+shoulder*(style===1?.46:.562)
+ const lowRails=width>.392&&tier===0
+ // Leaded lights are individually seated. Each has its own cast, ripples
+ // and slight set in its frame. The fan sits under the round arch.
+ const frame=broken||opened
  if(!opened){
-   // The top of each blade is curved in plan with its drum.
-   tint(broken?'gloom':(slot+bay+tier)%4===0?'oldpane':'skypane')
-   const ps=[[rake,.023],[rake,shoulder]]
-   if(round)for(let j=1;j<10;j++)ps.push(point(j*PI/10))
-   ps.push([-rake,shoulder],[-rake,.023])
-   const I=[],P=ps.flatMap(([x,y])=>at(x,y).toArray())
-   for(let j=2;j<ps.length;j++)I.push(0,j-1,j)
-   put(W.raw(P,I))
+    const cut=rng(10481+seed)
+    const glassType=(slot+bay+tier)%4===0?'oldpane':'skypane'
+    const light=(ps,q,lo,hi,depth=0)=>{
+       const x0=ps[0][0],x1=ps[ps.length-1][0]
+       const d=cut(-.0023,.0023)
+       const P=[],I=[],uv=[]
+       const key=cut()>.78?(glassType==='oldpane'?'skypane':'oldpane'):glassType
+       tint(frame?'gloom':key)
+       for(const [x,y] of ps){
+          const u=(x-x1)/(x0-x1),t=(y-lo)/Math.max(.001,hi-lo)
+          P.push(...at(x,y,-sunk+depth+d*(u-.467)+.0027*t*sin(seed+q)).toArray())
+          uv.push(u,t)
+       }
+       for(let j=2;j<ps.length;j++)I.push(0,j-1,j)
+       const pane=W.raw(P,I)
+       if(!frame)pane.setAttribute('grainMap',new T.Float32BufferAttribute(uv,2))
+       put(pane)
+    }
+    const row=(div,y0,y1,index)=>{
+       for(let k=0;k<div;k++){
+          const left=width*(k/div-.5),right=width*((k+1)/div-.5)
+          const corners=[[right,y0],[right,y1],[left,y1],[left,y0]]
+          light(corners,index+k,y0,y1)
+       }
+    }
+    if(frame)row(1,.023,shoulder,1)
+    else{
+       row(lowRails?4:2,.023,bottom,1)
+       row(2,bottom,shoulder,5)
+    }
+    if(round)light(Array.from({length:11},(_,i)=>point(PI*i/10)),7,shoulder,shoulder+lift)
  }
  const weight=width>.439?.018:.013
  if(!opened&&!broken){
    tint(style===2||style===3?'sash':'moor')
    bar(0,H*.5+.027,weight,H+.006,.022)
-   const bottom=.052+shoulder*(style===1?.46:.562)
    bar(0,bottom,width+.012,weight*1.08,.028)
-   if(width>.392&&tier===0)for(let s of [-1,1]){
-      bar(.259*width*s,(bottom+.021)*.5,.0097,bottom,.021)
+   if(lowRails)for(let s of [-1,1]){
+      bar(.25*width*s,(bottom+.021)*.5,.0097,bottom,.021)
    }
    if(round&&tier<2){
       bar(0,shoulder,width+.006,weight*.85)
       if(width>.32)for(let s of [-1,1])beam(at(0,shoulder,-sunk+.021),at(...point(s>0?.739:PI-.739),-sunk+.021),.007,.006,5)
+   }
+   for(let side of [-1,1])bar(rake*side,shoulder*.5+.011,.018,shoulder-.01,.028)
+   bar(0,.022,width+.018,.023,.049)
+   if(lowRails&&seed%5!==1){
+      // Pivot pins and the short lever sit on the inner side of the transom.
+      tint('moorRail')
+      for(let side of [-1,1]){
+         bar(side*(rake-.011),bottom-.044,.042,.021,.02,-sunk+.04)
+         bar(side*(rake-.004),bottom-.041,.015,.051,.019,-sunk+.042)
+      }
+      const sign=bay%2?1:-1
+      tint(seed%7===2?'moorRail':'bronze')
+      bar(0,bottom,.034,.046,.019,-sunk+.041)
+      beam(at(0,bottom,-sunk+.053),at(.056*sign,bottom-.016,-sunk+.059),.008,.011,7)
    }
  }
  if(round&&tier===0){
