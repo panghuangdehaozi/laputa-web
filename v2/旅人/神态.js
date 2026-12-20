@@ -314,7 +314,7 @@ function waveHello(p,t,gain,w){
 function hands(n,w,s,front,back,t){
    const k=w.strength,r=w.running
    const rest=(w.boy?.283:.263)+.037*sin(2.227*t+s*1.842)+.032*front+.083*back+.259*r
-   const tuck=r*(.552+.133*front-.113*back)+.027*k
+   const tuck=r*(.604+.194*front-.167*back)+.027*k
    grasp(n,s,tuck,rest)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
@@ -349,9 +349,9 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
     const position=(bag?.076:.069)-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
     const elbow=(bag?.414:boy?.303:.268)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
-    n['arm'+s].rotation.set(position,s*(.006+.063*near+.034*rock-.235*r*front),s*open,'ZXY')
+    n['arm'+s].rotation.set(position,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
-    n['hand'+s].rotation.set(.097+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend)
+    n['hand'+s].rotation.set(.097+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
     // Leave space between a relaxed wrist and the wide trousers. Carry
     // the outside arm farther from the ribs during a banked turn.
     const hip=n.hips.worldToLocal(n['hand'+s].localToWorld(V(-s*.022,-.077,.008)))
@@ -609,6 +609,20 @@ export function perform(w){
  }
  const eyeTime=(pace+.829*sin(t*.168))%13.447
  p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+dab(eyeTime,5.626,.118)+dab(eyeTime,10.464,.177))
+ // Lift the gaze before the knee comes up, then find the landing stone.
+ // Breath, brow and lids follow the impact instead of a fixed smile.
+ if(w.leap){
+    const j=w.leap,anticipate=j.duck*(1.-j.fall)
+    const floating=j.reach*clamp(.48*j.stretch+.68*j.tuck)
+    const press=j.fall*j.duck,air=j.stretch+.43*floating
+    p.look.y+=.79*j.push+.546*j.stretch-.984*j.fall
+    p.look.x+=.586*j.bank
+    p.look.w+=.327*floating-.438*anticipate-.635*press-.238*j.stretch
+    p.life.x+=(boy?.755:.56)*air+.571*j.fall-.327*press
+    p.life.y+=(boy?1.25:.876)*air-.734*anticipate-.96*press
+    p.life.z+=.035*j.pose
+    p.look.z=max(p.look.z,.264*anticipate+.619*press)
+ }
  placePlayer(p)
  w.measure={foot,y:pelvis.position.y-w.balance.ground,ground:w.balance.ground,error:p.error}
 }

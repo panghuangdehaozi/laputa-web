@@ -46,7 +46,11 @@ export function lighter(model,ao,tolerance=.00072){
        const focus=/^(head|stone)$/.test(joints[id].name)
        const eps=tolerance*(focus?.73:1)
        const U=knots(x,source*3,3,w*3,n,rows+1,eps,wrap)
-       const V=knots(x,source*3,w*3,3,rows,w,eps,false)
+       // The bag strap is cut flat. Each row is driven by a different joint
+       // after dressing, so a chord across a few flat rows would run through
+       // the curved shoulder. Retain the seams and simplify across them.
+       const V=joints[id].name==='tape'?Array.from({length:rows+1},(_,i)=>i):
+          knots(x,source*3,w*3,3,rows,w,eps,false)
        for(let r=1;r<V.length;r++){
           let a=source+V[r-1]*w,c=source+V[r]*w
           let A=map(a),C=map(c)

@@ -269,6 +269,18 @@ export function leapArms(w,n){
     elbow.rotation.z=lerp(elbow.rotation.z,-s*(.111+.069*j.fall+.058*reaching),weight)
     palm.rotation.x=lerp(palm.rotation.x,.083-.255*j.stretch+.195*j.fall+.121*trailing,weight)
     palm.rotation.z+=s*(.149*j.fall-.156*j.reach)*weight
+    // A high leading hand follows the shoulder's own line. Let the
+    // forearm turn in before the palm, keeping a bent elbow in silhouette.
+    const high=weight*smooth(.064,.311+.337*smooth(.08,1.49,w.pace),reaching)*smooth(.037,.739,j.reach)
+    const uncoil=weight*(.323*j.stretch+.677*j.tuck)*smooth(.09,.62,reaching)
+    const arc=(1.-running)*smooth(.268,.565,reaching)
+    arm.rotation.y+=s*(.409+.092*arc)*high
+    arm.rotation.x+=(.249+.073*(1.-running)+.428*arc)*high
+    elbow.rotation.z+=s*(.254+.116*arc)*high
+    elbow.rotation.x+=.088*high
+    palm.rotation.z+=s*(.224*high+.059*uncoil)
+    palm.rotation.y+=s*(.284*high-.098*trailing*j.tuck*weight)
+    palm.rotation.x+=.105*high+.096*uncoil-.094*weight*j.fall
     // Follow the knee past the descending palm instead of sweeping the
     // hand through it as the leading leg changes. Release over a soft band.
     const local=(node,y=0)=>n.hips.worldToLocal(node.localToWorld(V(0,y,0)))
@@ -285,7 +297,7 @@ export function leapArms(w,n){
     arm.rotation.z+=s*1.832*extra
     elbow.rotation.z+=s*1.171*extra
     // Open the fingers a little later than the elbow during the catch.
-    const relax=j.pose*(.428*float+.397*j.fall)*(w.boy?.727:1.)
+    const relax=j.pose*(.428*float+.397*j.fall)*(w.boy?.727:1.)*(1.-.86*high)
     for(let i=0;i<4;i++){
        const key='finger'+s+'_'+i
        n[key].rotation.x+=.088*relax*(i-1.5)

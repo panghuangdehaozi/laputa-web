@@ -70,6 +70,16 @@ async function motion(browser){
    }
    for(let who of [false,true]){
       const w=await R.enter(who,9)
+      if(who){
+         // The flat cutting pattern sorts perfectly collinear rows. After the
+         // ribbon wraps the shoulder, every sling pivot must still be bound.
+         const {nodes,surface}=w.actor,pivots=surface.geometry.attributes.jointMix
+         const used=new Set()
+         for(let i=0;i<pivots.count;i++)used.add(Math.floor(pivots.getW(i)))
+         const strap=nodes.filter(o=>/^sling\d+$/.test(o.name))
+         data.strap=strap.length
+         check(strap.length>0&&strap.every(o=>used.has(nodes.indexOf(o))),'Broken satchel strap')
+      }
       let peak=0,walk=0
       for(let i=0;i<544;i++){
          const aim=i<174?{y:1,run:i>=71}:i<238?{}:
