@@ -3,6 +3,46 @@
 // together, so a UV seam or a painted colour split is never collapsed.
 const types={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array}
 const comps={VEC2:2,VEC3:3,VEC4:4,SCALAR:1}
+// Some of the individually modelled faces share every attribute. Hash the
+// position, then compare all attribute bytes, including tint and UV seams.
+// Work on a new stream: a glTF index accessor may have several consumers.
+function weld(binding,idx,count){
+ const words=binding.map(([,v])=>{
+   if(v.x.byteOffset%4||v.x.byteLength%(4*count))throw Error('Unsupported vertex alignment')
+   return [new Uint32Array(v.x.buffer,v.x.byteOffset,v.x.byteLength/4),v.x.byteLength/(4*count)]
+ })
+ const p=binding.find(([sem])=>sem==='POSITION')[1].x
+ const pos=new Uint32Array(p.buffer,p.byteOffset,p.length)
+ let cap=1
+ while(cap<count*2)cap*=2
+ const head=new Uint32Array(cap),next=new Uint32Array(count),remap=new Uint32Array(count)
+ let matches=0
+ for(let i=0;i<count;i++){
+    const a=3*i
+    const h=Math.imul(14943761,pos[a])^Math.imul(17597,pos[a+1])^Math.imul(213071,pos[a+2])
+    const bucket=(h^h>>>16)&(cap-1)
+    let j=head[bucket]-1
+    candidates:for(;j>=0;j=next[j]-1){
+       for(let k=0;k<words.length;k++){
+          const x=words[k][0],n=words[k][1]
+          for(let d=0;d<n;d++)if(x[i*n+d]!==x[j*n+d])continue candidates
+       }
+       break
+    }
+    if(j<0){
+       next[i]=head[bucket];head[bucket]=i+1
+       remap[i]=i
+    }else{remap[i]=j;matches++}
+ }
+ if(!matches)return idx
+ const result=new idx.constructor(idx.length)
+ for(let i=0;i<idx.length;i++){
+    const j=idx[i]
+    if(j>=count)throw Error('Vertex index outside its primitive')
+    result[i]=remap[j]
+ }
+ return result
+}
 module.exports=function repack(json,source){
  const views=json.bufferViews,attrs=json.accessors
  json.accessors=[]
@@ -14,10 +54,22 @@ module.exports=function repack(json,source){
     const x=new C(source.buffer,source.byteOffset+(k.byteOffset||0)+(a.byteOffset||0),a.count*n)
     return {x,n,a}
  }
- const bytes=[]
+ const bytes=[],topologies=new Map()
  let length=0
  const append=(buf,step,info)=>{
     const block=Buffer.from(buf.buffer,buf.byteOffset,buf.byteLength)
+    // Repeated arrays of leaves and tufts often have identical topology.
+    // Reuse only the index accessor; geometry and materials stay separate.
+    let key
+    if(!step){
+       key=info.count+'/'+info.max[0]
+       const saved=topologies.get(key)
+       if(saved?.block.equals(block)){
+           stats.reusedBytes+=block.length
+           return saved.index
+       }
+       topologies.set(key,{block,index:json.accessors.length})
+    }
     const desc={buffer:0,byteOffset:length,byteLength:block.length,target:step?34962:34963}
     if(step)desc.byteStride=step
     const bufferView=json.bufferViews.push(desc)-1
@@ -27,17 +79,17 @@ module.exports=function repack(json,source){
     length+=block.length+pad
     return json.accessors.push({...info,bufferView})-1
  }
- const stats={vertices:0,extra:0,parts:0,triangles:0,packedUVs:0}
+ const stats={vertices:0,extra:0,parts:0,triangles:0,packedUVs:0,reusedBytes:0}
  for(const mesh of json.meshes){
     const primitives=[]
     for(const primitive of mesh.primitives){
        const binding=Object.entries(primitive.attributes).map(([k,i])=>[k,input(i)])
-       const idx=input(primitive.indices)
        const count=attrs[primitive.attributes.POSITION].count
+       const ids=weld(binding,input(primitive.indices).x,count)
        stats.vertices+=count
        const slots=new Uint32Array(count)
        const src=new Uint32Array(Math.min(count,65535))
-       const index=new Uint16Array(Math.min(196608,idx.x.length))
+       const index=new Uint16Array(Math.min(196608,ids.length))
        let stream=index
        let size=0,N=0,emitted=0
        function flush(){
@@ -91,10 +143,10 @@ module.exports=function repack(json,source){
           stats.triangles+=N/3;emitted+=size
           N=size=0
        }
-       for(let i=0;i<idx.x.length;i+=3){
+       for(let i=0;i<ids.length;i+=3){
           if(size>65532){
              let extra=0
-             for(let j=0;j<3;j++)if(!slots[idx.x[i+j]])extra++
+             for(let j=0;j<3;j++)if(!slots[ids[i+j]])extra++
              if(size+extra>65535)flush()
           }
           if(N+3>stream.length){
@@ -102,7 +154,7 @@ module.exports=function repack(json,source){
              tmp.set(stream);stream=tmp
           }
           for(let d=0;d<3;d++){
-             const key=idx.x[i+d]
+             const key=ids[i+d]
              if(key>=count)throw Error('Vertex index outside its primitive')
              if(!slots[key]){
                 src[size]=key;slots[key]=++size
