@@ -39,7 +39,7 @@ async function build(){
  const art=fs.existsSync(poster)?'url(data:image/webp;base64,'+(await sharp(poster).resize(1600,900).webp({quality:84}).toBuffer()).toString('base64')+')':'none'
  const html=fs.readFileSync(src('界面.html'),'utf8').replace('/*STYLE*/',()=>fs.readFileSync(src('观景.css'),'utf8').replace('/*COVER*/',()=>art))
  const looms=['A','B'].map(id=>fs.readFileSync(src('旅人/'+id+'.ao')).toString('base64'))
- const js='const LOOMS='+JSON.stringify(looms)+',WARDROBE='+JSON.stringify(bundle('旅人/裁衣线程.js'))+';\nconst WORKSHOP='+JSON.stringify(bundle('造城线程.js'))+';\n'+bundle('展台.js')
+ const js='const LOOMS='+JSON.stringify(looms)+',WARDROBE='+JSON.stringify(bundle('旅人/裁衣线程.js'))+';\nconst AIRFRAME='+JSON.stringify(bundle('航行/装配线程.js'))+',WORKSHOP='+JSON.stringify(bundle('造城线程.js'))+';\n'+bundle('展台.js')
  const lic=fs.readFileSync(path.resolve(path.dirname(require.resolve('three',{paths:locations})),"../LICENSE"),'utf8')
  const file=html.replace('/*ENTRY*/',()=>('const WEATHER='+JSON.stringify(weather)+',BOOK='+JSON.stringify(book)+',IMAGES='+JSON.stringify(data)+';\n'+js.split('</script').join('<\\/script'))).replace('<!--LICENSE-->',()=>'<!--'+lic+'-->')
  fs.writeFileSync(out('00_拉普达外观.html'),file)

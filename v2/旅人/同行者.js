@@ -115,28 +115,21 @@ export function companions(scene,env,gl,rim,hi){
     }).finally(()=>pending.delete(boy)))
     return pending.get(boy)
  }
- let active=null
- function display(data){
-    const p=data?.actor
-    if(active&&active!==p){active.root.visible=false;active.mask.visible=false;active=null}
-    if(!p){env.uWalker.value.w=0;return}
-    active=p
-    const {root,uniforms:u}=p,at=data.poseAt||data.at
-    root.visible=true;p.mask.visible=true
-    root.position.copy(at)
-    root.rotation.y=data.heading
-    root.updateMatrixWorld(true)
-    u.toLocal.value.copy(root.matrixWorld).invert()
-    u.light.value.copy(env.uSun.value).transformDirection(u.toLocal.value)
+ let active=null,crew=null
+ function light(actor){
+    actor.root.updateMatrixWorld(true)
+    actor.uniforms.toLocal.value.copy(actor.root.matrixWorld).invert()
+    actor.uniforms.light.value.copy(env.uSun.value).transformDirection(actor.uniforms.toLocal.value)
+ }
+ function shadows(p,air=false){
+    const u=p.uniforms
+    origin.set(0,air?.451:.756,air?-.503:0)
     sun.position.copy(origin).addScaledVector(u.light.value,4)
     sun.lookAt(origin);sun.updateMatrixWorld()
     common.ownShade.value.multiplyMatrices(bias,sun.projectionMatrix).multiply(sun.matrixWorldInverse)
-    env.uStepMatrix.value.copy(common.ownShade.value).multiply(u.toLocal.value)
-    env.uStrideInk.value=atlas.depthTexture
-    env.uWalker.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
-    for(let i=0;i<2;i++){
-       const mark=p.footprints[i],out=i?env.uRSole:env.uLSole
-       out.value.set(mark.x,mark.y,mark.z).applyMatrix4(root.matrixWorld)
+    if(!air){
+       env.uStepMatrix.value.copy(common.ownShade.value).multiply(u.toLocal.value)
+       env.uStrideInk.value=atlas.depthTexture
     }
     const refresh=gl.shadowMap.needsUpdate
     gl.shadowMap.needsUpdate=false
@@ -145,5 +138,37 @@ export function companions(scene,env,gl,rim,hi){
     gl.setRenderTarget(null)
     gl.shadowMap.needsUpdate=refresh
  }
- return {load,display,cache}
+ function aboard(actors,plane){
+    if(actors!==crew){
+       if(crew)for(let p of crew){p.root.visible=false;p.mask.visible=false}
+       crew=actors
+    }
+    if(!crew)return
+    display(null)
+    for(let p of actors){
+       p.root.visible=true;p.mask.visible=true
+       p.root.position.copy(plane.at)
+       p.root.quaternion.copy(plane.rotation)
+       light(p)
+    }
+    shadows(crew[0],true)
+ }
+ function display(data){
+    const p=data?.actor
+    if(active&&active!==p){active.root.visible=false;active.mask.visible=false;active=null}
+    if(!p){env.uWalker.value.w=0;return}
+    active=p
+    const {root}=p,at=data.poseAt||data.at
+    root.visible=true;p.mask.visible=true
+    root.position.copy(at)
+    root.rotation.set(0,data.heading,0)
+    light(p)
+    env.uWalker.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
+    for(let i=0;i<2;i++){
+       const mark=p.footprints[i],out=i?env.uRSole:env.uLSole
+       out.value.set(mark.x,mark.y,mark.z).applyMatrix4(root.matrixWorld)
+    }
+    shadows(p)
+ }
+ return {load,display,cache,aboard}
 }

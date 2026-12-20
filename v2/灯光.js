@@ -1,3 +1,5 @@
+import {prefabricate,assembleVehicle} from './航行/载具.js'
+import {seat} from './航行/乘员.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
@@ -131,6 +133,32 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
  let detailKey=''
  scene.add(rim,rim.target,fill)
  const wardrobe=companions(scene,env,gl,rim,hi)
+ let vehicle=null,travellers=null,hangar
+ function outfit(){
+    return hangar??=Promise.all([prefabricate(),wardrobe.load(true),wardrobe.load(false)]).then(([body,pilot,guest])=>{
+       vehicle=assembleVehicle(body,TEX,env)
+       scene.add(vehicle.root)
+       travellers=[pilot,guest]
+       return travellers
+    })
+ }
+ function showPlane(state,cam){
+    const craft=state.plane
+    if(!vehicle)return false
+    const flying=!!craft&&!state.traveller
+    vehicle.root.visible=flying
+    if(flying){
+       const dist=cam.position.distanceTo(craft.at)
+       vehicle.pose(craft,dist)
+       if(cam.isPerspectiveCamera&&dist<16&&dist>.216){
+          for(const p of travellers)seat(p,craft,state.time||0)
+          wardrobe.aboard(travellers,craft)
+          return true
+       }
+    }
+    wardrobe.aboard(null)
+    return false
+ }
  function highShadow(state,cam,changed){
     const size=state.span,range=state.distance?Math.max(size*.66,state.distance*.354):size*.618
     const side=range<1.26?1.39:range<2.827?3.421:range<6.91?6.988:range<16?15.714:0
@@ -255,7 +283,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    vec2 q=(uv-.5)*vec2(max(1.,aspect),1.)+.5;
    float x=q.x-.5,side=sign(x);
    float along=abs(x),hour=current.x;
-   
+
    vec3 noise=texture2D(field,vec2(x,uv.y)*.341+vec2(.09*sin(info.y),.31)).rgb;
    float travel=.066*sin(info.y*2.+side*1.41);
    float height=uv.y+(noise.g-.5)*.033+.042*travel;
@@ -407,7 +435,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    const away=close?0:height
    for(let o of object.children){
      let block=o.userData.source
-     o.visible=!(hideCrown&&['crown','boughs','canopy'].includes(block))&&!(hideWall&&['outerEast','outerWest','middle','ties','terraces'].includes(block))
+     o.visible=!(block==='flapter'&&state.plane)&&!(hideCrown&&['crown','boughs','canopy'].includes(block))&&!(hideWall&&['outerEast','outerWest','middle','ties','terraces'].includes(block))
    }
    if(live){
      for(const o of object.children){
@@ -445,7 +473,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
       last=signature;key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
    }
    highShadow(state,cam,changed||!!state.traveller?.ferry?.ride)
-   wardrobe.display(state.traveller)
+   if(!showPlane(state,cam))wardrobe.display(state.traveller)
    u.cloudiness.value=skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
    if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick)
    u.cloudFront.value=updraft?.draw(cam,state,w,h,quick)??0
@@ -464,5 +492,5 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    }
    gl.setRenderTarget(null);gl.render(quad,lens)
  }
- return {draw,gl,wardrobe,object,travel:routesIn(object,wardrobe)}
+ return {draw,gl,wardrobe,object,outfit,travel:routesIn(object,wardrobe)}
 }

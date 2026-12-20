@@ -1,0 +1,49 @@
+import {aircraftModel} from './flapter.js'
+
+// One matrix palette for the four oscillating wrists, working cylinders,
+// individual instrument needles and the fixed frame. Keep all vertex data
+// in the original bind space. The frame itself is baked only for the GLB.
+const surfaces=['vessel','enamel','flapLight','windscreen','membrane','hide']
+const kind=k=>k===7?3:k===8?4:k===10?5:k>=4&&k<5?2:k>=1&&k<3?0:1
+const srgb=v=>Math.round(255*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4))
+export function panels(){
+ const {body,translucent,joints}=aircraftModel()
+ const parts=[]
+ for(const {geometry:g,simple} of [body,translucent]){
+   const {position:P,normal:N,glaze:C,links:L}=g.attributes,I=g.index.array
+   const lookup=new Uint32Array(P.count)
+   for(let m=0;m<surfaces.length;m++){
+     const surface=surfaces[m]
+     if((surface==='membrane'||surface==='windscreen')!==(g===translucent.geometry))continue
+     let n=0,t=0
+     for(let k=0;k<P.count;k++)if(kind(C.getW(k))===m)lookup[k]=n++
+     if(!n)continue
+     for(let k=0;k<I.length;k+=3)if(kind(C.getW(I[k]))===m)t+=3
+     const a=new Float32Array(3*n),b=new Float32Array(3*n),color=new Uint8Array(n*3)
+     const joint=new Uint8Array(n),uv=new Float32Array(n*2)
+     const index=n>65535?new Uint32Array(t):new Uint16Array(t)
+     for(let k=0;k<P.count;k++){
+        if(kind(C.getW(k))!==m)continue
+        const dest=lookup[k]
+        joint[dest]=L.getX(k)
+        uv[2*dest]=C.getW(k)
+        uv[2*dest+1]=P.getY(k)
+        for(let j=0;j<3;j++){
+          a[3*dest+j]=P.array[k*3+j]
+          b[3*dest+j]=N.array[k*3+j]
+          color[3*dest+j]=srgb(C.array[k*4+j])
+        }
+     }
+     let limit=0
+     t=0
+     for(let k=0;k<I.length;k+=3)if(kind(C.getW(I[k]))===m){
+        index[t++]=lookup[I[k]]
+        index[t++]=lookup[I[k+1]]
+        index[t++]=lookup[I[k+2]]
+        if(k<simple.drawRange.count)limit=t
+     }
+     parts.push({surface,a,b,color,joint,uv,index,limit})
+   }
+ }
+ return {parts,joints}
+}
