@@ -1422,6 +1422,30 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       }
       final+=weight*wash;
    }
+   if(p.x< -43.2&&abs(p.z-7.69)<5.43&&p.y>1.14&&p.y<5.87&&uNoPaint<.5){
+      // The west platform is rectangular in its own frame. Light from the
+      // brass stops glances over the jambs and breaks up in the wet joints.
+      vec2 along=vec2(.156434465,.987688341);
+      float u=dot(p.xz,along);
+      float v=dot(p.xz,vec2(-along.y,along.x))-48.3;
+      float h=p.y-1.262;
+      float dy=h-.932;
+      dy-=clamp(floor(dy/1.41+.5),0.,2.)*1.41;
+      vec2 reach=vec2(abs(u)-3.729,v-.432);
+      float lamp=exp(-3.78*(dot(reach,reach)+dy*dy));
+      float wet=exp(-14.31*abs(h))*max(.0,N.y);
+      float edge=exp(-7.49*abs(abs(u)-3.55)-1.79*abs(v+.521));
+      float apron=exp(-3.91*dot(reach,reach))*(.47+.38*grit+.32*detail.r);
+      vec2 car=vec2(dot(p.xz,vec2(.208662793,.977987648)),dot(p.xz,vec2(-.977987648,.208662793))-50.862);
+      float b=abs(car.x)-.511;
+      float az=min(abs(car.y+1.503),abs(car.y+.542));
+      float glass=exp(-21.*(b*b+az*az+pow(abs(h-.243),2.)));
+      float splash=exp(-15.*(b*b+az*az))*(.38+.69*detail.g);
+      vec3 amber=mix(vec3(.827,.525,.182),vec3(1.,.489,.161),uHour);
+      final*=1.-wet*.3*edge;
+      float spread=.321*lamp+.284*glass+.209*wet*(apron+splash);
+      final+=amber*spread*(.71+.921*uHour)*(.78+.22*detail.r);
+   }
    if(uStudyOn>.5&&abs(p.y-1.256)<.045&&abs(p.z+32.98)<2.24&&abs(p.x)<7.81&&abs(uKind-14.)>.5){
       float lane=floor(p.x/6.53+.5);
       float x=(p.x-6.53*lane)/2.56;

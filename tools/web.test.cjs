@@ -133,6 +133,9 @@ function loadV2(){
       export {navigation} from './v2/航行/领航.js'
       export {pack,recover,forDisplay} from './v2/装箱.js'
       export {airspace} from './v2/航行/空域.js'
+      export {workshop} from './v2/造型.js'
+      export {westHoist,liftPoint} from './v2/云梯.js'
+      export {survey} from './v2/旅人/踏勘.js'
       export {walker} from './v2/旅人/步法.js'
       export {player} from './v2/旅人/players.js'
       export {views} from './v2/机位.js'
@@ -146,7 +149,7 @@ function loadV2(){
   new Function('module','exports','require',source)(mod,mod.exports,require)
   return mod.exports
 }
-const {T,navigation,airspace,walker,player,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
+const {T,navigation,airspace,walker,player,workshop,westHoist,liftPoint,survey,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
 test('The GPU transfer retains collision positions, wall UVs and the folded-leaf sign',()=>{
   const group=new T.Group()
   const front=new T.Vector3(.311,.517,-.603).normalize()
@@ -338,6 +341,22 @@ test('Flight approaches open sills without entering the unfinished space past th
     assert.ok(!air.move(eye,new T.Vector3(0,0,-3)))
   }
   assert.equal(air.move(new T.Vector3(0,33,-31),new T.Vector3(0,0,9)),false)
+})
+test('A slow approach cannot fall through bevels to the lower street under the hoist ramp',()=>{
+  const kit=workshop()
+  westHoist(kit)
+  kit.group('stonePaths','street under the ramp','oldPaving')
+  kit.box(liftPoint(0,12.666,-2.56),3,.10,2)
+  const nav=survey(kit.finish(),false)
+  for(const x of [0,.169,-.217,.279,-.362]){
+    for(let i=0;i<=1920;i++){
+      const along=-2.799+i*.0005
+      const y=12.731+.088*Math.min(1,(along+2.817)/.689)
+      const p=liftPoint(x,y,along)
+      const h=nav.land(p.x,p.z,y)
+      assert.ok(h>y-.006&&h<y+.009,'unsupported tile at '+[x,along,h])
+    }
+  }
 })
 test('Pages contains V2 navigation, both original light maps, and the launch screen',()=>{
   assert.match(html,/id="go"/)

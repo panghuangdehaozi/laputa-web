@@ -1,5 +1,7 @@
 import {v,polar,rng,PI,TAU,D,cos,sin,max,min,lerp} from './造型.js'
 
+import {outerLanding} from './西埠.js'
+
 // An exterior goods hoist beside the west gate. The mechanism is in the
 // right reveal. The opening on the axis of the arch is kept for future use.
 export const lift={
@@ -67,6 +69,7 @@ export function westHoist(W){
     }
     for(let h of [.021,.101,.116])rod(h>.106?'oldGold':m,x,y+h,z,X,y+h,Z,h>.106?.009:.006)
  }
+ outerLanding(W)
  part(owner,'站台和通往西街的坡道')
  // Sloping stone causeway. The bed projects under every slab and joins
  // the actual centre of the street. Copper inlays point towards the car.
@@ -88,9 +91,20 @@ export function westHoist(W){
     }
     tint(mat);put(raw(V,I))
  }
+ // One continuous inclined foundation. A chamfer between two base
+ // blocks can otherwise expose the street below through a tile joint.
+ // The top courses still carry every visible chamfer and copper trim.
+ const bed=[[-2.819,12.728],[-2.128,H-.003],[-.512,H-.003],[-.512,12.471],[-2.819,12.471]]
+ const vertices=[],faces=[]
+ for(let x of [-.587,.587])for(let [z,y] of bed)vertices.push(...p(x,y,z).toArray())
+ for(let i=0;i<5;i++){
+    const j=(i+1)%5
+    faces.push(i,j,i+5,j,j+5,i+5)
+ }
+ for(let k=1;k<4;k++)faces.push(0,k+1,k,5,k+5,k+6)
+ tint('dockStone');put(raw(vertices,faces))
  for(let j=0;j<16;j++){
     const low=-2.819+2.307*j/16,high=low+2.307/16,up=floor(.5*(low+high))
-    rows(low,high,-.587,.587,'dockStone',12.471,-.004)
     const phases=[-.562,-.426,-.29,R(-.199,-.087),R(.02,.152),.291,.426,.562]
     for(let k=0;k<7;k++){
        const key=k===1||k===5?'saltGrey':k===0||k===6?'goldFlag':R()<.471?'silverFlag':'limeFlag'

@@ -88,6 +88,20 @@ async function motion(browser){
       check(w.speed<.011&&!w.active&&w.touch>=10,'Stop or footstep error')
       check(peak>6.21&&walk>1.29&&walk<1.56,'Walk and sprint '+[walk,peak])
    }
+   // A short stride can land in a seam that a sprint skips. Exercise
+   // both gaits from both sides with both rigs and the actual camera.
+   data.approaches=[]
+   for(const id of [46,47])for(const boy of [false,true])for(const run of [false,true]){
+      const w=await R.enter(boy,id)
+      let elapsed=0,lost=0
+      while(!R.aboard&&elapsed<(run?570:2160)){
+         pose(w,{y:1,run})
+         if(elapsed>12&&w.speed<.13)lost++
+         elapsed++
+      }
+      check(R.aboard&&!lost,'Hoist approach '+[id,boy,run,elapsed,lost])
+      data.approaches.push(elapsed)
+   }
    // Board by walking over the seam, change actor half way up, turn around,
    // wait until both sets of sliding doors open, and leave at the opposite stop.
    for(let id of [46,47]){
