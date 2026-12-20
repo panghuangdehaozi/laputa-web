@@ -1,5 +1,6 @@
 // A jump has one push and one catch. Units are metres and seconds except
 // for scene positions (ten metres per unit). The motor ticks at 120 Hz.
+import {coasting} from './掠水.js'
 import {descend,floating} from './滑翔.js'
 import {V,clamp,lerp,smooth} from './pattern.js'
 import {ahead,across} from './shoes.js'
@@ -126,8 +127,9 @@ export function prepareLeap(w,input,dt){
 
 export function airborne(w,input,dt,plant,touch){
    const j=w.leap,{base,source}=j
-   const desire=input.amount||0,angle=input.heading??w.heading
-   const m=desire*lerp(travelSpeed(w.boy,input.run),input.run?8.71:5.66,j.glide)
+   const coast=coasting(w,input)
+   const desire=input.amount||0,angle=coast?.heading??input.heading??w.heading
+   const m=coast?.speed??desire*lerp(travelSpeed(w.boy,input.run),input.run?8.71:5.66,j.glide)
    // Air control redirects momentum but cannot instantly reverse a sprint.
    const diffX=m*sin(angle)-j.speedX,diffZ=m*cos(angle)-j.speedZ
    const change=min(1,dt*lerp(desire?7.72:6.34,desire?12.4:11.73,j.glide)/max(.001,hypot(diffX,diffZ)))

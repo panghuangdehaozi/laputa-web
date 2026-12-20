@@ -119,7 +119,7 @@ uniform float uReflect;
 uniform float uKind;
 uniform float uTime;
 uniform float uHour;
-uniform vec4 uWalker;
+uniform vec4 uWalker,uGlide;
 uniform float uScreen,uLeafVein,uCluster;
 uniform vec4 uSkim[4];
 uniform vec3 uLSole,uRSole;
@@ -972,6 +972,22 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
            displacement+=vec2(.0031,.0097)*power*sin(6.283*ring)*delta/(.0014+d);
         }
         if(uWalker.w>.5){
+          // Air from the pendant parts the reflection into two broken,
+          // trailing arcs. The centre stays clear enough to see the carp.
+          float breeze=uGlide.w*(1.-smoothstep(.129,.531,abs(p.y-uWalker.y)));
+          if(breeze>.001){
+             vec2 offset=p.xz-uWalker.xz;
+             float lane=dot(offset,uGlide.xy);
+             float crosswind=dot(offset,vec2(-uGlide.y,uGlide.x));
+             float pace=smoothstep(.21,6.73,uGlide.z);
+             float radius=length(vec2(lane+.044*pace,crosswind*(1.+.432*pace)))+.533*pace*lane;
+             float load=breeze*(1.-smoothstep(.097,.439,radius))*(1.-smoothstep(.3,.648,length(offset)));
+             float arc=radius*10.9-1.195*uTime+.162*(jitter.g-.49)+.068*sin(34.*crosswind+.93*uTime);
+             float crest=1.-smoothstep(.017,.131,abs(fract(arc)-.5));
+             float foam=smoothstep(.039,.129,radius)*(.43+.57*jitter.b);
+             wake+=load*(.239+.966*foam*crest);
+             displacement+=offset*vec2(.026,.039)*sin(arc*6.283)*load;
+          }
           for(int i=0;i<4;i++){
              vec4 skim=uSkim[i];
              vec2 v=p.xz-skim.xy;

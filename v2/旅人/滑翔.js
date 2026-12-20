@@ -1,3 +1,4 @@
+import {overWater,skim,rim} from './掠水.js'
 import {smooth,lerp} from './pattern.js'
 
 const {min,max,sqrt,exp,cos,sin}=Math
@@ -14,6 +15,12 @@ export function descend(w,input,dt){
    // Allow short hops down a step to finish normally. Once the stone
    // wakes, keep it active until the feet actually meet a platform.
    if(before<0&&!j.sailing&&prior<j.launch-.019&&nav.probe(p.x,p.z,prior,0,.06)===-Infinity)j.sailing=true
+   // A branch can hang directly above a pool. Brake before touching
+   // the water. Hover only while over it, with no extra upward impulse.
+   if(before<0&&prior>rim&&prior<skim+.43){
+      j.pool=overWater(p.x,p.z,j.pool?.102:0)
+      if(j.pool)j.sailing=true
+   }
    if(j.sailing){
       const drop=(j.launch-prior)*10
       const dive=smooth(3.8,21.,drop)
@@ -28,6 +35,7 @@ export function descend(w,input,dt){
       const lift=smooth(0,.155,j.open)*(1.-smooth(.169,.693,j.open))
       const terminal=lerp(1.81,lerp(input.run?fast:slow,.477,lift),near)
       j.velocity=ease(before,-terminal,5.49,dt)
+      if(j.pool)j.velocity=max(j.velocity,-max(.014,(prior-skim)*51))
       j.open+=dt
    }else{
       // Short presses add downward acceleration while rising. Releasing
@@ -36,6 +44,7 @@ export function descend(w,input,dt){
       j.velocity=before-g*dt
    }
    let y=prior+.05*(before+j.velocity)*dt
+   if(j.pool)y=max(y,min(prior,skim))
    if(j.velocity>0&&nav.contact?.(p.x,y,p.z,.028)){
       y=prior;j.velocity=0;j.cut=true
    }
@@ -60,6 +69,7 @@ export function descend(w,input,dt){
       p.x=lerp(at.x,p.x,lo);p.z=lerp(at.z,p.z,lo)
       floor=nav.probe(p.x,p.z,prior,margin,.277)
    }
+   if(j.pool&&floor<rim+.001)floor=-Infinity
    if(down&&nav.separate){
       const x=p.x,z=p.z
       const slide=nav.separate(p,max(y,floor),at,.96*dt)

@@ -35,7 +35,7 @@ export function cutCloth(boy){
 }
 const v=()=>new T.Vector3(),m=()=>new T.Matrix4()
 export function shadowKit(){
- return {uWalker:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
+ return {uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
 }
 // Both puppets use the same light atlas. The fast local pass contains only
 // the active character. The large city maps stay cached while the feet move.
@@ -170,6 +170,7 @@ export function companions(scene,env,gl,rim,hi){
     root.rotation.set(0,data.heading,0)
     light(p)
     env.uWalker.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
+    env.uGlide.value.set(Math.sin(data.heading),Math.cos(data.heading),data.speed,data.stone||0)
     for(let i=0;i<2;i++){
        const mark=p.footprints[i],out=i?env.uRSole:env.uLSole
        out.value.set(mark.x,mark.y,mark.z).applyMatrix4(root.matrixWorld)

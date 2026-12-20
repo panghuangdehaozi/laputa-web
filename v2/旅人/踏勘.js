@@ -2,7 +2,8 @@ import {movingHoist,lift} from '../云梯.js'
 import {carriage} from './云渡.js'
 import {prospect} from '../西台.js'
 import {bollards,berth as quay} from '../下城.js'
-import {towers,ponds} from '../庭院.js'
+import {towers} from '../庭院.js'
+import {rim,pools,overWater} from './掠水.js'
 import {corbeilles} from '../花境.js'
 import {site} from '../园丁.js'
 import {compass} from '../鼓翼机.js'
@@ -32,7 +33,7 @@ const gap=(x,z,a,b)=>sqrt((x-a)*(x-a)+(z-b)*(z-b))
 // roots are tested directly against the authored triangles.
 const objects=[
  ...towers.map(([x,z,r,top])=>[x,z,r-.09,top]),
- ...ponds.map(([x,z,r])=>[x,z,r-.108]),
+ ...pools.map(({x,z,r})=>[x,z,r-.033,rim]),
  ...corbeilles.map(([x,z,r])=>[x,z,r*1.127,32.254]),
  [site.x,site.z,.107,32.386],
  [prospect.x,prospect.z,.204,32.594],
@@ -41,7 +42,7 @@ const objects=[
  ])
 ]
 const drums=bollards.flatMap(x=>[quay.zInner+.312,quay.zOuter-.312].map(z=>[x,z,.169,1.513]))
-const largeProps=objects.slice(towers.length).filter(row=>row[3])
+const largeProps=objects.slice(towers.length+pools.length).filter(row=>row[3])
 // Clip to the height of the traveller. Projecting an entire leaning arch
 // would close the passage; testing a point alone would miss a narrow post.
 const A=new Float64Array(24),B=new Float64Array(24)
@@ -290,7 +291,7 @@ export function* surveyBatches(root,berth=false,cached=null){
  // neighbour is traversable. The larger footprint is for a *stationary*
  // placement (entry, a seat or a return from beneath the island).
  function reserved(x,z,y,r){
-    if(y>31.92&&abs(x-20.2)<1.644+r&&abs(z+14)<3.081+r)return true
+    if(y>31.92&&y<=rim&&overWater(x,z,r-.031))return true
     return berth&&y>.71&&y<10.57&&x*x+z*z<(28.981+r)**2
  }
  function safe(x,z,y,r=.031){
