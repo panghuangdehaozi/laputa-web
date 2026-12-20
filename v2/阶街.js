@@ -1,3 +1,4 @@
+import {porch} from './檐下.js'
 import {causeways} from './街雨.js'
 import {flights} from './长阶.js'
 import {routes} from './高廊.js'
@@ -336,14 +337,23 @@ export function stoneRoads(W){
     // Door-to-street aprons are individual treads, meeting the street at
     // different distances so the row reads as a collection of dwellings.
     for(let lot of section){
-       let sign=r>lot.rad?1:-1,door=lot.rad+sign*.5*lot.d*lot.s
-       const x=(lot.az-start*D)*r,stop=r-sign*.5*w
-       const len=Math.abs(stop-door)
+       const {x:offset,width,style}=porch(lot)
+       const sign=r>lot.rad?1:-1,stop=r-sign*.5*w
+       // Resolve the centre of the actual threshold in world space. Several
+       // lots are turned a little away from the tangent to the street.
+       const u=offset*lot.s,d=lot.d*lot.s*.5
+       const sx=lot.x+sin(lot.a)*d+cos(lot.a)*u
+       const sz=lot.z+cos(lot.a)*d-sin(lot.a)*u
+       const angle=Math.atan2(sx,sz)-lot.az
+       const x=(lot.az+Math.atan2(sin(angle),cos(angle))-start*D)*r
+       const door=Math.hypot(sx,sz),len=sign*(stop-door)
        const steps=Math.ceil(len/.174)
+       const span=style?min(.489,width*lot.s+.134):.451
        for(let j=0;j<steps;j++){
-          const z=door-r+sign*len*(j+.5)/steps
+          const t=(j+.5)/steps,z=door-r+sign*len*t
           tint(j===0?'paver':'lane')
-          curb(x,z,.451-.092*(j/steps),.051,len/steps-.003,.004+.005*(j%3))
+          const height=style?.022+.0017*sin(lot.id+2.51*j):.029+.005*(j%3)
+          curb(x,z,span*(1-.105*t),.051,len/steps-.0022,height-.0255)
        }
     }
  }

@@ -342,7 +342,7 @@ function bed(root){
  // Summer drifts of star flowers, with dark centres on raised stalks.
  function bloom(p,az,size,hue,owner="garden"){
    const B=chunk(owner,'pollen'),idx=B.p.length/3
-   const up=polar(.41,az,.913).normalize()
+   const up=owner==='neighbourhood'?polar(.728+.11*sin(p.y*67.),az,.691).normalize():polar(.41,az,.913).normalize()
    function mark(q,tone,h){
      B.p.push(q.x,q.y,q.z)
      B.n.push(up.x,up.y,up.z)
@@ -357,10 +357,11 @@ function bed(root){
    // Five shallow cups, a folded ridge, a turned-back outer edge and
    // a little boss of pollen. The smallest blossoms are hand-sized in
    // the nearest basin, so their petal roots must join the receptacle.
-   if(owner==='chosenBeds'||owner==='wayside'&&size>.0126||owner==='windowBox'){
+   const pot=owner==='neighbourhood'||owner==='windowBox'||owner==='wayside'&&size>.0126
+   if(owner==='chosenBeds'||pot){
       const feature=owner==='chosenBeds'&&p.y>31&&p.x>7.1&&p.x<11&&p.z>16&&p.z<19.1
       const offset=sin(14.32*p.x+.74*p.y+17.91*p.z)
-      const turn=.551+offset*.268
+      const turn=pot?.707+offset*.199:.551+offset*.268
       const F=polar(turn,az,1.12-turn).normalize()
       const U=polar(1,az+PI/2,0),V=F.clone().cross(U)
       const map=(x,y,z)=>p.clone().addScaledVector(U,r*x).addScaledVector(V,r*z).addScaledVector(F,r*y)
@@ -390,22 +391,22 @@ function bed(root){
          }
          B.ii.push(j,j+1,j+2,j,j+2,j+3,j,j+3,j+1)
       }
-      const nLong=feature?8:4
+      const nLong=feature?8:pot&&size<.015?3:4
       for(let k=0;k<n;k++){
          const a=az+TAU*k/n+.041*sin(2*k+offset)
          const dy=sin(a),dx=cos(a)
-         const width=(n>6?.327:.41)*(.961+.09*sin(4.*k+.61+offset))
+         const width=(n>6?.327:pot?.511:.41)*(.961+.09*sin(4.*k+.61+offset))
          const lift=.139+.081*sin(1.821*k+offset)
          const scale=.889+.073*sin(2.423*k-1.871*offset)
          let previous
          for(let i=0;i<=nLong;i++){
             const t=i/nLong
             const f=.11+t*scale
-            const spread=width*(.049+Math.pow(sin(PI*t*.978),.541))*(.658+.49*t)
+            const spread=width*(.049+Math.pow(sin(PI*t*(pot?.959:.978)),pot?.432:.541))*(.658+.49*t)
             const row=[]
             for(let u=-1;u<=1;u++){
                const side=spread*u+.057*t*sin(az+t*2.+k)
-               const along=f-.032*t*u*u
+               const along=f-.032*t*u*u-(pot&&i===nLong&&u===0?.022:0)
                const x=dx*along-dy*side,y=dy*along+dx*side
                const hi=.068+t*(lift+.106*t)+.27*Math.abs(side)+u*.047*t
                const col=tone.clone().lerp(core,.663*(1.-t)**4)
@@ -490,7 +491,31 @@ function bed(root){
     B.ii.push(k,k+2,k+1,k,k+1,k+10)
     for(let i=2;i<10;i++)B.ii.push(k+1,k+i,k+i+1)
  }
- return {patch,blade,tendril,frond,bloom,ivy,velvet,finish}
+ // A cupped leaf with a folded midrib and a turned lip, for low sills.
+ // The two longitudinal creases carry the picked-out light into the GLB.
+ const sprig=[[0,0,.0,.57],[.28,-.73,.041,.903],[.34,0,.093,1.01],[.28,.672,.036,.849],[.674,-1.,0,1.12],[.697,0,.066,1.217],[.658,.922,.03,.984],[.942,-.603,-.069,1.29],[1.07,.065,-.094,1.15],[.91,.714,-.115,1.082]]
+ function geranium(owner,p,az,L,depth,turn,hue,shade){
+    const B=chunk(owner,'frond'),k=B.p.length/3
+    const right=polar(1,az+PI/2,0),forward=onAngle(az)
+    const width=L*(.374+.093*sin(az+turn*4.86))
+    const N=forward.clone().multiplyScalar(-sin(turn)).addScaledVector(UP,cos(turn))
+    const dir=forward.multiplyScalar(cos(turn)).addScaledVector(UP,sin(turn))
+    tone.setHex(hue)
+    const roll=.248*sin(az*4.46+turn)
+    for(const [t,side,offset,val] of sprig){
+       const slide=.112*sin(2.78*t+az)*t
+       const dx=(side+slide)*width
+       const bend=offset+roll*side*.246+.19*sin(PI*t)-depth*t*t*t
+       const q=p.clone().addScaledVector(right,dx).addScaledVector(dir,L*t).addScaledVector(N,L*bend)
+       const n=N.clone().addScaledVector(dir,-.3+.89*t+depth*t).addScaledVector(right,.44*side-roll).normalize()
+       const s=shade*val
+       B.p.push(q.x,q.y,q.z);B.n.push(n.x,n.y,n.z);B.uv.push(side,3+t)
+       B.c.push(255*clamp(tone.r*s),255*clamp(tone.g*s),255*clamp(tone.b*s))
+    }
+    B.ii.push(k,k+1,k+2,k,k+2,k+3)
+    for(let j=k+1;j<=k+5;j++)if((j-k)%3)B.ii.push(j,j+3,j+1,j+1,j+3,j+4)
+ }
+ return {patch,blade,tendril,frond,bloom,ivy,velvet,finish,geranium}
 }
 function surface(mesh,density,R,fn){
  const {position:P,normal:N}=mesh.geometry.attributes,idx=mesh.geometry.index.array
@@ -1195,31 +1220,72 @@ function drifts(S,heightAt){
 
 function casements(S,{beds,trails}){
  const R=rng(16331),owner='neighbourhood'
+ const colors=[0xf8b89b,0xfe6963,0xf8c763,0xa4aff3,0xfaf5de,0xc36689,0xffe8c6]
+ const greens=[0x779438,0x456637,0x86a749,0x83a94a,0x397452,0x65843a]
+ const pick=palette=>palette[Math.floor(R(0,palette.length))]
  for(let [p,r,a] of beds){
-    const flower=[0xffde8d,0xff8470,0xe6a9eb,0xfff4ba,0xffce45][Math.floor(R()*5)]
-    for(let k=0;k<6;k++){
-       const q=p.clone().add(polar(r*R(-1.35,1.35),a+PI/2,r*.173))
-       const size=r*R(1.12,2.13),b=a+R(-1.46,1.46)
-       S.patch(owner,'spray',Math.floor(R(0,16)),q,polar(size,b+PI/2,.013),polar(.025,b,size*.881),onAngle(b),size*.37,0xc2fb8e,1.12)
-       if(k%2===0){
-          const dst=q.clone().add(polar(r*.556,b,size*.496))
-          S.tendril(owner,[q,dst],.0017)
-          S.bloom(dst,a,r*R(.239,.427),flower,owner)
+    const flower=pick(colors),hue=pick(greens),az=a+PI*.5
+    const stretch=R(.796,1.139)
+    const over=R()<.411
+    const size=max(.021,min(.074,r)),left=polar(1,az,0),N=onAngle(a)
+    const pos=(x,y,z)=>p.clone().addScaledVector(left,x*size).addScaledVector(N,z*size).addScaledVector(UP,y*size)
+    for(let j=-1;j<=1;j++){
+       const base=pos(j*.559,.067,R(-.267,.228))
+       const b=a+j*.6+R(-.273,.273)
+       for(let k=0;k<4;k++){
+          const lift=over&&k===1?R(.186,.486):R(.471,1.236)
+          const az=b+(k-1.55)*.781
+          const colour=k===0?pick(greens):hue
+          S.geranium(owner,base,az,size*R(.588,1.026)*stretch,R(.049,.33),lift,colour,R(.73,1.172))
        }
+       if(j&&R()<.24)continue
+       const dst=pos(j*R(.61,.907),R(.956,1.78)*stretch,R(-.104,.4))
+       const mid=base.clone().lerp(dst,.552).addScaledVector(left,size*R(-.214,.21))
+       S.tendril(owner,[base,mid,dst],size*.041)
+       S.geranium(owner,mid,b+R(-1.716,1.716),size*R(.368,.618),.02,.286,hue,1.24)
+       S.bloom(dst,b,size*R(.291,.498),R()<.179?pick(colors):flower,owner)
+       if(j===0&&over){
+          const q=pos(R(-.553,.691),1.18*stretch,.626)
+          S.tendril(owner,[mid,q],size*.028)
+          S.bloom(q,a+.134,size*.292,flower,owner)
+       }
+    }
+    if(over){
+       const k=R(-.57,.57)
+       const pts=[pos(k,.053,.019),pos(k,.256,.343),pos(k+.117,.089,.655)]
+       for(let j=1;j<=4;j++){
+          const q=pos(k+.246*sin(j*1.68+a),-.321*j,.721-.033*j)
+          pts.push(q)
+          S.ivy(owner,q,a+R(-.317,.317),.91*(j%2?1:-1),size*R(.177,.269),size*R(.384,.525),hue,R(.721,1.15))
+       }
+       S.tendril(owner,pts,size*.038)
     }
  }
  for(const [p,a,width,l] of trails){
     const dir=polar(1,a+PI/2,0)
-    for(let k=0;k<3;k++){
+    const b=R(-1.1,1.1),limit=min(4,max(2,Math.round(width/.096)))
+    const hue=pick(greens)
+    const radius=clamp(width*.126,.023,.064)
+    for(let k=0;k<limit;k++){
        const path=[]
-       for(let j=0;j<=7;j++){
-          const t=j/7
-          const pt=p.clone().addScaledVector(dir,(k-1)*.196*width+.035*sin(8*t+k)).add(polar(j===0?-.038:.016,a,-l*t*(1-.225*k)))
-          const w=width*R(.176,.42)*(1-.61*t)
+       const phi=R(0,TAU),dx=width*((k+.47)/limit-.51)*.854
+       const len=l*R(.411,.986),count=clamp(Math.round(len/(radius*.911)),4,19)
+       for(let j=0;j<=count;j++){
+          const t=j/count
+          const drift=.751*radius*sin(2.866*PI*t+phi)+.17*width*t*t*b
+          const reach=j===0?-.036:(.48+.411*sin(8.04*t+phi))*radius
+          const pt=p.clone().addScaledVector(dir,dx+drift).add(polar(reach,a,-len*t))
           path.push(pt)
-          S.patch(owner,'spray',Math.floor(R(0,16)),pt,dir.clone().multiplyScalar(w),v(.007,w,.003),onAngle(a),w*.19,0xc6ed84,R(.85,1.24))
+          if(j>0)for(let q of [-1,1]){
+             const base=pt.clone().lerp(path[j-1],q===1?.134:.536)
+             const w=radius*R(.691,1.416)*(1-.423*t)
+             const c=R()<.28?pick(greens):hue
+             const yaw=a+q*R(-.146,.834)
+             if(k===0&&j===count||j%4===0&&q===1)S.geranium(owner,base,yaw+q*.971,w*1.343,.217,-.439,c,R(.728,1.229))
+             else S.ivy(owner,base,yaw,q*R(.619,1.591),w*.63,w*1.09,c,R(.744,1.257))
+          }
        }
-       S.tendril(owner,path,.006)
+       S.tendril(owner,path,radius*.102)
     }
  }
 }

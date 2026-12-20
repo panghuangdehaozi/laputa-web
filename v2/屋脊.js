@@ -1,3 +1,4 @@
+import {facade} from './檐下.js'
 import {sin,cos,PI,TAU} from './造型.js'
 // Different roof plans mark different addresses. Keep the long pitches
 // across a block so that windows above a shop face the street.
@@ -154,7 +155,7 @@ export function shutters({f,w,h,a,beam,face,box},{id,d}){
  const oak=0x7c4a32,dark=0x44433d
  const k=h>5.93&&id%2===0?4.33:2.5
  for(const sign of [-1,1])for(const t of [-1,1]){
-   if(sign<0&&id%3===0||t>0&&id%4===0)continue
+   if(facade(id,sign)||sign<0&&id%3===0||t>0&&id%4===0)continue
    const width=Math.min(w*.264,1.14)
    const y=Math.min(h-.157,k+1.293)
    const depth=.561+.051*sin(id+t)

@@ -1,3 +1,4 @@
+import {facade,streetside} from './檐下.js'
 import {partyWall} from './青巷.js'
 import {steeples,profile,shutters} from './屋脊.js'
 import {sideWalls} from './蔷薇.js'
@@ -12,7 +13,7 @@ function family(p){
  let k=(p.x*73561+p.z*589241+p.y*341173)>>>0
  return (a=0,b=1)=>{k=(Math.imul(1664525,k)+1013904223)>>>0;return a+(b-a)*k/4294967296}
 }
-function cottage({beam,box,frame,face,cyl,fieldBeds,trails,leafCards},f,a,w,d,h,peak,shutter,first,firstLeaf,seed,doorX,doorY){
+function cottage({beam,box,frame,face,cyl,fieldBeds,trails,leafCards},f,a,w,d,h,peak,shutter,first,firstLeaf,seed,doorX,doorY,id){
  const u=seed||family(f(0,0,0))
  const timber=u()<.39,colour=u()<.44?0x805237:u()<.42?0x645844:0x573d2e
  const sorrel=0xaa7549,ivory=0xe4caa7
@@ -21,6 +22,7 @@ function cottage({beam,box,frame,face,cyl,fieldBeds,trails,leafCards},f,a,w,d,h,
  for(let j=first;j<trails.length;j++){
     const [p,angle,breadth,length]=trails[j],q=p.clone().sub(f(0,0,0))
     let x=q.x*cos(a)-q.z*sin(a),s=q.x*sin(a)+q.z*cos(a)>0?1:-1
+    if(facade(id,s))continue
     x=Math.sign(x||1)*min(abs(x),.354*w)
     const width=min(breadth,.81*(w-2*abs(x)+.286))
     const k=trails[j]
@@ -36,6 +38,7 @@ function cottage({beam,box,frame,face,cyl,fieldBeds,trails,leafCards},f,a,w,d,h,
  // The small posts at the corners let a little of the plaster show between
  // the stones. In one quarter only the upper floor is timbered.
  for(let side of [-1,1]){
+   if(facade(id,side))continue
    const angle=a+(side===-1?PI:0),depth=d/2
    const p=(x,y,z)=>f(side*x,y,side*(depth+z))
    const plank=(x,y,z,w,h,d,c,m=5.6)=>box(p(x,y,z),w,h,d,c,angle,m)
@@ -119,7 +122,7 @@ function cottage({beam,box,frame,face,cyl,fieldBeds,trails,leafCards},f,a,w,d,h,
    }
  }
 }
-function rowHouse({f,p,w,h,a,beam,box,face,fieldBeds,vertex,P,rgb,B,pitched,cottageLight,trails}){
+function rowHouse({f,p,w,h,a,beam,box,face,fieldBeds,vertex,P,rgb,B,pitched,cottageLight,trails,id}){
  const u=family(p)
  const c=u()<.47?0xa7533a:0xa57955
  const q=u()
@@ -143,6 +146,7 @@ function rowHouse({f,p,w,h,a,beam,box,face,fieldBeds,vertex,P,rgb,B,pitched,cott
        box(f(.84,y+.726,-.774),.56,.151,.541,c,a,1)
     }
  }
+ if(facade(id,1))return
  for(let s of [-1,1]){
     box(f(s*(w*.5-.037),1.127,1.639),.193,2.16,.191,0xc9a071,a,1)
     let z=1.817
@@ -242,6 +246,7 @@ function beam(p,q,w,h,c,m=0){
 function finials(f,a,w,d,h,peak){
  let shutter=pick([0x6ba08a,0x54828f,0xb7674f,0x9b8254,0x5c8773])
  for(let t of [-1,1]){
+   if(facade(id,t))continue
    let z=t*(d*.5+.097)
    for(let q of [-1,1]){
      beam(f(0,peak-.057,z+t*.16),f(q*(w*.5+.27),h-.074,z+t*.16),.105,.14,0x81513d,4)
@@ -321,12 +326,15 @@ function finials(f,a,w,d,h,peak){
  const limeBase=pick([0xf1ddb6,0xd8b284,0xeadab2,0xe3d7bb,0xf5e6c2,0xd4b383,0xffebbf])
  const lime=({7:0xdfab80,8:0xf0e4bc,10:0xd3a477,12:0xdfb484,29:0xf5e7cf,30:0xffdead,48:0xd0bf98,86:0xf6e6c3})[id]||limeBase
  const roof=pick(palette===1?[0x4e776e,0x548588,0xb87853,0x7d9076,0x8c5741]:palette===2?[0x9c6549,0xbd7855,0xe39e61,0xc78755]:[0xb8543d,0xda6949,0xd1875e,0xb35239,0xe39d67,0x68908d])
- const kit={f,p:f(0,0,0).add(P(x,0,z)),w,h,a,beam,box,face,fieldBeds,vertex,P,rgb,B,pitched,cottageLight,trails}
+ const kit={f,id,p:f(0,0,0).add(P(x,0,z)),w,h,a,beam,box,face,fieldBeds,vertex,P,rgb,B,pitched,cottageLight,trails}
  box(f(0,h*.5,0),w,h,d,lime,a,1.21)
  box(f(0,.163,0),w+.112,.354,d+.112,0x8c7561,a)
  if(style==='terrace'){
     box(f(0,h,0),w+.384,.417,3.77,0xe8cfac,a,1)
     rowHouse(kit)
+    if(facade(id,1)){
+       for(let t of [-1,1])streetside(kit,item,t,h)
+    }else{
     for(let j of [-1,0,1]){
        cottageLight(f(j*.98,h-1.697,1.657),a,.369,.728,0x91724e)
        if(!j)cottageLight(f(0,0,1.657),a,.91,1.674,id%2?0x437368:0x846049,1)
@@ -381,6 +389,7 @@ function finials(f,a,w,d,h,peak){
     }
     if(id%2===1)trails.push([back(.327*w,h+.138,.33),a+PI,1.032,h*.846])
 
+    }
  }else{
     box(f(0,h-.081,0),w+.285,.217,d+.294,0x714328,a,5.6)
     const type=profile(id),height=h+rnd(1.29,2.32)
@@ -389,11 +398,14 @@ function finials(f,a,w,d,h,peak){
     else pitched({f,a,w,d,h,peak,roof,P,vertex,B,face,box,rgb})
     for(let t of [-1,1]){
        if(!type)face(f(-w/2,h,t*d/2),f(w/2,h,t*d/2),f(0,peak,t*d/2),null,lime,1.21,1,polar(t,a,0))
+       if(facade(id,t))streetside(kit,item,t,peak)
+       else{
        for(let j=-1;j<=1;j++)for(let k=1;k<h-1.24;k+=1.83){
           const door=k===1&&j===0
           cottageLight(f(j*w*.31,door?0:k-.33,t*d*.5),a+(t<0?PI:0),door?.91:.46,door?1.66:.76,door?([0x974f38,0x417878,0xa5693a,0x657e65,0x824533,0x517384][(id+3+t)%6]):0xc99f6b,door?1:0)
        }
        if(!type)cottageLight(f(0,h+.15,t*d*.5),a+(t<0?PI:0),.343,.316,0xc2955f,2)
+       }
        for(let j of [-1,1]){
           if(partyWall(id,t))continue
           cottageLight(f(t*w*.5,h-1.512,j*d*.26),a+t*PI/2,.467,.701,0xbf9a6b)
@@ -408,7 +420,7 @@ function finials(f,a,w,d,h,peak){
        box(f(.92,peak+.892,-.74),.43,.022,.397,0x302523,a,4)
     }
     // Window-box planting and original half-timbered facades.
-    cottage({beam,box,frame,face,cyl:null,fieldBeds,trails,leafCards},f,a,w,d,h,peak,shutter,0,0,rng(6546+id*149),doorX,doorY)
+    cottage({beam,box,frame,face,cyl:null,fieldBeds,trails,leafCards},f,a,w,d,h,peak,shutter,0,0,rng(6546+id*149),doorX,doorY,id)
  }
  sideWalls({item,block,frame,box,beam,face,cottageLight,fieldBeds,toWorld,plan})
  for(let [p,r,a] of fieldBeds)plan.beds.push([toWorld(p),s*r,a])

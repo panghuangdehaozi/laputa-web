@@ -1,4 +1,5 @@
 import {v,polar,PI,D,TAU,cos,sin,min,max,rng} from './造型.js'
+import {porch} from './檐下.js'
 import {lots} from './地块.js'
 import {streets} from './阶街.js'
 
@@ -21,12 +22,15 @@ export function relics(W){
  for(const lot of lots){
     if(lot.style!=='gable'&&lot.style!=='terrace')continue
     const {p,W:w,H:h,gap,id,a,margin}=front(lot),R=rng(733181+id*1347)
+    const entry=porch(lot),dx=entry.x*lot.s,radius=entry.width*lot.s*.5+.036
     const sign=(R()<.5?-1:1),x=sign*(w*.434-.012)
+    const shutter=entry.style==='oriel'||entry.style==='loggia'
+    const clear=(u,half)=>Math.abs(u-dx)>radius+half
     const bar=(l,r,t,n=6)=>beam(p(...l),p(...r),t,t*.97,n)
     const board=(x,y,z,l,d,t)=>box(p(x,y,z),l,d,t,a)
     // Worn sill with drip lip and a pair of foundation stones.
     const foot=Math.min(.086,margin(0)*.783)
-    if(foot>.036){
+    if(!entry.style&&foot>.036){
        tint(id%5?'oldPaving':'dockSlate')
        board(0,.014,foot*.517,.242,.044,foot)
        tint('paver')
@@ -75,7 +79,7 @@ export function relics(W){
        }
     }
     // The lanterns hang off masonry pins, with a curved wrought-iron stay.
-    if((R()<.49||[1,3,29,30,32,26,67].includes(id))&&margin(x)>.237){
+    if(!shutter&&(R()<.49||[1,3,29,30,32,26,67].includes(id))&&margin(x)>.237){
        const y=R(.397,.458)
        tint('moor')
        board(x,y-.008,.017,.029,.113,.042)
@@ -99,7 +103,7 @@ export function relics(W){
           beam(u(.033,.017),u(.042,.1),.0028,.0026,5)
        }
     }
-    if(R()<.314&&margin(-sign*w*.308)>.162){
+    if(!entry.style&&R()<.314&&margin(-sign*w*.308)>.162){
        // An old rain hood over a narrow side window.
        const x=-sign*w*.308,y=lot.style==='terrace'?.375:1.827*lot.s
        tint('oldWood')
@@ -110,7 +114,7 @@ export function relics(W){
     }
     for(let s of [1,-1]){
        const U=w*.326*s,sz=R(.035,.062),z=R(.079,.114),r=R()
-       if(Math.abs(U)<.234+sz*.42||margin(U)<.178)continue
+       if(!clear(U,r<.399?sz:.113)||margin(U)<.178)continue
        // Pots have a foot, shoulder, rolled rim, inner wall and visible soil.
        if(r<.399){
           const h=sz*R(1.11,1.987),q=p(U,-.004,z)
@@ -153,8 +157,14 @@ export function rewild(S,seeds){
     for(let j=0;j<9;j++){
         const b=a+TAU*j/9.1,r=R(.04,.88)*sz
         const q=p.clone().add(polar(r,b,R(.19,.74)*sz))
-        leaves(q,b,sz*R(1,2.12),sz*R(1.18,2.5),R(.866,1.26))
-        if(!f||j%2!==0){
+        // Grow out of the crown. Large alpha patches at knee height used
+        // to betray their flat edges when walking past a planter.
+        const scale=sz*R(.547,1.073),color=[0x7b9f37,0x5f9334,0x6a9835,0x57905d,0x759948][j%5]
+        const pale=R(.813,1.128)
+        S.geranium(owner,p,b,scale*1.319,.173,R(.459,1.233),color,pale)
+        S.geranium(owner,q,b-.13,scale,.094,R(.021,.52),color,1.21*pale)
+        if(j%2)S.geranium(owner,q,b+1.414,scale*.693,.231,R(.416,.988),0x99b451,1.16)
+        if(!f||j%2!==0){ // bloom stems are added separately
            const low=p.clone().lerp(q,.54)
            low.y+=.123*sz
            S.tendril(owner,[p,low,q],max(.0018,sz*.028))
@@ -163,7 +173,7 @@ export function rewild(S,seeds){
         if(f&&j%2===0){
            const top=q.clone().add(polar(sz*R(.17,.63),b,sz*R(.432,1.138)))
            S.tendril(owner,[p,q,top],.0018)
-           S.bloom(top,b,sz*R(.178,.324),col,owner)
+           S.bloom(top,b,sz*R(.182,.327),col,owner)
         }
     }
  }
@@ -209,7 +219,7 @@ export function rewild(S,seeds){
           S.tendril(owner,[seed,halfway,apex],.0032)
           if(k%2===0)S.frond(owner,halfway,polar(.884,az,.33),lift*.802,az+.419,.962,k%4?0x67a34c:0x89b448)
        }
-       if(id%3&&gap>.26)bush(p(u,.004,.075),sz*.876,a,id%5!==0)
+       if(id%3&&gap>.26)bush(p(u,.004,.075),min(.078,sz*.781),a,id%5!==0)
     }
  }
  for(const [i,[r,Y,lo,hi,w,section]] of streets.entries()){

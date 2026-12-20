@@ -464,7 +464,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       vec3 stucco=washes(p.xz*1.216+vec2(.19,.654)*p.y);
       float scuff=smoothstep(.518,.743,.31*detail.r+.46*stucco.b+.23*big.r);
       c*=1.017+grit*.35-.297*scuff;
-      if(uKind>18.5)c=mix(c,vec3(.38,.53,.581),.193+.19*detail.g);
+      if(uKind>18.5)c=mix(c,vec3(.243,.381,.403),.147+.113*detail.g);
       else if(uKind>17.5)c=mix(c,vec3(.62,.423,.216),.166);
       else if(uKind>16.5)c*=.92+.23*stucco.g;
       else {
@@ -548,6 +548,28 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
    vec3 dark=c*tint+mix(vec3(.039,.082,.151),vec3(.106,.084,.172),uHour)*(.72+.46*up);
    vec3 bright=c*warmSun+vec3(.037,.025,.018);
    vec3 final=mix(dark,bright,sat01(sun))*ambient;
+   if(abs(uKind-19.)<.5&&uNoPaint<.5){
+      // The panes share the horizon. Their sky changes with the viewer,
+      // but tiny bubbles and the ripples of the old glass stay on the wall.
+      vec3 V=normalize(cameraPosition-p);
+      vec2 face=vec2(dot(vec2(N.z,-N.x),p.xz),p.y);
+      vec3 seed=washes(face*vec2(6.44,2.671)+detail.xy*.082);
+      vec3 reflected=reflect(-V,N);
+      vec2 mapUV=vec2(dot(vec2(N.z,-N.x),reflected.xz),reflected.y);
+      float angle=mapUV.y+(seed.r-.489)*.061;
+      vec3 strands=washes(vec2(.51,.919)*mapUV+N.xz*.249);
+      float high=smoothstep(-.191,.247,angle+.149*(strands.r-.55));
+      float glint=smoothstep(.413,.668,.931*strands.b+.069*seed.g);
+      float edge=1.-abs(dot(N,V));
+      vec3 air=mix(vec3(.297,.463,.531),vec3(.669,.796,.882),high);
+      vec3 pane=mix(air,vec3(1.,.97,.799),glint*(.33+.339*high));
+      pane*=mix(vec3(.985),vec3(.624,.472,.791),uHour);
+      float raw=.074+.173*high+.046*glint+.318*edge*edge;
+      float sunbeam=smoothstep(.989,.999,dot(reflected,uSun));
+      final=mix(final,pane,raw)+vec3(.282,.171,.082)*sunbeam*sun;
+      float lantern=smoothstep(.015,.174,c.r-c.b);
+      final=mix(final,vec3(1.,.747,.352),uHour*lantern*.788);
+   }
    if(uKind>1.5&&uKind<3.5&&p.y>31.52&&p.y<45.81&&uNoPaint<.5){
       vec3 rootUV=(5.*p+vec3(143.5,-151.5,145.5))/vec3(256.,80.,256.);
       if(all(lessThan(abs(rootUV-.5),vec3(.497)))){

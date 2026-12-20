@@ -128,14 +128,46 @@ test('Classic regression — a continuous tandem flight can be taken over and re
 
 function loadV2(){
   const source=buildSync({
-    stdin:{contents:"export {navigation} from './v2/航行/领航.js';export {airspace} from './v2/航行/空域.js';export {views} from './v2/机位.js';",resolveDir:root},
-    bundle:true,write:false,format:'cjs',platform:'node',external:['three']
+    stdin:{contents:`
+      export * as T from 'three'
+      export {navigation} from './v2/航行/领航.js'
+      export {airspace} from './v2/航行/空域.js'
+      export {views} from './v2/机位.js'
+      export {porch} from './v2/檐下.js'
+      export {streets} from './v2/阶街.js'
+      export {dwellings} from './v2/街屋.js'
+    `,resolveDir:root},
+    bundle:true,write:false,format:'cjs',platform:'node'
   }).outputFiles[0].text
   const mod={exports:{}}
   new Function('module','exports','require',source)(mod,mod.exports,require)
   return mod.exports
 }
-const T=require('three'),{navigation,airspace,views}=loadV2()
+const {T,navigation,airspace,views,porch,streets,dwellings}=loadV2()
+test('Street and courtyard doorways fit their plots and meet their radial street',()=>{
+  const built=new T.Group(),houses=[]
+  for(const [radius,,start,end,width,lots] of streets)for(const lot of lots){
+    if(lot.style==='court')continue
+    houses.push(lot)
+    const front=porch(lot),back=porch(lot,-1)
+    if(lot.style==='terrace')assert.equal(!!front.style,!!back.style,'terrace '+lot.id)
+    for(const side of [front,back])assert.ok(Math.abs(side.x)+side.width*.5<lot.w*.5,'jamb '+lot.id)
+    const u=front.x*lot.s,d=lot.d*lot.s*.5
+    const x=lot.x+Math.cos(lot.a)*u+Math.sin(lot.a)*d
+    const z=lot.z+Math.cos(lot.a)*d-Math.sin(lot.a)*u
+    const delta=Math.atan2(x,z)-lot.az
+    const bearing=(lot.az+Math.atan2(Math.sin(delta),Math.cos(delta)))*180/Math.PI
+    assert.ok(start<bearing&&bearing<end,'street angle '+lot.id)
+    assert.ok(Math.abs(radius-Math.hypot(x,z))>width*.5,'street width '+lot.id)
+  }
+  const plan=dwellings(built,houses)
+  assert.ok(plan.beds.length&&plan.trails.length)
+  for(const {geometry} of built.children){
+    for(const attr of Object.values(geometry.attributes))assert.ok(attr.array.every(Number.isFinite))
+    for(const i of geometry.index.array)assert.ok(i<geometry.attributes.position.count)
+  }
+})
+
 test('V2 opens the same two-seat craft and returns to the current eye position',()=>{
   const air=airspace(new T.Group()),controller=navigation(air)
   const s=views[9]
