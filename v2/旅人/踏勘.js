@@ -7,6 +7,7 @@ import {corbeilles} from '../花境.js'
 import {site} from '../园丁.js'
 import {compass} from '../鼓翼机.js'
 import * as T from 'three'
+import {quaySection,sectionY,accessible} from './岸线.js'
 import {maxRise} from './pattern.js'
 const {sin,cos,hypot,min,max,abs,floor,sqrt}=Math
 const MASK=1048575,STRIDE=MASK+1
@@ -30,7 +31,7 @@ const gap=(x,z,a,b)=>sqrt((x-a)*(x-a)+(z-b)*(z-b))
 // individual spokes should not catch the character. Walls, ramps, gaps and
 // roots are tested directly against the authored triangles.
 const objects=[
- ...towers.map(([x,z,r])=>[x,z,r-.09]),
+ ...towers.map(([x,z,r,top])=>[x,z,r-.09,top]),
  ...ponds.map(([x,z,r])=>[x,z,r-.108]),
  ...corbeilles.map(([x,z,r])=>[x,z,r*1.127,32.254]),
  [site.x,site.z,.107,32.386],
@@ -40,7 +41,7 @@ const objects=[
  ])
 ]
 const drums=bollards.flatMap(x=>[quay.zInner+.312,quay.zOuter-.312].map(z=>[x,z,.169,1.513]))
-const largeProps=objects.filter(row=>row[3])
+const largeProps=objects.slice(towers.length).filter(row=>row[3])
 // Clip to the height of the traveller. Projecting an entire leaning arch
 // would close the passage; testing a point alone would miss a narrow post.
 const A=new Float64Array(24),B=new Float64Array(24)
@@ -74,10 +75,19 @@ export function survey(root,berth=false,cached=null){
 export function* surveyBatches(root,berth=false,cached=null){
  const posts=berth?drums:objects,highProps=berth?drums:largeProps
  const stop=carriage({height:berth?lift.lower:lift.upper},false)
- const lower=berth?.974:12.27,upper=berth?2.69:34.26
- const fine=grid(3.5,1.28,lower,upper,cached?.fine),wide=grid(.5,.33,lower,upper,cached?.wide),levels=[fine,wide]
- const position=[],index=[],names=[]
- const ignored=new Set('pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
+ // Overlap the two charts so that a descent also sees the lower
+ // galleries, the dock's vertical piers and the underside of the deck.
+ const lower=berth?-2.31:11.91,upper=berth?12.68:53.68
+ // Above the highest street only the coarse table is necessary.
+ const fineTop=min(upper,34.26)
+ // The upper forks have steep saddles. The clearance for shins must
+ // follow the slope limit so a supporting branch does not push sideways.
+ const woodGrade=height=>height>fineTop?.195:.311
+ const fine=grid(berth?2.78:3.5,berth?1.:1.28,lower,fineTop,cached?.fine)
+ const wide=grid(.5,.33,lower,upper,cached?.wide),levels=[fine,wide]
+ const position=[],index=[],names=[],wood=[]
+ const section=berth&&!cached&&root.children.some(o=>o.userData.source==='quay')?quaySection():null
+ const ignored=new Set('leaves bush pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
  let count=cached?.count||0,capacity=0,steps=0
  for(let pass=0;pass<(cached?1:2);pass++){
    if(pass)for(const table of levels)table.size()
@@ -85,13 +95,15 @@ export function* surveyBatches(root,berth=false,cached=null){
    for(const o of root.children){
     const {source,surface,foliage}=o.userData,g=o.geometry,b=g.boundingBox
     if(movingHoist(source)||foliage||ignored.has(surface)||b.max.y<lower||b.min.y>upper)continue
-    if(/^(boughs|sentinel|flapter|flowerbeds|rivers|surf|calendar|millWheel|racemes|espalier|wind|gardenAutumn|alleyLeaves|vane)/.test(source))continue
+    if(/^(sentinel|flapter|flowerbeds|rivers|surf|calendar|millWheel|racemes|espalier|wind|gardenAutumn|alleyLeaves|vane)/.test(source))continue
     const ix=g.index.array,ps=g.attributes.position.array
     if(ix.length/3>=STRIDE)throw Error('过大的地形分区')
     const mesh=slot++*STRIDE
-    if(!pass){position.push(ps);index.push(ix);names.push(o.name)}
+    const timber=/^(bark|stem|orchard|heartwood)$/.test(surface)
+    if(!pass){position.push(ps);index.push(ix);names.push(o.name);wood.push(timber)}
     if(cached)continue
-    const noGround=/^(bush|ivory|gloom|pool|canal|stem|oldWood|beamOil|sash|verdigris|bark|moor|oldpane|orchard|recess|riverbed|windowPane)$/.test(surface)
+    const roof=surface==='verdigris'&&/^tower\d+/.test(source)
+    const noGround=!roof&&/^(ivory|gloom|pool|canal|oldWood|beamOil|sash|verdigris|moor|oldpane|recess|riverbed|windowPane)$/.test(surface)
     const detail=/^(beamOil|oldGold|bronze|patina|harbour|sash)$/.test(surface)
     for(let k=0;k<ix.length;k+=3){
        if((++steps&8191)===0)yield steps
@@ -99,14 +111,19 @@ export function* surveyBatches(root,berth=false,cached=null){
        const x=ps[a],y=ps[a+1],z=ps[a+2]
        const ly=min(y,ps[b+1],ps[c+1]),hy=max(y,ps[b+1],ps[c+1])
        if(hy<lower||ly>upper)continue
+       if(section&&!pass&&ly<=sectionY&&hy>=sectionY)section.cut(ps,a,b,c)
        const lx=min(x,ps[b],ps[c]),hx=max(x,ps[b],ps[c])
        const lz=min(z,ps[b+2],ps[c+2]),hz=max(z,ps[b+2],ps[c+2])
        if(detail&&max(hx-lx,hy-ly,hz-lz)<.037)continue
        const ux=ps[b]-x,uz=ps[b+2]-z,uy=ps[b+1]-y
        const vx=ps[c]-x,vz=ps[c+2]-z,vy=ps[c+1]-y
        const dx=uy*vz-vy*uz,dz=ux*vy-vx*uy,dy=uz*vx-ux*vz
-       const good=!noGround&&abs(dy)>1e-11&&dy*dy>(dx*dx+dz*dz)*.972
-       const table=(1+(hx-lx)*fine.xz)*(1+(hz-lz)*fine.xz)*(1+(hy-ly)*fine.y)>84?wide:fine
+       // Leaves part for the player. Real bark on a root, bough or trunk
+       // supports the soles on its upper side and blocks the capsule only
+       // where the wood actually is. Never snap up to a branch underside.
+       const good=(!berth||hy>1.169)&&!noGround&&(timber?dy:abs(dy))>1e-11&&
+          dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
+       const table=hy>fineTop||(1+(hx-lx)*fine.xz)*(1+(hz-lz)*fine.xz)*(1+(hy-ly)*fine.y)>84?wide:fine
        const id=(mesh+k/3)|(good?0:0x80000000),limitX=floor(hx*table.xz),limitZ=floor(hz*table.xz),limitY=floor(min(upper,hy)*table.y)
        for(let X=floor(lx*table.xz);X<=limitX;X++)
        for(let Z=floor(lz*table.xz);Z<=limitZ;Z++)
@@ -123,9 +140,11 @@ export function* surveyBatches(root,berth=false,cached=null){
  if(cached&&(names.length!==cached.names.length||names.some((n,i)=>cached.names[i]!==n)))
     throw Error('行走地形与模型的分区次序不同')
  capacity=fine.ids.length+wide.ids.length
- // Only offsets and triangle IDs cross the boundary. The read-only position
- // and index arrays are shared with the renderer on the receiving end.
- const packet=()=>({berth,count,names,fine:{offsets:fine.offsets,ids:fine.ids},wide:{offsets:wide.offsets,ids:wide.ids}})
+ // Send only the compact section and indices. Vertex arrays are shared
+ // with the renderer on the receiving end.
+ const shore=cached?.shore??section?.finish()
+ const openDeck=(x,z)=>accessible(shore,x,z)
+ const packet=()=>({berth,count,names,shore,fine:{offsets:fine.offsets,ids:fine.ids},wide:{offsets:wide.offsets,ids:wide.ids}})
  // Signed barycentrics at the exact XZ. Several stories may have the
  // same plan position, so only search within reach of the current foot.
  let last=-1
@@ -168,6 +187,9 @@ export function* surveyBatches(root,berth=false,cached=null){
     const h=probe(x,z,y,up,down)
     if(strict&&h===-Infinity)return h
     if(h>y-.0051)return h
+    // A sole can bridge a mortar joint. A single toe on the side of a
+    // tapering twig must not suspend the character over the void.
+    if(y>fineTop||last>=0&&wood[last>>>20])return h
     const d=.0064
     let q=probe(x+d,z,y,up,down)
     q=max(q,probe(x-d,z,y,up,down))
@@ -190,21 +212,41 @@ export function* surveyBatches(root,berth=false,cached=null){
              if(min(P[a],P[b],P[c])>x+r||max(P[a],P[b],P[c])<x-r)continue
              if(min(P[a+2],P[b+2],P[c+2])>z+r||max(P[a+2],P[b+2],P[c+2])<z-r)continue
              if(min(P[a+1],P[b+1],P[c+1])>y+hi||max(P[a+1],P[b+1],P[c+1])<y+lo)continue
-             accept(P,a,b,c,id)
+             accept(P,a,b,c,id,L.ids[f]<0x80000000)
           }
        }
     }
  }
+ // Inside a fork the top of one limb can be buried in another. Count
+ // oriented crossings above the chest. Overlapping solid branches add
+ // their winding, whereas a genuine canopy overhead cancels out.
+ function inWood(x,y,z){
+    if(berth||y>upper)return false
+    let winding=0
+    const seen=new Set()
+    visit(x,y,z,0,0,upper-y,(P,a,b,c,id)=>{
+       if(!wood[id>>>20]||seen.has(id))return
+       const ax=P[b]-P[a],az=P[b+2]-P[a+2],bx=P[c]-P[a],bz=P[c+2]-P[a+2]
+       const px=x-P[a],pz=z-P[a+2],det=ax*bz-az*bx
+       if(abs(det)<1e-12)return
+       const u=(px*bz-pz*bx)/det,v=(ax*pz-az*px)/det
+       if(u<0||v<0||u+v>1)return
+       seen.add(id)
+       if(P[a+1]*(1-u-v)+P[b+1]*u+P[c+1]*v>y)winding+=det<0?1:-1
+    })
+    return winding>0
+ }
  const normal={x:0,z:0,depth:0,wall:''}
- function contact(x,y,z,r=.033){
+ function contact(x,y,z,r=.033,preview=false,toe=false){
     if(x< -48.05&&z>9.53&&z<11.979){
        const hit=stop.contact(x,y,z,r)
        if(hit)return hit
     }
     let best=r*r,cx=0,cz=0,wall=-1
-    if(berth||y>31.963){
+    if(berth?y>1.09&&y<1.552:y>31.963){
        for(let i=0;i<posts.length;i++){
-          const [u,v,s]=posts[i]
+          const [u,v,s,top]=posts[i]
+          if(top&&y>top)continue
           if(abs(x-u)>s+r||abs(z-v)>s+r)continue
           const d=gap(x,z,u,v)
           if(d<s+r){
@@ -214,10 +256,16 @@ export function* surveyBatches(root,berth=false,cached=null){
           }
        }
     }
-    const bottom=berth?.032:.047,top=.152
-    visit(x,y,z,r,bottom,top,(p,a,b,c,id)=>{
+    const bottom=toe?.009:berth?.032:.047,top=toe?.06:.152
+    visit(x,y,z,r,bottom,top,(p,a,b,c,id,tread)=>{
+       // The long braking probe sees the rising flank of a root before
+       // the feet get there. Ignore only climbable faces in that preview.
+       // The actual body and camera still test the entire trunk.
+       if(toe&&(!wood[id>>>20]||tread))return
+       if(preview&&tread&&wood[id>>>20])return
        for(let j=0;j<3;j++){A[j]=p[a+j];A[j+3]=p[b+j];A[j+6]=p[c+j]}
-       const m=clip(A,9,B,y+bottom,1),n=clip(B,m,A,y+top,-1)
+       const ankle=wood[id>>>20]&&tread?max(bottom,y>fineTop?.078:.064):bottom
+       const m=clip(A,9,B,y+ankle,1),n=clip(B,m,A,y+top,-1)
        if(!n)return
        let pos=false,neg=false,at=n-3
        for(let j=0;j<n;j+=3){
@@ -238,39 +286,112 @@ export function* surveyBatches(root,berth=false,cached=null){
     normal.depth=r-d;normal.wall=names[wall>>>20]
     return normal
  }
+ // Exclude only the unfinished core and the pond. A cliff with a missing
+ // neighbour is traversable. The larger footprint is for a *stationary*
+ // placement (entry, a seat or a return from beneath the island).
+ function reserved(x,z,y,r){
+    if(y>31.92&&abs(x-20.2)<1.644+r&&abs(z+14)<3.081+r)return true
+    return berth&&y>.71&&y<10.57&&x*x+z*z<(28.981+r)**2
+ }
  function safe(x,z,y,r=.031){
-    // The central shell has no interior floor yet. Stop at the edge of
-    // the exposed quay, even if the shell of the keel is visible beneath.
-    if(y>31.92&&abs(x-20.2)<1.644+r&&abs(z+14)<3.081+r)return false
-    if(berth&&(x*x+z*z<(28.981+r)**2||y<1.176))return false
-    // The support disc must remain on this side of a broken edge.
+    if(reserved(x,z,y,r)||berth&&y<1.176)return false
     return land(x+r,z,y,.065,.073)>-Infinity&&land(x-r,z,y,.065,.073)>-Infinity&&
        land(x,z+r,y,.065,.073)>-Infinity&&land(x,z-r,y,.065,.073)>-Infinity
  }
- function move(p,dx,dz){
-    const d=hypot(dx,dz)
-    if(d<1e-9)return 0
+ function move(p,dx,dz,traveller){
+    if(hypot(dx,dz)<1e-9)return 0
     const {x,y,z}=p
     const attempt=(ax,az,slide)=>{
        let u=x+ax,v=z+az,h=land(u,v,y)
-       if(h===-Infinity)return false
-       const push=contact(u,h,v)
+       const push=contact(u,h===-Infinity?y:h,v)
        if(push){
           if(!slide)return false
           const inward=push.x*ax+push.z*az
           if(inward<0){ax-=inward*push.x;az-=inward*push.z}
           u=x+ax+push.x*.00002;v=z+az+push.z*.00002
           h=land(u,v,y)
-          if(h===-Infinity||contact(u,h,v))return false
+          if(contact(u,h===-Infinity?y:h,v))return false
        }
-       if(!safe(u,v,h))return false
-       p.set(u,h,v);return true
+       const lost=h===-Infinity
+       if(traveller){
+          if(reserved(u,v,lost?y:h,.031))return false
+          traveller.leftGround=lost
+       }else if(lost||!safe(u,v,h))return false
+       p.set(u,lost?y:h,v);return true
     }
-    if(!attempt(dx,dz,true)){
-       // Ease along a broken lip instead of halting diagonal input.
-       if(!attempt(dx,0,false)&&!attempt(0,dz,false))return 0
-    }
+    if(!attempt(dx,dz,true)&&!attempt(dx,0,false)&&!attempt(0,dz,false))return 0
     return hypot(p.x-x,p.z-z)
+ }
+
+ // Sweep at the soles' actual height. Flying over a low parapet is
+ // possible, passing through the vertical surface of a high wall is not.
+ // The undercroft ends in a closed hemisphere below the indexed masonry.
+ function drift(p,dx,dz){
+    const {x,y,z}=p
+    let u=x+dx,v=z+dz
+    if(y< -2.078){
+       // Below the dock, follow the curved keel.
+       const radius=sqrt(max(0,28.57**2-min(0,y+.153)**2))
+       const d=hypot(u,v)
+       if(d<radius&&d>.0001){u*=radius/d;v*=radius/d}
+    }else{
+       const hit=contact(u,y,v,.032)||(!berth&&contact(u,y,v,.012,false,true))
+       if(hit){
+          const dot=min(0,hit.x*dx+hit.z*dz)
+          u-=dot*hit.x;v-=dot*hit.z
+          if(contact(u,y,v,.031)||!berth&&contact(u,y,v,.011,false,true)){u=x;v=z}
+       }
+       if(reserved(u,v,y,.031)){u=x;v=z}
+    }
+    p.x=u;p.z=v
+ }
+ // A descending shoulder can catch a sloping cornice even if the
+ // horizontal sweep cleared it. Project onto its exterior, not through
+ // it, including on the last tick before a landing.
+ function project(p,y){
+    for(let i=0;i<5;i++){
+       const hit=contact(p.x,y,p.z,.033)||(!berth&&contact(p.x,y,p.z,.012,false,true))
+       if(!hit)return
+       if(hit.x*hit.x+hit.z*hit.z<.5){
+          // Directly above a thin post. Pick the shortest open side.
+          for(let r=.012;r<.086;r+=.012)for(let k=0;k<12;k++){
+             const x=p.x+r*sin(k*Math.PI/6),z=p.z+r*cos(k*Math.PI/6)
+             if(!contact(x,y,z,.033)){p.x=x;p.z=z;return}
+          }
+          return
+       }
+       p.x+=hit.x*(hit.depth+.00026)
+       p.z+=hit.z*(hit.depth+.00026)
+    }
+ }
+ // On two converging limbs the horizontal correction alone can be
+ // several steps long. Spend part of this descent sliding along the
+ // bark instead. Only reduce the shoulder clearance, never the floor.
+ function separate(p,y,from,reach){
+    project(p,y)
+    const dx=p.x-from.x,dz=p.z-from.z,d=hypot(dx,dz)
+    if(d<=reach)return
+    const u=reach/d
+    const clear=(t,h)=>{
+       const x=from.x+dx*t,z=from.z+dz*t
+       if(contact(x,h,z,.026)||!berth&&contact(x,h,z,.007,false,true))return false
+       p.x=x;p.z=z
+       return true
+    }
+    if(clear(u,y))return
+    for(let q=.75;q>0;q-=.25){
+       const h=from.y+(y-from.y)*q
+       if(clear(u,h))return h
+    }
+    // No room below yet. Continue along the ledge until the next clear
+    // vertical slice. Leave the body in place if two walls meet.
+    for(let k=1;k>=.125;k*=.5)if(clear(u*k,from.y))return from.y
+    // A toe already caught inside a crevice must be allowed to withdraw
+    // even when the full foot clearance needs more than one time step.
+    if(!contact(from.x+dx*u,from.y,from.z+dz*u,.026)){
+       p.x=from.x+dx*u;p.z=from.z+dz*u
+    }else{p.x=from.x;p.z=from.z}
+    return from.y
  }
  // Intersect each triangle with the entire horizontal ribbon between
  // aim and lens. Three parallel rays miss thin rails and give alternating
@@ -337,5 +458,5 @@ export function* surveyBatches(root,berth=false,cached=null){
     }
     return target
  }
- return {packet,berth,around,land,probe,contact,safe,move,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ return {packet,berth,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

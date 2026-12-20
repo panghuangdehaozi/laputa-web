@@ -47,14 +47,16 @@ async function city(parallel){
     })
     const {walk,parcels,flowers,pieces}=model
     assert.equal(parcels.length,pieces.length)
-    assert.ok(walk.count&&flowers.length)
+    assert.ok(walk.count&&walk.dock?.count&&walk.dock.berth&&flowers.length)
+    assert.ok(walk.dock.shore?.byteLength>0)
     // Compare all original buffers without retaining two cities in memory.
     return {
       pieces:pieces.map(({name,box,attributes,order,cast,receive})=>[name,digest(
         box,order,cast,receive,...attributes.map(([id,a,n,normalized,half])=>
           digest([id,a.constructor.name,a.length,n,normalized,half],a)))]),
       parcels:digest(parcels),flowers:digest(flowers),
-      walk:digest(walk.names,walk.count,walk.fine.ids,walk.fine.offsets,walk.wide.ids,walk.wide.offsets)
+      dockSection:digest(walk.dock.shore),
+      walk:[walk,walk.dock].map(w=>digest(w.names,w.count,w.fine.ids,w.fine.offsets,w.wide.ids,w.wide.offsets))
     }
   }finally{await Promise.all(crew.map(w=>w.terminate()))}
 }

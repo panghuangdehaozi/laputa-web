@@ -1,6 +1,6 @@
 // Offline exercise for the shipped single-file scene. Run node 试走.cjs.
 // No browser profile or network endpoint is needed. Give just "motion",
-// "jump", "keyboard" or "touch" as an argument to run a single part.
+// "jump", "cliffs", "keyboard" or "touch" as an argument to run a single part.
 const assert=require('node:assert/strict')
 const path=require('node:path')
 const {pageURL,chrome}=require('./出图.cjs')
@@ -429,6 +429,218 @@ async function jumping(browser){
  console.log(r.leaps,'jumps',r.frames,'frames, same landing at 30/60/120/144Hz, peak step',r.hip.toFixed(4),JSON.stringify(r.extreme))
  await p.close()
 }
+// Exercise the real controller, both terrain charts and the same geometry
+// that the renderer receives. Heights in fixture coordinates are city units.
+async function cliffs(browser){
+ const p=await open(browser,49,false,true)
+ const stats=await p.evaluate(async()=>{
+    const R=study.scene.travel
+    const report={decks:0,landings:0,wood:0,branches:0,arcades:0,returns:0,arrivals:0,crossings:0}
+    const check=(ok,msg)=>{if(!ok)throw Error(msg)}
+    const standing=(w,name)=>{
+       const {x,y,z}=w.at
+       check(!w.leap&&Math.abs(w.nav.probe(x,z,y,.004,.01)-y)<.009,name+' footing')
+       check(!w.nav.contact(x,y,z,.024),name+' obstruction')
+       const point=w.at.clone()
+       for(let i=0;i<52;i++)R.step(1/30,{})
+       check(!w.leap&&w.at.distanceTo(point)<.0001,name+' drift')
+    }
+    // Enter from the two flight modes using the regular P handoff.
+    // An observer on the far side of the cloud sea keeps the album start.
+    for(const mode of ['free','pilot'])for(const [x,z,y,h] of [
+       [0,-32.6,1.262,1.6],[-3.15,-44.624,1.258,.9],[-23.75,25.04,1.25,2.1],
+       [15.5409,-9.8311,32.0378,.64],[18.65959,1.35016,45.63756,.42],
+       [-4.41455,-13.62961,47.60004,.42],[2.90617,-20.23832,50.36857,.42]]){
+       const eye=[x,y+h,z],camera=mode==='free'?{mode,eye,viewA:.14}:{mode,pos:eye,bearing:.14}
+       const w=await R.enter(mode==='pilot',9,0,null,false,camera)
+       check(w.nav.berth===(y<10)&&Math.abs(w.heading-Math.PI-.14)<.001,'Wrong layer or heading')
+       check(Math.hypot(w.at.x-x,w.at.z-z,w.at.y-y)<.022,'Wrong arrival '+mode)
+       check(!w.nav.inWood(w.at.x,w.at.y+.087,w.at.z),'Trapped in a tree')
+       standing(w,'Arrival')
+       R.exit();report.arrivals++
+    }
+    for(const eye of [[0,3.2,-38.4],[15.2,3.1,-41.4],[-15.2,1.81,-40.3]]){
+       const w=await R.enter(false,9,0,null,false,{mode:'free',eye,viewA:0})
+       check(w.nav.berth&&Math.hypot(w.at.x-eye[0],w.at.z-eye[2])<5.61,'Open berth')
+       standing(w,'Closest quay')
+       R.exit();report.arrivals++
+    }
+    const remote=await R.enter(false,9,0,null,false,{mode:'free',eye:[96,24,-9],viewA:0})
+    check(Math.hypot(remote.at.x-8.949,remote.at.z-19.62)<.15,'Far view')
+    check(remote.nav.inWood(6.4241,47.37,-5.1874),'Buried branch accepted')
+    R.exit()
+    // Take a real running jump into gaps at four different parts of the
+    // perimeter. Hold boost for the descent, release horizontal input.
+    const edges=[[-23.70942,-40.9009,30.1,12.64467],[-26.02178,-39.46409,33.4,12.63059],
+       [-25.18693,39.99617,147.8,12.64287],[32.70515,34.10461,223.8,12.63073],
+       [32.95569,-33.88908,315.8,12.652],[28.81594,-37.41826,322.4,12.6316]]
+    for(const [k,where] of edges.entries()){
+       const w=await R.enter(!!(k%2),49,1,where)
+       let light=0,contact=0,velocity=0,tracking=0
+       for(let j=0;j<522;j++){
+          R.step(1/30,{y:j<46?1:0,run:true,jump:j>8&&j<26})
+          const a=w.leap
+          if(a?.stage==='air'&&a.glide>.91){
+             check(a.velocity<0&&a.velocity>=-9.51,'Unexpected thrust')
+             velocity=Math.min(velocity,a.velocity)
+             if(w.actor.uniforms.rising.value.w>.74)light++
+             if(j===118&&k===0)R.change(await R.load(true))
+          }
+          if(a?.sailing&&w.at.y<1.62){
+             const v=R.frame(1/30,37,false,!tracking)
+             check(Math.abs(v.focus[1]-w.at.y-.096)<.037,'Camera lost descent')
+             tracking++
+          }
+          if(w.impact?.landing&&w.impact.t>w.clock-1/30+1e-8){
+             check(a?.velocity>=-2.55,'Hard impact on lower deck')
+             contact++
+          }
+          check(Number.isFinite(w.at.y+w.level)&&w.measure.error<.002,'Air pose')
+          check(!w.returns,'Missed dock '+k)
+       }
+       check(light>212&&velocity< -7.5,'Stone or glow failed')
+       check(tracking>10&&contact===1&&w.nav.berth&&w.at.y>1.23&&w.at.y<1.28,'Lower deck '+k)
+       standing(w,'Lower deck '+k)
+       report.landings++
+       R.exit()
+    }
+    // Walk out of a quay opening without touching Jump. A fall near the
+    // inner wall and one beyond the outer wall must recover to different
+    // platforms. Holding the old input must not send the player back out.
+    for(const far of [false,true]){
+       const w=await R.enter(far,60,0,[0,-32.81,180,1.256])
+       let fall=false,last=0,steered=false
+       for(let i=0;i<1600&&!w.returns;i++){
+          last=w.at.y
+          const x=far&&i>173&&i<205?.73:0
+          R.step(1/30,{x,y:far||i<46?1:0,run:true})
+          if(w.leap?.sailing){
+             fall=true
+             check(w.at.y<=last+.0001||w.returns,'Second kick')
+             if(Math.abs(w.at.x)>.1)steered=true
+          }
+       }
+       check(fall&&w.returns===1&&last< -28.5&&w.nav.berth,'Bottom recovery')
+       check(far?steered&&w.at.z< -46.4:w.at.z> -33.15&&w.at.z< -31.,'Nearest platform')
+       const returned=w.at.clone()
+       if(far)for(let i=0;i<60;i++)R.step(1/30,{y:1,run:true})
+       check(w.at.distanceTo(returned)<.001,'Repeated fall')
+       standing(w,'Recovery')
+       for(let i=0;i<25;i++)R.step(1/30,{y:1})
+       check(w.at.distanceTo(returned)>.05,'Controls not restored')
+       report.returns++
+       R.exit()
+    }
+    // Verify platforms at both sides of the pier and between the arcades.
+    for(const id of [12,19,44,46,57,60])for(const boy of [false,true]){
+       const w=await R.enter(boy,id)
+       standing(w,'Dock '+id)
+       let kicks=0,lead,prior=0
+       for(let i=0;i<106;i++){
+          R.step(1/60,{jump:i>=2&&i<=40})
+          if(w.leap?.stage==='air'){
+             const a=w.leap
+             if(!prior){kicks++;lead=a.side}
+             check(!a.sailing&&a.side===lead&&a.landing===lead,'Unexpected leg exchange')
+             prior=1
+          }else prior=0
+       }
+       check(kicks===1,'Jump count')
+       standing(w,'Dock jump '+id)
+       report.decks++
+       R.exit()
+    }
+    // The ground slab extends under fifteen hollow pillars. Test the
+    // negative space as well as both sides of the actual stone collar.
+    const dock=R.ground
+    for(let k=-7;k<=7;k++){
+       const a=k*Math.PI/9-.032,s=Math.sin(a),c=Math.cos(a)
+       check(!dock.openDeck(38.83*s,38.83*c),'Inside a pier '+k)
+       // Follow the clear inner pavement at the fallen southwest span.
+       const radii=k===-2?[32.25,34.5]:[-1,1].map(d=>38.83+d*(.17+(k%3?1.291*.92:1.221*1.28)))
+       for(const r of radii){
+          const where=[r*s-.59*c,r*c+.59*s,90+a*180/Math.PI,1.25]
+          const w=await R.enter(r<38.83,57,0,where),from=w.at.clone()
+          for(let j=0;j<174;j++){
+             R.step(1/30,{y:j<130?1:0,run:j<32})
+             check(!w.leap&&!w.returns,'Arcade lost support '+k)
+          }
+          check(w.at.distanceTo(from)>.982,'Cannot pass pier '+k)
+          standing(w,'Arcade '+k)
+          report.arcades++
+          R.exit()
+       }
+    }
+    // Vertical jumps onto the high crown, away from the courtyard floor.
+    for(const where of [[18.65959,1.35016,72.7822,45.63756],[-4.41455,-13.62961,-169.0302,47.60004],
+                        [2.90617,-20.23832,159.0941,50.36857]]){
+       const w=await R.enter(report.branches%2===1,21,0,where),from=w.at.clone()
+       let peak=0
+       for(let i=0;i<90;i++){
+          R.step(1/30,{jump:i>2&&i<=22})
+          peak=Math.max(peak,w.at.y-from.y)
+          check(!w.leap?.sailing,'Unexpected drop from bough')
+       }
+       standing(w,'Bough')
+       check(peak>.047&&w.at.distanceTo(from)<.008,'Bough landing')
+       w.nav.probe(w.at.x,w.at.z,w.at.y,.004,.01)
+       check(w.nav.surface()==='boughs','Missed wood')
+       report.branches++
+       R.exit()
+    }
+    // Launch from one high limb and catch a different surface below.
+    // Include two copper cupolas that used to eject a descending body.
+    for(const [where,boy,n,name] of [
+       [[7.8202,4.39206,-25.384,46.97994],true,69,'boughs'],
+       [[-11.34826,-15.5648,-162.213,49.32664],false,78,'boughs'],
+       [[-5.626,11.15344,-82.746,49.14331],true,54,'boughs'],
+       [[-21.59296,-2.34412,6.939,46.18635],false,85,'roots'],
+       [[2.06697,5.45709,76.344,46.87884],false,68,'tower04_verdigris'],
+       [[1.2469,11.83813,-8.714,47.68514],false,77,'tower13_verdigris']]){
+       const w=await R.enter(boy,21,0,where),p=w.at.clone()
+       let sailed=false,view
+       for(let j=0;j<490;j++){
+          const {x,z}=w.at
+          R.step(1/30,{y:j<n?1:0,jump:j>=7&&j<23,run:true})
+          if(w.leap?.sailing)sailed=true
+          if(name==='boughs')view=R.frame(1/30,49,false,j===0)
+          check(Math.hypot(w.at.x-x,w.at.z-z)<.037,'Sideways ejection')
+          check(!w.nav.contact(w.at.x,w.at.y,w.at.z,.022),'Limb collision')
+       }
+       if(view){
+          const az=view.az*Math.PI/180,el=view.el*Math.PI/180,d=view.distance
+          const eye=w.at.clone().fromArray(view.focus)
+          const shins=w.at.clone();shins.y+=.028
+          eye.x+=d*Math.sin(az)*Math.cos(el);eye.y+=d*Math.sin(el);eye.z+=d*Math.cos(az)*Math.cos(el)
+          check(w.nav.sight(shins,eye,.012)>eye.distanceTo(shins)-.003,'Landing hidden by wood')
+       }
+       standing(w,'Tree crossing')
+       w.nav.probe(w.at.x,w.at.z,w.at.y,.004,.01)
+       check(sailed&&p.y-w.at.y>.53&&w.nav.surface()===name,'Target '+name)
+       report.crossings++
+       R.exit()
+    }
+    for(const where of [[15.5409,-9.8311,-60,32.0378],[6.1465,-29.3712,-180,32.0277],
+                        [-1.6922,-27.0903,0,32.0382],[27.8781,5.2491,-180,32.1083]]){
+       const w=await R.enter(report.wood%2===1,21,0,where),start=w.at.clone()
+       let wood=0
+       for(let f=0;f<335;f++){
+          R.step(1/60,{y:f<248?1:0})
+          const {x,y,z}=w.at
+          const h=w.nav.probe(x,z,y,.003,.013)
+          check(!w.leap&&Number.isFinite(h)&&w.measure.error<.002,'Root lost support')
+          if(w.nav.surface()==='roots')wood++
+       }
+       check(w.at.distanceTo(start)>.431&&wood>43,'Root treated as wall')
+       standing(w,'Root')
+       report.wood++
+       R.exit()
+    }
+    return report
+ })
+ console.log('Gliding, steering, illuminated pendant and terrain',stats)
+ await p.close()
+}
 async function interactive(browser,touch=false){
  const id=touch?46:9
  const p=await open(browser,id,touch)
@@ -547,7 +759,8 @@ async function run(){
     const filter=process.argv.slice(2),check=key=>!filter.length||filter.includes(key)
     if(check('motion'))await motion(browser)
     if(check('jump'))await jumping(browser)
-     if(check('keyboard'))await interactive(browser)
+    if(check('cliffs'))await cliffs(browser)
+    if(check('keyboard'))await interactive(browser)
     if(check('touch'))await interactive(browser,true)
     assert.deepEqual(issues,[])
     console.log('Travel OK, no network activity or runtime errors.')

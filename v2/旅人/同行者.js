@@ -1,3 +1,4 @@
+import {skyStone} from './苍光.js'
 import * as T from 'three'
 import {shaders,fitClass} from './衣纹.js'
 import {lighter,seam} from './轻装.js'
@@ -39,6 +40,7 @@ export function shadowKit(){
 // Both puppets use the same light atlas. The fast local pass contains only
 // the active character. The large city maps stay cached while the feet move.
 export function companions(scene,env,gl,rim,hi){
+ const shine=skyStone(scene)
  const atlas=new T.WebGLRenderTarget(512,512,{
    depthTexture:new T.DepthTexture(512,512,T.UnsignedIntType),
    minFilter:T.NearestFilter,magFilter:T.NearestFilter
@@ -157,6 +159,7 @@ export function companions(scene,env,gl,rim,hi){
     shadows(crew[0],true)
  }
  function display(data){
+    shine(data)
     const p=data?.actor
     if(active&&active!==p){active.root.visible=false;active.mask.visible=false;active=null}
     if(!p){env.uWalker.value.w=0;return}

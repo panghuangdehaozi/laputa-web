@@ -7,8 +7,10 @@ import {fromLift,lift,liftPoint} from '../云梯.js'
 import {V,clamp,smooth,lerp} from './pattern.js'
 import {walker,follow,wrap} from './步法.js'
 import {alongRail,arcGuide} from './梯距.js'
+import {belowCity,nearestPlatform} from './归岸.js'
 import {survey,surveyBatches} from './踏勘.js'
 import {D,polar} from '../造型.js'
+import {berth as harbour} from '../下城.js'
 const {cos,sin,PI,hypot,tan,sqrt,atan2,min,max,abs}=Math
 const fixed=1/120
 // Each entry is on the outside walk associated with a view in the album.
@@ -68,8 +70,10 @@ export function routesIn(root,wardrobe){
  const packed=root.walkIndex
  if(packed){
     delete root.walkIndex
-    try{cache[+packed.berth]=survey(root,packed.berth,packed)}
-    catch(e){console.warn('改用本机重新计算落脚点',String(e.message))}
+    for(const item of [packed,packed.dock])if(item){
+       try{cache[+item.berth]=survey(root,item.berth,item)}
+       catch(e){console.warn('改用本机重新计算落脚点',String(e.message))}
+    }
  }
  // Never block the album on a second build of the scene. This index only
  // references existing buffers. Build one of the two elevation bands on
@@ -82,12 +86,19 @@ export function routesIn(root,wardrobe){
     const job=surveyBatches(root,berth)
     const pending=queue[k]={urgent}
     pending.promise=new Promise((resolve,reject)=>{
+       const finish=value=>{cache[k]=value;delete queue[k];resolve(value)}
+       pending.finish=()=>{
+          let result
+          do{result=job.next()}while(!result.done)
+          finish(result.value)
+       }
        function batch(){
+          if(cache[k])return
           try{
              const start=performance.now(),threshold=pending.urgent?12:4
              do{
                 const result=job.next()
-                if(result.done){cache[k]=result.value;delete queue[k];resolve(result.value);return}
+                if(result.done){finish(result.value);return}
              }while(performance.now()-start<threshold)
              if(pending.urgent&&globalThis.scheduler?.yield)globalThis.scheduler.yield().then(batch)
              else if(!pending.urgent&&globalThis.requestIdleCallback)requestIdleCallback(batch,{timeout:105})
@@ -101,12 +112,48 @@ export function routesIn(root,wardrobe){
  function prepare(boy,i){
     return Promise.all([wardrobe.load(boy),chart(startNear(i)[3]<10,false)])
  }
+ function support(chart,x,z,h){
+    if(!Number.isFinite(h))return null
+    const timber=chart.onWood()
+    if(!chart.safe(x,z,h,timber?.029:.054)||chart.contact(x,h,z,timber?.043:.069))return null
+    if(chart.berth&&Math.abs(h-harbour.floor)<.056&&!chart.openDeck(x,z))return null
+    if(chart.inWood(x,h+.087,z))return null
+    return V(x,h,z)
+ }
+ // A visitor who flew up to a branch or into an arcade should be able
+ // to put their feet there. Search below the free camera, never across
+ // a wall. A distant aerial view still uses its regular arrival point.
+ function underCamera(chart,view){
+    const [x,y,z]=view.eye
+    const eye=V(x,y,z)
+    const reach=chart.berth?10.75:2.28
+    const pick=(u,v,shore=false)=>{
+       const h=chart.probe(u,v,y,0,reach)
+       if(chart.berth&&(h<1.18||h>1.62||hypot(u,v)<31.38))return null
+       const p=support(chart,u,v,h)
+       if(!p)return null
+       const head=V(u,h+(shore?.188:.148),v)
+       if(chart.sight(eye,head,.009)<eye.distanceTo(head)-.003)return null
+       return {p,az:view.viewA+PI,pitch:10,r:.398}
+    }
+    let hit=pick(x,z)
+    for(let j=1;j<=5&&!hit;j++)for(let k=0;k<10&&!hit;k++){
+       const a=view.viewA+PI+k*PI/5+j*.28
+       hit=pick(x+.072*j*sin(a),z+.072*j*cos(a))
+    }
+    // Directly over the open ship lift there is deliberately no floor.
+    // Use a visible shore on this level instead of the distant garden.
+    if(!hit&&chart.berth&&Math.abs(x)<harbour.length/2+.42&&
+       z>harbour.zOuter-.42&&z<harbour.zInner+.42){
+       const landing=nearestPlatform(eye,chart)
+       if(landing)hit=pick(landing.spot.x,landing.spot.z,true)
+    }
+    return hit
+ }
  function spawn(loc){
     const [x,z,az,y=32.053,pitch=8,r=.398]=loc
     const snap=(x,z)=>{
-       const h=nav.probe(x,z,y,.115,.142)
-       if(!Number.isFinite(h)||!nav.safe(x,z,h,.054)||nav.contact(x,h,z,.069))return null
-       return V(x,h,z)
+       return support(nav,x,z,nav.probe(x,z,y,.115,.142))
     }
     let p=snap(x,z)
     for(let j=1;j<=18&&!p;j++){
@@ -119,7 +166,7 @@ export function routesIn(root,wardrobe){
     return {p,az:az*D,pitch,r}
  }
  function place(actor,where,t=0){
-    const {p,az,pitch,r}=spawn(where)
+    const {p,az,pitch,r}=where.p?where:spawn(where)
     w=walker(nav,actor,p,az,t)
     moor(w)
     time=t;offset=0
@@ -130,13 +177,19 @@ export function routesIn(root,wardrobe){
     focus.copy(p);focus.y+=.105
     return w
  }
- async function enter(boy=false,i=9,t=0,where=null,ship=null){
+ async function enter(boy=false,i=9,t=0,where=null,ship=null,camera=null){
     const run=++attempt,loading=wardrobe.load(boy)
     const start=where||startNear(i)
-    const [actor,surface]=await Promise.all([loading,chart(start[3]<10,true)])
+    const view=camera?.mode==='pilot'?{eye:camera.pos,viewA:camera.bearing}:camera
+    const eye=!where&&view?.eye
+    const near=eye&&eye[1]>=1.18&&eye[1]<=55.8&&hypot(eye[0],eye[2])<52.5
+    const [actor,surface]=await Promise.all([loading,chart(near?eye[1]<11.91:start[3]<10,true)])
     if(run!==attempt)return null
-    nav=surface
-    const who=place(actor,start,t)
+    const spot=near&&underCamera(surface,view)
+    const ground=spot?surface:await chart(start[3]<10,true)
+    if(run!==attempt)return null
+    nav=ground
+    const who=place(actor,spot||start,t)
     who.dockScale=nav.berth&&(ship??[27,28,29].includes(i))
     return who
  }
@@ -144,11 +197,50 @@ export function routesIn(root,wardrobe){
  // are fetched during a ride. If the traveller leaves during preparation
  // the pending trip cannot affect a later walk.
  function approach(){
+    if(w&&!w.ferry.ride&&!nav.berth&&!cache[1]&&!queue[1]&&w.at.y<18.5)chart(true,false).catch(()=>{})
     if(!w||w.ferry.ride||w.at.x> -45||Math.abs(w.at.z-10.61)>4.1)return
     if(onDeck(w)||Math.abs(fromLift(w.at.x,w.at.z)[0])<2.15){
        const k=+(!nav.berth)
        if(!cache[k]&&!queue[k])chart(!nav.berth,false).catch(()=>{})
     }
+ }
+ // A glide can cross from the high streets to the dock without the lift.
+ // Build the lower chart in the background while still over the parapet.
+ // A deterministic replay can cross the whole gap within one JS task,
+ // so it must also be able to finish that same iterator synchronously.
+ function obtainDock(){
+    if(!cache[1]){
+       if(!queue[1])chart(true,true).catch(()=>{})
+       if(!cache[1])queue[1].finish()
+    }
+    return cache[1]
+ }
+ function falling(input){
+    const j=w.leap
+    if(j?.stage!=='air')return
+    if(!nav.berth&&j.sailing&&w.at.y<14.4){
+       if(!cache[1]&&!queue[1])chart(true,false).catch(()=>{})
+       if(w.at.y<12.034){
+          nav=w.nav=obtainDock()
+          moor(w)
+       }
+    }
+    if(w.at.y>=belowCity)return
+    const spot=nearestPlatform(w.at,obtainDock(),cache[0])
+    if(!spot)throw Error('无法找到可站立的平台')
+    nav=spot.chart
+    w.returnTo(nav,spot.spot,spot.heading)
+    if(input.amount)w.arrival=wrap(input.heading-look)
+    else w.arrival=null
+    moor(w)
+    level=w.level;look=spot.heading
+    tilt=attitude=12*D
+    heading=look+PI
+    drift=slope=slide=side=framing=gazeOffset=0
+    current=distance
+    aligned=false
+    manual=.34
+    fov=51
  }
  async function ride(guide=true){
     if(w?.leap)return false
@@ -205,21 +297,27 @@ export function routesIn(root,wardrobe){
        look+=rate*2.51*fixed
        manual=max(0,manual-fixed)
        if(rate||abs(dx)>.115)manual=.371
-       if(!manual&&dy>.177&&abs(dx)<.04&&input.heading==null)look+=arcGuide(w,look,fixed)
+       if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null)look+=arcGuide(w,look,fixed)
        const heading=input.heading??(look+direction)
        const motion={heading,amount:input.amount??amount,run:!!input.run,
           pressed:w.jumpBuffer,jump:!!input.jump}
+       // Do not immediately run off a returned platform with a held key.
+       // A fresh direction or a released stick takes control at once.
+       if(w.arrival!=null&&motion.amount&&abs(wrap(heading-look-w.arrival))<.42){
+          motion.amount=0
+       }else if(w.arrival!=null)w.arrival=null
        w.jumpBuffer=false
        if(w.rest){
           const camera=cameraRest(w,look,tilt,fixed,rate)
           look=camera[0];tilt=camera[1]
           w.step(restInput(w,motion,fixed),fixed)
        }else w.step(motion,fixed)
+       falling(motion)
        const grade=(w.slope*.64+.36*w.ramp)*cos(w.heading-look)
        slope=follow(slope,grade,6.31,fixed)
-       fov=follow(fov,51+4.39*w.running,6.32,fixed)
+       fov=follow(fov,51+4.39*w.running+4.63*(w.leap?.glide||0),6.32,fixed)
        level=follow(level,w.level,19.383,fixed)
-       drift=follow(drift,w.running*.017,6.151,fixed)
+       drift=follow(drift,w.running*.017+.125*(w.leap?.glide||0),6.151,fixed)
        offset-=fixed
        time+=fixed
     }
@@ -243,7 +341,14 @@ export function routesIn(root,wardrobe){
     // Slide the aim over the back rail from either side. React before
     // the line of sight reaches a single thin baluster or finial.
     const rear=w.rest?.focus?smooth(-.164,.635,-cos(w.heading-yaw))*w.rest.focus:0
-    const wanted=clamp(tilt-.494*slope-.085*framing,-16*D,64*D)
+    const float=w.leap?.glide||0
+    // Compensate the two follow springs on a long descent. This leaves
+    // the ground visible ahead without pushing the actor below the frame.
+    // Keep tracking residual vertical lag while the arms fold for
+    // landing. The glow outlasts contact, so both springs can settle.
+    const lag=clamp(level-at.y,0,.092)
+    const floatFocus=-.9*lag*smooth(.04,.83,w.stone||0)-.011*float
+    const wanted=clamp(tilt-.494*slope-.085*framing+.241*float,-16*D,64*D)
     const low=lerp(wanted,max(wanted,.172),rear)
     const rails=railAngle(at,yaw,nav.around(at,yaw,low,ideal),ideal,w.ferry.ride)
     // At a low angle raise the point of interest from the shoulders towards
@@ -252,7 +357,7 @@ export function routesIn(root,wardrobe){
     const gaze=.0387*smooth(.053,.276,-rails)*smooth(.233,.43,current)
     gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
-    focus.set(at.x+sin(look)*move,level+.0956-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z+cos(look)*move)
+    focus.set(at.x+sin(look)*move,level+floatFocus+.0956-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z+cos(look)*move)
     // Pavements and the tops of shallow steps are walkable surfaces.
     // They aren't walls, so the normal line-of-sight trace ignores them.
     // Check the camera footprint and both lower corners of the frame too.
@@ -295,9 +400,17 @@ export function routesIn(root,wardrobe){
        return max(phi,Math.asin(clamp((floor-focus.y)/len,-.361,.467)))
     }
     const h=pedestal(rails,yaw,ideal,true)
+    // The centre ray can see over a round limb while the legs and waist
+    // are hidden. Keep the second ray local to the steep upper crown.
+    const limb=at.y>34.26?V(at.x,at.y+.022,at.z):null
     const cover=(phi,bias=0)=>{
        eye.copy(focus).add(polar(ideal*cos(phi),yaw+bias,ideal*sin(phi)))
-       const sight=nav.sight(focus,eye,min(.023,.0037+.0295*cos(phi)))
+       let sight=nav.sight(focus,eye,min(.023,.0037+.0295*cos(phi)))
+       if(limb&&sight>.13){
+          const reach=eye.distanceTo(limb)
+          const clear=nav.sight(limb,eye,.016)
+          if(clear<reach-.003)sight=min(sight,ideal*clear/reach)
+       }
        return cabinSight(focus,eye,w.ferry,sight>=ideal-.002?ideal:max(.071,sight-.031))
     }
     let angle=h,room=cover(angle),deflect=0
@@ -305,7 +418,7 @@ export function routesIn(root,wardrobe){
     if(room<near){
        // A waist-high rail only needs a short lift. At a tall wall, slide
        // the eye sideways along the stone instead of flipping overhead.
-       const limit=max((side&&abs(slide)>.022?20:43)*D,h)
+       const limit=max((side&&abs(slide)>.022?20:limb?55:43)*D,h)
        for(let j=1;j<=8&&angle<limit&&room<near;j++){
           const q=min(limit,h+8.5*D*j),d=cover(q)
           if(d>room+.008){angle=q;room=d}
@@ -418,7 +531,7 @@ export function routesIn(root,wardrobe){
  function exit(){attempt++;w=null}
  return {prepare,enter,exit,step,frame,ride,
    ready:(boy,i)=>!!cache[+(startNear(i)[3]<10)]&&wardrobe.cache.has(boy),
-   get seat(){return w?.rest?.b||nearby(w)},
-   get aboard(){return !!w&&onDeck(w,true)},orbit,center,lens,change,load:wardrobe.load,place,
+   get seat(){return w?.leap?null:w?.rest?.b||nearby(w)},
+   get aboard(){return !!w&&!w.leap&&onDeck(w,true)},orbit,center,lens,change,load:wardrobe.load,place,
    get hero(){return w},get facing(){return look},get ground(){return nav}}
 }

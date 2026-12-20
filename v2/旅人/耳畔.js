@@ -39,9 +39,9 @@ export function listen(w,view){
     pan:-.818*(cos(dir)*(site.x-x)-sin(dir)*(site.z-z))/max(.011,delta)
  }:null
  const m=w.impact
- const rush=w.running
+ const rush=w.running,glide=w.leap?.glide||0
  const quay=y<9,trees=y>31.91
- return {wet,bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,wind:.58+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
+ return {wet,bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,glide,wind:.58+.728*glide+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
     clock:w.clock,touch:w.touch,speed:w.speed,boy:w.boy,turn:w.heading-view,
     // The same state arrives here during a live walk or a fixed-step render.
     keepsake:!!w.keepsake&&w.settle>.515?Number(w.hat):0,
@@ -285,7 +285,7 @@ export function acoustics(ctx,seed=453216){
  const wind=layer(0,5.411,556),water=layer(1,4.128,3682),leaves=layer(2,6.137,6810)
  let motor=null,cog=null,bar=0,throttle=-1
  let wasAtLip=null,lastBoot=null,gear=null
- let clutch=0,step=-1,next=-1,side=1,previous=-10,elapsed=-1,mute=true
+ let aloft=false,clutch=0,step=-1,next=-1,side=1,previous=-10,elapsed=-1,mute=true
  const curve=(node,x,t,b=.13)=>node.setTargetAtTime(x,t,b)
  function hush(on,t=ctx.currentTime){
     if(mute===on)return
@@ -299,7 +299,7 @@ export function acoustics(ctx,seed=453216){
        const gust=(.5+.232*sin(.712*t)+.163*cos(1.968*t)-.105*sin(5.661*t))
        curve(wind.v,.032+.092*s.wind,t,.23)
        curve(wind.pan,.303*sin(.377*t),t)
-       curve(wind.frequency,338+245*gust+394*s.rush,t)
+       curve(wind.frequency,338+245*gust+394*s.rush+366*(s.glide||0),t)
        curve(water.v,.146*s.wet+.009*s.rush+.003,t,.177)
        curve(water.pan,s.pan,t)
        curve(water.frequency,2578+3417*s.wet+1132*gust,t)
@@ -364,6 +364,14 @@ export function acoustics(ctx,seed=453216){
        }
        lastBoot=steps
     }else lastBoot=null
+    if(s.glide>.323&&!aloft){
+       aloft=true
+       if(!clips.has('pendant'))clips.set('pendant',hardware(ctx,false,seed+17))
+       const ring=clips.get('pendant')
+       one(ring,t+.004,.294,0,.821)
+       one(ring,t+.146,.184,.138,1.231)
+       one(ring,t+.354,.117,-.191,1.641)
+    }else if(!s.glide)aloft=false
     const cue=s.boy?1.234:1.028
     if(s.keepsake>=cue&&clutch<cue&&s.keepsake<cue+.217){
        const key=s.boy?'clasp':'pendant'

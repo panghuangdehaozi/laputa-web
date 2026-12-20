@@ -78,9 +78,16 @@ onmessage=async({data})=>{
    result.parcels=parcels
    if(data.platform){
        postMessage({progress:[84,'铺设步道']})
-       const chart=survey(step.value,data.platform==='dock').packet()
-       for(const t of [chart.fine,chart.wide])buffers.push(t.offsets.buffer,t.ids.buffer)
-       result.walk=chart
+       const chart=berth=>{
+          const entry=survey(step.value,berth).packet()
+          for(const t of [entry.fine,entry.wide])buffers.push(t.offsets.buffer,t.ids.buffer)
+          if(entry.shore)buffers.push(entry.shore.buffer)
+          return entry
+       }
+       result.walk=chart(data.platform==='dock')
+       // A descent may cross the high/low boundary in a single replay
+       // tick. Prepare the receiving floor on the worker as well.
+       if(!result.walk.berth)result.walk.dock=chart(true)
    }
    postMessage(result,buffers)
  }catch(e){postMessage({failure:String(e.message)})}

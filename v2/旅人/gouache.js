@@ -4,7 +4,7 @@ export const portrait=`
 varying float patina,pressure,padForce;
 varying vec3 localPt,rawN,place,rest,N,portraitAxis;
 varying vec4 shadeInk;
-uniform vec4 jewel;
+uniform vec4 jewel,rising;
 uniform vec4 clothFlow;
 ${billows}
 uniform vec4 look; // horizontal gaze, vertical gaze, eyelid closure, smile
@@ -414,5 +414,18 @@ void main(){
  if(m<5.||m>6.)c+=vec3(.147,.12,.077)*crest*k;
  c*=mix(vec3(.747,.804,.895),vec3(1.),.47*k+.53*sky);
  c*=wash;
+ if(rising.w>.001){
+   vec3 delta=p-jewel.xyz;
+   float d2=dot(delta,delta);
+   float core=exp(-d2*51.);
+   float mist=exp(-d2*7.26);
+   float edge=pow(1.-min(1.,abs(dot(viewDir,n))),1.57);
+   // A cool bounce under the jaw and the lit outline of both shoulders
+   // remain visible in chase view, without showing a gem through the body.
+   float light=rising.w*(.674*core+1.142*mist*edge);
+   c=mix(c,vec3(.22,.837,.994),light*.693);
+   c+=vec3(.047,.269,.381)*light;
+   if(m==10.)c=mix(c,vec3(.664,1.,1.),.617*rising.w);
+ }
  gl_FragColor=vec4(air(c,p),1.);
 }`

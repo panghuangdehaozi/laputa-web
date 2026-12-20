@@ -36,7 +36,16 @@ export function reset(p){
  for(const s of both)n['arm'+s].position.copy(n['socket'+s].position)
  n.hips.position.set(0,p.m.seat*unit,0)
  if(n.pouch){n.pouch.userData.sling=null;n.pouch.userData.claspYaw=0;n.pouch.userData.pullGrip=0;n.pouch.userData.slingAir=0;n.pouch.userData.snug=0}
- if(n.stone)n.stone.rotation.x=-0.121
+ if(n.stone){
+    const socket=n.stone.userData.hook??=n.stone.position.clone()
+    n.stone.position.copy(socket)
+    n.stone.rotation.x=-.121
+ }
+ if(p.uniforms.rising){
+    const rise=p.uniforms.rising.value
+    rise.x=rise.y=rise.w=0
+    if(!n.stone)p.uniforms.jewel.value.w=0
+ }
  p.look.set(0,0,0,.79);p.life.set(0,0,0,0)
  p.uniforms.padSeat.value.w=0
  p.uniforms.kneeLoad.value.set(0,0)

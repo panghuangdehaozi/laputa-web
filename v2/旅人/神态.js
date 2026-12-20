@@ -401,7 +401,8 @@ function gesturePose(w){
 function inertia(w,p,n,lean,twist){
  const loadState=w.bobState
  const {clock:t,strength:k,running:r,boy,cycle}=w
- const wind=.046+.015*sin(t*1.164)+.017*cos(t*2.094)+k*.084+r*.126
+ const breeze=w.leap?.glide||0
+ const wind=.046+.174*breeze+.038*breeze*cos(t*5.91)+.015*sin(t*1.164)+.017*cos(t*2.094)+k*.084+r*.126
  const bank=.062*twist+.153*w.pendulum
  flutter(p,t,wind,bank,k,lean)
  const load=s=>.014+.936*smooth(.346,1.59,2*Math.acos(clamp(abs(n['knee'+s].quaternion.w))))
@@ -414,14 +415,14 @@ function inertia(w,p,n,lean,twist){
        for(let i=0;i<=6;i++){
           const cur=n['braid'+s+'_'+i],f=i/6,phi=cycle-1.14*f-.183*s
           const gravity=(.281+.773*smooth(0,.572,f))*lerp(loadState.bend,loadState.tilt,.847*f)
-          const back=brush*min(1.,.68+f*1.95)+f*(.076*k+.118*r)*sin(2*phi)-.078*w.lean*f+loadState.sway*f-.943*gravity+.57*f*loadState.lift
-          const tail=f*(.201*w.pendulum-.282*w.twist+.269*(loadState.twist-w.twist))+.093*f*sin(phi+.49)*k+.041*s*abs(w.aim)
+          const back=breeze*f*(.254+.098*sin(4.77*t-f*2.1+s*.6))+brush*min(1.,.68+f*1.95)+f*(.076*k+.118*r)*sin(2*phi)-.078*w.lean*f+loadState.sway*f-.943*gravity+.57*f*loadState.lift
+          const tail=breeze*f*(.103*sin(3.94*t-f+s*.4)+.113*w.twist)+f*(.201*w.pendulum-.282*w.twist+.269*(loadState.twist-w.twist))+.093*f*sin(phi+.49)*k+.041*s*abs(w.aim)
           cur.rotation.x+=back-droop;cur.rotation.z+=tail-sway
           droop=back;sway=tail
        }
     }
     n.stone.rotation.z+=(.143*w.echo-.224*w.pendulum)*(1-.94*w.appeal)
-    n.stone.rotation.x-=.074*r*(1.+sin(2*cycle-.856))+.159*max(0,-loadState.sway)+.079*loadState.bounce
+    n.stone.rotation.x-=breeze*(.165+.077*cos(t*3.48))+.074*r*(1.+sin(2*cycle-.856))+.159*max(0,-loadState.sway)+.079*loadState.bounce
  }else{
     carry(p,1,.746*w.follow-.473*w.stride)
     const b=n.pouch
@@ -430,7 +431,7 @@ function inertia(w,p,n,lean,twist){
     b.rotation.x+=.081+.138*w.echo+.066*w.sweep+.044*w.brake-.096*w.lean
     b.rotation.z+=.014+.075*w.twist+.074*r*sin(2*cycle-.643)-.193*(loadState.twist-w.twist)+.046*loadState.bounce
     b.position.x-=.009+.016*w.pendulum
-    b.position.y+=-.002+(.013*k*sin(2*cycle-1.26)+.027*loadState.bounce+.031*loadState.lift)*(1.-.846*w.appeal)
+    b.position.y+=breeze*(.018+.014*sin(t*3.146))-.002+(.013*k*sin(2*cycle-1.26)+.027*loadState.bounce+.031*loadState.lift)*(1.-.846*w.appeal)
     b.position.z-=.023+.009*k-.018*w.echo+.097*loadState.sway
  }
 }
@@ -495,7 +496,7 @@ export function balance(w,goal,dt){
  }
  if(w.leap){
     const j=w.leap
-    y-=j.duck*(.147-.044*r)+.036*j.tuck
+    y+=j.glide*(.005+.013*sin(t*2.39-.47))-j.duck*(.147-.044*r)-.036*j.tuck
     y+=.03*j.stretch-float*k*lerp(walkerWave,runWave,r)*(1.-.486*stairs)
  }
  let ceiling=y+.12
@@ -583,11 +584,18 @@ export function perform(w){
  if(w.leap){
     const j=w.leap
     n.head.rotation.x+=.146*j.fall-.131*j.stretch+.073*dip
-    n.head.rotation.z+=.394*j.bank
-    n.waist.rotation.z-=.891*j.bank
-    n.waist.rotation.y+=.204*j.lead-.209*j.bank+.173*j.takeSide*dip*(1.-.718*r)
+    n.head.rotation.z+=.552*j.bank
+    n.waist.rotation.z-=.994*j.bank
+    n.waist.rotation.y+=.085*j.lead-.263*j.bank+.173*j.takeSide*dip*(1.-.718*r)
     n.waist.rotation.x+=(.121-.077*r)*dip+.035*j.tuck
     n.head.rotation.y-=.079*j.lead+.064*j.takeSide*dip
+    if(j.glide){
+       const g=j.glide
+       n.waist.rotation.x=lerp(n.waist.rotation.x,.006+.158*k+.026*sin(t*2.32),g)
+       n.waist.rotation.z=lerp(n.waist.rotation.z,-.322*w.twist-.056*sin(t*1.91),g)
+       n.head.rotation.x=lerp(n.head.rotation.x,.122-.147*k+.054*sin(t*1.63),g)
+       n.head.rotation.z+=.074*w.twist*g
+    }
  }
  const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
  p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.wave?.039:w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
@@ -643,6 +651,24 @@ export function perform(w){
     p.life.y+=(boy?1.25:.876)*air-.734*anticipate-.96*press
     p.life.z+=.035*j.pose
     p.look.z=max(p.look.z,.264*anticipate+.619*press)
+ }
+ if(w.stone>.001){
+    const g=w.stone,lamp=p.uniforms.rising.value
+    lamp.w=g*(.916+.084*sin(t*4.13))
+    if(!boy){
+       // Lift the clasp out from the blouse and up, with the stone still
+       // swinging on the lower ring. No detached geometry at the neckline.
+       lamp.x=g*(.026+.0034*sin(t*3.19))
+       lamp.y=g*(.031+.0023*cos(t*3.19))
+       n.stone.position.y+=lamp.x;n.stone.position.z+=lamp.y
+       n.stone.rotation.x=lerp(n.stone.rotation.x,-.866+.101*cos(t*3.19-.25),g)
+       p.life.w+=1.7*lamp.w
+    }else{
+       // With the pilot in control, the same light hovers in front of
+       // the waistcoat. Use his own chest transform, including in turns.
+       const orb=n.waist.localToWorld(V(.039,.197+.031*g+.0064*sin(t*3.19),.179+.022*g))
+       p.uniforms.jewel.value.set(orb.x,orb.y,orb.z,1.93*lamp.w)
+    }
  }
  placePlayer(p)
  w.measure={foot,y:pelvis.position.y-w.balance.ground,ground:w.balance.ground,error:p.error}

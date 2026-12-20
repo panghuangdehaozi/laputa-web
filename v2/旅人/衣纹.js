@@ -9,6 +9,7 @@ varying float pressure;
 #endif
 uniform highp sampler2D paletteTex;
 uniform float inside;
+uniform vec4 rising;
 mat4 pose(int n){
   return mat4(texelFetch(paletteTex,ivec2(0,n),0),texelFetch(paletteTex,ivec2(1,n),0),
               texelFetch(paletteTex,ivec2(2,n),0),texelFetch(paletteTex,ivec2(3,n),0));
@@ -199,6 +200,13 @@ void main(){
  mat4 m=bone();
  place=(m*vec4(flex(position),1.)).xyz;
  rest=400.*vec3(position.xy+selvage,position.z);
+ // The drop pivots on a live joint. Let the two strands and their
+ // ferrule follow that socket, keeping the ends at the collar fixed.
+ if(rising.w>.001 && abs(links.x-rising.z)<.1 && clothFlow.w<.5 &&
+    (glaze.w==3.||glaze.w==7.5) && rest.z>18. && abs(rest.x)<19.){
+    float carry=1.-smoothstep(402.,427.,rest.y);
+    place+=mat3(m)*vec3(0.,rising.xy)*carry;
+ }
  portraitAxis=m[0].xyz;
  padForce=0.;
  if(padSeat.x>.05&&padSeat.w>.001){

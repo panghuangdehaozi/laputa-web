@@ -302,7 +302,7 @@ function stepTrace(actor,press,run){
     const stage=w.leap?.stage??'ground'
     if(stages.at(-1)!==stage)stages.push(stage)
     const lead=joint=>position(joint+'1').z-position(joint+'-1').z
-    frames.push({stage,y:10*w.at.y,z:10*w.at.z,offset:position("shoe1").y-position("shoe-1").y,arm:lead('hand'),knee:lead('knee'),
+    frames.push({stage,lead:w.leap?.side,velocity:w.leap?.velocity,y:10*w.at.y,z:10*w.at.z,offset:position("shoe1").y-position("shoe-1").y,arm:lead('hand'),knee:lead('knee'),
       width:position('shoe1').x-position('shoe-1').x,bend:w.leap?.duck||0})
   }
   assert.deepEqual(stages,['ground','load','air','land','ground'])
@@ -313,7 +313,7 @@ function stepTrace(actor,press,run){
   for(const state of ['load','land'])assert.ok(frames.some(f=>f.stage===state&&f.bend>.35))
   return {speed,peak,air:frames.filter(f=>f.stage==='air')}
 }
-test('Both walkers sprint, gather, exchange the lead in flight and absorb one touchdown per press',()=>{
+test('Both walkers sprint, gather, keep one lead knee and absorb one touchdown per press',()=>{
   for(const boy of [false,true]){
     const actor=rig(boy)
     const walk=stepTrace(actor,1,false)
@@ -321,13 +321,21 @@ test('Both walkers sprint, gather, exchange the lead in flight and absorb one to
     assert.ok(walk.speed>1.25&&walk.speed<1.7)
     assert.ok(sprint.speed>6.2&&sprint.speed<7.1)
     assert.ok(walk.peak>.249&&walk.peak<.371)
-    assert.ok(sprint.peak>.777&&sprint.peak<.94)
+    assert.ok(sprint.peak>.62&&sprint.peak<.71)
+    // One arc: no mid-flight kick or extra upward impulse after release.
+    for(const step of [walk,sprint]){
+      const {air}=step
+      assert.ok(air.every((f,i)=>!i||f.velocity<air[i-1].velocity))
+      assert.equal(air.filter((f,i)=>i&&air[i-1].velocity>0&&f.velocity<=0).length,1)
+    }
     assert.ok(sprint.air.length>walk.air.length*1.45)
     const peak=sprint.air.reduce((a,b)=>a.y>b.y?a:b)
     assert.ok(Math.abs(peak.offset)>.054,'the two boots should read separately from behind at the apex')
-    for(const sign of [-1,1]){
-      assert.ok(sprint.air.some(f=>sign*f.knee>.19&&sign*f.arm<-.34))
-    }
+    const sign=peak.lead
+    assert.ok(sign*peak.knee>.19&&sign*peak.arm<-.34)
+    const middle=sprint.air.slice(17,-10)
+    assert.ok(middle.every(f=>f.lead===sign&&sign*f.knee>.12&&sign*f.arm<-.22),
+      'the high knee and its opposite arm should not trade sides before the catch')
   }
 })
 test('A standing jump absorbs the last step down without bouncing back up on first contact',()=>{
@@ -347,6 +355,51 @@ test('A standing jump absorbs the last step down without bouncing back up on fir
       assert.ok(contact.at(-1)<contact[1]-.023,contact)
       assert.equal(w.leap,null)
     }
+  }
+})
+test('Walk off a ledge, light the stone, steer to a lower deck and stop at real wood',()=>{
+  const group=new T.Group()
+  const solid=(name,surface,at,size)=>{
+    const g=new T.BoxGeometry(...size).translate(...at)
+    g.computeBoundingBox()
+    const m=new T.Mesh(g)
+    m.name=name
+    m.userData={source:name,surface}
+    group.add(m)
+  }
+  solid('upper','slab',[0,14.77,-.8],[3,.06,2])
+  solid('lower','slab',[0,14.15,1.8],[4,.1,3.6])
+  solid('leaves','bush',[0,14.42,1.12],[2,.43,.4])
+  solid('root','bark',[0,14.21,1.7],[1.3,.02,.35])
+  solid('trunk','stem',[0,14.71,2],[1.4,1.04,.14])
+  const map=survey(group)
+  assert.ok(Math.abs(map.probe(0,1.68,14.22)-14.22)<.0001)
+  assert.equal(map.surface(),'root')
+  assert.equal(map.contact(0,14.2,1.12),null)
+  assert.equal(map.contact(0,14.2,1.91)?.wall,'trunk')
+  for(const boy of [false,true]){
+    const w=walker(map,rig(boy),new T.Vector3(0,14.8,0),0)
+    let turned=0,lit=0,landed=0,from=0,lastY=w.at.y
+    for(let i=0;i<1260;i++){
+      const flying=w.leap?.sailing
+      w.step({amount:i<1120?1:0,heading:flying&&i<297?.49:0,run:false,jump:false},1/120)
+      w.pose()
+      if(w.leap?.stage==='air'){
+        assert.ok(w.at.y-lastY<.0001)
+        assert.ok(w.leap.velocity<=0)
+        if(w.actor.uniforms.rising.value.w>.73)lit++
+        if(w.at.x>.043)turned++
+        from=1
+      }else if(from){landed++;from=0}
+      lastY=w.at.y
+    }
+    assert.ok(lit>112&&turned>42,JSON.stringify({lit,turned,at:w.at}))
+    assert.equal(landed,1)
+    assert.ok(w.stone<.002&&w.at.z>1.7&&w.at.z<1.93,JSON.stringify({at:w.at,stone:w.stone}))
+    const pos=w.at.clone()
+    for(let j=0;j<240;j++)w.step({amount:0,heading:0},1/120)
+    assert.ok(w.at.distanceTo(pos)<.0001)
+    assert.equal(w.leap,null)
   }
 })
 test('Flight approaches open sills without entering the unfinished space past the wall',()=>{

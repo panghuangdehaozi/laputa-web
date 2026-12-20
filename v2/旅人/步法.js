@@ -1,4 +1,4 @@
-import {prepareLeap,airborne,travelSpeed} from './跃步.js'
+import {prepareLeap,airborne,leaveLedge,travelSpeed} from './跃步.js'
 import {footing,matchTread,beatMatch} from './梯距.js'
 import {noticeVisitor} from '../凝望.js'
 import {T,V,unit,both,smooth,clamp,lerp,maxRise} from './pattern.js'
@@ -113,13 +113,13 @@ function resetFeet(w){
       return {s,...contact,rock:0,lift:0,age:1,strike:0,air:null}
    })
 }
-export function walker(nav,actor,at,heading,time=0){
- const w={nav,actor,boy:actor.m.boy,at:at.clone(),heading,clock:time,phase:0,
+export function walker(nav,actor,at,heading,time=0,w={}){
+ Object.assign(w,{nav,actor,boy:actor.m.boy,at:at.clone(),heading,clock:time,phase:0,
     running:0,strength:0,cycle:0,period:.36,speed:0,rate:0,turn:0,guide:0,effort:0,excite:0,
     slope:0,grade:0,ramp:0,riser:0,brake:0,level:at.y,distance:0,lean:0,twist:0,aim:0,pendulum:0,look:0,up:0,
     bias:0,flow:0,peer:0,recover:0,fatigue:0,active:false,idle:0,side:1,track:0,trail:0,measure:0,
     pace:0,drag:0,settle:0,order:0,hat:0,touch:0,locked:0,levelSpeed:0,
-    passage:0,token:0,interlude:0,passPhase:0,appeal:0,sidle:0,stride:0,follow:0,echo:0,drive:0,sweep:0,breath:0,bob:0,jolt:0}
+    passage:0,token:0,interlude:0,passPhase:0,appeal:0,sidle:0,stride:0,follow:0,echo:0,drive:0,sweep:0,breath:0,bob:0,jolt:0,stone:0,leftGround:false})
  resetFeet(w)
  balance(w,goal,0)
  w.pose=()=>perform(w)
@@ -131,6 +131,15 @@ export function walker(nav,actor,at,heading,time=0){
     balance(w,goal,0);perform(w)
  }
  w.step=(input,dt)=>advance(w,input,dt)
+ w.returnTo=(nav,point,yaw)=>{
+    // Keep the same public hero object (also held by the map, audio and
+    // character switch). Replant both feet and clear all flight impulses.
+    const {actor,clock,distance,touch,heldJump,dusk}=w
+    const returns=(w.returns||0)+1
+    for(const key of Object.keys(w))delete w[key]
+    walker(nav,actor,point,yaw,clock,w)
+    Object.assign(w,{distance,touch,heldJump,dusk,returns,stone:1})
+ }
  perform(w)
  return w
 }
@@ -231,7 +240,7 @@ function motor(w,input,dt){
    w.room=Infinity
    if(grip<.11&&grade<.433&&(target>.02||w.speed>.05)&&nav.contact){
       const probe=.077+.043*fast+.069*smooth(3.65,6.55,w.speed)
-      const touch=nav.contact(x,at.y,z,probe)
+      const touch=nav.contact(x,at.y,z,probe,true)
       if(touch){
          const toward=-sin(w.heading)*touch.x-cos(w.heading)*touch.z
          if(toward>.38){
@@ -266,7 +275,7 @@ function motor(w,input,dt){
       (before>1.66?13.94+9.72*smooth(2.42,5.39,before):release))
    const intended=towards(before,target,push*dt)
    const speed=.5*(intended+before)
-   const length=nav.move(at,sin(w.heading)*speed*dt/M,cos(w.heading)*speed*dt/M)*M
+   const length=nav.move(at,sin(w.heading)*speed*dt/M,cos(w.heading)*speed*dt/M,w)*M
    const measured=length/dt
    w.speed=measured<.931*speed?min(intended,measured):intended
    w.distance+=length
@@ -707,7 +716,8 @@ function advance(w,input,dt){
    if(prepareLeap(w,input,dt))airborne(w,input,dt,landingStone,impact)
    else{
       const m=motor(w,input,dt)
-      kick(w,m,dt)
+      if(w.leftGround)leaveLedge(w,dt)
+      else kick(w,m,dt)
       if(w.leap?.stage==='load'){
          w.idle=0
          // Roll off the ball of a loaded foot, keeping the toe on its stone.
@@ -716,6 +726,7 @@ function advance(w,input,dt){
             f.rock=max(f.rock,(.347-.071*j.side*f.s)*j.push*(1.-.57*w.running))
       }
    }
+   if(!w.leap?.sailing||w.leap.stage!=='air')w.stone=(w.stone||0)*exp(-dt*6.22)
    attention(w,dt)
    noticeVisitor(w,dt)
    balance(w,goal,dt)

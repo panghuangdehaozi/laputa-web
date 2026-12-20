@@ -130,7 +130,8 @@ function area(){
     $('rideLabel').textContent=call
     button.setAttribute('aria-label',call+(active?'':'，按 T'))
  }
- if(bench)name=bench.title
+ if(model.travel.hero.leap?.glide>.08)name='云间滑翔'
+ else if(bench)name=bench.title
  else if(near)name='西门云梯'
  else if(r>43.5&&deg> -88&&deg< -75)name=y>10?'西街':'西门外廊'
  else if(y<3&&(r>35.87&&r<36.93&&deg> -146&&deg< -78||Math.abs(offset)<.624&&along> -14.38&&along< -3.61))name='引灯道'
@@ -213,7 +214,8 @@ async function join(){
  if(!ready)await step()
  if(party!==run)return
  try{
-    const actor=await model.travel.enter(boy,index,elapsed,null,state.scaleStudy)
+    const camera=inSky()?nav.status():null
+    const actor=await model.travel.enter(boy,index,elapsed,null,state.scaleStudy,camera)
     if(run!==party||backup||!actor)return
     headingOut=false;hiking=true;showMode()
     $('wandering').hidden=false

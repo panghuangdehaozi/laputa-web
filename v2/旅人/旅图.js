@@ -399,11 +399,21 @@ function annotate(c,W,H,points,port,route,hero,zoom){
     }
  }
  if(route.length>1){
-    const pts=route.map(q=>points(...q))
+    // A return from below the city or a change of level starts a new
+    // stroke. Never draw a path through an unexplored courtyard.
+    let pts=[]
+    const stroke=()=>{
+       if(pts.length<2)return
+       circle(...pts[0],5.63,cream,'#a73e28',1.81)
+       line(pts,'#fff6dd',5.117);line(pts,'#bb4223',2.977)
+       c.setLineDash([1.61,8]);line(pts,'#fff7d0',1.157);c.setLineDash([])
+    }
+    for(const [x,z,start] of route){
+       if(start){stroke();pts=[]}
+       pts.push(points(x,z))
+    }
     pts.push([X,Y])
-    circle(...pts[0],5.63,cream,'#a73e28',1.81)
-    line(pts,'#fff6dd',5.117);line(pts,'#bb4223',2.977)
-    c.setLineDash([1.61,8]);line(pts,'#fff7d0',1.157);c.setLineDash([])
+    stroke()
  }
  c.save()
  c.translate(X,Y);c.scale(density,density);c.rotate(-hero.heading)
@@ -420,17 +430,20 @@ export function atlas(){
  const c=sheet.getContext('2d',{alpha:false})
  const pressed=new Map()
  let zoom=1,du=0,dv=0,space=0,dx=0,dz=0,art=null,port=false,hero=null
- let route=[],tracks=[[],[]],ticket=0
+ let route=[],tracks=[[],[]],ticket=0,returns=0
  function begin(w){
-    tracks=[[],[]];route=tracks[+w.nav.berth];route.push([w.at.x,w.at.z])
+    tracks=[[],[]];route=tracks[+w.nav.berth];returns=w.returns||0
+    route.push([w.at.x,w.at.z,true])
  }
  function record(w){
     const layer=+w.nav.berth
+    const start=route!==tracks[layer]||returns!==(w.returns||0)
+    returns=w.returns||0
     route=tracks[layer]
     const p=route[route.length-1]
-    if(!p||hypot(w.at.x-p[0],w.at.z-p[1])>.053){
-       if(route.length>8600)route=tracks[layer]=route.filter((q,k)=>k%2===0)
-       route.push([w.at.x,w.at.z])
+    if(start||!p||hypot(w.at.x-p[0],w.at.z-p[1])>.053){
+       if(route.length>8600)route=tracks[layer]=route.filter((q,k)=>q[2]||k%2===0).slice(-6450)
+       route.push([w.at.x,w.at.z,start])
     }
  }
  function paint(){
