@@ -23,7 +23,7 @@ let down,hasMoved=false,scalePreference=null
 const dockCameras=[12,18,19,27,28,29,45,60]
 const evening=Object.fromEntries(evenings.map(v=>[v.i,v.file]))
 const gesture=new Map()
-const gallery=$('gallery'),guide=$('guide'),panel=$('panel')
+const gallery=$('gallery'),guide=$(web?'help':'guide'),panel=$('panel')
 const step=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 
 
@@ -43,7 +43,7 @@ function showMode(){
  $('caption').textContent=pilot?'双人鼓翼机':'云上漫游'
  $('note').textContent=pilot?'左键转向　右键环顾　按 G 交回巡航':'Q 下降　E 上升　Shift 加速　R 回到全景'
  stage.setAttribute('aria-label',$('caption').textContent+'。'+$('note').textContent)
- document.title=$('caption').textContent+' · 拉普达'
+ if(!web)document.title=$('caption').textContent+' · 拉普达'
 }
 function dissolve(){
  if(reduce.matches)return
@@ -68,7 +68,7 @@ function takeControl(){
  $('hint').classList.remove('active')
  stage.focus({preventScroll:true})
  showMode();winds(true)
- notice(handingBack?'已交回巡航　·　自由视角':'已接管鼓翼机　·　按 G 交回巡航',1800)
+ notice(handingBack?'已交回巡航，当前为自由视角':'已接管鼓翼机　·　按 G 交回巡航')
 }
 function moveInAir(e){
  if(!nav||hiking||headingOut||backup)return false
@@ -164,7 +164,7 @@ function inform(){
  $('other').textContent='换成'+next
  $('swap').setAttribute('aria-label','换成'+next+'，按 C 切换')
  stage.setAttribute('aria-label',active+'在拉普达漫游。按 WASD 行走，按住 Shift 奔跑，按空格跳跃，拖动调整视角。')
- document.title=active+' · 拉普达漫游'
+ if(!web)document.title=active+' · 拉普达漫游'
  area()
 }
 let arrivalTimer=0
@@ -201,9 +201,10 @@ async function join(){
  if(!model||backup||headingOut||hiking)return
  const run=++party
  headingOut=true;nav?.reset()
+ if(web)$('notice').style.opacity=0
  $('hint').classList.remove('active')
  const ready=model.travel.ready(boy,index)
- if(ready)dissolve()
+ if(ready||web)dissolve()
  else settingOut()
  $('walk').disabled=true
  $('walk').querySelector('span').textContent='准备中…'
@@ -222,7 +223,7 @@ async function join(){
     gesture.clear()
     oldWind=running
     map.begin(actor);inform();winds(true)
-    if(!ready)arrive(run)
+    if(!ready&&!web)arrive(run)
     // The second passenger can be tailored while the first is exploring.
     const travel=model.travel
     setTimeout(()=>{if(run===party&&!backup)travel.load(!actor.boy).catch(()=>{})},940)
@@ -291,11 +292,29 @@ function orbitWhileWalking(dx,dy){
  if(!running){framingChanged=true;request()}
 }
 
+function webGuide(show){
+ const open=show??guide.hidden
+ guide.hidden=!open
+ $('guide').setAttribute('aria-expanded',String(open))
+ if(open){
+    resetMotion()
+    guide.scrollTop=0
+    $('notice').style.opacity=0
+ }
+}
+function help(){
+ if(web)webGuide()
+ else $('help').click()
+}
 function notice(label,delay=2200){
+ if(web&&!guide.hidden)return
  const o=$('notice')
  o.textContent=label;o.hidden=false
  clearTimeout(softNotice)
- softNotice=setTimeout(()=>o.hidden=true,delay)
+ if(web){
+    o.style.opacity=1
+    softNotice=setTimeout(()=>o.style.opacity=0,delay)
+ }else softNotice=setTimeout(()=>o.hidden=true,delay)
 }
 function layers(on){
  panel.hidden=!on
@@ -303,7 +322,8 @@ function layers(on){
 }
 function toggleClean(next){
  document.body.classList.toggle('hidden',next)
- document.querySelector('.hud').inert=next
+ if(web)$('hud').inert=next
+ else document.querySelector('.hud').inert=next
  layers(false)
  if(next)notice('轻点画面或按 I 恢复界面',1600)
  else $('notice').hidden=true
@@ -426,7 +446,7 @@ function update(){
    state.hideCrown?'暂时移开树冠与高枝，俯看庭院。':showScale?(state.shipY?'此处显示升入前的舰体参照。':'舰长按 312 米推演。尺标人群共 216 人。'):v.scaleStudy?'空港状态，舰体和临时栈桥已隐藏。':'树冠与高枝已恢复。'
  if(backup)$('note').textContent=({28:'泊位开口按 345 × 105 米预留，参照舰长 312 米。',22:'睡莲与白塔的倒影相映。',11:'移开树冠与高枝后的石路、双池和白塔。'})[index]||v.note
  f.setAttribute('aria-label',$('caption').textContent+'。'+$('note').textContent)
- document.title=$('caption').textContent+' · 拉普达'
+ if(!web)document.title=$('caption').textContent+' · 拉普达'
  $('ref').hidden=backup||(index!==11&&!dockCameras.includes(index)&&!state.scaleStudy&&!state.hideCrown)
  const tree=index===11||(state.hideCrown&&!dockCameras.includes(index))
  $('ref').dataset.control=tree?'crown':'scale'
@@ -517,6 +537,7 @@ function attachMotion(){
  stage.oncontextmenu=e=>e.preventDefault()
  stage.addEventListener('pointerdown',e=>{
    if(e.button>2)return
+   if(web&&!guide.hidden)webGuide(false)
    layers(false);$('hint').classList.remove('active')
    stage.setPointerCapture(e.pointerId)
    orientTime=elapsed
@@ -634,7 +655,13 @@ function arrange(){
      if(e.clientX<p.left||e.clientX>p.right||e.clientY<p.top||e.clientY>p.bottom)d.close()
    })
  }
- outside(gallery);outside(guide);outside(map.dialog)
+ outside(map.dialog)
+ if(web){
+    $('guide').onclick=()=>webGuide()
+    $('close').onclick=()=>webGuide(false)
+    return
+ }
+ outside(gallery);outside(guide)
  $('book').onclick=()=>{
    layers(false);resetMotion();gallery.showModal()
    scrollTo(views[index].part)
@@ -645,7 +672,7 @@ function arrange(){
    })
  }
  $('closeBook').onclick=()=>gallery.close()
- $('help').onclick=()=>{layers(false);resetMotion();guide.showModal();guide.scrollTop=!web&&hiking?$('walkGuide').offsetTop-21:0}
+ $('help').onclick=()=>{layers(false);resetMotion();guide.showModal();guide.scrollTop=hiking?$('walkGuide').offsetTop-21:0}
  $('closeGuide').onclick=()=>guide.close()
 }
 function save(){
@@ -746,6 +773,11 @@ function keys(){
    if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.body.classList.contains('boot'))return
    const k=e.key.toLowerCase()
    if(map.dialog.open)return
+    if(web&&!guide.hidden){
+      if(k==='h'&&!e.repeat||k==='escape')webGuide(false)
+      if(k==='m'&&!e.repeat)music()
+      return
+    }
     if(gallery.open||guide.open){
       if(k==='v'&&gallery.open&&!e.repeat)gallery.close()
       if(k==='h'&&guide.open&&!e.repeat)guide.close()
@@ -773,12 +805,12 @@ function keys(){
    else if(!web&&k==='arrowleft')advance(-1)
    else if(!web&&k==='arrowright')advance(1)
    else if(!web&&k==='v')$('book').click()
-   else if(k==='h'&&!e.repeat)$('help').click()
+   else if(k==='h'&&!e.repeat)help()
    else if(k==='i'&&!e.repeat)toggleClean(!isClean())
    else if(k==='f')$('full').click()
    else if(k==='0')recenter()
    else if(k==='home')select(9)
-   else if(k==='?'||k==='/')$('help').click()
+   else if(k==='?'||k==='/')help()
    else if((k==='+'||k==='=')&&!backup)zoomButton(.818)
    else if(k==='-'&&!backup)zoomButton(1/.818)
    else return
@@ -829,7 +861,7 @@ export async function reveal(studio){
     catch(e){if(web)throw e;console.warn('座舱装配失败',e)}
  }else{
     $('helm').hidden=true
-    $('flightGuide').hidden=true
+    if(!web)$('flightGuide').hidden=true
  }
  try{await prepareModes()}
  catch(e){console.warn('近景将在进入时准备',e?.message||e)}
@@ -846,7 +878,8 @@ export async function reveal(studio){
  winds(running)
  if(onFoot){onFoot=false;await join();return}
  if(!mobile()&&(navigator.deviceMemory??8)>=6)setTimeout(readyShoes,1276)
- if(!mobile()&&innerWidth>1080&&index===9&&document.body.dataset.camera==='orbit'){
+ if(web&&!web.mobile)notice('拖动环顾　·　按 G 接管鼓翼机',4200)
+ if(!web&&!mobile()&&innerWidth>1080&&index===9&&document.body.dataset.camera==='orbit'){
    $('hint').classList.add('active')
    setTimeout(()=>$('hint').classList.remove('active'),4200)
  }
