@@ -27,7 +27,8 @@ export async function run(){
    if(hi||percent<sequence)return
    sequence=percent;fill(percent,title)
  }
- const threaded=!hi||params.get('capture')==='parallel'
+ const playback=params.get('capture')==='live'
+ const threaded=!hi||params.get('capture')==='parallel'||playback
  const warm=threaded&&typeof Worker!=='undefined'&&((innerWidth>=840&&(navigator.deviceMemory??8)>=6&&navigator.hardwareConcurrency>=6)||params.has('walk'))
  const boy=params.get('walk')==='pazu'
  const platform=warm?firstPlatform(Number(params.get('view'))||9):null
@@ -49,7 +50,7 @@ export async function run(){
  if(!hi){report(87,'引入天光');await step()}
  tex.weather=await sky
  const clear=await ready
- const scene=studio(canvas,group,hi,tex,gl)
+ const scene=studio(canvas,group,hi&&!playback,tex,gl)
  if(warm)scene.wardrobe.load(boy).catch(()=>{})
  if(!hi){report(94,'点亮云海');await step()}
  if(hi){

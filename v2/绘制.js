@@ -895,7 +895,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
    }
    if(uKind>6.5&&uKind<7.5&&uNoPaint<.5){
       final=mix(final,c,.41);
-      if(uReflect>.5&&N.y>.67){
+      if(uReflect>.0&&N.y>.67){
+        vec3 baseWater=final;
         vec3 view=normalize(cameraPosition-p);
         float grazing=pow(clamp(1.-view.y,0.,1.),2.);
         vec4 uv=uMirrorView*vec4(p,1.);
@@ -948,6 +949,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
         vec2 ripple=(1.-smoothstep(vec2(.009),vec2(.104),ring))*(1.-smoothstep(vec2(.22),vec2(1.04),d));
         final+=vec3(.147,.163,.113)*(ripple.x+ripple.y)*(.644+detail.b)*(1.-contact.a);
         final*=1.-.296*contact.a;
+        final=mix(baseWater,final,uReflect);
       }
    }
    if(uKind>19.5&&uKind<20.5&&uNoPaint<.5){

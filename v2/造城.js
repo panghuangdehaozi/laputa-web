@@ -1,3 +1,4 @@
+import {swardMaterial} from './草叶.js'
 import {linkRig} from './航行/载具.js'
 import {nectar} from './花境.js'
 import * as T from 'three'
@@ -5,13 +6,13 @@ import {pigment} from './材质.js'
 import {construct} from './模型.js'
 import {painter} from './绘制.js'
 
-import {recover} from './装箱.js'
+import {recover,forDisplay} from './装箱.js'
 
 async function sameThread(progress){
  const generator=construct()
  for(;;){
     const s=generator.next()
-    if(s.done)return s.value
+    if(s.done)return forDisplay(s.value)
     progress(...s.value)
     await new Promise(resolve=>requestAnimationFrame(resolve))
  }
@@ -105,8 +106,14 @@ export function prepare(gl,tex){
     o.userData={surface,foliage:surface==='spray'}
     a.add(o)
  }
- pigment(a,true);painter(a,{...tex,plan:tex.field},{})
+ const sample={...tex,plan:tex.field,wood:tex.field,canopy:tex.field,fans:tex.field}
+ pigment(a,true);painter(a,sample,{})
  if(surfaces.length>2)linkRig(a.children[2])
+ // Prepare the instanced lawn shader alongside the city. The same
+ // signature is used by the first grass tile after taking a character.
+ const lawn=new T.Mesh(g,swardMaterial(sample,{}).mat)
+ lawn.receiveShadow=true
+ a.add(lawn)
  return gl.compileAsync(scene,eye).then(()=>{
    gl.setRenderTarget(null)
    return ()=>{

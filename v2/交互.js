@@ -53,7 +53,7 @@ function dissolve(){
  screen.width=stage.width;screen.height=stage.height
  screen.getContext('2d').drawImage(stage,0,0)
  screen.hidden=false
- screen.animate([{opacity:1},{opacity:0}],{duration:380,easing:'ease-in-out',fill:'both'})
+ screen.animate([{opacity:1},{opacity:0}],{duration:254,easing:'ease-in-out',fill:'both'})
  shimmer=setTimeout(()=>{screen.hidden=true;screen.width=screen.height=1},430)
 }
 function takeControl(){
@@ -177,9 +177,8 @@ function clearArrival(){
 function settingOut(){
  clearArrival()
  const canvas=$('memory')
- const factor=Math.min(1,1552/Math.max(stage.width,stage.height))
- canvas.width=Math.max(2,Math.round(stage.width*factor))
- canvas.height=Math.max(2,Math.round(stage.height*factor))
+ canvas.width=stage.width
+ canvas.height=stage.height
  try{
     canvas.getContext('2d',{alpha:false}).drawImage(stage,0,0,canvas.width,canvas.height)
  }catch{return}
@@ -203,11 +202,13 @@ async function join(){
  const run=++party
  headingOut=true;nav?.reset()
  $('hint').classList.remove('active')
- settingOut()
+ const ready=model.travel.ready(boy,index)
+ if(ready)dissolve()
+ else settingOut()
  $('walk').disabled=true
  $('walk').querySelector('span').textContent='准备中…'
  layers(false)
- await step()
+ if(!ready)await step()
  if(party!==run)return
  try{
     const actor=await model.travel.enter(boy,index,elapsed,null,state.scaleStudy)
@@ -220,7 +221,8 @@ async function join(){
     stage.focus({preventScroll:true})
     gesture.clear()
     oldWind=running
-    map.begin(actor);inform();winds(true);arrive(run)
+    map.begin(actor);inform();winds(true)
+    if(!ready)arrive(run)
     // The second passenger can be tailored while the first is exploring.
     const travel=model.travel
     setTimeout(()=>{if(run===party&&!backup)travel.load(!actor.boy).catch(()=>{})},940)
@@ -795,6 +797,29 @@ export function start(p){
  boy=p.get('walk')==='pazu'
  select(current,true)
 }
+async function prepareModes(){
+ // Run both close cameras behind the loading page on capable desktops.
+ // Uploading near geometry on a key-down would stall the first turn.
+ if(!fitted||!running||mobile()||(navigator.deviceMemory??8)<6||navigator.hardwareConcurrency<6)return
+ fill(97,'铺开近景')
+ await step()
+ if(backup)return
+ const w=192,h=Math.max(84,Math.min(256,Math.round(w*innerHeight/innerWidth)))
+ const rehearsal=navigation(model.air())
+ rehearsal.take(reduce.matches)
+ const frame=rehearsal.frame(state,w,h)
+ model.draw({...frame,live:true,time:0},w,h)
+ await step()
+ if(backup)return
+ fill(98,'准备漫游')
+ const route=model.travel
+ try{
+    await route.enter(boy,index,0,null,state.scaleStudy)
+    const start=route.frame(0,state.sun??47,light==='dusk',true)
+    model.draw({...start,live:true,time:0},w,h)
+ }finally{route.exit()}
+ await step()
+}
 export async function reveal(studio){
  model=studio
  nav=navigation(model.air())
@@ -806,6 +831,8 @@ export async function reveal(studio){
     $('helm').hidden=true
     $('flightGuide').hidden=true
  }
+ try{await prepareModes()}
+ catch(e){console.warn('近景将在进入时准备',e?.message||e)}
  draw()
  if(backup)return
  fill(100,'云海就绪')

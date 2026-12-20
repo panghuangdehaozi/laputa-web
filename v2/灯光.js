@@ -66,7 +66,20 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
     if(quick||state.span>79||cam.position.y<=32.096||state.clay)return
     cam.updateMatrixWorld()
     bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-    if(!pools.some((b,i)=>bounds.intersectsSphere(b)&&bounds.intersectsBox(surfaceBoxes[i])))return
+    // A distant pool seen edge-on may project to less than one pixel,
+    // even though its bounding sphere overlaps the camera. Fade its
+    // reflection at that limit. Close-up and still renders stay complete.
+    let visibility=0
+    for(let i=0;i<pools.length;i++){
+       const pool=pools[i]
+       if(!bounds.intersectsSphere(pool)||!bounds.intersectsBox(surfaceBoxes[i]))continue
+       if(!state.live||cam.isOrthographicCamera){visibility=1;break}
+       const d2=cam.position.distanceToSquared(pool.center)
+       const elevation=Math.abs(cam.position.y-pool.center.y)
+       const pixels=h*cam.projectionMatrix.elements[5]*pool.radius*elevation/Math.max(1,d2-pool.radius*pool.radius)
+       visibility=Math.max(visibility,T.MathUtils.smoothstep(pixels,4.5,15.3))
+    }
+    if(!visibility)return
     const ref=cam.isPerspectiveCamera?walkRef:orthoRef
     // Reflected willows and near birds should move with the main scene.
     // Reuse only between updates, never reuse across high quality captures.
@@ -74,7 +87,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
     const phase=state.live?Math.floor(seconds*5):seconds
     const pose=[w,h,phase,+!!state.live,...cam.position.toArray(),...cam.quaternion.toArray(),...cam.projectionMatrix.elements.slice(0,14),+state.hideCrown,state.sun,+state.dusk,+state.hideWall].join()
     if(pose===echo){
-       env.uMirror.value=reflected.texture;env.uReflect.value=1
+       env.uMirror.value=reflected.texture;env.uReflect.value=visibility
        return
     }
     echo=pose
@@ -97,7 +110,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
     for(const mesh of water)mesh.visible=true
     env.uMirrorView.value.multiplyMatrices(ref.projectionMatrix,ref.matrixWorldInverse)
     env.uMirror.value=reflected.texture
-    env.uReflect.value=1
+    env.uReflect.value=visibility
  }
  scene.add(object)
  const depthHaze=twilight(scene,env,TEX.field)
@@ -128,6 +141,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
  // A second camera follows close views. Quantised centres keep the local
  // shadow stable through a slow drag, and the large map stays cached.
  rim.castShadow=true
+ pick.shadow(rim.shadow.camera)
  rim.shadow.mapSize.set(hi?2048:1536,hi?2048:1536)
  for(const light of [key,rim])light.shadow.autoUpdate=false
  const detailTarget=v()

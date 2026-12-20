@@ -69,9 +69,7 @@ function kerbMask(root){
     return false
  }
 }
-export function sward(scene,root,TEX,env){
- const paved=kerbMask(root)
- const group=new T.Group(),grass=bunch(),floor=soilAt(root),cache=new Map()
+export function swardMaterial(TEX,env){
  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
  mat.userData={mapId:null,kind:30}
  painter({children:[{isMesh:true,material:mat}]},TEX,env)
@@ -125,6 +123,12 @@ export function sward(scene,root,TEX,env){
     `)
  }
  mat.customProgramCacheKey=()=> 'garden-sward'
+ return {mat,target,reach}
+}
+export function sward(scene,root,TEX,env){
+ const paved=kerbMask(root)
+ const group=new T.Group(),grass=bunch(),floor=soilAt(root),cache=new Map()
+ const {mat,target,reach}=swardMaterial(TEX,env)
  group.name='草坡 · 碎光中细草'
  scene.add(group)
  const cell=1.63

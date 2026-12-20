@@ -393,6 +393,7 @@ export function routesIn(root,wardrobe){
  }
  function exit(){attempt++;w=null}
  return {prepare,enter,exit,step,frame,ride,
+   ready:(boy,i)=>!!cache[+(startNear(i)[3]<10)]&&wardrobe.cache.has(boy),
    get seat(){return w?.rest?.b||nearby(w)},
    get aboard(){return !!w&&onDeck(w,true)},orbit,center,lens,change,load:wardrobe.load,place,
    get hero(){return w},get facing(){return look},get ground(){return nav}}

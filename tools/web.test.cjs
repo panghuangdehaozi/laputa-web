@@ -131,6 +131,7 @@ function loadV2(){
     stdin:{contents:`
       export * as T from 'three'
       export {navigation} from './v2/航行/领航.js'
+      export {pack,recover,forDisplay} from './v2/装箱.js'
       export {airspace} from './v2/航行/空域.js'
       export {views} from './v2/机位.js'
       export {porch} from './v2/檐下.js'
@@ -143,7 +144,45 @@ function loadV2(){
   new Function('module','exports','require',source)(mod,mod.exports,require)
   return mod.exports
 }
-const {T,navigation,airspace,views,porch,streets,dwellings}=loadV2()
+const {T,navigation,airspace,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
+test('The GPU transfer retains collision positions, wall UVs and the folded-leaf sign',()=>{
+  const group=new T.Group()
+  const front=new T.Vector3(.311,.517,-.603).normalize()
+  const samples=[
+    ['frond',[-.225,-3.124,.5,3.794,1.14,3]],
+    ['spray',[.31,.674,.13,1.,0,.0007]],
+    ['pollen',[0,0,0,0,0,0]],
+    ['wall',[2.344,71.4,-91.08,.148,83.823,.281]]
+  ]
+  for(const [surface,ink] of samples){
+    const g=new T.BufferGeometry()
+    g.setAttribute('position',new T.Float32BufferAttribute([34.111,12.2,17,34.21,12.182,17,34.108,12.311,17.424],3))
+    g.setAttribute('normal',new T.Float32BufferAttribute([...front.toArray(),0,1,0,...front.toArray()],3))
+    g.setAttribute('uv',new T.Float32BufferAttribute(ink,2))
+    g.setIndex([0,1,2]);g.computeBoundingBox()
+    const o=new T.Mesh(g)
+    o.userData={surface,foliage:surface!=='wall'}
+    group.add(o)
+  }
+  const before=group.children.map(o=>o.geometry)
+  const positions=before.map(g=>Array.from(g.attributes.position.array))
+  const [out,buffers]=pack(forDisplay(group))
+  const after=recover(structuredClone(out,{transfer:buffers})).children
+  for(const [i,o] of after.entries()){
+    const g=o.geometry,n=g.attributes.normal,uv=g.attributes.uv
+    assert.deepEqual(Array.from(g.attributes.position.array),positions[i])
+    assert.deepEqual(Array.from(g.index.array),[0,1,2])
+    assert.ok(new T.Vector3().fromBufferAttribute(n,0).distanceTo(front)<.007)
+    assert.equal(n.getY(1),1)
+    assert.equal(uv.array.BYTES_PER_ELEMENT,[2,2,1,4][i])
+    const tolerance=[.002,.00001,1e-8,.00001][i]
+    for(let k=0;k<3;k++){
+      assert.ok(Math.abs(uv.getX(k)-samples[i][1][2*k])<tolerance)
+      assert.ok(Math.abs(uv.getY(k)-samples[i][1][2*k+1])<tolerance)
+    }
+    assert.ok(g.boundingBox.containsPoint(new T.Vector3().fromBufferAttribute(g.attributes.position,2)))
+  }
+})
 test('Street and courtyard doorways fit their plots and meet their radial street',()=>{
   const built=new T.Group(),houses=[]
   for(const [radius,,start,end,width,lots] of streets)for(const lot of lots){

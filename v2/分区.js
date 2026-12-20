@@ -78,10 +78,11 @@ export function partitions(gl,object,eye,mirror){
        parcels.set(o,part)
     }
  }
- let camera=null,reflection=false
+ const shadowBounds=new T.Frustum()
+ let camera=null,reflection=false,nearShadow=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
  function prepare(c){
-    camera=c
+    camera=c;fresh=true
     if(!c)return
     reflection=c===mirror
     c.updateMatrixWorld()
@@ -89,14 +90,22 @@ export function partitions(gl,object,eye,mirror){
  }
  const direct=gl.renderBufferDirect
  gl.renderBufferDirect=function(c,s,g,m,o,group){
-    const part=c===camera&&!group?parcels.get(o):null
+    // The local sunlight camera covers just a few paving stones. Its
+    // depth pass uses the same geometry ranges, with its own frustum.
+    const depth=c===nearShadow
+    if(depth&&fresh){
+       shadowBounds.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
+       fresh=false
+    }
+    const bounds=depth?shadowBounds:frustum
+    const part=(c===camera||depth)&&!group?parcels.get(o):null
     if(!part)return direct.call(gl,c,s,g,m,o,group)
     const old=g.drawRange,first=old.start,count=old.count
     let begin=-1,last=0
     // Very small holes cost less than an additional state change.
     for(let i=0;i<part.length;i++){
        const k=part[i],box=k.b
-       if(reflection&&box.max.y<32.06||!frustum.intersectsBox(box))continue
+       if(!depth&&reflection&&box.max.y<32.06||!bounds.intersectsBox(box))continue
        if(begin===-1)begin=k.begin
        else if(k.begin-last>7611){
           g.setDrawRange(begin,last-begin)
@@ -111,5 +120,5 @@ export function partitions(gl,object,eye,mirror){
        g.setDrawRange(first,count)
     }
  }
- return Object.assign(prepare,{parcels})
+ return Object.assign(prepare,{parcels,shadow(cam){nearShadow=cam}})
 }

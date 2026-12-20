@@ -2,7 +2,7 @@ import {nectar} from './花境.js'
 import {construct,grow} from './模型.js'
 import {districtsOf} from './分区.js'
 import {survey} from './旅人/踏勘.js'
-import {pack,recover} from './装箱.js'
+import {pack,recover,forDisplay} from './装箱.js'
 
 const receive=p=>new Promise((resolve,reject)=>{
  p.onmessage=({data})=>{resolve(data);p.close()}
@@ -27,7 +27,7 @@ onmessage=async({data})=>{
       }else step=generator.next(Object.fromEntries(await Promise.all(supply)))
    }
    const parcels=districtsOf(step.value)
-   const [result,buffers]=pack(step.value,nectar)
+   const [result,buffers]=pack(forDisplay(step.value),nectar)
    result.parcels=parcels
    if(data.platform){
        postMessage({progress:[84,'铺设步道']})
