@@ -184,7 +184,11 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
          float lightwell=length((veil-p)*vec3(1.,.804,1.));
          float radius=mix(.242,.065,depth);
          float mask=1.-smoothstep(radius,radius+.084,lightwell);
-         float limb=smoothstep(.009,.06,along)*smoothstep(-.021,.044,p.y-uWalker.y);
+         // A stalk pushed up against either shoulder is already in front
+         // of the body long before it clears the character's origin.
+         float shoulder=1.-smoothstep(.053,.111,length(rel));
+         float limb=max(smoothstep(.004,.04,along),shoulder*smoothstep(-.058,-.009,along));
+         limb*=smoothstep(-.024,.037,p.y-uWalker.y);
          float local=1.-smoothstep(.091,.207,distance(cameraPosition,p));
          float open=max(local,max(mask,fade)*limb);
          if(open>.999)discard;
@@ -1571,7 +1575,7 @@ export function painter(root,TEX,env){
    let mat=mesh.material
    const {surface,foliage}=mesh.userData||{}
     const plant=surface==='fir'||surface==='bush'||
-       foliage&&['spray','trails','sprigs','frond','twigs','pollen','camphor'].includes(surface)
+       foliage&&['spray','trails','sprigs','frond','twigs','pollen','camphor','varieties'].includes(surface)
    const kind=block[mesh.userData?.source]||(plant?4:0)
    if(kind){
      const key=kind+'-'+mat.id

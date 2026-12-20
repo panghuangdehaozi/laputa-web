@@ -1240,8 +1240,9 @@ function understory(root,S){
        S.patch('garden','sprigs',mass>.5?0:2,q,polar(w,b,0),drop,onAngle(a).lerp(UP,.26),w*.347,0xcdec91,1.21,2,2,outer()<.56)
     }
  }
- // Tilted grass clumps and white clover at boundaries. Retain the paving and
- // doorways as clear space. Bearings are random in the ground plane.
+ // Low clover, sorrel and sedges. Bend the actual folded leaves rather
+ // than crossing the walking area with a crown-sized cluster.
+ const seed=rng(32141937),earth=soilAt(root)
  for(let i=0;i<4736;i++){
    const p=polar(Math.sqrt(R(156,1004)),R(0,TAU),32)
    if(!inGarden(p.x,p.z,-.16)||onRoad(p.x,p.z,.782)||doorstep(p,.55))continue
@@ -1249,11 +1250,25 @@ function understory(root,S){
    const near=onRoad(p.x,p.z,1.61)||!inGarden(p.x,p.z,.95)
    if(!near&&wet<.12)continue
    const yaw=R(0,TAU),w=R(.203,.492)
-   const N=polar(.64,yaw,.78)
-   for(let i=0;i<(near?2:1);i++){
-      const a=yaw+1.16*i
-      const q=p.clone();q.y+=w*.143+relief(p.x,p.z)
-      S.patch('garden',wet>.63?'varieties':'sprigs',wet>.63?3:i===0?2:0,q,polar(w*1.14,a+PI/2,w*R(-.066,.1)),polar(w*.32,a,.451*w),N,.091*w,0xeafab2,1.15,1,2,R()<.5)
+   const hue=wet>.63?0x76aa35:wet>.39?0x97b94b:0x609240
+   const seeds=near||wet>.58?3:2
+   for(let j=0;j<seeds;j++){
+      const a=yaw+2.397*j,reach=j?w*seed(.144,.421):0
+      const q=polar(reach,a,0,p.x,p.z)
+      q.y=earth(q.x,q.z)-.002
+      const size=w*seed(.128,.181)
+      for(let k=0;k<5;k++){
+         const ang=a+k*2.384+seed(-.351,.351)
+         const l=size*seed(.59,1.09)
+         S.blade('garden',q,ang,l*seed(.063,.123),l,l*.434,hue)
+         if(k%2===0)S.geranium('garden',q,ang+.57,l*1.17,seed(.083,.46),seed(.422,1.212),hue,seed(1.006,1.24))
+      }
+      if(wet>.412&&seed()<.608){
+         const end=polar(size*.49,a,size*seed(.929,1.42)).add(q)
+         const mid=q.clone().lerp(end,.56);mid.x+=size*.094
+         S.tendril('garden',[q,mid,end],.0011)
+         S.bloom(end,a,seed(.0046,.013),seed()<.59?0xf9f4d6:0xffed8a)
+      }
    }
  }
 }
