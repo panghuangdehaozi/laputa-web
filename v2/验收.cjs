@@ -120,6 +120,74 @@ async function album(browser,issues){
  await p.close()
  console.log('Album: all originals decode, links match camera and light')
 }
+// A normal double-click must show the same start screen and two controls
+// as Pages. Opening the optional album tools is a separate, explicit route.
+async function entry(browser,issues,mobile){
+ const viewport=mobile?{width:390,height:844}:{width:1920,height:1080}
+ const p=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile})
+ p.setDefaultTimeout(90000)
+ pageGuard(p,issues)
+ await p.context().setOffline(true)
+ const mode=x=>p.waitForFunction(want=>document.body.dataset.camera===want,x)
+ const key=k=>p.keyboard.press(k)
+ const snap=async name=>{
+    if(!proof)return
+    const el=name==='ready'?'#go':name==='guide'?'#help':null
+    if(el)await p.locator(el).evaluate(node=>Promise.all(node.getAnimations().map(anim=>anim.finished)))
+    await p.screenshot({type:'jpeg',quality:96,path:path.join(proof,(mobile?'phone-':'home-')+name+'.jpg')})
+ }
+ await p.goto(pageURL)
+ await p.waitForFunction(()=>!document.getElementById('go').hidden||!document.getElementById('failure').hidden)
+ assert(await p.locator('#failure').isHidden())
+ assert.equal(await p.getAttribute('[role=progressbar]','aria-valuenow'),'100')
+ assert(await p.evaluate(()=>document.getElementById('art').naturalWidth>600))
+ await snap('ready')
+ await p.locator('#go').click()
+ await mode('orbit')
+ await p.waitForFunction(()=>!document.body.classList.contains('boot')&&!document.getElementById('hud').hidden)
+ await p.waitForTimeout(640)
+ const controls=async()=>{
+    assert.deepEqual(await p.locator('button:visible').evaluateAll(xs=>xs.map(x=>x.id)),['guide','audio'])
+    const a=await p.locator('#guide').boundingBox(),b=await p.locator('#audio').boundingBox()
+    assert(a.x===18&&a.y===18&&a.height===36)
+    assert(b.x===a.x+a.width+8&&b.y===18&&b.height===36&&b.width===36)
+ }
+ const dimensions=()=>p.locator('#model').evaluate(c=>[c.width,c.height])
+ const size=await dimensions()
+ assert(size[0]>=viewport.width&&size[1]>=viewport.height)
+ await controls()
+ await snap('orbit')
+ if(!mobile){
+    await key('g');await mode('pilot')
+    await controls()
+    await p.waitForTimeout(260);await snap('pilot')
+    await key('p');await mode('walk')
+    await p.keyboard.down('w');await p.keyboard.down('Shift')
+    await p.waitForTimeout(520)
+    await p.keyboard.down('Space');await p.waitForTimeout(353)
+    await snap('leap')
+    await p.keyboard.up('Space');await p.waitForTimeout(520)
+    await p.keyboard.up('w');await p.keyboard.up('Shift')
+    assert.deepEqual(await dimensions(),size)
+    await controls()
+    await key('h');await p.locator('#help .walkingGuide').waitFor()
+    await snap('guide')
+    await key('h');await key('c');await key('p');await mode('pilot')
+    await key('g');await mode('free')
+    await key('r');await mode('orbit')
+ }else{
+    await p.locator('#guide').tap()
+    await p.locator('#help .touch').waitFor()
+    await snap('guide')
+    await p.locator('#close').tap()
+ }
+ await controls()
+ assert.deepEqual(await dimensions(),size)
+ assert.deepEqual(await p.locator('#model').evaluate(c=>{const gl=c.getContext('webgl2');return [gl.getError(),gl.isContextLost()]}),[0,false])
+ await p.close()
+ console.log('Offline start, original HUD and controls OK',size)
+}
+
 async function screen(browser,issues,dim,mobile){
  const config={viewport:dim,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile}
  const p=await browser.newPage(config)
@@ -128,7 +196,12 @@ async function screen(browser,issues,dim,mobile){
  await p.context().setOffline(true)
  const tap=async id=>{if(mobile)await p.locator('#'+id).tap();else await p.locator('#'+id).click()}
  const label=async()=>p.locator('#caption').textContent()
- await p.goto(pageURL)
+ const pageSample=async id=>{
+    if(!proof)return
+    await p.waitForTimeout(410)
+    await p.screenshot({type:'jpeg',quality:96,path:path.join(proof,'D'+id+'.jpg')})
+ }
+ await p.goto(pageURL+'?inspect=1')
  await p.waitForFunction(()=>!document.body.classList.contains('boot'))
  assert.equal(await p.locator('#warn').isVisible(),false)
  assert.equal(await label(),views[9].title)
@@ -149,6 +222,7 @@ async function screen(browser,issues,dim,mobile){
     return failures
  })
  assert.deepEqual(await testBounds(),[])
+ await pageSample(mobile?5:2)
  await tap('next');assert.equal(await label(),views[16].title)
  await tap('prev');assert.equal(await label(),views[9].title)
  await tap('dusk');assert.equal(await p.getAttribute('#dusk','aria-pressed'),'true')
@@ -157,6 +231,7 @@ async function screen(browser,issues,dim,mobile){
  assert.equal(await p.getAttribute('#crown','aria-checked'),'false')
  await tap('visit');assert.equal(await label(),views[28].title)
  assert.equal(await p.getAttribute('#scale','aria-checked'),'true')
+ if(!mobile)await pageSample(7)
  await tap('ref');assert.equal(await p.getAttribute('#scale','aria-checked'),'false')
  await tap('next');assert.equal(await p.getAttribute('#scale','aria-checked'),'false')
  assert.equal(await label(),'沿岸石台')
@@ -164,6 +239,7 @@ async function screen(browser,issues,dim,mobile){
  await tap('ref');await tap('next');assert.equal(await p.getAttribute('#scale','aria-checked'),'true')
  assert.equal(await label(),views[29].title)
  await tap('book')
+ if(!mobile)await pageSample(3)
  const tabs=p.locator('#categories button')
  assert.equal(await tabs.count(),9)
  for(const title of await tabs.allTextContents())assert(title.length>=2&&!title.includes('undefined'))
@@ -172,6 +248,7 @@ async function screen(browser,issues,dim,mobile){
  await tabs.nth(2).click()
  await p.locator('[data-index="22"]').click()
  assert.equal(await label(),views[22].title)
+ if(mobile)await pageSample(6)
  await tap('help');assert.equal(await p.isVisible('#guide'),true)
  await tap('closeGuide');await tap('home')
  if(mobile){
@@ -202,6 +279,7 @@ async function screen(browser,issues,dim,mobile){
     await p.goto(pageURL+'?view=3&light=dusk')
     await p.waitForFunction(()=>!document.body.classList.contains('boot'))
     assert.equal(await label(),views[3].title)
+    await pageSample(4)
     assert.equal(await p.getAttribute('#dusk','aria-pressed'),'true')
  }
  await p.waitForTimeout(470)
@@ -222,6 +300,9 @@ async function withoutGL(browser,issues){
    }
  })
  await p.goto(pageURL,{waitUntil:'load'})
+ await p.waitForSelector('#failure',{state:'visible',timeout:20000})
+ assert((await p.textContent('#failure')).includes('WebGL'))
+ await p.goto(pageURL+'?inspect=1',{waitUntil:'load'})
  await p.waitForSelector('#warn',{state:'visible',timeout:20000})
  const width=await p.evaluate(async()=>{
    const img=document.querySelector('#fallback')
@@ -243,9 +324,15 @@ async function withoutGL(browser,issues){
  assert(!(await p.textContent('#note')).includes('关闭参照'))
  await p.locator('#help').click()
  assert(!(await p.textContent('#modeGuide')).includes('图层'))
- assert.equal(await p.locator('#gestureGuide dt:visible').count(),3)
- await p.keyboard.press('Escape')
+ assert.deepEqual(await p.locator('#gestureGuide dt:visible').allTextContents(),['切换视角','操作指南','隐藏界面','音乐','全屏'])
+ assert(!(await p.isVisible('#walkGuide'))&&!(await p.isVisible('#flightGuide')))
  await p.keyboard.press('h')
+ assert(!(await p.isVisible('#guide')))
+ await p.keyboard.press('m')
+ await p.waitForFunction(()=>document.querySelector('#notice').textContent.includes('琴'))
+ await p.keyboard.press('m')
+ await p.keyboard.press('i')
+ assert(await p.locator('body').evaluate(node=>node.classList.contains('hidden')))
  await p.locator('#fallback').click({position:{x:266,y:188}})
  assert(!(await p.locator('body').evaluate(node=>node.classList.contains('hidden'))))
  await p.close()
@@ -258,6 +345,8 @@ async function run(){
    const check=k=>!args.length||args.includes(k)
    if(check('files'))await files()
    if(check('album'))await album(b,issues)
+   if(check('home'))await entry(b,issues,false)
+   if(check('phone'))await entry(b,issues,true)
    if(check('desktop'))await screen(b,issues,{width:1440,height:837},false)
    if(check('mobile'))await screen(b,issues,{width:390,height:844},true)
    if(check('fallback'))await withoutGL(b,issues)
