@@ -6,7 +6,7 @@ const rules=fs.readFileSync(path.join(root,'_headers'),'utf8').trim().split(/\r?
 })
 const types={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',webp:'image/webp',mp3:'audio/mpeg',bin:'application/octet-stream',txt:'text/plain; charset=utf-8'}
 const port=Number(process.env.PORT || 4173)
-http.createServer((req,res)=>{
+function serve(req,res){
   const uri = new URL(req.url,'http://localhost').pathname
   const name=uri==='/'?'/index.html':uri
   if (!/^\/(index\.html|credits\.txt|assets\/[a-f0-9]{20}\.(webp|bin|mp3|js))$/.test(name)) return res.writeHead(404).end()
@@ -19,4 +19,6 @@ http.createServer((req,res)=>{
   res.setHeader('Content-Type',types[path.extname(name).slice(1)])
   res.setHeader('Content-Length',fs.statSync(file).size)
   fs.createReadStream(file).pipe(res)
-}).listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port))
+}
+module.exports=()=>http.createServer(serve)
+if(require.main===module)module.exports().listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port))

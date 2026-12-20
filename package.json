@@ -4,12 +4,19 @@
   "version": "1.0.0",
   "scripts": {
     "build": "node tools/build.cjs",
+    "build:classic": "node tools/build.cjs --classic",
+    "build:offline": "node v2/构建.cjs",
     "test": "node --test tools/web.test.cjs",
     "preview": "node tools/serve.cjs",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "test:browser": "npm run build && node --test tools/preview.test.cjs"
   },
   "dependencies": {
     "esbuild": "0.25.12",
+    "sharp": "0.35.6",
     "three": "0.170.0"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
   }
 }

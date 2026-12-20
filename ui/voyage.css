@@ -1,0 +1,58 @@
+/* The same illustration, typography and controls as the first web edition. */
+.pages{--curve:cubic-bezier(.24,.69,.15,1);overscroll-behavior:none;user-select:none;-webkit-user-select:none}
+#start{--serif:"Songti SC","STSong","Noto Serif CJK SC","SimSun",serif;--ink:#fffbe9;color:var(--ink);line-height:1.6}
+#start button{letter-spacing:normal}
+#start button:focus-visible{outline:2px solid #ffecae;outline-offset:5px}
+#start .status{color:#fffbe9}
+#start #go{display:flex}
+.pages #hud::before,.pages #hud :is(.switch,#home,#rail,#legend,#ref,nav,#photo,#wind,#hide,#full),
+.pages #hud .tools #helm,.pages #hud .touch,
+.pages #hud #hint .icon,.pages #notice[hidden]{display:none}
+.pages #hud header{top:max(18px,env(safe-area-inset-top));left:max(18px,env(safe-area-inset-left));right:auto;gap:0;width:max-content}
+.pages #hud header .tools{display:flex;gap:8px;align-items:center}
+.pages #hud .tools :is(#help,#audio),.pages.walking #hud .tools #listen{
+ position:static;height:36px;width:auto;border-radius:40px;display:grid;place-items:center;
+ background:#082d43a8;backdrop-filter:blur(12px);border:1px solid #fffbec4d;
+ box-shadow:0 2px 14px #192c4e12;color:#fffbe9;filter:none;font:13px/1.6 system-ui,"Microsoft YaHei",sans-serif;letter-spacing:.055em
+}
+.pages #hud .tools #help{padding:0 14px}
+.pages #hud #help kbd{font:500 .91em system-ui;padding:.05em .32em;border:1px solid #fff9;border-radius:4px;background:#ffffff13;color:inherit}
+.pages #hud .tools #audio,.pages.walking #hud .tools #listen{width:36px;padding:0}
+#audio svg{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;width:24px;height:24px}
+#audio[aria-pressed=true] .off,#audio[aria-pressed=false] .on{display:none}
+.pages #hud footer{left:auto;right:max(20px,env(safe-area-inset-right));bottom:max(20px,env(safe-area-inset-bottom))}
+.pages #hud footer .controls{position:static;gap:10px}
+.pages #hud #walk{position:static;display:flex;gap:8px;height:40px;border-radius:30px;padding:0 17px;background:#fff9eae8;color:#134858;border:1px solid #fff9;box-shadow:0 4px 14px #1634462b}
+.pages #hud #listen{order:4}
+.pages #hud #walk::after{content:"P";border:1px solid #28606b70;padding:1px 4px;border-radius:4px;font:500 12px/1.1 system-ui}
+.pages #hud #hint{bottom:max(20px,env(safe-area-inset-bottom));backdrop-filter:none}
+.pages #hud #statusBar{top:auto;bottom:max(20px,env(safe-area-inset-bottom));left:max(20px,env(safe-area-inset-left));right:auto}
+.pages #hud #returnBar{bottom:max(20px,env(safe-area-inset-bottom));right:max(20px,env(safe-area-inset-right));left:auto}
+.pages #hud #statusBar .bindings{display:none}
+.pages #hud .who{padding:9px 16px;border-radius:30px;background:#082d43a8;backdrop-filter:blur(12px)}
+.pages #hud .who :is(#playerName,#neighbourhood){font-size:14px}
+.pages #hud #returnBar{background:#082d43b8}
+.pages #guide{width:min(438px,calc(100vw - 28px));max-height:min(89dvh,760px);font-size:14px}
+.pages #guide dl{margin:15px 0 0;padding:0;gap:10px 16px;line-height:1.87}
+.pages #guide dl+dl{padding-top:14px;border-top:1px solid #c9d9d4}
+.pages #guide #modeGuide{text-align:center;font-size:12px;letter-spacing:.08em;margin:17px 0 0;color:#53716f}
+.pages:not(.mobile) #guide .touch,.pages.mobile #guide .desktop{display:none}
+.pages.mobile #guide .touch{display:grid;padding-top:0;border-top:none}
+.pages.mobile #guide .touch dd{line-height:1.65}
+.pages #guide #gestureGuide{padding-top:6px}
+.pages.mobile #hud .desktop,.pages.mobile #hud #walk::after,.pages.mobile #hud #hint{display:none}
+.pages.mobile #hud .touch{display:block}
+.pages.mobile #hud #statusBar{display:none}
+.pages.mobile #hud #returnBar{top:max(18px,env(safe-area-inset-top));bottom:auto}
+@media(max-width:870px){
+ .pages #hud #statusBar{display:none}
+ .pages #hud #returnBar{top:max(18px,env(safe-area-inset-top));bottom:auto}
+}
+@media(max-width:600px){
+ .pages #hud #returnBar,.pages.mobile #hud #returnBar{top:auto;bottom:max(18px,env(safe-area-inset-bottom));right:auto;left:50%;white-space:nowrap;transform:translateX(-50%)}
+ .pages #hud #walk{height:37px;font-size:13px;padding:0 14px}
+}
+@media(hover:hover){
+ .pages #hud .tools :is(#help,#audio):hover{background:#123851e3}
+ .pages #hud #walk:hover{background:#fff9e8}
+}

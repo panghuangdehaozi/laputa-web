@@ -77,7 +77,7 @@ test('Full-size resources survive packing and decompression',()=>{
   }
   assert.ok(manifest.theme.url.endsWith('.mp3'))
 })
-test('A continuous tandem flight can be taken over and released without teleporting',()=>{
+test('Classic regression — a continuous tandem flight can be taken over and released without teleporting',()=>{
   // Exercise the production integrator with the actual city clearance grid.
   const source=buildSync({
      stdin:{contents:"export {ornithopter} from './src/flapter.js';export {airspace} from './src/airspace.js';export {traveler} from './src/traveler.js';",resolveDir:root},
@@ -88,7 +88,7 @@ test('A continuous tandem flight can be taken over and released without teleport
   const {ornithopter,airspace,traveler}=api.exports
   const T=require('three')
   const cam=new T.PerspectiveCamera(58,16/9,.12,2200)
-  const air=airspace(gunzipSync(load(manifest.clearance.url)))
+  const air=airspace(gunzipSync(readFileSync(join(root,'media/clearance.bin'))))
   const actors=[]
   const shop={make({joints}){
      const link={}
@@ -124,4 +124,93 @@ test('A continuous tandem flight can be taken over and released without teleport
   }
   assert.ok(maxAltitude-minAltitude>5)
   assert.ok(turn>Math.PI*2)
+})
+
+function loadV2(){
+  const source=buildSync({
+    stdin:{contents:"export {navigation} from './v2/航行/领航.js';export {airspace} from './v2/航行/空域.js';export {views} from './v2/机位.js';",resolveDir:root},
+    bundle:true,write:false,format:'cjs',platform:'node',external:['three']
+  }).outputFiles[0].text
+  const mod={exports:{}}
+  new Function('module','exports','require',source)(mod,mod.exports,require)
+  return mod.exports
+}
+const T=require('three'),{navigation,airspace,views}=loadV2()
+test('V2 opens the same two-seat craft and returns to the current eye position',()=>{
+  const air=airspace(new T.Group()),controller=navigation(air)
+  const s=views[9]
+  const frames=(n,rate=60)=>{for(let i=0;i<n;i++)controller.advance(1/rate)}
+  let pos=new T.Vector3().fromArray(controller.status().pos),total=0,previous=Math.atan2(pos.x,pos.z)
+  for(let i=0;i<170;i++){
+    frames(30,30)
+    let next=new T.Vector3().fromArray(controller.status().pos)
+    const theta=Math.atan2(next.x,next.z)
+    total+=Math.atan2(Math.sin(theta-previous),Math.cos(theta-previous));previous=theta
+    assert.ok(pos.distanceTo(next)<2.54)
+    assert.ok(Math.hypot(next.x,next.z)>56)
+    pos.copy(next)
+  }
+  assert.ok(total>Math.PI*2)
+  assert.equal(controller.mode,'orbit')
+  const craft=controller.plane
+  controller.take();assert.equal(controller.mode,'pilot')
+  assert.deepEqual(controller.status().pos,pos.toArray())
+  assert.equal(controller.frame(s,1920,1080).plane,craft)
+  const yaw=controller.status().yaw
+  controller.turn(127,0,true);frames(12);assert.equal(controller.status().yaw,yaw)
+  controller.turn(112,-102);frames(40);assert.notEqual(controller.status().yaw,yaw)
+  controller.key({code:'KeyE'},s,1600,900);frames(60)
+  const current=controller.status()
+  assert.ok(current.pos[1]>pos.y+1)
+  controller.take();assert.equal(controller.mode,'free')
+  const handover=controller.status()
+  assert.deepEqual(handover.pos,current.pos)
+  assert.deepEqual(handover.eye,current.eye)
+  assert.equal(handover.phase,current.phase)
+  assert.equal(handover.viewA,current.viewA)
+  controller.advance(.13);assert.deepEqual(controller.status().eye,current.eye)
+  controller.panorama();assert.equal(controller.mode,'orbit')
+  controller.key({code:'KeyW'},s,1920,1080)
+  assert.equal(controller.mode,'free')
+})
+test('Flight uses a fixed simulation step, regardless of frame rate',()=>{
+  const samples=[30,60,120,144].map(rate=>{
+    const pilot=navigation(airspace(new T.Group()))
+    pilot.take();pilot.turn(-143,21)
+    pilot.key({code:'KeyW'},views[9],1920,1080)
+    for(let i=0;i<2*rate;i++)pilot.advance(1/rate)
+    const {pos,phase,bank,bearing,climb}=pilot.status()
+    return {pos,phase,bank,bearing,climb}
+  })
+  for(let item of samples.slice(1))assert.deepEqual(item,samples[0])
+})
+test('Swept cameras slide off walls but pass through a narrow arch opening',()=>{
+  const gate=new T.Group()
+  for(const x of [-1,1]){
+    const o=new T.Mesh(new T.BoxGeometry(1.2,4,.035).translate(x,0,.001))
+    gate.add(o)
+  }
+  gate.add(new T.Mesh(new T.BoxGeometry(2,1,.02).translate(0,1.5,0)))
+  const air=airspace(gate)
+  const p=new T.Vector3(-1,0,-1)
+  assert.equal(air.move(p,new T.Vector3(-.27,0,3)),true)
+  assert.ok(p.z<-.04&&p.x< -1.25)
+  p.set(0,0,-1)
+  assert.equal(air.move(p,new T.Vector3(0,0,3)),false)
+  assert.ok(p.z>1.98)
+  assert.ok(air.beam(p.set(0,1.34,-1),new T.Vector3(0,0,1),2)<1)
+  assert.ok(air.beam(p.set(0,.482,-1),new T.Vector3(0,0,1),2)===2)
+})
+test('Pages contains V2 navigation, both original light maps, and the launch screen',()=>{
+  assert.match(html,/id="go"/)
+  assert.match(html,/id="helm"/)
+  assert.match(html,/按 <kbd>H<\/kbd>/)
+  assert.match(html,/<kbd>P<\/kbd>/)
+  assert.match(html,/<kbd>空格<\/kbd>/)
+  assert.doesNotMatch(html,/00_外观图录\.html/)
+  assert.match(load('_headers').toString(),/worker-src 'self' blob:/)
+  assert.equal(manifest.clearance,undefined)
+  for(let id of ['A','B']){
+    assert.deepEqual(gunzipSync(load(manifest['ao'+id].url)),readFileSync(join(root,'v2/旅人/'+id+'.ao')))
+  }
 })
