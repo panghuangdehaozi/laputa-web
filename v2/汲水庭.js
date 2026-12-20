@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {pour} from './飞沫.js'
 import {v,PI,TAU,polar,sin,cos,rng,lerp} from './造型.js'
 // The western instrument and the spring on the opposite side share
 // the same eight pointed star. No collision volume spans the water.
@@ -136,14 +137,7 @@ export function rectangle(W,flag){
     const petal=[[.041,.668],[.076,.708],[.073,.744],[.066,.776]].map(([r,y])=>p(r*sin(a),y,-.17+r*cos(a)))
     sweep(petal,[.01,.018,.01,.0009],6,6)
  }
- const stream=(u,d=.0)=>[p(u,.367,.119),p(1.1*u,.358,.184+d),p(u*1.12,.309,.275+d),p(u*1.28,.218,.34+d),p(u,.062,.409+d)]
- tint('springVein')
- sweep(stream(0),[.019,.021,.017,.013,.014],12,19,.049)
- for(let s of [-1,1])sweep(stream(s*.013,.004*s),[.007,.006,.004,.002,.003],6,13,.081)
- for(let i=0;i<26;i++){
-    const w=R(.0031,.012),a=R(0,TAU)
-    oval(polar(R(.006,.072),a,R(.001,.017),x,z-b+.409).add(v(0,level,0)),w,w*R(.63,1.271),w*.82,a,0)
- }
+ pour(W,t=>p(0,.367-.012*t-.28*t*t,.117+.292*t),19117)
  for(let s of [-1,1]){
    for(let side of [-1,1]){
       const base=at((a+.067)*s,.813*side,.124)

@@ -76,7 +76,7 @@ export async function file(){
        // Fade the free falls as water turns to mist, even without the web shader.
        if(id==='cascade'||id==='filaments')for(let k=0;k<c.count;k++){
           const q=uv.getY(k),i=Math.floor(q*.5),t=q-2*i
-          const u=uv.getX(k),end=i===2||i===6||i===7||i===9,thin=id==='filaments'
+          const back=uv.getX(k)>1.5,u=uv.getX(k)-(back?2:0),end=i===2||i===6||i===7||i===9,thin=id==='filaments'
           // Keep the larger folds when a viewer has reduced the water map
           // to just a few texels. Tint and alpha vary together in the wash.
           const seed=16.654*i+1.32
@@ -87,10 +87,10 @@ export async function file(){
           const froth=end?0:T.MathUtils.smoothstep(t,.829,1)
           const drift=end?1-T.MathUtils.smoothstep(t+.066*(.467-light),.5,.989):1.
           const v=thin?.62+.34*light:.113+.759*light+.16*froth
-          const mass=thin?.852:.679+.309*light
+          const mass=thin?.613:(.179+.769*light)*(back?.537:1)
           rgba[4*k+3]=Math.round(255*drift*mass*(1-flow+flow*edge)*(thin?flow:1))
           uv.setY(k,1-t)
-          if(i%2===0)uv.setX(k,1-u)
+          uv.setX(k,i%2===0?1-u:u)
           rgba[4*k]=Math.min(255,Math.round(14+168*v+.289*rgba[4*k]))
           rgba[4*k+1]=Math.min(255,Math.round(78+122*v+.375*rgba[4*k+1]))
           rgba[4*k+2]=Math.min(255,Math.round(132+99*v+.237*rgba[4*k+2]))

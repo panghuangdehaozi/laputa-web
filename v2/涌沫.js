@@ -3,8 +3,8 @@ import {colored} from './彩绘.js'
 import {falls} from './水渠.js'
 import {v,polar,rng,PI,TAU,sin,cos} from './造型.js'
 
-// Low rolling pillows of foam at each plunge pool. A second rank breaks
-// downstream, with smaller tufts crossing the transition to the flat reach.
+// Continuous spill crests at each plunge pool and lower spray beneath
+// the individual paddles of the waterwheel.
 export function whitewater(root){
  const B=colored('surf','水渠 · 回卷的浪花')
  const R=rng(588149)
@@ -31,15 +31,37 @@ export function whitewater(root){
           }
        }
     }
-    for(let row=0;row<3;row++){
-       const num=Math.ceil(w*8.8)+row*8
-       const depth=row===0?.041:row===1?.232:.463
-       for(let j=0;j<num;j++){
-          const u=((j+R(.14,.91))/num-.5)*w*.941
-          const z=depth+.082*sin(19.82*u)+R(-.105,.109)
-          const taper=1-.273*row
-          const span=R(.081,.173)*taper
-          foam(u,z,Math.min(w*.49-Math.abs(u),span),span*R(.897,1.57),span*R(.316,.837),R(0,TAU),R(-1,1))
+    // Long, connected combs turn downstream. Their ends dive below
+    // the surface instead of ending in isolated spherical bubbles.
+    for(let row=0;row<9;row++){
+       const start=-.236+.087*row,scale=Math.min(1,1.245-.117*row)
+       const frequency=R(16,22),phase=R(0,TAU)
+       const strength=row<3?.077:row<5?.058:.042
+       const M=Math.ceil(w*71)+3,N=14
+       for(let j=0;j<=M;j++){
+          const t=j/M,u=(t-.5)*w*.989
+          const wave=sin(frequency*u+phase)+.44*cos(47.94*u-1.831*phase)+.327*sin(72.76*u+phase)
+          const occlusion=Math.min(1,(1.-Math.abs(2*t-1))*(11.+4.*scale))
+          const h=strength*(.71+.216*wave+.089*sin(131*u)+.04*sin(211*u))*scale*occlusion
+          const offset=start+.033*sin(14.121*u+phase)+.037*wave
+          for(let k=0;k<=N;k++){
+             const f=k/N,carve=sin(PI*f)
+             const turning=.52+.081*sin(37*u+phase)+.044*cos(22*u-2.671*phase)
+             const crest=Math.exp(-((f-turning)**2)/.026)
+             const scatter=.009*carve*(.79*sin(64*u+7*f+phase)+.46*cos(88*u-13*f))
+             const y=h*(.713*crest+.451*carve)+scatter-.012
+             const advance=(f-.5)*(.249+.055*wave)+.036*crest*scale
+             const q=center.clone().addScaledVector(right,u+.006*scale*sin(3.1*f+wave)).addScaledVector(forward,offset+advance)
+             q.y+=y
+             const normal=forward.clone().multiplyScalar((f-turning)*2.1).addScaledVector(right,.269*sin(31.31*u-8*f)).add(v(0,1,0)).normalize()
+             const tone=.261+.591*crest+.08*wave
+             const idx=B.vert('spume',q,normal,[.34+.596*tone,.685+.282*tone,.736+.219*tone],[Math.max(0,y),-1.-phase-.96*wave])
+             if(j&&k){
+                const prev=idx-N-1
+                B.tri('spume',prev-1,prev,idx)
+                B.tri('spume',prev-1,idx,idx-1)
+             }
+          }
        }
     }
     if(ci===0&&level===1){
@@ -90,6 +112,10 @@ export function surfPaint(object,env,TEX){
             crest=uv.x;
             float angle=seed+3.541*tm;
             float foam=.282*sin(angle)+.243*cos(2.129*angle+p.x*7.)+.13*sin(tm*9.32+11.23*p.z);
+            if(seed<1.){
+               foam+=.245*sin(11.31*tm+46.*p.x+53.*p.z)+.172*cos(8.23*tm-65.3*p.x+28.71*p.z);
+               p.xz+=normalize(p.xz)*uv.x*.671*cos(6.43*tm+seed);
+            }
             if(seed>31.){
                // Eighteen paddles revolve at .731 rad/s around the axle.
                // The launch times cluster just after each one breaks free.
@@ -117,13 +143,19 @@ export function surfPaint(object,env,TEX){
             vec3 fine=texture2D(field,4.61*p+tm*vec2(-.56,.313)+mid.rb*.19).rgb;
             vec3 lace=texture2D(field,9.76*p-tm*vec2(.93,.351)+mid.rb*.21).rgb;
             float d=coarse.g*.4+mid.r*.27+mid.g*.13+fine.b*.2;
-            float cover=smoothstep(.417,.69,d+.068*n.y+.696*crest+.099*(fine.r-.447));
+            float cover=smoothstep(.301,.618,d+.113*n.y+1.871*crest+.163*(fine.r-.447));
             float sheen=smoothstep(.496,.716,.383*fine.b+.262*lace.r+.219*mid.b+.14*coarse.g);
             float cresting=smoothstep(.016,.122,crest);
             float drop=.084+.31*smoothstep(.39,.617,d)+.354*n.y+.281*sheen+.16*cresting;
             vec3 color=mix(vec3(.116,.449,.612),vec3(.954,.993,.972),clamp(drop,.0,1.));
             color*=.871+.217*fine.b;
-            float alpha=cover*(.171+.457*smoothstep(.004,.063,crest)+.317*sheen);
+            float alpha=cover*(.069+.507*smoothstep(.003,.044,crest)+.291*sheen);
+            if(seed<1.){
+               float white=smoothstep(.318,.743,d+.179*n.y+.176*(lace.r-.536));
+               float pores=smoothstep(.352,.616,lace.g*.49+.41*fine.r+.18*mid.b);
+               color=mix(vec3(.261,.622,.714),vec3(.997,.991,.953),.11+.357*white+.195*pores);
+               alpha*=.196+.381*pores+.17*white;
+            }
             if(seed>31.){
                float a=fract(seed+tm*(13.158/6.2831853));
                color=vec3(.744,.946,1.)+.144*pow(max(.0,n.y),4.);

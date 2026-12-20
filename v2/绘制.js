@@ -729,13 +729,28 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
          final+=vec3(.271,.342,.317)*smoothstep(.729,.971,wave)*(1.-smoothstep(.05,.264,rill));
          final+=foam*(.336+.31*rock.b)+.19*smoothstep(.72,.791,core.g);
       }else{
-         float streak=p.y*4.017+seconds*2.17+local.y*5.;
-         vec3 moving=washes(vec2(side*71.,streak));
-         float shine=smoothstep(.399,.734,moving.r*.496+moving.b*.322+.182*rock.r);
-         final=mix(vec3(.091,.346,.424),vec3(.696,.941,.943),.138+.661*shine+.201*rock.b);
-         final+=vec3(.211,.281,.299)*smoothstep(.597,.714,moving.g);
+         float angle=abs(dot(normalize(cameraPosition-p),N));
+         float fresnel=pow(1.-clamp(angle,0.,1.),2.);
+         float t=vInk.y;
+         if(t>3.5){
+            final=mix(vec3(.53,.812,.869),vec3(1.,1.,.991),.13+.72*up+.148*fresnel);
+         }else if(t>1.5){
+            float roil=clamp(.178+.34*rock.b+.35*core.r+.21*fresnel+.19*sin(t*12.),.0,1.);
+            float seam=smoothstep(.716,.965,t-2.);
+            final=mix(vec3(.117,.57,.63),vec3(.973,.996,.943),min(.99,roil+.193*seam));
+         }else{
+            float along=t-1.326*seconds;
+            vec3 moving=washes(vec2(vInk.x*.239+.411,along*.313+vInk.x*.022));
+            vec3 cut=washes(vec2(vInk.x*.836+.227*moving.b,along*.448+t*.054));
+            float tone=.189*moving.r+.347*moving.b+.258*cut.b+.206*cut.g;
+            float line=1.-smoothstep(.069,.183,abs(vInk.x-.465+.47*(cut.g-.565)));
+            float shine=clamp(.083+.692*smoothstep(.346,.682,tone)+.681*fresnel+.218*line,.0,1.);
+            final=mix(vec3(.047,.326,.431),vec3(.641,.913,.937),shine);
+            final+=vec3(.366,.247,.208)*(smoothstep(.634,.739,tone)+.493*line);
+            final=mix(final,vec3(.962,.997,.979),smoothstep(.727,1.112,t)*(.524+.424*rock.r));
+         }
       }
-      final*=.726+.388*sun;
+      final*=.894+.124*sun;
    }
    if(uKind>47.5&&uKind<48.5&&uNoPaint<.5){
       vec2 cell=p.xz*3.76;
@@ -854,10 +869,15 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
         if(p.z< -9.61){
            vec2 delta=p.xz-vec2(20.2,-16.669);
            float d=length(delta);
-           float ring=16.7*d-1.16*uTime+.067*jitter.g;
+           float phase=.094*sin(7.21*d-1.79*uTime)+.081*sin(3.36*uTime+14.5*delta.x-8.917*delta.y);
+           float ring=11.3*d-1.473*uTime+.099*jitter.g+phase;
            float power=1.-smoothstep(.064,1.07,d);
-           float crest=1.-smoothstep(.023,.211,abs(fract(ring)-.5));
-           wake=crest*power+2.04*(1.-smoothstep(.03,.097,d+.016*jitter.b));
+           float gap=abs(fract(ring)-.5);
+           float crest=1.-smoothstep(.011,.133+fwidth(ring)*.21,gap);
+           vec3 bubbles=washes(9.14*delta+vec2(.114,.413)*uTime+jitter.rb*.131);
+           float froth=1.-smoothstep(.039,.133,d+.061*(bubbles.r-.473));
+           wake=crest*power*(.47+.87*jitter.b)+froth*(1.21+1.342*bubbles.g);
+           wake+=.861*smoothstep(.463,.67,bubbles.b)*froth;
            displacement+=vec2(.0031,.0097)*power*sin(6.283*ring)*delta/(.0014+d);
         }
         if(uWalker.w>.5){
@@ -894,55 +914,80 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       }
    }
    if(uKind>19.5&&uKind<20.5&&uNoPaint<.5){
-      float radius=length(p.xz);
-      vec2 q=vec2(a*radius,.23*radius-uTime*.239);
-      vec3 v=washes(q*.266);
-      vec3 w=washes(q*vec2(.441,.687)+.07*v.r-uTime*vec2(.01,.057));
-      float crest=smoothstep(.519,.814,.55*v.b+.23*v.g+.22*w.g);
-      float pool=smoothstep(.4,.672,v.r*.49+w.b*.511);
-      final=mix(vec3(.043,.292,.387),vec3(.29,.713,.741),pool*.47+.276+w.r*.19);
-      final+=vec3(.36,.47,.44)*crest;
-      final*=.782+.218*shadow;
-      final+=vec3(.07,.092,.044)*smoothstep(.692,.86,w.b);
-      // The disturbed landing pools are local to each of the receiving
-      // channels. Foam curls around the impact and thins out downstream.
+      // A thin reflected sky sits between the weirs. The knotted wake
+      // travels down the channel, while a standing swell stays at the foot.
       float bearing=a*57.29578;
       float west=step(bearing,-35.)*step(-92.,bearing);
       float split=step(bearing,-101.);
-      float centre=mix(mix(9.858,-66.845,west),-136.26,split);
-      vec2 stream=vec2((bearing-centre)*.0174533*r,r);
-      float reach=mix(42.881-.057*west+.409*split,35.731,step(20.,p.y));
-      float bank=mix(.902,mix(.552,.757,split),max(split,west));
-      float canal=step(abs(stream.x),bank+.064)*step(31.2,r)*step(p.y,32.413);
-      float impact=canal*(1.-smoothstep(.083,.104,abs(p.y-mix(12.923,23.879,step(20.,p.y)))));
-      if(canal>.5){
-         vec2 d=vec2(stream.x*(.95-.51*split),r-reach);
-         vec3 ripple=washes(vec2(stream.x*1.241,.347*r-.396*uTime)+w.gr*.26);
-         vec3 lace=washes(vec2(stream.x*2.84,.825*r-.813*uTime)+ripple.bg*.38);
-         float ring=sin(21.*(length(d)-.655*uTime)+5.23*lace.g);
-         float roll=r-reach+.5*ripple.r-.24+.264*ring;
-         float turbulence=1.-smoothstep(.067,1.733,abs(roll));
-         vec3 streaks=washes(vec2(stream.x*3.781,r*2.73-1.412*uTime)+lace.rb*.253);
-         vec3 fizz=washes(vec2(stream.x*7.63,3.43*r-1.271*uTime)+.634*streaks.gr);
-         float froth=impact*turbulence*smoothstep(.434,.845,.45*ripple.b+.33*lace.r+.26*fizz.g+.106*turbulence);
-         if(p.y<13.1&&centre>0.){
-            vec2 wake=vec2(stream.x+.484,r-43.455);
-            float channel=(1.-smoothstep(.237,.471,abs(wake.x)))*(1.-smoothstep(.039,.814,abs(wake.y-.225)));
-            float slip=sin(31.4*wake.y-13.158*uTime+2.77*lace.r);
-            froth+=.758*channel*smoothstep(.372,.809,.4*ripple.g+.49*fizz.r+.248*streaks.b+.162*slip);
-         }
-         float edgeFoam=smoothstep(bank-.129,bank+.042,abs(stream.x)+.083*ripple.g);
-         float lip=mix(mix(50.109,42.166,step(19.,p.y)),34.774,step(31.,p.y));
-         float draw=1.-smoothstep(.024,.856,abs(lip-r));
-         vec3 reflection=reflect(normalize(p-cameraPosition),normalize(N+vec3(.45*(ripple.r-.5),0.,.63*(lace.b-.47))));
-         float glint=pow(max(dot(reflection,uSun),.0),32.);
-         final=mix(final,vec3(.404,.843,.921),.116+.213*ripple.r);
-         final=mix(final,vec3(.909,.992,.966),.707*froth+.231*edgeFoam+.153*draw);
-         float eddy=smoothstep(.596,.748,.48*streaks.r+.47*fizz.g+.197*lace.r+.07*ring);
-         final=mix(final,vec3(.779,.938,.93),impact*eddy*turbulence*.61);
-         final+=ripple.g*(glint*.218+.457*smoothstep(.726,.906,lace.b))+.049*ring*turbulence*impact;
-         final*=.906+.153*streaks.g;
+      float centre=radians(mix(mix(9.858,-66.845,west),-136.26,split));
+      vec2 flow=vec2(sin(centre),cos(centre));
+      vec2 right=vec2(flow.y,-flow.x);
+      vec2 at=vec2(dot(p.xz,right),dot(p.xz,flow));
+      float head=step(31.,p.y),level=step(20.,p.y);
+      float reach=mix(42.881-.057*west+.409*split,35.767,level);
+      float lip=mix(mix(50.109,42.166,level),34.774,head);
+      float bank=mix(mix(1.848,1.128,west),1.539,split)*(.979-.076*level-.076*head)*.5;
+      float dist=at.y-reach;
+      float dx=abs(at.x);
+      if(split*level>.5){
+         dist-=mix(-.077,.193,step(.0,-at.x));
+         dx=abs(dx-.37);
       }
+      float inWater=(1.-head)*(1.-smoothstep(.08,.23,abs(p.y-mix(12.923,23.879,level))));
+      vec2 path=vec2(at.x,at.y-.651*uTime);
+      vec3 curl=washes(path*vec2(1.812,.482)+.07*detail.gr);
+      vec3 swash=washes(path*vec2(4.13,1.276)+.16*curl.gr-vec2(.051,-.041)*uTime);
+      vec3 ripple=washes(at*vec2(2.426,6.361)+.39*swash.gr-vec2(.0,2.441)*uTime);
+      vec3 fine=washes(6.79*path+.174*curl.br+.128*ripple.bg);
+      float hit=abs(dist+.249*(curl.g-.41)+.228*(swash.b-.5)+.113*sin(9.13*at.x+3.71*ripple.g));
+      float radius=length(vec2(dx*(split*level>.5?.911:.44),hit));
+      float roll=sin(23.4*radius-11.87*uTime+1.243*ripple.r+.757*swash.g);
+      float disturbed=(1.-smoothstep(.044,1.33,hit+.087*roll))*inWater;
+      float boil=(1.-smoothstep(.056,.332,hit+.196*ripple.g-.079))*inWater;
+      float bankSide=bank-abs(at.x)+.041*(swash.g-.514);
+      float canalEdge=1.-smoothstep(.027,.163,bankSide);
+      float shade=(1.-smoothstep(.0,.386,bankSide))*.37+.24*(1.-shadow);
+      vec3 V=normalize(cameraPosition-p);
+      float grazing=pow(clamp(1.-V.y,0.,1.),1.81);
+      float chops=.28+.25*swash.g+.37*disturbed;
+      vec2 tangentUV=(flow*(ripple.r-.493)+right*(swash.b-.489))*chops;
+      vec3 reflected=reflect(-V,normalize(vec3(tangentUV.x,1.,tangentUV.y)));
+      float skyline=smoothstep(.139,.653,reflected.y+.396*(curl.r-.412));
+      float deep=.411*curl.b+.276*swash.r+.313*ripple.g;
+      vec3 bed=mix(vec3(.035,.212,.241),vec3(.207,.582,.543),smoothstep(.131,.797,deep));
+      vec3 high=mix(vec3(.153,.373,.412),vec3(.638,.854,.923),skyline+.167*curl.g);
+      high=mix(high,vec3(.607,.573,.627),.43*uHour);
+      final=mix(bed,high,.21+.544*grazing);
+      final*=1.-shade*(.53+.11*deep);
+      float glass=.434*swash.b+.286*ripple.b+.28*fine.g;
+      float glint=pow(max(.0,dot(reflected,uSun)),51.);
+      vec3 light=mix(vec3(.716,.938,.953),vec3(1.,.981,.849),sun);
+      float rim=smoothstep(.626,.764,glass+.093*skyline);
+      final+=light*(.306*glint+.152*rim+.053*smoothstep(.68,.831,fine.r));
+      float bubbles=.326*swash.g+.346*ripple.b+.328*fine.r;
+      float crest=smoothstep(.378,.742,bubbles+.141*disturbed+.183*boil+.073*roll);
+      float froth=disturbed*(.086+.367*crest)+boil*.21;
+      float wavetrain=smoothstep(.629,.779,glass+.105*canalEdge+.12*disturbed);
+      float draw=1.-smoothstep(.019,.781,abs(lip-at.y));
+      float silk=wavetrain*.329+.24*canalEdge*(.42+.62*swash.b)+draw*(.127+.229*curl.b);
+      if(p.y<13.1&&centre>0.){
+         vec2 wake=vec2(at.x+.484,at.y-43.455);
+         float channel=(1.-smoothstep(.237,.471,abs(wake.x)))*(1.-smoothstep(.039,.814,abs(wake.y-.225)));
+         float slip=sin(31.4*wake.y-13.158*uTime+2.77*swash.r);
+         froth+=.869*channel*smoothstep(.29,.741,.41*curl.g+.49*fine.r+.261*ripple.b+.213*slip);
+      }
+      vec3 spume=mix(vec3(.448,.763,.754),vec3(.924,.991,.954),.231+.477*crest+.291*boil);
+      final=mix(final,spume,min(.966,froth+.43*silk));
+      final+=vec3(.099,.081,.054)*(.309+disturbed)*wavetrain;
+      // Intermittent glints mark small reflected sky patches along a wave.
+      float fromWall=length(at-vec2(.0,reach))+.194*(ripple.g-.5);
+      float fronts=14.76*fromWall-4.243*uTime+1.83*swash.g+.318*fine.r;
+      float width=abs(fract(fronts)-.5);
+      float breakLine=smoothstep(.467,.703,.41*curl.g+.313*ripple.r+.278*swash.b);
+      float crestLine=(1.-smoothstep(.008,.116+.51*fwidth(fronts),width))*(1.-smoothstep(.09,.69,fwidth(fronts)));
+      final+=vec3(.268,.306,.276)*crestLine*breakLine*(.43+.69*disturbed);
+      float glints=smoothstep(.627,.796,.497*swash.r+.365*ripple.g+.25*fine.b);
+      final=mix(final,light,.427*glints*(.47+.518*grazing));
    }
    if(uKind>22.5&&uKind<23.5&&uNoPaint<.5){
       vec2 bed=p.xz*vec2(.7,1.12);
@@ -1370,9 +1415,24 @@ export function painter(root,TEX,env){
            transformed.xz+=next*.0112*vec2(hush,.29*sin(3.51*uTime-3.3*position.z)+.218*hush);
        }
        if(uKind>49.5&&uKind<50.5){
-          float footfall=position.y-(position.x<0.&&position.z>0.?23.668:position.z< -15.9&&position.x>19.?32.075:32.164);
-          float bubble=1.-smoothstep(.01,.061,abs(footfall));
-          transformed.y+=.012*bubble*sin(12.491*uTime+position.z*183.+position.x*149.);
+          if(uv.y>3.5){
+             float a=uv.x,start=uv.y-4.;
+             float duration=.434+.176*sin(4.*a)+.026*cos(7.*a);
+             float reach=.042+.031*sin(5.*a)+.046*cos(a)*cos(a);
+             float t=fract(start+uTime/duration);
+             transformed.xz+=vec2(sin(a),cos(a))*(t-start)*reach;
+             transformed.y+=.4905*duration*duration*(t*(1.-t)-start*(1.-start));
+          }else if(uv.y>1.5){
+             float t=uv.y-2.;
+             float boil=sin(16.39*uTime+9.41*uv.x)+.42*cos(23.76*uTime+.831*t-11.*uv.x);
+             float roll=exp(-29.6*(t-.379)*(t-.379));
+             transformed.y+=.0082*boil*(.121+.792*roll);
+             transformed.xz+=.002*roll*vec2(boil,cos(11.79*uTime-2.*uv.x));
+          }else{
+             float t=uv.y,wave=t*5.54-uTime*8.19;
+             float tremor=.00104*sin(5.91*wave+3.*uv.x)+.00133*sin(1.36*wave-1.261*uv.x);
+             transformed+=normal*(.23+t)*tremor;
+          }
        }
        if(uKind>53.5&&uKind<55.5){
            vec2 axis=vec2(${swayAxis.x.toFixed(7)},${swayAxis.z.toFixed(7)});

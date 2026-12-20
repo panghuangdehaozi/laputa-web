@@ -14,10 +14,10 @@ export function waterMeshes(root){
     const stream=level===2
     for(let k=-1;k<(stream?24:19);k++){
        const core=k<0,thin=k>0,id=thin?'filaments':'cascade'
-       const mid=thin?R(-.507,.507):0,rad=thin?R(.013,.063):core?.863:1
-       const phase=R(0,TAU),speed=core?.834:k===0?1:R(.793,1.169)
+       const mid=thin?R(-.507,.507):0,rad=thin?R(.009,.029):core?.863:1
+       const phase=R(0,TAU),speed=core?.799:k===0?1:R(.731,1.293)
        const wheel=ci===0&&level===1
-       const m=thin?3:58,count=wheel?57:stream?53:38
+       const m=thin?3:76,count=wheel?57:stream?58:48
        const tip=thin?(stream?R(.682,1):1):1
        for(let j=0;j<=count;j++){
           const t=(wheel&&j>=35?(35+(j-35)*3/22)/38:j/count)*tip
@@ -32,10 +32,10 @@ export function waterMeshes(root){
              // Keep each layer ordered across the span of the lip. The old lateral
              // oscillation folded adjacent columns back over each other. Close
              // oblique views then exposed triangles in the alpha blend.
-             const p=base.clone().addScaledVector(out,t*reach*speed-.005-(core?.047:0)+.056*t*t*sin(9.*stripe+1.824*t))
+             const p=base.clone().addScaledVector(out,t*reach*speed-.005-(core?.047:0)+.074*t*t*sin(9.*stripe+1.824*t)+.068*t*sin(8.51*stripe+phase+.721*t))
              const wave=sin(3.88*stripe+phase+t*3.6)+.167*sin(stripe*8.3+.17+phase+t*9.21)
              p.addScaledVector(side,dx+stripe*taper+d*(.29*wave+.51*sin(3.16*stripe+phase)))
-             p.addScaledVector(out,d*wave*.754+(thin?.46*u+.116*t*sin(13*mid+phase):0))
+             p.addScaledVector(out,d*wave*.754+(thin?.23*u+.137*t*sin(13*mid+phase+5.24*t)+.048*t*t*sin(23.*t+phase):0))
              // The sheets separate as they accelerate. A crosswind moves
              // the spray further than the dense trunk of the fall.
              if(stream){
@@ -60,7 +60,7 @@ export function waterMeshes(root){
              const color=thin?[.631,.902,.914]:[.068+.62*g,.425+.48*g,.542+.427*g]
              // UV islands are indexed by the fall. A repeating wash is also
              // embedded for standard viewers that don't run the flow shader.
-             const z=B.vert(id,p,norm,color,[q,i*2+t])
+             const z=B.vert(id,p,norm,color,[q+(core?2:0),i*2+t])
              if(s&&j){
                 B.tri(id,z-m-2,z,z-m-1);B.tri(id,z-m-2,z-1,z)
              }
@@ -72,183 +72,118 @@ export function waterMeshes(root){
  for(const o of root.children)if(o.userData.source==='rivers')o.geometry.computeVertexNormals()
  whitewater(root)
 }
-// The first edition's layered waterfall paint is parameterised in local
-// flow coordinates so the same brushwork fits different heights and widths.
+// Across the lip the glassy back layer, aerated ribbons and fine loose
+// threads move independently. Along the drop v is flight time, not height.
+// This keeps the paint moving with the acceleration of the stream.
 const flowing=`
  varying vec3 pos,waterNormal;
  varying vec2 uv0;
  uniform sampler2D uField;
  uniform vec3 uSun;
  uniform float uHour,tm,threads,uNoPaint;
- float mistNoise(vec2 st){return clamp(.498+(texture2D(uField,st*.0531).g-.496)*1.48,.0,1.);}
+ vec3 wash(float x,float t){
+    return clamp(.5+(texture2D(uField,vec2(x,t)*.0531).rgb-.496)*1.43,.0,1.);
+ }
  void main(){
- float index=floor(uv0.y*.5),t=uv0.y-2.*index;
- float u=uv0.x,seed=31.86*sin(74.11*index+1.38);
- float abyss=1.-step(.38,abs(index-2.)*abs(index-6.)*abs(index-7.)*abs(index-9.));
- bool thread=threads>.5;
- float flight=t*mix(2.113,5.36,abyss);
- float splash=abyss>.5?0.:smoothstep(.897,1.014,t);
- float width=2.*u-1.;
- float dist=length(cameraPosition-pos);
- float detail=1.-smoothstep(32.,101.,dist);
- float curvature=smoothstep(.0,.249,flight);
- float phase=flight-tm*.789;
- float side=mistNoise(vec2(u*8.26+seed,flight*1.438-.39*tm));
- float wave=mistNoise(vec2(u*4.6+seed,phase*1.511));
- float erosion=mistNoise(vec2(u*18.+seed,phase*2.67+1.15*side));
- float mist=mistNoise(vec2(u*42.+.611*side,phase*4.281+seed+wave));
- // Edges curl and stretch downstream. A thread's local coordinate
- // follows its own thin ribbon, so it is also visible from the side.
- float loose=.63*wave+.37*side;
- float breakup=mistNoise(vec2(u*12.68+seed,phase*9.19+mist*.12));
- float tumble=mistNoise(vec2(u*61.5+side*1.424,phase*18.67+erosion*1.097));
- float pores=mistNoise(vec2(u*133.6+seed+side*1.049,phase*35.124+mist*1.693));
- float bend=(side-.5)*(.023+.053*curvature)+.023*(erosion-.5)+.009*(mist-.5)+.029*(breakup-.5)+.008*(tumble-.5);
- float drift=sin(1.44*phase+seed)*.019+sin(4.13*phase+3.57*loose)*.0066;
- float xp=u+bend+curvature*drift;
- float curl=mistNoise(vec2(xp*5.061-.484*erosion+seed,phase*8.03));
- xp+=(curl-.416)*.041*curvature;
- float front=mistNoise(vec2(10.11*xp+seed,1.78*phase-.126*tm+.49*breakup));
- float folds=mistNoise(vec2(xp*19.3-.481*wave+seed+phase*.031,phase*3.76+.333*side+.167*mist));
- float streaks=mistNoise(vec2(xp*41.41+.523*erosion+seed,phase*6.178));
- float lines=mistNoise(vec2(xp*88.32+mist*.41-.33*wave,phase*9.978));
- float foam=mistNoise(vec2(xp*114.+mist*5.,phase*17.6+3.13*erosion));
- float glint=mistNoise(vec2(xp*213.-wave,phase*14.02+foam*.61));
- float density=(.174*front+.199*folds+.191*streaks+.1*loose+.121*lines+.151*breakup+.064*tumble);
- float v=.54*streaks+.312*lines+.14*glint;
- float chalk=mistNoise(vec2(xp*69.71+1.46*tumble,(flight-.624*tm)*27.404+.98*erosion+.49*mist));
- float nib=mistNoise(vec2(xp*221.63+2.12*chalk,phase*62.137+1.8*breakup));
- float spray=smoothstep(.484,.818,.465*chalk+.274*nib+.296*tumble);
- float inscape=1.-smoothstep(.53,.97,abs(width));
- float mass=smoothstep(.137,.79,density);
- float weak=smoothstep(1.1,4.93,flight);
- float trail=smoothstep(.484,.742,v+.123*(erosion-.5));
- float paint=smoothstep(.478,.782,density+.057*trail+.043*wave-.052);
- float veil=mix(.56,.904,mass)*(.806+.194*inscape);
- float source=1.-smoothstep(.05,.21,flight);
- float silver=mistNoise(vec2((xp*8.38+seed)*1.347,phase*11.432+side));
- float sh=.23+.77*smoothstep(-.69,.478,dot(normalize(pos.xz),uSun.xz));
- vec3 cool=mix(vec3(.112,.433,.546),vec3(.458,.803,.868),.83*mass+.17*loose);
- vec3 c=mix(cool,vec3(.754,.931,.96),.35*trail+.367*paint+.107*curvature);
- c=mix(c,vec3(.942,1.,.991),smoothstep(.522,.752,.64*paint+.234*erosion+.246*streaks)*.713);
- c+=vec3(.137,.144,.141)*(smoothstep(.737,.891,lines)+.347*smoothstep(.693,.836,glint))*detail;
- c+=vec3(.061,.071,.086)*(.38*streaks+.62*foam-.5)*detail;
- // At the lip a thin layer catches the colour of the reach above it.
- vec3 over=mix(vec3(.141,.478,.552),vec3(.619,.88,.875),.53*silver+.26*loose+.218*lines);
- over+=.331*smoothstep(.712,.892,.487*silver+.51*mist);
- c=mix(c,over,source*.859);
- float frosty=smoothstep(.483,.839,.414*breakup+.341*pores+.277*tumble);
- c=mix(c,vec3(.916,.968,.986),curvature*.489*frosty*detail);
- c=mix(c,vec3(.812,.953,.975),splash*(.213+.417*foam));
- float eroded=smoothstep(.55,.836, .41*pores+.316*tumble+.289*breakup);
- c*=.967+.088*tumble+.155*(pores-.53)*detail;
- float edge=1.-smoothstep(1.-.168*curvature-.164*weak,1.018,abs(width)+.218*(erosion-.43)*curvature);
- float alpha=mix(veil,.94,source)*mix(.918,1.,edge);
- alpha*=mix(1.,edge,curvature);
- c*=mix(vec3(.647,.787,.897),vec3(1.,1.,.976),.198+.802*sh);
- c+=vec3(.055,.058,.048)*trail*.391;
- alpha*=1.-.374*curvature*detail*eroded;
- float thin=smoothstep(.491,.827, .37*chalk+.42*breakup+.169*nib+.125*tumble);
- alpha*=1.-(.184+.447*splash+.132*weak)*thin*curvature;
- c=mix(c,vec3(.929,.991,.967),.546*spray*detail*curvature);
- c*=.929+.105*chalk;
- float striation=mistNoise(vec2(xp*163.79+side*1.441+phase*.764,phase*13.4+2.619*breakup));
- float silk=smoothstep(.716,.941,.658*striation+.413*glint+.011*chalk);
- float lace=smoothstep(.653,.835,.499*breakup+.32*chalk+.31*streaks);
- float sprayMist=curvature*detail*(.083+.431*splash+.478*weak);
- c+=vec3(.188,.164,.136)*silk*curvature;
- c=mix(c,vec3(.884,.951,.987),.369*lace*curvature);
- alpha*=1.-.21*pow(max(0.,1.-.871*mass),3.)*curvature;
- c+=sprayMist*sh*vec3(.026,.038,.051);
-
- if(thread){
-    c=mix(c,vec3(.944,.999,1.),.39+.16*erosion);
-    alpha*=smoothstep(.053,.242,flight)*smoothstep(.267,.716,.268*lines+.311*tumble+.517*breakup+.142*wave-.171)*.804*smoothstep(.18,.566,pores*.339+chalk*.519+wave*.083);
- }
- if(abyss>.5){
-    float gap=clamp((.666-.73*density)*weak*(1.+.67*mist),0.,.916);
-    alpha*=(1.-gap)*(1.-smoothstep(.571,.993,t+.18*(.49-front)+.094*(.458-erosion)));
-    c=mix(c,vec3(.842,.941,.993),.46*weak);
- }
- if(!thread){
-    // A darker trough is broken up by aerated white ribs on the near
-    // surface. The backing sheet stays visible between the ribs.
-    float hollow=smoothstep(.436,.659,density+.051*(curl-.43));
-    float ridge=smoothstep(.529,.712,.17*erosion+.18*side+.217*curl+.24*streaks+.193*breakup);
-    float splinter=smoothstep(.586,.692,.352*lines+.364*glint+.284*tumble);
-    float lip=1.-smoothstep(.033,.893,flight);
-    vec3 jade=mix(vec3(.086,.364,.457),vec3(.163,.511,.625),sh);
-    vec3 sunlight=mix(vec3(.633,.864,.91),vec3(.961,.994,.956),sh);
-    vec3 veilTint=mix(jade,sunlight,.192+.48*hollow+.261*ridge+.058*lip);
-    float tall=curvature*(1.-.667*weak);
-    c=mix(c,veilTint,.681*tall);
-    c=mix(c,sunlight,(.44*ridge+.317*silk+.233*lace+.193*splinter)*tall);
-    c+=vec3(.086,.065,.028)*splinter*tall;
-    c=mix(c,sunlight,splash*(.354+.35*spray));
-    float roil=mistNoise(vec2(xp*26.38+3.47*side,phase*45.4+wave*2.319));
-    float plume=mistNoise(vec2(xp*9.14+1.112*tumble+seed,phase*22.4+loose*3.16));
-    float spread=smoothstep(.426,.691,.15*lines+.32*chalk+.25*plume+.28*roil);
-    float stem=mistNoise(vec2(xp*8.82+1.05*loose+seed,phase*3.74+1.77*curl));
-    float streak=smoothstep(.393,.621,.573*stem+.247*plume+.18*folds);
-    float bottom=(1.-abyss)*smoothstep(.814,1.,t);
-    float lock=(1.-abyss)*tall*inscape;
-    c*=vec3(.721,.881,.883)+vec3(.252,.095,.102)*pow(streak,1.4);
-    c=mix(c,vec3(.934,.992,.977),tall*spread*(.386+.365*streak)+.391*bottom);
-    c+=vec3(.125,.081,.066)*smoothstep(.611,.77,roil*.393+chalk*.32+plume*.287)*curvature;
-    c=mix(c,sunlight,.112*streak*curvature);
-    alpha=alpha*mix(1.073,.952,abyss)+(.134*ridge+.088*spread)*edge*tall;
-    alpha=mix(alpha,.966,lock*.68+.167*bottom);
-    float boil=smoothstep(.966,.999,t+.019*(roil-.51)+.017*(streak-.5));
-    alpha*=1.-(1.-abyss)*boil*.641;
- }
- c=mix(c,vec3(.846,.974,.943),.252*paint+.046*curvature);
- if(abyss>.5)alpha*=1.-smoothstep(.937,.999,t);
- if(uNoPaint>.5){c=vec3(.77,.819,.84);alpha*=.79;}
- c=mix(c,c*vec3(1.105,.976,1.)+vec3(.097,.014,.03),.67*uHour);
- float lightAngle=abs(dot(normalize(cameraPosition-pos),normalize(waterNormal)));
- if(!thread){
-    float grazing=smoothstep(.003,.38,lightAngle);
-    alpha*=mix(.113,.996,grazing);
-    alpha*=1.-smoothstep(.936,1.,abs(width));
-    float spun=smoothstep(.441,.686,.41*streaks+.314*front+.276*curl);
-    c*=vec3(.897,.936,.96)+.123*spun+.051*spray;
- }
- if(!thread&&uNoPaint<.5){
-    // A few dark, slow lanes of water remain visible under the aerated
-    // striae. The clear streaks open up near the inside of the fall.
-    float roll=mistNoise(vec2(5.83*xp+seed+.288*folds,phase*2.79));
-    float seams=mistNoise(vec2(31.24*xp+seed+.872*side,phase*5.93+.162*roll));
-    float inner=smoothstep(.186,.683,.528*roll+.264*seams+.209*lines);
-    float lap=smoothstep(.39,.71,.454*front+.269*pores+.277*seams);
-    float spindrift=smoothstep(.488,.765,.36*chalk+.365*breakup+.275*foam);
-    vec3 clear=mix(vec3(.049,.342,.432),vec3(.297,.744,.811),.81*inner+.173*sh);
-    vec3 white=mix(vec3(.763,.929,.962),vec3(.969,.989,.957),sh);
-    float through=.767-.661*inner+.143*seams;
-    c=mix(c,clear,through*curvature*(.86-.313*abyss));
-    c=mix(c,white,clamp(.431*spindrift+.263*lap*spray+.265*trail*inner,.0,.96));
-    float impact=(1.-abyss)*smoothstep(.847,1.024,t+.058*(chalk-.48)+.11*(wave-.5));
-    c=mix(c,mix(vec3(.197,.531,.642),vec3(.842,.949,.927),.481+.438*lap),impact*.693);
-    c*=mix(vec3(1.),vec3(.871,.921,.948)+.143*seams,curvature*detail);
-    alpha=mix(alpha,1.,.879*(1.-abyss)*inscape*(1.-impact*.93)*smoothstep(.042,.35,lightAngle));
-    alpha*=1.-smoothstep(.887,1.024,abs(width)+.11*(pores-.47))*curvature;
- }
- if(alpha<(thread?.014:.052))discard;
- gl_FragColor=vec4(c,clamp(alpha,0.,1.));
+    float index=floor(.5*uv0.y),t=uv0.y-2.*index;
+    float abyss=1.-step(.38,abs(index-2.)*abs(index-6.)*abs(index-7.)*abs(index-9.));
+    float seed=12.711*sin(1.231*index+.817);
+    float back=step(1.5,uv0.x);
+    float u=uv0.x-2.*back;
+    float flight=t*mix(4.459,8.619,abyss);
+    float lip=1.-smoothstep(.018,.432,flight);
+    float detail=1.-smoothstep(25.,96.,distance(cameraPosition,pos));
+    float foam=(1.-abyss)*smoothstep(.857,1.011,t);
+    float sh=smoothstep(-.77,.53,dot(normalize(pos.xz),uSun.xz));
+    float incidence=abs(dot(normalize(cameraPosition-pos),normalize(waterNormal)));
+    vec3 white=mix(vec3(.739,.914,.987),vec3(.974,.998,.942),sh);
+    vec3 cyan=mix(vec3(.236,.517,.664),vec3(.433,.796,.853),sh);
+    vec3 glass=mix(vec3(.074,.251,.367),vec3(.129,.414,.493),sh);
+    float alpha=.0;
+    vec3 c;
+    if(threads>.5){
+       float lane=dot(pos.xz,vec2(1.774,.796));
+       float f=flight-tm*1.033;
+       vec3 trace=wash(7.93*lane+seed+u*2.1,3.533*f);
+       vec3 torn=wash(15.8*lane+1.68*trace.g+u*2.36,18.7*f+.69*trace.b);
+       float axial=abs(u*2.-1.+.783*(trace.g-.5)+.325*(torn.g-.48));
+       float pressure=.43*trace.g+.23*trace.r+.28*torn.g+.14*torn.b;
+       float tube=1.-smoothstep(.012,.376+.324*trace.g,axial);
+       alpha=tube*(1.-lip)*smoothstep(.399,.756,pressure)*.568;
+       alpha*=(.253+.67*smoothstep(.427,.734,trace.b+.134*torn.r))*smoothstep(.211,.572,.53*torn.b+.47*trace.g);
+       c=mix(cyan,white,.44+.448*torn.r+.136*foam);
+    }else{
+       float f=flight-tm*(1.+.048*back);
+       // Low-frequency lanes live at the spillway. The high frequency
+       // paint, on the other hand, travels from crest to plunge pool.
+       vec3 stream=wash(u*6.34+seed,1.317*f+1.18*back);
+       float centre=u+.027*sin(3.86*u+seed+2.35*flight+.65*tm)+.036*(stream.r-.497);
+       vec3 bend=wash(centre*13.091+seed+2.36*back,f*1.532+.67*stream.b);
+       float drift=(.046+.031*t)*(bend.r-.43)+.024*(bend.g-.523);
+       vec3 curl=wash(centre*8.53+seed+drift,3.71*f+stream.r*.79);
+       float x=mix(u,centre+drift+.013*(curl.g-.46),1.-lip);
+       vec3 folds=wash(x*17.13+seed+.683*bend.r,1.473*f+back*3.86);
+       vec3 rib=wash(x*37.87+seed+.649*curl.g,2.079*f+.811*folds.g);
+       vec3 fine=wash(x*71.23+seed-.451*folds.g,4.749*f+.692*rib.g);
+       vec3 drops=wash(x*142.73+.582*fine.g,9.671*f+.67*folds.b);
+       vec3 pores=wash(x*106.61+.677*fine.g,45.31*f+1.72*drops.r);
+       float ridge=.565+.19*cos(18.12*x+seed)+.165*sin(43.61*x+10.7*seed-.302*flight)+.097*cos(117.42*x+seed+2.519*t);
+       float water=.378*ridge+.239*folds.r+.193*rib.g+.117*stream.b+.073*curl.r;
+       float dense=smoothstep(.389,.713,water+.044*(fine.r-.497));
+       float crest=smoothstep(.44,.72,.428*folds.b+.431*rib.g+.141*stream.g);
+       float grain=.501*fine.r+.265*fine.b+.234*drops.r;
+       float silk=smoothstep(.477,.771,grain+.059*crest);
+       float air=.45*pores.g+.286*pores.b+.264*drops.b;
+       float edge=1.-smoothstep(.711,1.039,abs(2.*x-1.)+.279*(folds.r-.517)+.122*(pores.r-.527));
+       float froth=smoothstep(.553,.796,air+.094*crest+.132*foam);
+       float breakage=smoothstep(.342,.619,water+.131*(grain-.423));
+       float gap=smoothstep(.24,.419,water-.184*(.608-rib.b));
+       vec3 colour=mix(glass,cyan,.176+.597*dense+.16*folds.g);
+       float scatter=.226*silk+.297*dense+.193*crest+.197*froth;
+       c=mix(colour,white,scatter);
+       c=mix(c,white,.541*smoothstep(.648,.899,.558*grain+.258*ridge+.244*rib.r)*detail);
+       c+=vec3(.126,.084,.041)*smoothstep(.717,.906,.541*drops.g+.48*fine.b)*detail;
+       c=mix(c,mix(cyan,white,.253+.54*pores.b),foam*.751);
+       c=mix(c,mix(glass,cyan,.382+.538*stream.b),lip*.836);
+       c*=1.-.237*back*(1.-lip)+.059*(rib.g-.46);
+       // The slower undercurrent remains translucent between the white
+       // ropes. At grazing angles even the core breaks into visible folds.
+       float film=mix(.153,.638,breakage)+.237*dense+.183*silk+.123*froth;
+       film*=mix(.234,1.,gap)*mix(1.,.546,back);
+       alpha=mix(film,.87,lip)*mix(1.,edge,1.-lip);
+       alpha*=1.-smoothstep(.942,1.027,abs(2.*u-1.))*(1.-lip);
+       alpha*=mix(.146,.992,smoothstep(.036,.466,incidence));
+       alpha*=1.-.48*foam*smoothstep(.904,1.002,t+.091*(pores.g-.48));
+    }
+    float join=1.-smoothstep(.976,1.,t+.007*sin(u*37.+seed+3.*flight));
+    alpha*=mix(join,1.,abyss);
+    if(abyss>.5){
+       vec3 mist=wash(21.5*u+seed,3.3*(flight-tm));
+       float thin=smoothstep(.387,.992,t+.144*(mist.r-.461));
+       alpha*=(1.-thin)*(1.-smoothstep(.884,1.,t));
+       c=mix(c,white,.472*thin);
+    }
+    if(uNoPaint>.5){c=vec3(.77,.819,.84);alpha*=.79;}
+    c=mix(c,c*vec3(1.105,.976,1.)+vec3(.097,.014,.03),.67*uHour);
+    if(alpha<(threads>.5?.012:.032))discard;
+    gl_FragColor=vec4(c,clamp(alpha,0.,1.));
  }`
 const flowingVertex=`
  varying vec2 uv0;
  varying vec3 pos,waterNormal;
- uniform float tm;
+ uniform float tm,threads;
  void main(){
     uv0=uv;
     float t=mod(uv.y,2.);
+    vec2 localUV=vec2(uv0.x-2.*step(1.5,uv0.x),uv0.y);
     pos=position;
     waterNormal=normal;
     vec2 outwards=normalize(pos.xz);
-    float k=sin(4.73*t+8.6*uv.x-2.137*tm)+.38*cos(24.*uv.x-4.65*tm+11.7*t);
-    k+=.417*sin(17.19*t+11.126*uv.x-4.12*tm);
-    float swell=.56*sin(4.73*t+3.44*uv.x-2.137*tm)+.35*cos(6.94*uv.x-2.25*tm+4.37*t);
-    pos.xz+=outwards*(.037*swell+.021*k)*t+(.011*k+.016*sin(tm+uv.x*5.17))*t*vec2(outwards.y,-outwards.x);
+    float x=mix(localUV.x,dot(position.xz,vec2(.411,.318)),threads);
+    float k=sin(5.442*t+6.721*x-2.137*tm)+.38*cos(21.*x-3.65*tm+11.7*t);
+    k+=.376*sin(15.19*t+11.126*x-3.41*tm);
+    float swell=.56*sin(6.73*t+4.44*x-2.137*tm)+.35*cos(6.94*x-2.25*tm+4.37*t);
+    pos.xz+=outwards*(.038*swell+.021*k)*t+(.007*k+.019*sin(tm+x*4.87))*t*vec2(outwards.y,-outwards.x);
     gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
  }`
 export function streamPaint(scene,object,TEX,env){
@@ -259,9 +194,8 @@ export function streamPaint(scene,object,TEX,env){
     const newMat=new T.ShaderMaterial({
        vertexShader:flowingVertex,fragmentShader:flowing,uniforms:{tm:env.uTime,uField:{value:TEX.field},
        uSun:env.uSun,uHour:env.uHour,uNoPaint:env.uNoPaint,threads:{value:thread?1:0}},
-       // The continuous sheet owns its depth. Otherwise the outline of a
-       // stone behind it darkens the spray during the occlusion pass.
-       transparent:true,forceSinglePass:true,side:T.DoubleSide,depthWrite:!thread})
+       // Spray and the second stream must stay visible through the clearer lanes.
+       transparent:true,forceSinglePass:true,side:T.DoubleSide,depthWrite:false})
     o.material.dispose();o.material=newMat;o.renderOrder=thread?6:4;o.castShadow=false
  }
  const pos=[],data=[],vel=[]
@@ -273,9 +207,9 @@ export function streamPaint(scene,object,TEX,env){
     for(let i=0;i<684;i++){
        let x=R(-.494,.494)*w,foot=level!==2&&i<541
        let t=R(.021,1),h=foot?lo+.061:y-t*t*dist
-       let z=foot?r+reach+R(-.137,.197):r+(reach+R(-.32,.32))*t
+       let z=foot?r+reach+R(-.262,.168):r+(reach+R(-.32,.32))*t
        let p=at(x,h,z)
-       let radius=i%5===0?R(.129,.491):R(.0021,.0134)
+       let radius=i%5===0?R(.182,.559):R(.0021,.0134)
        let type=foot?1:0
        if(level===2){
           const wind=ci===1?-1:1
@@ -290,7 +224,7 @@ export function streamPaint(scene,object,TEX,env){
           }
        }
        pos.push(...p.toArray())
-       const velocity=polar(R(.073,.611),a,R(.09,1.178)).add(polar(R(-.192,.187),a+PI/2,0))
+       const velocity=polar(R(.073,.611),a,R(.097,1.306)).add(polar(R(-.192,.187),a+PI/2,0))
        vel.push(...velocity.toArray())
        data.push(radius,R(),type,R(.369,1.09))
     }
@@ -327,7 +261,7 @@ export function streamPaint(scene,object,TEX,env){
        float r=length(p);
        vec3 paint=texture2D(tex,p*.169+puff.x).rgb;
        float cover=1.-smoothstep(.019,.49,r+.226*(paint.g-.5)+.051*(paint.r-.5));
-       float alpha=puff.w*mix(.813,.055,puff.y)*mix(1.,.714,puff.z)*cover;
+       float alpha=puff.w*mix(.997,.092,puff.y)*mix(1.,.714,puff.z)*cover;
        if(alpha<.001)discard;
        vec3 cool=mix(vec3(.773,.932,.989),vec3(.973,.991,.934),paint.g);
        gl_FragColor=vec4(mix(cool,vec3(.939,.807,.792),hour),alpha);

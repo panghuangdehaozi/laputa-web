@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {pour} from './飞沫.js'
 import {v,PI,TAU,rng,polar,sin,cos,max,min} from './造型.js'
 
 // The intake and the drinking side of a spring meet at the same sill.
@@ -297,19 +298,7 @@ export function fountain(W,A,H,w,h,r,id){
      tint('bronze');ring(x,jH-.009,-.874,.033,.012,17)
      const fall=small?.152:.217
      const water=(t,side)=>pt(x+side,jH-.012-.029*t-(jH-.04-fill)*t*t,-.868-fall*t)
-     tint('springVein')
-     sweep(Array.from({length:13},(_,j)=>water(j/12,0)),Array.from({length:13},(_,j)=>.025-.011*j/12),10,19)
-     for(let s of [-1,1]){
-        const side=Array.from({length:8},(_,j)=>water(.21+.804*j/7,s*(.004+.0021*j)))
-        sweep(side,[.008,.008,.004],5,10)
-     }
-     oval(water(.998,0),.045,.017,.055,A,1)
-     for(let i=0;i<41;i++){
-        const u=seed(0,TAU),d=seed(.019,.087)
-        const p=water(1,0).add(polar(d,u,seed(-.011,.049)))
-        const rad=seed(.002,.011)
-        oval(p,rad,rad*seed(.628,1.68),rad,A,0)
-     }
+     pour(W,t=>water(t,0),id*3731+Math.round(x*8291)+21803,small?.019:.024)
   }
   const a=A+PI
   if(!small)plantings.push({W:pt,a,b:tb+.04,z:-.522,sign:1,x:id===0?-.981:.744,spread:1.64})
