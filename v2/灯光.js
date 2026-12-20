@@ -26,9 +26,22 @@ import {v,polar,D} from './造型.js'
 export function renderer(c){
  return new T.WebGLRenderer({canvas:c,antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})
 }
-export function studio(c,object,hi,TEX,gl=renderer(c)){
+// Fit the actors and start compiling their shaders while the city is
+// still in the workers. These are the final scene lights and uniforms.
+export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
  const env={...shadowKit(),uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
+ const key=new T.DirectionalLight(0xfff7ed,1.72)
+ const fill=new T.HemisphereLight(0xf5f8ff,0xebf2ff,1.16)
+ const rim=new T.DirectionalLight(0xe1f1ff,1.17)
+ key.castShadow=rim.castShadow=true
+ scene.add(key,key.target,rim,rim.target,fill)
+ env.leafField={value:TEX.field}
+ const wardrobe=companions(scene,env,gl,rim,hi)
+ return {key,rim,scene,env,wardrobe}
+}
+export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi)){
+ const {scene,env,key,rim,wardrobe}=stage
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const empty=new T.Texture()
  Object.assign(env,{uSkim:{value:Array.from({length:4},()=>new T.Vector4(100,100,0,1))},uMirror:{value:empty},uMirrorView:{value:new T.Matrix4()},uReflect:{value:0}})
@@ -126,29 +139,20 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
  gl.shadowMap.type=T.PCFSoftShadowMap
  gl.shadowMap.autoUpdate=false
  gl.setClearColor(0,0)
- const key=new T.DirectionalLight(0xfff7ed,1.72)
- key.castShadow=true
  key.target.position.set(0,12,0)
- scene.add(key,key.target)
  key.shadow.mapSize.set(hi?4096:2048,hi?4096:2048)
  Object.assign(key.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:45,far:328})
  key.shadow.camera.updateProjectionMatrix()
  key.shadow.normalBias=.031
  key.shadow.bias=-.000083
- const fill=new T.HemisphereLight(0xf5f8ff,0xebf2ff,1.16)
- const rim=new T.DirectionalLight(0xe1f1ff,1.17)
  // The city's single texel covers a whole paving slab at ground level.
  // A second camera follows close views. Quantised centres keep the local
  // shadow stable through a slow drag, and the large map stays cached.
- rim.castShadow=true
  pick.shadow(rim.shadow.camera)
  rim.shadow.mapSize.set(hi?2048:1536,hi?2048:1536)
  for(const light of [key,rim])light.shadow.autoUpdate=false
  const detailTarget=v()
  let detailKey=''
- scene.add(rim,rim.target,fill)
- env.leafField={value:TEX.field}
- const wardrobe=companions(scene,env,gl,rim,hi)
  let vehicle=null,travellers=null,hangar
  function outfit(){
     return hangar??=Promise.all([prefabricate(),wardrobe.load(true),wardrobe.load(false)]).then(([body,pilot,guest])=>{

@@ -67,7 +67,7 @@ export function grow(kind){
  }else throw Error('Unexpected region '+kind)
  return obj
 }
-export function* construct(parallel=false){
+export function* construct(parallel=false,deferPaint=false){
  const w=workshop()
  fortress(w)
  port(w)
@@ -121,7 +121,7 @@ export function* construct(parallel=false){
  else land(obj)
  cushions(obj)
  windfalls(obj)
- pigment(obj)
+ if(!deferPaint)pigment(obj)
  obj.userData={title:'拉普达 · 整城外观',basis:'Art study. Each design unit represents 10 metres.',...dims,berth}
  return obj
 }

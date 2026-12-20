@@ -7,7 +7,7 @@ import {cutCloth} from './旅人/同行者.js'
 import {assemble,prepare} from './造城.js'
 import {generate} from './模型.js'
 import {palettes} from './绘制.js'
-import {studio,renderer} from './灯光.js'
+import {studio,renderer,lighting} from './灯光.js'
 import {views} from './机位.js'
 import {start,fill,reveal,failover,step} from './交互.js'
 
@@ -46,12 +46,17 @@ export async function run(){
  report(39,'砌筑城垣')
  const gl=renderer(canvas)
  const ready=hi?null:prepare(gl,tex)
+ const stage=lighting(gl,tex,hi&&!playback)
+ if(warm&&!hi){
+    stage.wardrobe.load(boy).catch(()=>{})
+    if(!matchMedia('(pointer:coarse)').matches)stage.wardrobe.load(!boy).catch(()=>{})
+ }
  const group=building?await building:generate()
  if(!hi){report(87,'引入天光');await step()}
  tex.weather=await sky
  const clear=await ready
- const scene=studio(canvas,group,hi&&!playback,tex,gl)
- if(warm)scene.wardrobe.load(boy).catch(()=>{})
+ const scene=studio(canvas,group,hi&&!playback,tex,gl,stage)
+ if(warm&&hi)scene.wardrobe.load(boy).catch(()=>{})
  if(!hi){report(94,'点亮云海');await step()}
  if(hi){
    const info=group.children.map(o=>({name:o.name,faces:o.geometry.index.count/3}))
