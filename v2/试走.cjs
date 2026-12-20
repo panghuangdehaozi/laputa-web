@@ -149,6 +149,29 @@ async function motion(browser){
       check(!w.rest&&!w.poseAt&&start.distanceTo(w.at)<.001&&w.measure.y>.581,'Seat release '+i)
       data.rests++
    }
+   // When the camera is below the arch at the east stairs, a ray down
+   // from above the player can also find the top of the lintel. It is a
+   // separate floor and must not lift the camera through the stone.
+   data.gate=[]
+   for(const boy of [false,true])for(const back of [false,true]){
+      const a=118.312*Math.PI/180,r=back?47.497:45.706
+      const w=await R.enter(boy,39,3,[r*Math.sin(a),r*Math.cos(a),118.312+(back?180:0),back?12.672:12.48,3.23,.497])
+      const focus=w.at.clone(),eye=w.at.clone()
+      let pitch=null,peak=0,seen=0
+      for(let n=0;n<760;n++){
+         const q=pose(w,{y:1,run:true}),az=q.az*Math.PI/180,el=q.el*Math.PI/180
+         if(pitch!==null)peak=Math.max(peak,Math.abs(q.el-pitch))
+         pitch=q.el
+         focus.fromArray(q.focus)
+         eye.set(Math.sin(az)*Math.cos(el),Math.sin(el),Math.cos(az)*Math.cos(el)).multiplyScalar(q.distance).add(focus)
+         if(R.ground.sight(focus,eye,.001)<q.distance-.002)seen++
+         const radius=Math.hypot(w.at.x,w.at.z)
+         if(back?radius<45.706:radius>47.527)break
+         check(n<759,'Stuck below east lintel')
+      }
+      data.gate.push([boy,back,+peak.toFixed(3),seen])
+      check(peak<1.7&&!seen,'Camera behind arch '+JSON.stringify(data.gate))
+   }
    // Reach the lookout from the street, without a scripted path. Sweep the
    // full orbit, including the side where the brass anemometer stands.
    data.lookout=[];data.greetings=[]

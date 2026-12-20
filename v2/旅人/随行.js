@@ -257,7 +257,22 @@ export function routesIn(root,wardrobe){
        const inc=max(.068,min(.206,focus.y-at.y+.079))
        const sample=(r,q,slack)=>{
           const a=focus.x+x*r+z*q,b=focus.z+z*r-x*q
-          const y=nav.probe(a,b,at.y,inc,.121)
+          // A vaulted passage has two decks over the same XZ. Follow the
+          // steps from the feet towards the eye; an isolated lintel is not
+          // a sudden change of floor and must never push the eye above it.
+          const under=w.leap?.base?.y??at.y
+          let y=nav.probe(a,b,under,inc,.121)
+          if(y>under+.058){
+             const hops=Math.max(2,Math.ceil(Math.hypot(a-at.x,b-at.z)/.091))
+             let tread=under
+             for(let j=1;j<=hops;j++){
+                const t=j/hops
+                const h=nav.probe(at.x+t*(a-at.x),at.z+t*(b-at.z),tread,.064,.103)
+                if(!Number.isFinite(h)){tread=-Infinity;break}
+                tread=h
+             }
+             y=min(y,tread)
+          }
           bottom=max(bottom,y-slack)
        }
        sample(d,0,0)
