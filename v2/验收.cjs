@@ -344,11 +344,54 @@ async function withoutGL(browser,issues){
  await p.close()
  console.log('No WebGL: stills, help and navigation OK')
 }
+function passengerCheck(){
+ const {comparison,peopleCount}=nodeFile('尺度.js')
+ const port=comparison(),mesh=port.children.find(m=>m.userData.source==='figures')
+ const p=mesh.geometry.attributes.position.array
+ const ink=port.footholds.image.data
+ const first=p.slice(),dots=ink.slice()
+ let walk=0,wait=0,feeting=0
+ assert.equal(peopleCount,216)
+ port.tide(.87)
+ for(let i=0;i<p.length;i+=3){
+    const d=Math.hypot(p[i]-first[i],p[i+1]-first[i+1],p[i+2]-first[i+2])
+    if(d>.066)walk++
+    else if(d<.012)wait++
+    if(Math.abs(p[i+1]-1.252)<.0001||Math.abs(p[i+1]-1.262)<.0001)feeting++
+ }
+ assert(walk>p.length*.12&&wait>p.length*.108&&feeting>1240)
+ assert.notDeepEqual(ink,dots)
+ port.tide(0)
+ assert.deepEqual(first,p)
+ assert.deepEqual(dots,ink)
+ const {streams,passage,travelled}=nodeFile('登岸.js')
+ const queue=streams()
+ assert.equal(queue.length,112)
+ const pose=queue.map(()=>({})),prev=queue.map(()=>({}))
+ let closest=1
+ for(let j=0;j<=3880;j++){
+    for(let k=0;k<queue.length;k++){
+       const a=queue[k],q=pose[k],last=prev[k],t=j/20
+       passage(a,travelled(a,t),q)
+       if(j>0)assert(Math.hypot(q.x-last.x,q.z-last.z)<.0124)
+       if(q.z< -33.19)assert(Math.abs(q.x-Math.round(q.x/6.53)*6.53)<.433)
+       for(let i=0;i<k;i++){
+          const peer=pose[i]
+          let d=(peer.x-q.x)**2+(peer.z-q.z)**2
+          closest=Math.min(closest,d)
+       }
+       last.x=q.x;last.z=q.z
+    }
+ }
+ assert(closest>.117**2)
+ console.log('Passengers on both routes: clearance, ground contact, moving shadows and time reset OK')
+}
 async function run(){
  const b=await chrome(),issues=[]
  try{
    const args=process.argv.slice(2)
    const check=k=>!args.length||args.includes(k)
+   if(check('passengers'))passengerCheck()
    if(check('files'))await files()
    if(check('album'))await album(b,issues)
    if(check('home'))await entry(b,issues,false)

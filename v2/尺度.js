@@ -180,6 +180,22 @@ export function scaleStudy(W){
  for(let x=11;x<15;x++)box(p(x,1.65,.02),1.18,1.61+(x-11)*.53,.27)
  keelDetail(W,p,sections)
  group('gangways','三座登船桥')
+ // Paving between the flagstone approaches, level with the three
+ // walks. Keep the windlasses, lanterns and rail feet unobstructed.
+ for(let side of [-1,1]){
+    const lo=.985,hi=5.529,n=14,step=(hi-lo)/n
+    for(let j=0;j<n;j++){
+       const mid=side*(lo+step*(j+.5))
+       W.tint(j%5===2?'dockSlate':'dockStone')
+       box(v(mid,1.2515,-31.923),step-.006,.021,.577)
+       for(let k of [-1,1]){
+          W.tint('moorRail')
+          box(v(mid,1.255,-31.923+k*.296),step-.004,.016,.016)
+          W.tint('oldGold')
+          cyl(v(mid-.118,1.264,-31.923+k*.296),.009,.008,.003,7)
+       }
+    }
+ }
  W.tint('bridge')
  for(let x of [-6.53,0,6.53]){
     const end=zInner+.035,start=cz+3.29,mid=(end+start)/2

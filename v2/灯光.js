@@ -479,6 +479,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c)){
    if(anchorStudy){
      anchorStudy.visible=withScale
      const dy=state.shipY||0
+     if(env.uStudyOn.value)anchorStudy.tide(env.uTime.value)
      for(const m of anchorStudy.children){
         const ship=m.userData.source==='ship'
         m.visible=ship||(!state.traveller&&Math.abs(dy)<.0001)

@@ -1,7 +1,7 @@
 // Small figures are a removable ruler, independent of the building.
-// Units for the pattern are centimetres. Soles and cap always land on
-// y=0 and y=170 so a distant person and a nearby one stay comparable.
-import {DataTexture,RedFormat,LinearFilter,LinearMipmapLinearFilter} from 'three'
+// The standing pattern uses centimetres. Its crown is 170 cm above the sole.
+import {streams,offRoute,embark} from './登岸.js'
+import {DataTexture,RedFormat,LinearFilter} from 'three'
 import {colored} from './彩绘.js'
 import {v,TAU,rng,cos,sin} from './造型.js'
 import {berth} from './下城.js'
@@ -13,31 +13,32 @@ function tint(k){
  if(!colors.has(k))colors.set(k,[k>>16&255,k>>8&255,k&255].map(n=>(n/255)**2.2))
  return colors.get(k)
 }
-// Three narrow strips under the bridge approaches, allocated only with
-// the removable scale model. World coordinates keep shadows on the boards
-// or apron without floating discs or polygon offset against the stone.
+// Keep the contact wash in deck coordinates, with a permanent layer
+// for waiting passengers and a second one for every moving foot.
 function footprintSheet(){
- const width=512*3,height=896,ink=new Uint8Array(width*height)
- function drop(x,z,w,d,a,power){
-    const lane=Math.round(x/6.53)
-    const u=(lane+1)*512+256+(x-6.53*lane)*200
-    const v=(z+35.22)*200
-    const c=cos(a),s=sin(a),r=Math.ceil(Math.max(w,d)*3.)
+ const width=2048,height=576,scale=128
+ const ink=new Uint8Array(width*height)
+ const fixed=ink.slice()
+ const table=new Uint8Array(1024)
+ for(let i=0;i<table.length;i++)table[i]=Math.round(255*Math.exp(-i/128))
+ function drop(x,z,w,d,c,s,power){
+    const u=(x+8)*scale,v=(z+35.42)*scale,r=Math.ceil(Math.max(w,d)*2.5)
+    const x0=Math.max(0,Math.floor(u-r)),x1=Math.min(width,u+r)
     for(let y=Math.max(0,Math.floor(v-r));y<Math.min(height,v+r);y++){
-       for(let i=Math.max(0,Math.floor(u-r));i<Math.min(width,u+r);i++){
-          const X=i+.5-u,Z=y+.5-v
+       const Z=y+.5-v
+       for(let i=x0;i<x1;i++){
+          const X=i+.5-u
           const dx=(X*c-Z*s)/w,dz=(Z*c+X*s)/d
-          const dark=power*Math.exp(-(dx*dx+dz*dz))
-          const h=y*width+i
+          const l=Math.floor((dx*dx+dz*dz)*128)
+          if(l>1023)continue
+          const dark=power*table[l]/255,h=y*width+i
           ink[h]=Math.round(ink[h]+(255-ink[h])*dark)
        }
     }
  }
- return {drop,texture(){
-    const t=new DataTexture(ink,width,height,RedFormat)
-    t.generateMipmaps=true;t.minFilter=LinearMipmapLinearFilter;t.magFilter=LinearFilter
-    t.needsUpdate=true;return t
- }}
+ const texture=new DataTexture(ink,width,height,RedFormat)
+ texture.generateMipmaps=false;texture.minFilter=LinearFilter;texture.magFilter=LinearFilter
+ return {drop,texture,freeze(){fixed.set(ink)},begin(){ink.set(fixed)},finish(){texture.needsUpdate=true}}
 }
 export function harbourCrew(root){
  const shadow=footprintSheet()
@@ -46,12 +47,13 @@ export function harbourCrew(root){
  const queue=rng(16227),rnd=rng(207),pose=rng(75148),form=rng(782951)
  const pick=a=>a[form(0,a.length)|0]
  let personCount=0
- function person(x,z,f,steer){
-   const gait=form(),travelling=gait<.73
+ const rows=[],idle=rng(17371)
+ function person(x,z,f,steer,path=null,talking=false){
+   const gait=form(),travelling=!!path
    const turnBack=!travelling&&gait>.868
-   const yaw=steer+(travelling?pose(-.394,.367):pose(-1.096,1.196))+(turnBack?2.82:0)
-   const stride=(travelling?form(12,31):form(1,9))*(rnd()<.5?-1:1)
-   const turn=form(-.67,.841)
+   const yaw=path?0:talking?steer+pose(-.288,.289):steer+(travelling?pose(-.394,.367):pose(-1.096,1.196))+(turnBack?2.82:0)
+   const stride=path?0:form(1,10)*(rnd()<.5?-1:1)
+   const turn=talking?form(-.238,.237):form(-.67,.841)
    const delta=form(-3.4,3.4),tilt=form(1.5,5.1)+(travelling?2.1:0)
    const variant=form()*10|0,worker=variant===3||variant===7
    const lady=variant===4||variant===8||variant===9
@@ -63,7 +65,8 @@ export function harbourCrew(root){
    const boots=pick(leather),belt=pick(leather)
    const shade=worker?0x546576:variant===1?0xc79967:variant===0?sock:jacket
    const brass=0xc89252,cap=variant<4||variant===6||variant===7
-   const at=(u,y,w)=>v(x+(u*cos(yaw)+w*sin(yaw))*.001,f+y*.001,z+(w*cos(yaw)-u*sin(yaw))*.001)
+   const at=(u,y,w)=>v(u*.001,y*.001,w*.001)
+   const bound=[],mark=()=>bound.push(B.get(id).ps.length)
    personCount++
    // A smooth radial section through each layer. Colour changes only at
    // sewn seams. Hem, toe and hat overhangs all have their own profiles.
@@ -78,7 +81,7 @@ export function harbourCrew(root){
          const a=TAU*j/n,dx=sin(a),dz=cos(a)
          const tr=dx*w*ca+dz*d*sa,fd=dz*d*ca-dx*w*sa
          const pt=at(x0+tr,y0,z0+fd)
-         const normal=v(sin(yaw+ang+a),slope,cos(yaw+ang+a))
+         const normal=v(sin(ang+a),slope,cos(ang+a))
          const val=(.739+.31*i/(rows.length-1))*(.962+.048*cos(a+.6))
          B.vert(id,pt,normal,[hue[0]*val,hue[1]*val,hue[2]*val])
        }
@@ -112,23 +115,27 @@ export function harbourCrew(root){
       }
    }
    const bead=(ink,x,y,z,r,h=r,d=r,n=6)=>shell(n,ink,[[x,y-h,z,.39*r,.38*d],[x,y,z,r,d],[x,y+h,z,.38*r,.37*d]])
-   const style=travelling?pick([0,0,1,1,2,3,4,6]):pick([0,2,4,5,7,8,9])
+   const style=travelling?pick([0,0,1,1,2,3,4,6]):talking?pick([0,1,4,7,8,9]):pick([0,2,3,4,5,5,6,9])
    // A box against the chest, a heavy case at one side, rolled charts,
    // a hand at the brow, friends in conversation, or loose arms in motion.
    const handed=pose()<.5?-1:1
    const w=form(.885,1.114)*(lady?.901:1)
    const load=style===2?sock:jacket
-   shadow.drop(x+.005,z-.002,7.6,8.9,yaw,.304)
+   if(!path)shadow.drop(x+.005,z-.002,5.36,6.4,cos(yaw),sin(yaw),.304)
    for(let k of [-1,1]){
+      mark()
       const heel=stride*k,tx=k*form(travelling?7.3:9.1,travelling?10.2:13.5),toe=form(.067,.231)*k
       const raised=heel< -15?Math.min(6,-.36*(heel+15)):0
       const knee=heel*.442+3.5+.75*raised
-      const foot=at(tx,0,heel+3)
-      shadow.drop(foot.x,foot.z,1.9,3.85,yaw+toe,.71)
-      shadow.drop(foot.x,foot.z,3.2,4.8,yaw+toe,.283)
+      if(!path){
+         const X=x+.001*(tx*cos(yaw)+(heel+3)*sin(yaw))
+         const Z=z+.001*((heel+3)*cos(yaw)-tx*sin(yaw))
+         shadow.drop(X,Z,1.67,3.02,cos(yaw+toe),sin(yaw+toe),.785)
+      }
       shell(7,boots,[[tx,0,heel+4,6.4,13.28],[tx,4,heel+4,6.81,14.1],[tx,9,heel+1,5.41,9],[tx,13,heel,5.2,6.6]],toe)
       shell(7,sock,[[tx,12,heel,7.2,7.38],[tx,16,heel,8,8.54],[k*9,42,knee,6.87,7.4],[k*9,49,knee,7.871,8.306],[k*9.24,71,1,10.8*w,11.4],[k*8.8,86,0,10.11*w,9.6]])
       if(worker||coat)shell(6,boots,[[tx,10,heel,7.33,8.401],[tx,15,heel,8.63,9.21],[tx,26,heel*.8+2.27,9.01,10.057],[tx,28,heel*.755+2.37,8.613,9.041]])
+      mark()
       const dx=(k*22+delta)*w,ex=(k*25+.71*delta)*w,walk=-k*stride
       const shoulder=[dx,125,tilt+walk*.108]
       let elbow=[ex,104,tilt-.96+walk*.451],hand=[ex+k*.37,79+Math.abs(walk)*.31,tilt+walk*.819+7]
@@ -152,6 +159,7 @@ export function harbourCrew(root){
       rod(worker?jacket:lining,cuff,end,5.45,5.47,6)
       rod(skin,end,hand,3.14,3.94,6);bead(skin,...hand,3.933,4.46,4.24)
    }
+   mark()
    const hem=coat?form(49,64):form(72,80),side=delta*.82
    shell(10,load,[[0,hem,-.08*tilt,(coat?27:21)*w,coat?24:15.7],[0,hem+2,0,(coat?27:22)*w,coat?24.5:16.2],[.4,92,1,17.61*w,12.6],[side,113,tilt*.68,20*w,15.48],[side,127,tilt,23.3*w,14.6],[delta,134,tilt,14.7,10.1]])
    shell(9,belt,[[.1,89,1,19.81*w,14.27],[.1,94,1,19.64*w,14.21]])
@@ -163,6 +171,20 @@ export function harbourCrew(root){
    }else{
       for(let k of [-1,1])rod(bag,[k*14,101,11+tilt*.61],[k*12+side,132,10+tilt],2.06,2.11,5)
    }
+   // Match pairs without lining everyone up at the rails. Coats are
+   // long on deck, cropped on the riggers. A few scarves break the ochre.
+   if(!worker&&(variant===1||variant===4||variant===8)){
+      const color=variant===4?0x9c2846:variant===1?0xaf4433:0x397875
+      shell(10,color,[[delta,129,tilt,15.8,12.82],[delta,134,tilt,15.19,12.23],[delta,137,tilt,10.6,10.9]])
+      rod(color,[delta-4.4,133,tilt+8.1],[delta+6.17,118,tilt+14.83],3.18,1.03,6)
+   }else if(!worker&&variant%2===0){
+      for(let k of [-1,1])rod(lining,[k*10+delta,132,tilt+9.5],[side+2.1*k,118,tilt+15.2],3.47,1.042,5)
+   }
+   if(coat){
+      shell(10,belt,[[0,hem+.5,0,27.28*w,24.83],[0,hem+1.972,0,27.39*w,24.89]])
+      rod(lining,[side,126,tilt+14.6],[.68,94,15.59],.782,.634,4)
+   }
+   mark()
    const hx=delta+.43*turn,hz=tilt+2.74,hy=turn
    const face=(u,t,d)=>[hx+u*cos(hy)+d*sin(hy),t,hz-u*sin(hy)+d*cos(hy)]
    shell(10,skin,[...[[139,4,5.37,6.78],[144,2.4,8.28,9.53],[151,1.1,9.37,10.69],[160,.2,9.43,9.62]].map(([y,d,r,b])=>[...face(0,y,d),r,b])],hy)
@@ -195,9 +217,12 @@ export function harbourCrew(root){
          bead(lining,...face(6,125,-15),3.552,2.269,3.811)
       }else if(variant===8)bead(hair,...face(0,142,-8.47),11.063,12.69,7.438)
    }
+   mark()
    if(style===2){
       const box=0xb37646
       shell(4,box,[[0,91,tilt+21,23,17],[0,113,tilt+21,23,17]],.764)
+      for(let s of [-1,1])rod(0xe4bb7e,[13*s,92,tilt+34.71],[13*s,111,tilt+34.71],1.589,1.446)
+      rod(0xeabe81,[-12.873,92,tilt+34.79],[12.873,111,tilt+34.79],1.397,1.383)
       for(let y of [92,110])shell(4,belt,[[0,y,tilt+21,23.86,17.91],[0,y+2,tilt+21,23.97,17.86]],.764)
    }else if(style===1){
       const a=handed*33
@@ -216,40 +241,59 @@ export function harbourCrew(root){
       shell(5,belt,[[-12.,87,10.91,2.147,2.77],[delta,108,16.71+tilt*.47,2.782,3.13],[delta+14.,129,tilt+9.22,2.74,2.91],[delta+15,132,tilt+3.77,2.37,2.79]])
       if(size===1&&form()>.28)rod(lining,[x0-15,127,tilt-19],[x0+15,127,tilt-19],6.11,6.11,7)
    }
+   mark()
+   rows.push({x,z,y:f,path,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
  }
- // Small groups spread out between the boarding bridge and the apron.
+ // The outbound and returning passengers share a hatch. Wait for a
+ // friend in the spaces to either side, never on the moving line.
+ const clear=offRoute()
  for(let j of [-1,0,1]){
-    const planted=[]
-    const bridge=[37,32,39][j+1]
-    for(let n=0;n<72;n++){
-       const gangway=n<bridge
+    const planted=[],count=j===0?26:39,bridge=j===0?0:16
+    for(let n=0;n<count;n++){
        let x,z,turn,free=false
-       for(let pass=0;pass<480;pass++){
-          z=gangway?queue(-34.879,zInner-.071):queue(zInner+.095,-31.492+.291*Math.abs(j))
+       const gangway=n<bridge
+       for(let pass=0;pass<600;pass++){
+          z=gangway?queue(-34.949,zInner-.079):queue(zInner+.107,-31.461+.213*Math.abs(j))
           const curve=sin((z+34.9)*3.57+1.63*j)
-          let lane=(z<zInner?1:Math.min(-z/32,1))*j*6.53
-          const width=gangway?.375:Math.min(.753,.506+.274*(z-zInner))
-          const leader=planted[n-1]
-          const friends=n%4!==0&&n!==bridge&&pass<8
-          x=lane+queue(-width,width)+curve*(gangway?.073:.111)
-          if(friends){
-             const phase=queue(0,TAU),dist=queue(.139,.258)
-             x=leader.x+sin(phase)*dist;z=leader.z+cos(phase)*dist
-             if(gangway&&(z>zInner-.054||z< -34.889)||!gangway&&(z<zInner+.083||z> -31.489+.293*Math.abs(j)))continue
+          const lane=j*6.53*Math.min(-z/32,1)
+          const s=n%2===0?-1:1
+          x=gangway?lane+s*queue(.317,.462):
+             lane+queue(-.717,.716)
+          if(n>0&&n!==bridge&&n%3!==0&&pass<34){
+             const lead=planted[n-1]
+             const b=queue(.041,TAU),d=queue(.156,.219)
+             const x0=lead.x+sin(b)*d,z0=lead.z+cos(b)*d
+             const far=gangway?.476:.718
+             if(Math.abs(x0-lane)>far||z0<(gangway?-34.933:zInner+.112)||z0>(gangway?zInner-.084:-31.49+.192*Math.abs(j)))continue
+             x=x0;z=z0
           }
-          lane=(z<zInner?1:Math.min(-z/32,1))*j*6.53
-          if(Math.abs(x-lane)>(gangway?.444:z< -32.786?.58:.766))continue
-          if(gangway&&pass<49&&Math.abs(z-(-33.861+j*.377))<.108)continue
-          if(planted.some(q=>Math.hypot(q.x-x,q.z-z)<(pass<190?.141:.124)))continue
-          turn=gangway?curve*.223:-j*.206+curve*.376
+          if(!clear(x,z)||planted.some(q=>Math.hypot(q.x-x,q.z-z)<(pass<120?.153:.126)))continue
+          if(!gangway){
+             if(z< -32.74&&Math.abs(x-lane)>.526)continue
+             if(Math.hypot(Math.abs(x-lane)-.763,z+32.254)<.175)continue
+          }
+          turn=gangway?-s*.832+curve*.382:-j*.206+curve*.683
           free=true;break
        }
-       if(!free)throw Error('Passenger spacing')
-       planted.push({x,z})
-       person(x,z,z<zInner?floor+.002:floor+.012,turn)
+       if(!free)throw Error('Passenger spacing '+[j,n])
+       planted.push({x,z,turn})
     }
+    for(let [i,p] of planted.entries()){
+       if(i!==bridge&&i%3&&i>0){
+          const q=planted[i-1]
+          const dx=q.x-p.x,dz=q.z-p.z
+          if(Math.hypot(dx,dz)<.272){
+             p.turn=Math.atan2(dx,dz);p.talking=true
+             if(!q.talking){q.turn=p.turn+Math.PI;q.talking=true}
+          }
+       }
+    }
+    for(const p of planted)person(p.x,p.z,p.z<zInner?floor+.002:floor+.012,p.turn,null,p.talking)
  }
+ for(const path of streams())person(0,0,0,0,path)
  B.commit(root)
- root.footholds=shadow.texture()
+ shadow.freeze()
+ root.footholds=shadow.texture
+ embark(root,rows,shadow)
  return personCount
 }

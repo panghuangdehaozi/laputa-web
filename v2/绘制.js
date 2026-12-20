@@ -1477,14 +1477,14 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       float spread=.321*lamp+.284*glass+.209*wet*(apron+splash);
       final+=amber*spread*(.71+.921*uHour)*(.78+.22*detail.r);
    }
-   if(uStudyOn>.5&&abs(p.y-1.256)<.045&&abs(p.z+32.98)<2.24&&abs(p.x)<7.81&&abs(uKind-14.)>.5){
-      float lane=floor(p.x/6.53+.5);
-      float x=(p.x-6.53*lane)/2.56;
-      if(abs(x)<.5){
-         vec2 chart=vec2((lane+1.5+x)/3.,(p.z+35.22)/4.48);
-         float under=texture2D(uStudyFeet,chart).r;
-         touch=max(touch,under*(.55+.45*max(.0,N.y)));
-      }
+   if(uStudyOn>.5&&abs(p.y-1.256)<.045&&abs(p.z+33.17)<2.25&&abs(p.x)<8.&&abs(uKind-14.)>.5){
+      vec2 chart=(p.xz+vec2(8.,35.42))/vec2(16.,4.5);
+      float under=texture2D(uStudyFeet,chart).r;
+      touch=max(touch,under*(.55+.45*max(.0,N.y)));
+   }
+   if(uKind>13.5&&uKind<14.5){
+      float daylight=smoothstep(-35.186,-34.976,p.z);
+      final=mix(final*vec3(.233,.284,.351),final,daylight);
    }
    return tintAir(final*max(.517,1.-touch),fog*uMist);
 }
