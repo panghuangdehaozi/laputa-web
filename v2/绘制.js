@@ -712,6 +712,12 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
       if(abs(uKind-9.)<.5)rimColor+=vec3(.361,.283,.173);
       final=final*(1.-.17*inward*roof)+light*(c*rimColor+.041);
       final+=under*vec3(.064,.093,.142)*(.55+.45*look)*smoothstep(39.,51.,r);
+      // The broad skirt masks the scattered bounce except at the lip
+      // of the well. Farther from it, read the braces as a single weight.
+      float eaves=under*(1.-.841*quay)*smoothstep(29.97,34.73,r);
+      float shadowBay=smoothstep(37.,46.,r)*(1.-smoothstep(48.7,50.53,r));
+      final*=1.-eaves*(.248+.199*shadowBay-.089*detail.r);
+      final+=vec3(.013,.022,.039)*eaves;
       // Warmer reflected light strikes the lip; cooler values recede to the
       // ceiling. Angle and parallax keep the top beam separate from the sill.
       vec3 gold=mix(vec3(1.,.881,.616),vec3(1.,.552,.273),uHour);

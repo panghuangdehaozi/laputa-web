@@ -5,7 +5,7 @@ import {polar,PI,TAU,D,rng,max,min,lerp,cos,sin,v} from './造型.js'
 // double lancet remains the principal motif. Changes mark the old sluices,
 // eastern garden, bridgehead, harbour galleries and defensive screens.
 const schedule={
- 20:{'-8':'springs','-6':'record','-2':'southWindow',4:'record',7:'daylight'},
+ 20:{'-8':'springs','-6':'record','-2':'southWindow',4:'record',7:'lantern'},
  18:{'-7':'highPair','-4':'springs','-1':'eye',2:'record',4:'daylight',7:'springs'},
  17:{'-6':'eye','-4':'doves','-2':'highPair',0:'daylight',3:'eye',7:'record'}
 }
@@ -13,6 +13,23 @@ export function bayDesign(n,j,defaultStyle){
  return schedule[n][j]||defaultStyle
 }
 export function stonePlan(kind,L,H){
+ // The north gallery was walled up in two campaigns. Keep the load-
+ // bearing infill on the outside of the port apron, clear of the ship lift.
+ if(kind==='infill'){
+    return {panels:[[-3.118,1.058,5.841,H-1.832,0,2,2],[2.97,.91,5.679,H-2.618,0,2,1]]}
+ }
+ if(kind==='drains'){
+    return {panels:[[-4.48,2.896,2.61,6.583,1,1,2],[-.67,1.301,4.398,9.793,0,1,3],[3.89,.876,4.19,9.386,0,1,2]]}
+ }
+ if(kind==='store'){
+    return {panels:[[.324,1.51,L*.712,H-2.527,0,2,2]]}
+ }
+ if(kind==='lantern'){
+    return [[-4.68,4.01,1.19,3.848,1,.111],[-.694,2.279,3.62,7.72,0,.201],[3.901,3.44,1.717,5.326,1,.162]]
+ }
+ if(kind==='sockets'){
+    return [[-4.622,2.416,1.808,4.496,1,.122],[-1.663,2.413,1.702,5.412,1,.137],[1.378,2.54,1.671,4.879,1,.122],[4.47,3.414,1.438,4.018,1,.15]]
+ }
  if(kind==='southWindow')return [[-3.593,1.026,5.421,8.474,0,.166],[1.328,1.032,3.091,9.942,1,.188],[4.532,2.193,2.058,6.873,1,.141]]
  if(kind==='daylight')return [[0,.974,L*.339,H*.817,0,.173],
     ...[-1,1].map(s=>[s*L*.312,1.982,L*.139,H*.537,1,.122])]
@@ -122,6 +139,32 @@ export function carving(W,r,a,span,Y,H,t,kind,j,n,plan){
             carvingEye(x,f+.824*h,-.312,.073*h,n===17?5:9)
          }
       }else{
+         if(kind==='infill'){
+            // Older springers and a small lancet below each pointed arch.
+            for(const hand of [-1,1]){
+               const u=x+w*.197*hand
+               frame(u,f+.068*h,w*.366,h*.647,1,-.392,.088,14,i===0&&hand===1)
+               set(u,f+.095*h,-.523,w*.37,.156,.486)
+            }
+            carvingEye(x,f+.827*h,-.342,i===0?.353:.289,6)
+         }
+         if(kind==='drains'){
+            const lights=(i===2?2:3)
+            for(let k=0;k<lights;k++){
+               const u=x+(k-.5*(lights-1))*w/(lights+1)
+               tint('slab')
+               set(u,f+.05,-.207,.269,.231,.88)
+               tint('patina')
+               set(u,f+.069,.169,.147,.139,.147)
+            }
+         }
+         if(kind==='store'){
+            for(let side of [-1,1]){
+               const u=x+side*w*.197
+               frame(u,f+.068*h,w*.366,h*.647,1,-.392,.071,17,side===1)
+               set(u,f+.161,-.53,w*.374,.193,.517)
+            }
+         }
          if(kind==='springs'){
              if(i===1){
                 set(x,f+h+.041,.084,.617,.494,.388)

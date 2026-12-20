@@ -157,9 +157,9 @@ export function fortress(W){
  belt('citadel','花园外墙',33.05,17,22.33,9.17,2.25,1.31,.104,
    {'-8':'cloister','-7':'single','-3':'terraceDoor','-1':'twins',1:'cloister',4:'single',5:'terraceDoor',6:'cloister',8:'single'})
  belt('middle','第二层环墙',40.32,18,10.81,12.69,2.53,1.54,-.032,
-   {'-9':'loggia','-8':'single','-6':'gate','-5':'twins','-3':'cloister',0:'loggia',1:'single',3:'gate',5:'cloister',6:'single',8:'loggia'})
+   {'-9':'eye','-8':'single','-6':'gate','-5':'twins','-3':'cloister',0:'loggia',1:'single',3:'gate',5:'cloister',6:'single',8:'doves'})
  belt('outerEast','下城外墙 · 东段',48.3,20,0,12.5,2.48,1.57,0,
-   {1:'twins',2:'gate',3:'chip',5:'cloister',6:'loggia',8:'twins',9:'harbour'})
+   {1:'twins',2:'gate',3:'chip',5:'sockets',6:'drains',8:'infill',9:'harbour'})
  belt('outerWest','下城外墙 · 西段',48.3,20,0,12.5,2.48,1.57,0,
-   {'-9':'twins','-7':'cloister','-5':'gate','-4':'loggia','-3':'scar','-2':'single','-1':'loggia'})
+   {'-9':'highPair','-7':'cloister','-5':'gate','-4':'loggia','-3':'scar','-1':'store'})
 }
