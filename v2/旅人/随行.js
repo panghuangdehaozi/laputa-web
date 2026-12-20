@@ -126,10 +126,15 @@ export function routesIn(root,wardrobe){
  function underCamera(chart,view){
     const [x,y,z]=view.eye
     const eye=V(x,y,z)
+    const station=x< -47.54&&abs(z-10.61)<2&&abs(y-(chart.berth?lift.lower:lift.upper))<2.29
     const reach=chart.berth?10.75:2.28
     const pick=(u,v,shore=false)=>{
        const h=chart.probe(u,v,y,0,reach)
        if(chart.berth&&(h<1.18||h>1.62||hypot(u,v)<31.38))return null
+       // The copper outriggers under the west elevator have a flat top
+       // but no walking surface beside them. Enter on the car or the
+       // station. A traveller may still jump onto a beam deliberately.
+       if(station&&h<(chart.berth?lift.lower:lift.upper)-.083)return null
        const p=support(chart,u,v,h)
        if(!p)return null
        const head=V(u,h+(shore?.188:.148),v)
@@ -141,12 +146,52 @@ export function routesIn(root,wardrobe){
        const a=view.viewA+PI+k*PI/5+j*.28
        hit=pick(x+.072*j*sin(a),z+.072*j*cos(a))
     }
+    if(!hit&&station){
+       const [u,b]=fromLift(x,z)
+       const pad=liftPoint(clamp(u,-.351,.351),0,clamp(b,-.239,.351))
+       const apron=liftPoint(clamp(u,-.363,.363),0,clamp(b,-2.19,-.861))
+       hit=pick(pad.x,pad.z)||pick(apron.x,apron.z)
+       if(!hit){
+          // Below a station lip the car itself can block the ray. The
+          // adjoining causeway is the closest entrance on that level.
+          const {x:u,z:v}=apron,t=chart.berth?lift.lower:lift.upper
+          const p=support(chart,u,v,chart.probe(u,v,t,.029,.05))
+          if(p)hit={p,az:view.viewA+PI,pitch:10,r:.398}
+       }
+    }
     // Directly over the open ship lift there is deliberately no floor.
     // Use a visible shore on this level instead of the distant garden.
     if(!hit&&chart.berth&&Math.abs(x)<harbour.length/2+.42&&
        z>harbour.zOuter-.42&&z<harbour.zInner+.42){
        const landing=nearestPlatform(eye,chart)
        if(landing)hit=pick(landing.spot.x,landing.spot.z,true)
+    }
+    // Over broken paving or an open slip, leave enough room for a
+    // first stride. Only choose a nearby, visible spot on this bank.
+    // Walking afterwards has no edge test and can go straight over.
+    if(hit&&chart.berth){
+       const dx=sin(hit.az),dz=cos(hit.az)
+       const room=({p})=>{
+          let h=p.y
+          for(let d=.041;d<=.206;d+=.041){
+             const u=p.x+d*dx,v=p.z+d*dz
+             if(chart.contact(u,h,v,.031))break
+             h=chart.land(u,v,h)
+             if(!Number.isFinite(h))return false
+          }
+          return true
+       }
+       if(!room(hit)){
+          const p=hit.p
+          search:for(let j=1;j<=4;j++)for(let k of [0,1,-1,2,-2]){
+             const a=hit.az+k*.586
+             const q=pick(p.x-j*.064*sin(a),p.z-j*.064*cos(a),true)
+             if(q&&abs(q.p.y-p.y)<.039&&room(q)){
+                hit=q
+                break search
+             }
+          }
+       }
     }
     return hit
  }

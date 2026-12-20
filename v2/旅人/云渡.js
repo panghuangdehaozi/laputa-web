@@ -26,10 +26,29 @@ export function carriage(ferry,enclosed){
       return from+up>=y&&from-down<=y?y:-Infinity
    }
    function contact(x,y,z,r=.033){
-      if(far(x,z)||abs(y-ferry.height)>.107)return null
-      const [u,b]=fromLift(x,z)
-      if(abs(b)>.532+r||abs(u)>.551+r)return null
-      const d=abs(u)
+      if(far(x,z))return null
+      const dy=y-ferry.height
+      if(dy<-.26||dy>.109)return null
+      const [u,b]=fromLift(x,z),d=abs(u)
+      // Interior rail normals point into the car. A glide approaching
+      // from the outside must be deflected out instead. Include the
+      // underside of the floor slab and leave its doorway open above.
+      if(!enclosed){
+         const slab=dy<-.035
+         const outside=d>.526||b>.489||b<-.46&&d>.243
+         if(slab||outside){
+            const width=slab?.5785:.545,front=slab?.519:.508
+            const rear=slab?.519:.463
+            const dx=d-width,dz=b>=0?b-front:-b-rear
+            if(dx>=r||dz>=r)return null
+            if(dx>0&&dz>0){
+               const n=hypot(dx,dz)
+               return n>=r?null:wall((u<0?-dx:dx)/n,(b<0?-dz:dz)/n,r-n)
+            }
+            return dx>dz?wall(u<0?-1:1,0,r-dx):wall(0,b<0?-1:1,r-dz)
+         }
+      }
+      if(abs(b)>.532+r||d>.551+r)return null
       const lip=.464-b,side=.489-d,back=b+.437
       let end=enclosed?back:Infinity
       if(!enclosed&&back<r){
