@@ -358,6 +358,43 @@ test('A slow approach cannot fall through bevels to the lower street under the h
     }
   }
 })
+test('Keyboard taps, held jumps and a standard gamepad take a single stride input per press',()=>{
+  const source=buildSync({entryPoints:[join(root,'v2/旅人/行走.js')],
+    bundle:true,write:false,format:'iife',globalName:'controls',platform:'browser'}).outputFiles[0].text
+  const keys={},widgets={}
+  const pad={mapping:'standard',connected:true,buttons:Array.from({length:14},()=>({pressed:false})),axes:[0,0,0,0]}
+  const env={navigator:{getGamepads:()=>[null,pad]},
+    document:{getElementById:id=>widgets[id]??={setAttribute(){},classList:{remove(){}},style:{}},addEventListener(){}},
+    window:{addEventListener:(event,fn)=>keys[event]=fn}}
+  runInNewContext(source,env)
+  let sample,swaps=0,steer
+  const input=env.controls.motionInput({resume(){},swap:()=>swaps++})
+  const poll=(blocked=false)=>{input.poll({step:(_,s)=>sample=s,orbit:(x,y)=>steer=[x,y]},1/60,blocked);return sample}
+  input.activate(true)
+  input.down({code:'Space'});keys.keyup({code:'Space'})
+  assert(poll().jumpTap&&!sample.jump)
+  assert(!poll().jumpTap)
+  input.down({code:'KeyW'});input.down({code:'ShiftLeft'})
+  input.down({code:'Space'})
+  assert(poll().jumpTap&&sample.jump&&sample.run&&sample.y===1)
+  input.down({code:'Space',repeat:true})
+  assert(!poll().jumpTap&&sample.jump)
+  keys.blur()
+  assert(!poll().jump&&sample.y===0&&!sample.run)
+  pad.axes=[.14,-1,.56,-.72]
+  pad.buttons[7].pressed=pad.buttons[0].pressed=true
+  assert(poll().run&&sample.y===1&&sample.x===0&&sample.jumpTap&&sample.jump)
+  assert(steer[0]<0&&steer[1]<0)
+  pad.buttons[2].pressed=true
+  assert(poll().jump&&!sample.jumpTap)
+  poll();assert.equal(swaps,1)
+  pad.connected=false
+  assert(!poll().jump&&!sample.run&&sample.y===0)
+  pad.connected=true
+  assert(poll().jumpTap)
+  assert.equal(swaps,2)
+  assert(!poll(true).jump&&!sample.run&&sample.y===0)
+})
 test('Pages contains V2 navigation, both original light maps, and the launch screen',()=>{
   assert.match(html,/id="go"/)
   const classic=readFileSync(join(root,'ui/index.html'),'utf8')

@@ -350,7 +350,7 @@ function tick(now){
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
        if(!hiking)shiftInAir(dt)
-       if(hiking){controls.poll(model.travel,dt);ears.advance(model.travel);map.record(model.travel.hero);area()}
+       if(hiking){controls.poll(model.travel,dt,web&&!guide.hidden);ears.advance(model.travel);map.record(model.travel.hero);area()}
        then=now
        draw(dt,null)
        if(web)web.tick(dt,elapsed,hiking,model.camera,nav)

@@ -85,28 +85,29 @@ export function motionInput(actions){
  window.addEventListener('blur',reset)
  document.addEventListener('visibilitychange',reset)
  const curve=v=>Math.sign(v)*clamp((Math.abs(v)-.153)/.814)
- function poll(R,dt){
+ function poll(R,dt,blockPad=false){
     let x=axisX+on('KeyD','ArrowRight')-on('KeyA','ArrowLeft')
     let y=axisY+on('KeyW','ArrowUp')-on('KeyS','ArrowDown')
     let rotate=on('KeyQ')-on('KeyE'),run=sprinting||!!on('ShiftLeft','ShiftRight')
     let padHeld=false
     // A connected standard pad may take over without a mode switch.
-    if(navigator.getGamepads)try{
-       const pad=Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')
-       if(pad){
-          const key=i=>!!pad.buttons[i]?.pressed
-          x+=curve(pad.axes[0]||0);y-=curve(pad.axes[1]||0)
-          run||=key(7)||key(10)
-          padHeld=key(0)
-          if(padHeld&&!buttonJump)push()
-          const buttons=Number(key(2))+2*Number(key(11))+4*Number(key(3))
-          if(buttons&1&&!(prev&1))actions.swap()
-          if(buttons&2&&!(prev&2))actions.center()
-          if(buttons&4&&!(prev&4))actions.ride?.()
-          prev=buttons
-          R.orbit(-2.77*dt*curve(pad.axes[2]||0),1.74*dt*curve(pad.axes[3]||0))
-       }
-    }catch{}
+    let pad
+    if(!blockPad&&navigator.getGamepads)try{
+       pad=Array.from(navigator.getGamepads()).find(p=>p?.connected&&p.mapping==='standard')
+    }catch{} // Gamepad access can be disabled by the embedding page.
+    if(pad){
+       const key=i=>!!pad.buttons[i]?.pressed
+       x+=curve(pad.axes[0]||0);y-=curve(pad.axes[1]||0)
+       run||=key(7)||key(10)
+       padHeld=key(0)
+       if(padHeld&&!buttonJump)push()
+       const buttons=Number(key(2))+2*Number(key(11))+4*Number(key(3))
+       if(buttons&1&&!(prev&1))actions.swap()
+       if(buttons&2&&!(prev&2))actions.center()
+       if(buttons&4&&!(prev&4))actions.ride?.()
+       prev=buttons
+       R.orbit(-2.77*dt*curve(pad.axes[2]||0),1.74*dt*curve(pad.axes[3]||0))
+    }else prev=0
     buttonJump=padHeld
     R.step(dt,{x,y,rotate,run,jump:held.has('Space')||pointer!==null||padHeld,jumpTap:tap})
     tap=false
