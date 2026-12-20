@@ -119,7 +119,7 @@ uniform float uKind;
 uniform float uTime;
 uniform float uHour;
 uniform vec4 uWalker;
-uniform float uScreen,uLeafVein;
+uniform float uScreen,uLeafVein,uCluster;
 uniform vec4 uSkim[4];
 uniform vec3 uLSole,uRSole;
 uniform sampler2D uStrideInk;
@@ -150,6 +150,10 @@ vec3 tintAir(vec3 col,float fog){
    return mix(col,mix(vec3(.43,.686,.85),vec3(.73,.54,.699),uHour),min(.76,fog));
 }
 vec3 washes(vec2 st){return texture2D(uWashes,st).rgb;}
+vec3 surfaceWash(vec3 p,vec3 normal){
+   vec3 w=normal*normal;
+   return washes(p.xy)*w.z+washes(p.yz+vec2(.117,.694))*w.x+washes(p.xz+vec2(.47,.831))*w.y;
+}
 vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
    vec3 p=vWorld;
    // A moving object that passes between the eye and the traveller is
@@ -205,8 +209,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
    if(uKind<3.5){
       float yC=r>45.?12.5:r>37.?23.5:31.5;
       float course=r>45.?p.y:(r>37.?p.y-10.81:p.y-22.33);
-      vec2 survey=vec2(a*max(r,3.)*.049,p.y*.141);
-      vec3 water=washes(survey*vec2(2.1,.133));
+      // The north and south walls share one continuous weather field.
+      vec2 survey=p.xz*vec2(.103,.094)+p.y*vec2(.013,.0164);
+      vec3 water=washes(survey);
       float spill=water.g*.48+water.r*.34+detail.g*.18;
       float ash=big.r*.32+.43*water.r+.25*detail.g;
       if(uKind<1.5){
@@ -282,6 +287,22 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
            c=mix(c,c*vec3(.869,.91,.923)+.083*(sand.z-.47),landing);
            c=mix(c,weeds,landing*turf*(.524+.36*sand.g));
          }
+          // A second, finer wash gathers only where water reaches a joint.
+          // It also gives the edge of the moss a dry-brush silhouette up close.
+          if(ht<5.7||r>46.){
+             vec3 flakes=surfaceWash(p*.599+vec3(.28,.272,.463),N);
+             vec3 veins=surfaceWash(p*vec3(.413,.257,.413),N);
+             float runoff=.436*spill+.341*veins.r+.223*flakes.g;
+             float crust=smoothstep(.501,.696,runoff+.207*(flakes.b-.447)+.126*moss);
+             float fleck=smoothstep(.513,.677,flakes.g+.27*(veins.b-.5));
+             float ridge=.407*flakes.r+.261*veins.r+.332*flakes.b;
+             float sunward=smoothstep(.421,.687,ridge+.098*max(s,0.));
+             vec3 leaf=mix(vec3(.165,.274,.121),vec3(.577,.659,.278),sunward);
+             float cover=smoothstep(.29,.757,.433*moss+.621*runoff+.285*crust+.107*fleck-.281);
+             c=mix(c,leaf,cover*(.137+.566*crust)*(.557+.487*fleck));
+             c*=.987+.067*(flakes.g-.321)+.088*(veins.b-.473);
+             c+=vec3(.051,.054,.024)*crust*fleck*sunward;
+          }
          ambient=mix(.84,1.,smoothstep(.0,2.7,course));
          if(p.y<1.1)ambient*=.86;
       }else if(uKind<2.5){
@@ -386,6 +407,22 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow){
      c*=.91+grit*.61;
      c=mix(c,vec3(.018,.263,.219),.30*(1.-h));
      c=mix(c,vec3(.592,.692,.209),.36*smoothstep(.48,.674,big.r)*h);
+     if(uCluster>.5&&p.y<39.&&uNoPaint<.5){
+        vec3 b=p*vec3(.536,.68,.536)+.034*(detail-.488);
+        vec3 w=N*N;
+        vec3 bloom=texture2D(uFan,b.xy).rgb*w.z+texture2D(uFan,b.zy+.657).rgb*w.x
+                  +texture2D(uFan,b.xz+.196).rgb*w.y;
+        vec3 joint=surfaceWash(p*1.031,N);
+        float leaf=smoothstep(.319,.731,bloom.r*.837+.163*joint.b);
+        float shade=smoothstep(.371,.624,.51*joint.r+.31*bloom.g+.18*joint.b);
+        float tips=smoothstep(.457,.738,.769*bloom.b+.231*joint.g);
+        float group=smoothstep(.309,.681,tips*.219+leaf*.416+shade*.365);
+        vec3 green=mix(vec3(.029,.169,.147),vec3(.381,.539,.141),group);
+        green=mix(green,vec3(.589,.783,.22),tips*leaf*.713);
+        c=mix(c,green,.597);
+        c*=.762+.291*shade+.147*leaf;
+        c+=vec3(.145,.182,.039)*tips*shade*(.513+max(0.,s));
+     }
      if(p.y>39.)c*=vec3(.85,.98,1.06)*mix(.73,1.04,h);
      translucency=.13;
    }else if(uKind<6.5){
@@ -1357,6 +1394,35 @@ export function painter(root,TEX,env){
    const fill=new T.DataTexture(new Uint8Array([255,255,255,255]),1,1)
    fill.needsUpdate=true;TEX.white=fill
  }
+ // Stamp the limestone in world space. A slow bend follows the strata,
+ // while the short wash softens repeated chips without blurring mortar.
+ const limestone=`
+ #ifdef USE_MAP
+   vec4 paint;
+   if(abs(uKind-1.)<.5&&uNoPaint<.5){
+      vec3 stone=vWorld;
+      vec2 q=vec2(stone.x-.61*stone.z+.236*stone.y,stone.y+.473*stone.z+.233*stone.x);
+      vec2 walk=stone.zx*.106+stone.yy*vec2(.017,-.043);
+      vec3 beds=washes(walk);
+      vec3 pigment=washes(q*.158+vec2(.28,.581));
+      vec2 shift=vec2(.043,.017)*(beds.rg-.5)+vec2(.007,.005)*(pigment.rr-.5);
+      vec2 uv=vMapUv+shift;
+      vec4 color=texture2D(map,uv);
+      vec3 second=texture2D(map,uv*vec2(-1.,1.)+vec2(.268,-.019)).rgb;
+      float patching=smoothstep(.408,.704,.54*beds.g+.316*pigment.r+.144*pigment.b);
+      float mask=.142*smoothstep(.436,.666,beds.r+.093*(pigment.g-.49));
+      vec3 fill=mix(color.rgb,second,mask);
+      float frost=smoothstep(.53,.71,.433*pigment.g+.39*beds.r+.177*pigment.b);
+      vec3 ground=mix(vec3(1.064,.994,.955),vec3(.794,.869,.901),patching);
+      float edge=1.-smoothstep(.154,.313,color.g);
+      float flake=smoothstep(.591,.698,.619*pigment.b+.381*beds.b);
+      ground=mix(ground,vec3(.644,.871,.517),frost*edge*.742);
+      fill=fill*ground*(.945+.133*patching+.146*(pigment.b-.533));
+      paint=vec4(fill+vec3(.067,.073,.044)*flake*frost,color.a);
+   }else paint=texture2D(map,vMapUv);
+   diffuseColor*=paint;
+ #endif
+ `
  const mats=new Set(),foreground=new Map()
  const block={sentinel:1,flapter:2,flowerbeds:3}
  for(const mesh of root.children){
@@ -1376,7 +1442,7 @@ export function painter(root,TEX,env){
    mat.map=TEX[id]??TEX.white
    if(!mat.transparent)mat.blending=T.NoBlending
    mat.onBeforeCompile=shader=>{
-     Object.assign(shader.uniforms,env,{uScreen:{value:kind},uLeafVein:{value:mat.name==='frond'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
+     Object.assign(shader.uniforms,env,{uScreen:{value:kind},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
      shader.vertexShader='attribute vec2 school;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        if(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5||abs(uKind-28.)<.5){
@@ -1469,6 +1535,7 @@ export function painter(root,TEX,env){
        vWorld=(modelMatrix*vec4(anchor,1.)).xyz;`)
      const pigment=mat.alphaTest>0?fragment.replace('uniform float uKind;','const float uKind=11.;'):fragment
      shader.fragmentShader=shader.fragmentShader
+       .replace('#include <map_fragment>',limestone)
        .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
        .replace('void main() {',pigment+'\nvoid main() {')
        .replace(/#include <lights_lambert_fragment>[\s\S]*?#include <opaque_fragment>/,'vec3 outgoingLight=toPaint(diffuseColor.rgb,normal,uSun,getShadowMask());\nif(abs(uKind-7.)<.5&&uNoPaint<.5){float slope=abs(dot(normal,normalize(vViewPosition)));diffuseColor.a=.219+.67*pow(1.-slope,1.08);}\nif(abs(uKind-7.)>.5&&(uKind<34.5||uKind>36.5))diffuseColor.a=1.;\n#include <opaque_fragment>')

@@ -303,39 +303,52 @@ function bed(root){
        B.ii.push(l,e,l+1,l+1,e,l+2)
     }
  }
+ const pinna=[[0,0,0,.592],[.314,-.064,.009,.747],[.513,0,.039,1.074],
+    [.388,.072,.007,.825],[.651,-.059,.002,.899],[.724,.055,-.014,.978],[1,0,-.039,1.233]]
  function frond(owner,p,n,length,az,light,hue){
     if((owner==='chosenBeds'&&p.x>7&&p.x<11&&p.z>16.73&&p.z<19.2)||(owner==='wildBark'||owner==='roots')&&p.y<34.12&&length>.035||owner==='windowBox'||owner==='neighbourhood')
        return fern(owner,p,n,length,az,light,hue)
     const B=chunk(owner,'frond')
-    const h=polar(.71,az,.21)
-    const dir=h.addScaledVector(n,.84).normalize()
+    const dir=polar(.71,az,.21).addScaledVector(n,.84).normalize()
     const side=UP.clone().cross(dir).normalize()
     const normal=dir.clone().cross(side).normalize().lerp(n,.49).normalize()
+    const seed=p.x*23.78-p.z*43.55+p.y*29.67+az*.69
+    const curve=sin(seed),twist=cos(seed*.789)
     tone.setHex(hue)
-    let axial=-1
-    for(let j=0;j<4;j++){
-       const t=j*.238
-       const core=p.clone().addScaledVector(dir,length*(t-.069)).addScaledVector(UP,length*(.19*sin(t*2.66)-.036))
-       const u=B.p.length/3
-       for(let d of [-1,1]){
-          let q=core.clone().addScaledVector(side,d*(.026-.022*t)*length)
-          B.p.push(q.x,q.y,q.z);B.n.push(normal.x,normal.y,normal.z)
-          B.c.push(tone.r*177,tone.g*177,tone.b*177);B.uv.push(0,0)
-       }
-       if(axial>=0)B.ii.push(axial,axial+1,u,axial+1,u+1,u)
-       axial=u
+    const vertex=(q,nn,u,t,g)=>{
+       B.p.push(q.x,q.y,q.z);B.n.push(nn.x,nn.y,nn.z)
+       const l=g*light
+       B.c.push(255*clamp(tone.r*l),255*clamp(tone.g*l),255*clamp(tone.b*l))
+       B.uv.push(u,3.+t)
+    }
+    const rows=length<.146||owner==='canopy'||owner==='evergreen'?3:4
+    let prev=-1
+    for(let j=0;j<=rows;j++){
+       const t=j*.977/rows
+       const core=p.clone().addScaledVector(dir,length*(t-.047))
+          .addScaledVector(UP,length*((.133+.063*curve)*sin(t*3.063)-.136*t*t-.018))
+          .addScaledVector(side,length*t*t*.131*twist)
+       const base=B.p.length/3
+       const stem=.013-.009*t
+       for(const sign of [-1,1])vertex(core.clone().addScaledVector(side,sign*stem*length),normal,.23,0,.573+.291*t)
+       if(prev>=0)B.ii.push(prev,prev+1,base,base,prev+1,base+1)
+       prev=base
+       if(j===rows)break
        for(const sign of [-1,1]){
-          const i=B.p.length/3,w=length*(1-.71*t)
-          const tooth=side.clone().multiplyScalar(sign*.268*w).addScaledVector(dir,w*(.157+.174*t)).addScaledVector(UP,.103*w)
-          const lip=normal.clone().cross(tooth).normalize()
-          for(const [u,f,tip,b] of [[0,0,0,.66],[.5,-.079,0,.87],[.541,0,.056,.988],[.515,.077,0,.861],[1,0,-.026,1.17]]){
-            const pt=core.clone().addScaledVector(tooth,u).addScaledVector(lip,f*w).addScaledVector(UP,tip*w)
-            const nn=normal.clone().addScaledVector(lip,f*3.).normalize()
-            B.p.push(pt.x,pt.y,pt.z);B.n.push(nn.x,nn.y,nn.z)
-            const l=b*(.75+.49*t)*light
-            B.c.push(255*clamp(tone.r*l),255*clamp(tone.g*l),255*clamp(tone.b*l));B.uv.push(0,0)
+          const k=B.p.length/3
+          const shift=sin(2.61*j+seed+sign*.931)
+          const w=length*((rows===3?1.076:.964)+.107*shift-.524*t)
+          const tip=side.clone().multiplyScalar(sign*(.302-.103*t+.029*curve))
+             .addScaledVector(dir,.213+.13*t+.037*shift).addScaledVector(normal,.061*twist+.048*shift)
+          const lip=normal.clone().cross(tip).normalize()
+          // A raised spine, broad shoulders, narrow heel and turned tip.
+          for(const [u,f,h,g] of pinna){
+             const bend=h+sin(PI*u)*(.016+.022*shift)+t*f*.327
+             const pt=core.clone().addScaledVector(tip,w*u).addScaledVector(lip,w*f).addScaledVector(normal,w*bend)
+             const nn=normal.clone().addScaledVector(lip,3.21*f+.269*shift).addScaledVector(dir,.472*u-.194).normalize()
+             vertex(pt,nn,f*4.94,u,g*(.764+.461*t))
           }
-          B.ii.push(i,i+1,i+2,i,i+2,i+3,i+1,i+4,i+2,i+3,i+2,i+4)
+          B.ii.push(k,k+1,k+2,k,k+2,k+3,k+1,k+4,k+2,k+3,k+2,k+5,k+2,k+4,k+6,k+5,k+2,k+6)
        }
     }
  }
@@ -437,6 +450,20 @@ function bed(root){
       B.ii.push(idx,b,idx+1+((k+1)%n)*7,b+1,b+2,b+3,b+3,b+2,b+4,b+3,b+4,b+5,b+5,b+4,b+6)
    }
  }
+ const ivyWide=[
+    [0,.244,1.182],[0,0,.72],[-.349,-.141,1.03],[-.764,-.098,1.153],
+    [-.65,.106,.827],[-.842,.241,.93],[-1.012,.436,1.112],[-.906,.526,.94],
+    [-.717,.574,.867],[-.419,.534,.71],[-.339,.739,.921],[-.182,.947,1.032],
+    [0,1.171,1.291],[.194,.96,1.071],[.334,.803,.953],[.412,.538,.914],
+    [.659,.596,.82],[.878,.551,.931],[1.041,.471,1.22],[.878,.263,.944],
+    [.656,.119,.782],[.766,-.09,1.126],[.371,-.134,1.01]
+ ]
+ const ivySmall=[
+    [0,.253,1.144],[0,0,.739],[-.376,-.117,.99],[-.803,-.077,1.128],[-.643,.121,.861],
+    [-1.052,.468,1.094],[-.779,.553,.897],[-.432,.514,.727],[-.282,.853,.971],
+    [0,1.141,1.19],[.281,.841,.999],[.44,.513,.849],[.832,.571,1.032],[1.014,.491,1.187],
+    [.68,.142,.853],[.744,-.101,1.12],[.343,-.138,.941]
+ ]
  // A folded, lobate ivy leaf, connected at the stalk. The two faces are
  // lit separately. A small central spine catches grazing light.
  function ivy(owner,p,a,turn,w,L,hue,lum){
@@ -481,15 +508,27 @@ function bed(root){
        }
        return
     }
-    for(let [x,y,z,g] of [[0,0,0,.54],[0,.405,.136,1.14],[-.85,.035,.073,1.02],[-.61,.342,.025,.85],[-1.09,.52,-.028,.79],[-.455,.593,0,.86],[0,1.078,.015,1.09],[.46,.59,.004,.92],[1.06,.442,-.032,.87],[.605,.364,.048,.86],[.807,.077,.071,1.023]]){
-       const q=p.clone().addScaledVector(V,y*L).addScaledVector(side,x*w).addScaledVector(N,z*L)
-       const n=normal.clone().addScaledVector(side,x*.319).addScaledVector(UP,.27-.295*y).normalize()
-       B.p.push(q.x,q.y,q.z);B.n.push(n.x,n.y,n.z);B.uv.push(0,0)
-       const val=g*lum
+    // A light version for the long chains on the ramparts. One fan
+    // follows the five lobes, with a basal cleft, rolled edges and veins
+    // drawn in the same coordinates as the close-up leaves.
+    const phase=24.169*p.y-19.51*p.x+turn*1.71+37.23*p.z
+    const curl=sin(phase),slant=.126*cos(1.67*phase),reach=1+.133*curl
+    const irregular=.097*sin(2.31*phase)
+    const pattern=w>.033?ivyWide:ivySmall
+    const h=.227+slant*.23
+    for(let j=0;j<pattern.length;j++){
+       const [u,t,d]=pattern[j]
+       const x=u*(.95+.088*cos(phase))+t*t*slant
+       const y=(j===0?h:t)+x*irregular
+       const z=j===1?0:.128*sin(3.6*y)+.191*u*u+.071*sin(t*8.72+phase)*u+(j===0?.154:.006)-.152*t*t*curl
+       const q=p.clone().addScaledVector(V,y*L*reach).addScaledVector(side,x*w).addScaledVector(N,z*w)
+       const nn=normal.clone().addScaledVector(side,-.331*u-.131*curl).addScaledVector(UP,.357-.47*t+.128*curl).normalize()
+       B.p.push(q.x,q.y,q.z);B.n.push(nn.x,nn.y,nn.z)
+       B.uv.push(u,(j===0?h:t)-3)
+       const val=d*lum*(.912+.153*sin(phase+u*1.27+y*5.62))
        B.c.push(255*clamp(tone.r*val),255*clamp(tone.g*val),255*clamp(tone.b*val))
     }
-    B.ii.push(k,k+2,k+1,k,k+1,k+10)
-    for(let i=2;i<10;i++)B.ii.push(k+1,k+i,k+i+1)
+    for(let j=1;j<pattern.length;j++)B.ii.push(k,k+j,j+1===pattern.length?k+1:k+j+1)
  }
  // A cupped leaf with a folded midrib and a turned lip, for low sills.
  // The two longitudinal creases carry the picked-out light into the GLB.
