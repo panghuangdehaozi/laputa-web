@@ -101,15 +101,23 @@ export function terrace(W){
    for(let layer=0;layer<fields;layer++){
      let base=floor+layer*band,w=layer===0&&r>3?.55:.347
      const crown=layer===fields-1
-     const form=(crown&&style!==2||layer===0&&[0,3,13,17].includes(slot))?1:2
-     const h=band*(layer===0?.433:crown?.403:.351)
-     w=Math.min(w*(style===2?1.13:1.),step*(r-.15)*.47)
-     const twin=crown&&style===1&&r>2.43
-     const apertures=twin?[[-.196,band*.336,.269,h,1,.021],[.196,band*.336,.269,h,1,.021]]:[[0,band*.39,w,h,form,.025]]
+     // On the exposed drums, short upper lights sit well below the cornice.
+     // The lower storey is taller and its jambs line up with the entrance.
+     const highSlits=crown&&[1,4,6,9,10,11,19].includes(slot)
+     const lookout=layer===1&&!crown&&[2,3,5,8,9].includes(slot)
+     const pair=crown&&!highSlits&&style===1&&r>2.43&&band>1.9
+     const form=(crown&&!highSlits&&style!==2||layer===0&&[0,3,13,17].includes(slot))?1:2
+     const arch=highSlits?.241:lookout?.236:layer===0?.41:crown?.338:.325
+     const h=Math.min(band*arch,crown?band-.919:band)
+     const sill=highSlits?.501:lookout?.574:pair?.366:.414
+     const row=Math.min(band*sill,crown?band-.696-h:band-.17-h)
+     w=Math.min(w*(highSlits?.857:lookout?.891:style===2?1.13:1.),step*(r-.15)*.47)
+     const apertures=pair?[[-.196,row,.269,h,1,.021],[.196,row,.269,h,1,.021]]:[[0,row,w,h,form,.025]]
      const bay=facade(W,r-.146,step,0,band,.292,apertures)
+     const solid=layer===0&&!entry&&[1,5,6,8,9,10,15].includes(slot)?facade(W,r-.146,step,0,band,.292,[]):null
      ring(base,entry&&layer===0)
      for(let j=0;j<N;j++){
-       const a=angle+j*step+layer*.136
+       const a=angle+j*step+layer*step*([1,9,12,20].includes(slot)?0.:.477)
        if(layer===0&&entry&&j===0){
          const w=.62,H=Math.min(band*.89,1.21)
          put(facade(W,r-.146,step,0,band+.13,.292,[[0,.038,w,H,1,.038]]),v(x,floor-.13,z),a)
@@ -122,9 +130,13 @@ export function terrace(W){
          for(let i=0;i<14;i++)beam(curve(i*PI/14),curve((i+1)*PI/14),.061,.061,7)
          whiteDoor(W,v(x,0,z),a,r,H,slot)
        }else {
+         if(solid&&(j+slot)%5<2){
+            put(solid,v(x,base,z),a)
+            continue
+         }
          put(bay,v(x,base,z),a)
          if(visible(a)){
-           const level=base+(twin?.336:.39)*band,wide=twin?.83:w+.15
+           const level=base+row,wide=pair?.83:w+(highSlits?.092:.15)
            for(const [shift,b,w,h,F] of apertures){
               casement(W,x,z,r,a+shift/(r-.146),base+b,w,h,layer,slot,j,F,style)
            }

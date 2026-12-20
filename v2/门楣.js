@@ -46,7 +46,7 @@ export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot){
     const g=new T.LatheGeometry(profile.map(([u,y])=>new T.Vector2(r+u,y)),p,start,length)
     put(g,v(x,0,z))
  }
- const balcony=({0:[-1.73,1.238,35.6],5:[1.472,.842,35.51],9:[-2.29,.921,34.81],12:[.28,1.624,34.28],19:[2.618,1.929,34.159]})[slot]
+ const balcony=({0:[-1.73,1.238,35.6],5:[1.472,.842,35.77],9:[-2.29,.921,35.35],12:[.28,1.624,34.43],19:[2.618,1.929,34.34]})[slot]
  if(balcony){
     const [axis,span,level]=balcony,start=axis-span*.5,end=start+span
     tint('ivory')
