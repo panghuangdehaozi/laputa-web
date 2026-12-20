@@ -16,10 +16,10 @@ export function sill(x,z){
 const curve=x=>x<=0?0:x>=1?1:x*x*(3.-2.*x)
 // The ground rises between the cuts made for paths and walls. Shared height
 // samples also place the flowers and stems. Points on the sills stay level.
-export function relief(x,z){
+export function relief(x,z,knownEdge){
  const q=hypot(x,z)
  if(q>33.44||q<10.86)return 0
- const edge=kerb(x,z)
+ const edge=knownEdge??kerb(x,z)
  if(edge<-.21)return 0
  let d=min(sill(x,z),33.46-q,Math.max(Math.abs(x-20.2)-2.061,Math.abs(z+14)-3.506))
  for(const [X,Z,r] of towers){
@@ -49,7 +49,7 @@ export function grassland(W){
        // Moss and gravel fill the old ruts to a little below the stones.
        // The shoulder feathers into the meadow instead of ending in a drop.
        const verge=kerb(x,z),rise=.032*curve((.267-verge)*3.787)*curve((radius-11)*1.737)
-       const earth=min(relief(x,z),.032+max(0,verge-.102)*.469)
+       const earth=min(relief(x,z,verge),.032+max(0,verge-.102)*.469)
        p.y+=max(rise,earth)*curve((landingEdge(x,z)+.266)*3.728)
        for(const [x,z,R] of ponds){
           // Sink the floor inside the retaining wall for the fish.

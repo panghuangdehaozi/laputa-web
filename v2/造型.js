@@ -152,16 +152,24 @@ export function workshop(){
  }
  // Closed shell wrapped between two equal-length loops, with continuous normals.
  function skin(rows,flip=false,close=true){
-   const points=[],ind=[],N=rows[0].length
+   const N=rows[0].length,count=rows.length*N,sides=close?N:N-1
+   const points=new Float32Array(count*3)
+   const mesh=new T.BufferGeometry()
+   const Index=count>65535?Uint32Array:Uint16Array
+   const ids=new Index(6*(rows.length-1)*sides)
+   let k=0
    for(let j=0;j<rows.length;j++)for(let i=0;i<N;i++){
      const a=j*N+i,b=j*N+(i+1)%N
-     points.push(...rows[j][i].toArray())
-     if(j>0&&(i<N-1||close)){
-       if(flip)ind.push(a-N,a,b-N,b-N,a,b)
-       else ind.push(a-N,b-N,a,b-N,b,a)
+     rows[j][i].toArray(points,a*3)
+     if(j>0&&i<sides){
+       ids[k++]=a-N;ids[k++]=flip?a:b-N;ids[k++]=flip?b-N:a
+       ids[k++]=b-N;ids[k++]=flip?a:b;ids[k++]=flip?b:a
      }
    }
-   return raw(points,ind)
+   mesh.setAttribute('position',new T.BufferAttribute(points,3))
+   mesh.setIndex(new T.BufferAttribute(ids,1))
+   mesh.computeVertexNormals()
+   return mesh
  }
  function sweep(points,radii,n=10,segments=0,ridges=0,ground=null){
    const path=new T.CatmullRomCurve3(points)

@@ -40,24 +40,45 @@ export function landingEdge(x,z){
  const q=st*x+ct*z
  return Math.max(Math.abs(ct*x-st*z)-.522,30.412-q,q-36.436)
 }
-export function kerb(x,z){
- let best=landingEdge(x,z)
- for(const [a,b,dx,dz,inv,w] of segments){
-    const t=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)*inv))
-    best=Math.min(best,Math.sqrt((x-a-t*dx)**2+(z-b-t*dz)**2)-w)
+// A point and the centre of its two-unit square are at most sqrt(2)
+// apart. Distances to the same road vary by at most that much. A segment
+// trailing the closest one by over twice that bound cannot win anywhere
+// in the square. This is only a shortlist, never a sampled height field.
+const nearby=new Map()
+function margin(row,x,z){
+ const dx=row[2],dz=row[3],u=x-row[0],v=z-row[1]
+ const t=Math.min(1,Math.max(0,(u*dx+v*dz)*row[4]))
+ return Math.sqrt((u-t*dx)**2+(v-t*dz)**2)-row[5]
+}
+function roadsAt(x,z){
+ const i=Math.floor(x*.5),j=Math.floor(z*.5)
+ if(Math.abs(i)>31||Math.abs(j)>31)return {lines:segments,joins:forks}
+ const key=i*64+j
+ let local=nearby.get(key)
+ if(!local){
+    const a=2*i+1,b=2*j+1
+    const ds=segments.map(s=>margin(s,a,b))
+    // Also keep the nearest centreline. Road half-widths differ by .14.
+    const reach=Math.min(...ds)+2*Math.SQRT2+.141
+    const lines=segments.filter((_,id)=>ds[id]<=reach)
+    const joins=forks.filter(([u,v])=>Math.hypot(a-u,b-v)-.942<=reach)
+    nearby.set(key,local={lines,joins})
  }
- for(const [a,b] of forks)best=Math.min(best,Math.hypot(x-a,z-b)-.942)
+ return local
+}
+export function kerb(x,z){
+ const {lines,joins}=roadsAt(x,z)
+ let best=landingEdge(x,z)
+ for(const s of lines)best=Math.min(best,margin(s,x,z))
+ for(const [a,b] of joins)best=Math.min(best,Math.hypot(x-a,z-b)-.942)
  for(const [a,b,r] of ponds)best=Math.min(best,Math.hypot(x-a,z-b)-r-1.367)
  return Math.min(best,Math.max(Math.abs(x-20.2)-2.204,Math.abs(z+14)-3.65),Math.hypot(x+30.95,z-1.5)-5.62)
 }
 export function onRoad(x,z,limit=.72){
  if(landingEdge(x,z)<limit-.495)return true
- for(const route of roads){
-    for(let j=1;j<route.length;j++){
-       const [a,b]=route[j-1],[c,d]=route[j],dx=c-a,dz=d-b
-       const t=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)))
-       if((x-a-t*dx)**2+(z-b-t*dz)**2<limit*limit)return true
-    }
+ for(const [a,b,dx,dz] of roadsAt(x,z).lines){
+    const t=Math.min(1,Math.max(0,((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)))
+    if((x-a-t*dx)**2+(z-b-t*dz)**2<limit*limit)return true
  }
  return false
 }
