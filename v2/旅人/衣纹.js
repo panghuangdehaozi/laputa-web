@@ -1,0 +1,227 @@
+import {billows} from './drape.js'
+const flexible=`
+attribute vec2 links;
+attribute vec4 jointMix;
+#ifdef PATTERN
+attribute vec2 selvage;
+varying float pressure;
+#endif
+uniform highp sampler2D paletteTex;
+uniform float inside;
+mat4 pose(int n){
+  return mat4(texelFetch(paletteTex,ivec2(0,n),0),texelFetch(paletteTex,ivec2(1,n),0),
+              texelFetch(paletteTex,ivec2(2,n),0),texelFetch(paletteTex,ivec2(3,n),0));
+}
+mat4 bone(){
+  #ifdef PATTERN
+  pressure=0.;
+  #endif
+  mat4 first=pose(int(links.x));
+  if(jointMix.w<.5)return first;
+  float a=clamp(fract(jointMix.w)/.99,0.,1.);
+  mat4 second=pose(int(jointMix.w));
+  // Interpolate orientation around the common joint, rather than
+  // shrinking the inside of a sharply bent knee to a flat ribbon.
+  mat3 frame=mat3(first)*(1.-a)+mat3(second)*a;
+  vec3 along=normalize(frame[1]);
+  vec3 back=normalize(cross(frame[0],along));
+  vec3 right=cross(along,back);
+  mat3 basis=mat3(right,along,back);
+  #ifdef PATTERN
+  // Ease the excess fabric into the knee hollow on a deep squat.
+  // Both panels share a cut edge at 160 mm above the joint. Apply the
+  // correction on both sides, in the thigh's unposed coordinates.
+  bool lower=abs(jointMix.y+.2625)<.0001||abs(jointMix.y+.285)<.0001;
+  bool upper=abs(jointMix.x)>.054&&abs(jointMix.y)<.00001;
+  vec3 ease=vec3(0.);
+  if(lower||upper){
+     bool boy=lower?jointMix.y<-.27:abs(jointMix.x)>.07;
+     mat3 thigh=mat3(lower?first:second);
+     vec3 shank=lower?second[1].xyz:pose(int(jointMix.w)+1)[1].xyz;
+     float amount=smoothstep(boy?.285:.07,boy?.754:.65,-dot(thigh[1],shank));
+     vec3 point=position-jointMix.xyz;
+     // The volume below the knee is released in a standing pose. As the
+     // leg folds, gather the loose panel against the shin and thigh.
+     if(lower){
+        // Radiating darts gather from the inside of the bent knee.
+        // Distances here and in folds() use the flat pattern, 400 units/m.
+        float load=smoothstep(-.78,.58,-dot(thigh[1],shank));
+        float z=400.*point.z*(boy?1.56:1.);
+        float y=400.*point.y;
+        float side=sign(selvage.x);
+        float arc=(.427+.064*side)*(z+42.)-.0023*z*z;
+        float spread=(.268-.054*side)*(z+49.)+.0013*z*z;
+        float a=1.-smoothstep(0.,8.92,abs(y-6.7-arc));
+        float b=1.-smoothstep(0.,7.76,abs(y+4.8+spread));
+        float c=1.-smoothstep(0.,6.84,abs(y+24.3+.334*z+.0069*z*z));
+        float edge=1.-smoothstep(26.,55.,abs(z+4.));
+        float pad=1.-smoothstep(32.,55.,abs(y));
+        pressure=load;
+        ease.x=-point.x*(.169*a+.138*b+.104*c)*edge*load*pad;
+        point.x+=ease.x;
+        float draw=smoothstep(-.45,.39,-dot(thigh[1],shank))*(1.-smoothstep(.062,.149,abs(point.y)));
+        ease.z=-draw*(boy?0.254*max(0.,point.z):point.z*(point.z<0.?0.166:0.121));
+        point.z+=ease.z;
+     }
+     if(amount>0.){
+        vec2 axis=-vec2(dot(thigh[0],shank),dot(thigh[2],shank));
+        float rear=dot(axis,point.xz)/max(.17,length(axis));
+        float y=point.y+(upper?(boy?.285:.2625):0.);
+        float weight=smoothstep(boy?-.196:-.144,boy?-.145:-.106,y)*
+                     (1.-smoothstep(boy?.191:.158,boy?.245:.231,y));
+        ease.z+=max(0.,rear)*weight*amount*(boy?.565:.545);
+     }
+  }
+  vec3 pivot=mix((first*vec4(jointMix.xyz,1.)).xyz,second[3].xyz,a);
+  return mat4(vec4(right,0.),vec4(along,0.),vec4(back,0.),vec4(pivot+basis*(ease-jointMix.xyz),1.));
+  #else
+  vec3 elbow=second[3].xyz;
+  return mat4(vec4(right,0.),vec4(along,0.),vec4(back,0.),vec4(elbow+along*jointMix.y,1.));
+  #endif
+}`
+// Negative classes are the left and right hands. Forearm vertices are
+// outside the reach of the grip and stay on the sleeve side of the seam.
+export const fitClass=j=>/^(hand|palm|thumbTip|thumb|finger)-?1(_|$)/.test(j.name)?(j.name.includes('-')?-1:-2):/^(hips|leg|knee)/.test(j.name)?1:/^braid.+_6$/.test(j.name)?6:/^braid/.test(j.name)?2:j.name==='pouch'?3:j.name==='waist'?4:/^arm/.test(j.name)?5:0
+
+const fabric=`
+attribute float fitPart;
+uniform vec4 clothFlow;
+${billows}
+vec3 flex(vec3 p){
+ if(fitPart>.5&&fitPart<1.5){
+    vec3 cut=vec3(p.xy+selvage,p.z)*400.;
+    p+=biasFold(cut).xyz*.0025;
+ }
+ if(fitPart<3.5)return p;
+ float wind=clothFlow.x,walk=clothFlow.y,t=clothFlow.z;
+ float v=.87*wind+.29*walk;
+ if(v<=.001)return p;
+ float a=19.71*t+25.9*p.x-17.33*p.z+12.161*p.y;
+ float q=sin(a)+.54*sin(a*.69-5.6*p.z)+.14*cos(2.39*a);
+ if(fitPart<4.5){
+   float edge=(1.-smoothstep(-.046,.063,p.y))*clothFlow.w;
+   float k=v*edge*edge;
+   p.x+=sign(p.x)*k*(.0026+.00184*q);
+   p.z-=k*(.0055+.0026*q)*(1.-smoothstep(-.06,.081,p.z));
+   p.y+=k*(.0042+.0045*q+.0029*sin(p.x*38.+9.61*t));
+   float silk=(1.-clothFlow.w)*v*smoothstep(.009,.059,p.y)*(1.-smoothstep(.119,.168,p.y));
+   p.z+=silk*(.0063*q-.0047);
+   p.x*=1.+silk*(.024+.034*cos(a*.741));
+   p.y+=silk*.0037*sin(a*.832+11.*p.x);
+ }else if(fitPart<5.5){
+   float cuff=mix(-.325,-.239,clothFlow.w);
+   float k=smoothstep(cuff,cuff+.045,p.y)*(1.-smoothstep(-.135,-.052,p.y))*v;
+   // A gust propagates from the supported shoulder towards the hem.
+   // The lower half of the full sleeve catches more air than a tight roll.
+   float gust=mix(1.,.51,clothFlow.w)*smoothstep(.349,.916,wind);
+   float grain=12.473*t+55.016*p.y-7.316*p.z;
+   float swell=sin(grain)+.536*sin(1.413*grain-23.43*p.x+.55);
+   float lift=k*gust;
+   p.xz*=1.+k*(.053*q+.034*sin(a-5.))+lift*(.064+.114*swell);
+   p.z-=k*(.0051+.0039*cos(a*.531))+lift*(.0074+.0051*swell);
+   p.y+=k*.0035*sin(a*.844)+lift*.0081*cos(.841*grain+.312);
+ }else{
+   float wing=smoothstep(.012,.033,abs(p.x))*(1.-smoothstep(.026,.046,abs(p.y)));
+   float end=smoothstep(.012,.086,-p.y);
+   float note=13.527*t+38.43*p.y+29.22*p.x;
+   float k=wing*(.132+.904*v);
+   p.y+=k*(.0049*q+.0026*cos(.643*note+.781));
+   p.z-=k*(.0054+.00245*q-.0019*cos(.938*note+16.66*p.z));
+   p.x+=end*end*v*(.0035*q+.0047*cos(note));
+   p.z+=end*v*(.00672*sin(note+.314)-.0038);
+ }
+ return p;
+}
+`
+const sleeves=flexible+fabric+`
+uniform float tm;
+attribute vec4 glaze;
+attribute float cavity;
+varying float patina;
+varying vec3 localPt,rawN;
+varying vec4 shadeInk;varying vec3 place,rest,N;
+varying vec3 portraitAxis;
+
+varying float padForce;
+varying vec3 eye;
+uniform mat4 toLocal;
+void main(){
+ mat4 m=bone();
+ place=(m*vec4(flex(position),1.)).xyz;
+ rest=400.*vec3(position.xy+selvage,position.z);
+ portraitAxis=m[0].xyz;
+ padForce=0.;
+ if(padSeat.w>.001&&(abs(fitPart-1.)<.1||abs(fitPart-3.)<.1)){
+    float contact=1.-smoothstep(padSeat.z-.025,padSeat.z+.012,place.z);
+    float floorY=padSeat.y;
+    float cushion=contact*padSeat.w*smoothstep(.296,.364,place.y);
+    float under=place.y-floorY;
+    float lift=max(.0,max(-under,.011-abs(under)*.672));
+    place.y+=cushion*lift;
+    place.x+=sign(place.x)*cushion*.433*lift;
+    padForce=cushion*(1.-smoothstep(-.019,.046,under));
+ }
+ eye=(toLocal*vec4(cameraPosition,1.)).xyz;
+ N=mat3(m)*(glaze.w>13.18&&glaze.w<13.39?normalize(.21*normal+.79*normalize((position-vec3(0.,.146,.006))*vec3(1.07,.88,1.))):normal);
+ shadeInk=glaze;
+ patina=cavity;localPt=position;rawN=normal;
+
+ #ifdef LINES
+   vec4 e=modelViewMatrix*vec4(place,1.);
+   float r=min(.000248, .00131*abs(e.z)/max(1.,projectionMatrix[1].y));
+   e.xyz+=mat3(modelViewMatrix)*N*r*10.;e.z-=r*.66;
+   gl_Position=projectionMatrix*e;
+   if((glaze.w>5.14&&glaze.w<6.46)||abs(glaze.w-.375)<.0001)gl_Position=vec4(2.,2.,2.,1.);
+ #else
+   gl_Position=projectionMatrix*modelViewMatrix*vec4(place,1.);
+ #endif
+}
+`
+// The film patterns are in metres. Keep the rig in a stable local frame,
+// so its creases and the painted face do not change across city tiles.
+const paints=`
+varying vec3 eye;
+uniform vec3 light;
+uniform mat4 cityShade,ownShade;
+uniform sampler2D district,castInk;
+uniform float dayEnd;
+float hash21(vec2 p){
+  vec3 p3=fract(p.xyx*vec3(.11369,.13787,.09987));
+  p3+=dot(p3,p3.zyx+19.19);
+  return fract((p3.x+p3.y)*p3.z);
+}
+float noise(vec2 p){
+   vec2 q=floor(p),f=fract(p);
+   f=f*f*(3.-2.*f);
+   return mix(mix(hash21(q),hash21(q+vec2(1,0)),f.x),mix(hash21(q+vec2(0,1)),hash21(q+vec2(1,1)),f.x),f.y);
+}
+float townLight(vec3 p){
+   vec3 sh=(cityShade*vec4(p,1.)).xyz;
+   if(any(lessThan(sh,vec3(.002)))||any(greaterThan(sh,vec3(.998))))return 1.;
+   vec2 dim=vec2(textureSize(district,0)),t=sh.xy*dim-.5,b=floor(t),f=fract(t);
+   vec4 ok;
+   for(int j=0;j<4;j++){
+      vec2 uv=(b+vec2(mod(float(j),2.),float(j/2))+.5)/dim;
+      float datum=dot(texture2D(district,uv),vec4(.99609375,.00389099,.000015198,.0000000596));
+      ok[j]=step(sh.z-.000006,datum);
+   }
+   return mix(mix(ok.x,ok.y,f.x),mix(ok.z,ok.w,f.x),f.y);
+}
+float castShadow(vec3 p){
+   vec3 uv=(ownShade*vec4(p,1.)).xyz;
+   float v=texture2D(castInk,uv.xy).r;
+   float occ=smoothstep(.0,.00189,uv.z-v);
+   return (.32+.68*townLight(p))*(1.-.86*occ);
+}
+float shelterAt(vec3 p){return .709*(1.-townLight(p));}
+vec3 air(vec3 c,vec3 p){
+   vec3 morning=c*vec3(1.032,1.002,.959)+vec3(.013,.021,.034);
+   vec3 amber=c*vec3(1.094,.881,.841)+vec3(.055,.038,.079);
+   return mix(morning,amber,dayEnd);
+}
+`
+export const shaders={sleeves,paints,
+ edges:`varying vec4 shadeInk;void main(){
+     vec3 c=shadeInk.rgb;
+     gl_FragColor=vec4(vec3(.079,.041,.046)+c*vec3(.17,.157,.173),1.);
+ }`}

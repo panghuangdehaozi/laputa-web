@@ -1,0 +1,373 @@
+// Offline exercise for the shipped single-file scene. Run node 试走.cjs.
+// No browser profile or network endpoint is needed. Give just "motion",
+// "keyboard" or "touch" as an argument to run a single part.
+const assert=require('node:assert/strict')
+const path=require('node:path')
+const {pageURL,chrome}=require('./出图.cjs')
+const {get}=require('./构建.cjs')
+const sharp=get('sharp')
+const proof=process.env.LAPUTA_TEST_OUT
+const issues=[]
+async function open(browser,view=9,touch=false,probe=false){
+ const p=await browser.newPage({viewport:touch?{width:360,height:768}:{width:1360,height:765},
+    hasTouch:touch,isMobile:touch,deviceScaleFactor:1,acceptDownloads:true})
+ p.setDefaultTimeout(18000)
+ p.on('request',r=>{if(/^https?:/.test(r.url()))issues.push('Unexpected network request '+r.url().slice(0,150))})
+ p.on('pageerror',e=>issues.push(e.message))
+ p.on('console',m=>{if(m.type()==='error')issues.push(m.text().slice(-350))})
+ await p.goto(pageURL+(probe?(process.argv.includes('serial')?'?capture=1':'?capture=parallel'):'?view='+view),{timeout:90000})
+ await p.waitForFunction(k=>k?!!(window.study||window.failed):!document.body.classList.contains('boot'),probe,{timeout:75000})
+ const error=await p.evaluate(()=>window.failed)
+ assert(!error,error)
+ return p
+}
+async function picture(p,tag){
+ if(proof)await p.screenshot({type:'jpeg',quality:96,path:path.join(proof,'foot'+tag+'.jpg')})
+}
+async function motion(browser){
+ const p=await open(browser,9,false,true)
+ const summary=await p.evaluate(async()=>{
+   const {views,scene,listen,acoustics}=window.study
+   const R=scene.travel
+   const dt=1/60
+   const data={starts:0,switches:0,slides:0,steps:0,lifts:0,invalid:0,snags:[],cam:10,noise:[],peaks:[]}
+   function check(ok,reason){
+      if(!ok)throw new Error(reason)
+   }
+   function frame(w,step=dt,adjust=false){
+      const f=R.frame(step,47,false,adjust)
+      const track=[...f.focus,...w.at.toArray(),w.measure.y,w.measure.error,w.heading,w.speed,w.look,w.up,
+          f.az,f.el,f.distance,f.span,...w.feet.flatMap(g=>[g.lift,g.roll,g.pitch,...g.mark.toArray()])]
+      if(!track.every(Number.isFinite))data.invalid++
+      data.cam=Math.min(data.cam,f.distance)
+      return f
+   }
+   function pose(w,keys={},step=dt){
+      const height=w.ferry.height
+      const planted=w.feet.map(f=>f.air?null:f.mark.clone())
+      R.step(step,keys)
+      for(let [j,f] of w.feet.entries())if(planted[j]&&!f.air&&f.age>=step+.00001){
+         planted[j].y+=w.ferry.height-height
+         if(planted[j].distanceTo(f.mark)>.00008)data.slides++
+      }
+      data.steps++
+      return frame(w,step)
+   }
+   // Both skeletons at each stable viewpoint label, using the real navigation
+   // queries, camera and procedural clothing. Draw at each change of district.
+   for(let who of [false,true]){
+      for(const id of views.map(v=>v.i)){
+         const w=await R.enter(who,id)
+         const f=frame(w,.2,true)
+         check(w.boy===who&&R.ground.safe(w.at.x,w.at.z,w.at.y,.032),'Unsafe start at '+id)
+         if(f.distance<.224)data.snags.push([id,who,'lens',f.distance])
+         if([9,11,22,29,33,34,36,38,41,46,47,50,55,57,59].includes(id))scene.draw(f,592,333,false)
+         for(let j=0;j<34;j++)pose(w,{y:1,run:j>18})
+         for(let j=0;j<19;j++)pose(w,{x:who?1:-1,rotate:.32})
+         if(w.distance<.09)data.snags.push([id,who,'start',w.distance])
+         data.starts++
+      }
+   }
+   for(let who of [false,true]){
+      const w=await R.enter(who,9)
+      let peak=0,walk=0
+      for(let i=0;i<544;i++){
+         const aim=i<174?{y:1,run:i>=71}:i<238?{}:
+            i<303?{x:1,y:.3,rotate:.64}:i<327?{x:-1,run:true}:i<391?{y:-1}:{}
+         pose(w,aim,i%6===0?1/40:i%6===3?1/120:dt)
+         if(i===66)walk=w.speed
+         peak=Math.max(peak,w.speed)
+         if(i===96||i===159){
+            const last=w.at.clone()
+            R.change(await R.load(!w.boy))
+            check(last.distanceTo(w.at)<1e-7,'Jump while switching')
+            data.switches++
+         }
+      }
+      data.peaks.push([walk,peak,w.touch])
+      check(w.speed<.011&&!w.active&&w.touch>=10,'Stop or footstep error')
+      check(peak>2.8&&walk>.89&&walk<2.,'Walk and sprint')
+   }
+   // Board by walking over the seam, change actor half way up, turn around,
+   // wait until both sets of sliding doors open, and leave at the opposite stop.
+   for(let id of [46,47]){
+      const w=await R.enter(id===47,id)
+      const old=R.ground.berth
+      for(let j=0;j<1036&&!R.aboard;j++)pose(w,{y:1,run:true})
+      for(let j=0;j<42;j++)pose(w)
+      check(R.aboard,'Could not board '+id)
+      const done=await R.ride()
+      check(done&&!await R.ride(),'Call lock')
+      let crossed=0
+      for(let i=0;i<1150;i++){
+         if(i===476){R.change(await R.load(!w.boy));data.switches++}
+         if(i===769)R.orbit(Math.PI,0)
+         const f=pose(w,{})
+         if(i%153===0)scene.draw(f,632,356,false)
+         check(Math.abs(w.ferry.height-w.at.y)<.006,'Deck alignment')
+         if(w.ferry.ride)crossed++
+      }
+      check(!!w.nav.berth!==old&&crossed>1030&&!w.ferry.ride,'Ride time / nav band')
+      for(let i=0;i<438;i++)pose(w,{y:1,run:true})
+      check(!R.aboard&&Math.hypot(w.at.x,w.at.z)<49.12,'Failed to disembark')
+      data.lifts++
+   }
+   // Settle on a chair, orbit behind a tall slatted back, switch and
+   // stand. The original position on the front apron is recoverable.
+   data.rests=0
+   for(let who of [false,true])for(let i of [23,48,53]){
+      const w=await R.enter(who,i)
+      check(R.seat&&await R.ride(),'No seat '+i)
+      for(let j=0;j<469;j++)pose(w)
+      check(w.rest?.wait>.37&&w.poseAt&&w.measure.y<.55,'Failed to sit '+i)
+      let prior=frame(w),start=w.at.clone()
+      for(let j=0;j<240;j++){
+         R.orbit(Math.PI/120,0)
+         if(j===134){R.change(await R.load(!w.boy));data.switches++}
+         const f=pose(w)
+         check(f.distance>.285&&Math.abs(f.el-prior.el)<2.47,'Camera caught in seat '+i)
+         check(w.measure.error<.019,'Seat reach '+i)
+         if(j%61===0)scene.draw(f,704,396,false)
+         prior=f
+      }
+      check(await R.ride(),'Rise '+i)
+      for(let j=0;j<169;j++)pose(w)
+      check(!w.rest&&!w.poseAt&&start.distanceTo(w.at)<.001&&w.measure.y>.581,'Seat release '+i)
+      data.rests++
+   }
+   // Reach the lookout from the street, without a scripted path. Sweep the
+   // full orbit, including the side where the brass anemometer stands.
+   data.lookout=[];data.greetings=[]
+   for(const who of [false,true]){
+      const rad=Math.PI/180
+      const w=await R.enter(who,39)
+      let counter=0,progress=0
+      while(Math.hypot(w.at.x,w.at.z)<49.081&&counter++<1160){
+         pose(w,{y:1,run:true})
+         progress=Math.max(progress,w.at.y)
+      }
+      check(counter<1160&&progress>12.67,'East gate route')
+      let seen=false,nearest=2
+      const pole=118.937*rad-.32/49.19
+      const sx=49.224*Math.sin(pole),sz=49.224*Math.cos(pole)
+      for(let j=0;j<322;j++){
+         R.orbit(2*Math.PI/322,0)
+         const q=pose(w)
+         const u=sx-q.focus[0],v=sz-q.focus[2]
+         const a=q.az*rad,x=Math.sin(a),z=Math.cos(a)
+         const length=Math.min(q.distance*Math.cos(q.el*rad),Math.max(0,u*x+v*z))
+         const gap=Math.hypot(u-length*x,v-length*z)
+         nearest=Math.min(nearest,gap)
+         if(w.horizon&&w.settle>.71)seen=true
+         if(j%103===0)scene.draw(q,704,396,false)
+      }
+      check(nearest>.071&&seen,'Wind gauge or horizon gesture')
+      data.lookout.push([who,+w.distance.toFixed(2),seen])
+      for(let id of [34,35]){
+         const a=await R.enter(who,id)
+         const points=id===34?[118,171]:[56,79]
+         let wave=0,offer=0
+         for(let j=0;j<540;j++){
+            const q=pose(a,{y:j<points[1]?1:0,run:j<points[0]})
+            const visitor=a.greeting
+            if(visitor){
+               if(a.wave&&a.settle>0)wave=Math.max(wave,a.hat)
+               offer=Math.max(offer,visitor.offer)
+               check(Math.abs(visitor.boot[1]-visitor.boot[0])<.697,'Keeper overextended')
+            }
+            if(j%61===0)scene.draw(q,640,360,false)
+         }
+         check(wave>2.43&&offer>.7&&a.greeting.steps>=2,'Missed greeting '+id)
+         data.greetings.push([who,id,a.greeting.steps])
+      }
+   }
+   // A side-on walk can hide a bowed knee. Exercise the same street
+   // from front and back and compare each knee with its own ankle/hip
+   // chord in the yaw frame. Include the return to rest and a tight orbit.
+   data.approach=[]
+   for(const who of [false,true]){
+      for(const front of [false,true]){
+         const w=await R.enter(who,15)
+         if(front)R.orbit(Math.PI,0)
+         frame(w,dt,true)
+         let flare=0,split=0,ankles=99,after=0
+         for(let j=0;j<488;j++){
+            const moving=j<427,run=j>=199&&j<333
+            const old=w.touch, view=pose(w,{y:moving?(front?-1:1):0,run})
+            const bones=w.actor.link
+            const x=(name,side)=>bones[name+side].matrixWorld.elements[12]
+            if(j>447&&w.touch>old)after++
+            if(j>=34&&j<419&&w.speed>1.2&&w.grade<.098){
+               for(let s of [-1,1]){
+                  const knee=x('knee',s),ankle=x('shoe',s),hip=x('leg',s)
+                  flare=Math.max(flare,Math.abs(knee-.5*(ankle+hip)))
+                  split=Math.max(split,Math.abs(x('hand',s)-hip))
+               }
+               ankles=Math.min(ankles,x('shoe',1)-x('shoe',-1))
+            }
+            if([64,71,88,101,171,235,248,389,450].includes(j))scene.draw(view,704,396,false)
+         }
+         data.approach.push([who,front,+flare.toFixed(4),+split.toFixed(4),+ankles.toFixed(4),after])
+         check(flare<.032&&ankles>.059,'Knee drift or crossed feet')
+         check(after<=1&&!w.active,'Extra steps at rest')
+      }
+      const w=await R.enter(who,34)
+      for(let j=0;j<555;j++){
+         if(j===469)R.center()
+         const f=pose(w,{y:j<360?1:0,run:true,rotate:j>=360&&j<455?(who?1:-1):0})
+         check(f.el<=36,'Camera above guardian')
+         if(j%76===0)scene.draw(f,704,396,false)
+      }
+   }
+   // Compare identical timed movement at different display cadences.
+   const results=[]
+   for(let hz of [30,60,120]){
+      let w=await R.enter(false,9)
+      for(let i=0;i<8*hz;i++){
+         const t=i/hz
+         pose(w,{y:t<6?1:0,x:t>=3&&t<4?.87:0,run:t>=2&&t<5},1/hz)
+      }
+      results.push([...w.at.toArray(),w.distance,w.touch])
+   }
+   data.cadence=results
+   const rate=32000,tSec=7
+   const ctx=new OfflineAudioContext(2,tSec*rate,rate)
+   const sound=acoustics(ctx)
+   let w=await R.enter(false,15)
+   sound.hush(false,0)
+   for(let i=0;i<tSec*60;i++){
+      pose(w,{y:i<227?1:0,run:i>101});sound.mix(listen(w,R.facing),i*dt)
+   }
+   const audio=await ctx.startRendering()
+   for(let c=0;c<2;c++){
+      let sum=0,peak=0
+      for(const v of audio.getChannelData(c)){sum+=v*v;peak=Math.max(peak,Math.abs(v))}
+      data.noise.push([Math.sqrt(sum/audio.length),peak])
+   }
+   data.gl=scene.gl.getContext().getError()
+   R.exit()
+   return data
+ })
+ console.log('Motion',JSON.stringify(summary))
+ assert.equal(summary.gl,0)
+ assert.equal(summary.invalid,0)
+ assert.equal(summary.slides,0)
+ assert.deepEqual(summary.snags,[])
+ for(const q of summary.cadence)for(let i=0;i<5;i++)assert(Math.abs(summary.cadence[0][i]-q[i])<.002)
+ for(let [rms,peak] of summary.noise)assert(rms>.001&&peak<.997)
+ await p.close()
+}
+async function interactive(browser,touch=false){
+ const id=touch?46:9
+ const p=await open(browser,id,touch)
+ const act=target=>touch?p.locator('#'+target).tap():p.locator('#'+target).click()
+ const key=k=>p.keyboard.press(k)
+ const wait=ms=>p.waitForTimeout(ms)
+ const pressed=async id=>await p.getAttribute('#'+id,'aria-pressed')==='true'
+ const isWalking=()=>p.evaluate(()=>document.body.classList.contains('walking'))
+ const joined=()=>p.waitForFunction(()=>document.body.classList.contains('walking'),null,{timeout:27000})
+ const select=i=>p.locator('[data-index="'+i+'"]').click()
+ const who=name=>p.waitForFunction(n=>document.getElementById('playerName').textContent===n,name)
+ const label=()=>p.textContent('#caption')
+ const before=await label()
+ if(touch)await act('walk');else await key('g')
+ await joined();await who('希达');await wait(1185)
+ assert(await pressed('wind'))
+ assert(!await pressed('listen'))
+ await picture(p,touch?'M1':'K1')
+ if(touch){
+    const dispatch=await p.context().newCDPSession(p)
+    const finger=(type,...touchPoints)=>dispatch.send('Input.dispatchTouchEvent',{type,touchPoints})
+    const box=await p.locator('#stick').boundingBox()
+    assert(box&&box.width>75)
+    const x=box.x+box.width*.5,y=box.y+box.height*.5
+    await act('dash')
+    assert(await pressed('dash'))
+    await finger('touchStart',{x,y,id:1})
+    await finger('touchMove',{x,y:y-box.width*.36,id:1})
+    await p.waitForFunction(()=>!document.getElementById('ride').hidden,null,{timeout:47000})
+    await finger('touchEnd')
+    await wait(602)
+    assert.equal(await p.textContent('#rideLabel'),'升至西街')
+    await picture(p,'M2')
+    await act('ride')
+    await p.waitForFunction(()=>document.getElementById('ride').disabled)
+    await wait(2930);await act('swap');await who('巴鲁')
+    await act('map');await act('chartLocate')
+    await wait(193);await picture(p,'M3')
+    await act('closeMap')
+    await p.setViewportSize({width:744,height:360})
+    await wait(613);await picture(p,'M4')
+    await p.waitForFunction(()=>!document.getElementById('ride').disabled,null,{timeout:58000})
+    assert.equal(await p.textContent('#rideLabel'),'下到港口')
+    const joy=await p.locator('#stick').boundingBox()
+    const a={x:joy.x+joy.width*.5,y:joy.y+joy.height*.5,id:1}
+    await finger('touchStart',a)
+    const b={...a,y:a.y+joy.height*.32}
+    await finger('touchMove',b)
+    await wait(1081)
+    await finger('touchStart',b,{x:534,y:139,id:3})
+    await finger('touchMove',b,{x:504,y:141,id:3})
+    await wait(478);await finger('touchEnd')
+    await picture(p,'M5')
+    await act('return')
+    assert.deepEqual(await isWalking(),false)
+    assert(!await pressed('wind'))
+ }else{
+    await key('b');await p.waitForFunction(()=>document.querySelector('#listen').getAttribute('aria-pressed')==='true')
+    await p.keyboard.down('w');await wait(781)
+    await p.keyboard.down('Shift');await wait(875)
+    await key('c');await who('巴鲁');await wait(441);await picture(p,'K2')
+    await p.keyboard.up('Shift');await p.keyboard.up('w');await wait(548)
+    await key('m')
+    assert(await p.locator('#atlas').isVisible())
+    const text=()=>p.textContent('#mapDistance')
+    const distance=await text()
+    assert(/\d/.test(distance)&&!distance.endsWith(' 0 米'),distance)
+    await key('r');await key('ArrowLeft');await wait(296)
+    await picture(p,'K3');await key('0');await key('Escape')
+    assert(await isWalking())
+    await key('Space');await wait(126)
+    assert(!await pressed('wind'))
+    await p.mouse.move(529,389);await p.mouse.down()
+    await p.mouse.move(741,284,{steps:13});await p.mouse.up();await p.mouse.wheel(0,-147)
+    await key('r');await key('h')
+    assert(await p.evaluate(()=>document.body.classList.contains('hidden')))
+    await key('h')
+    assert(!await p.evaluate(()=>document.body.classList.contains('hidden')))
+    const [shot]=await Promise.all([p.waitForEvent('download',{timeout:31500}),act('photo')])
+    const png=await sharp(await shot.path()).metadata()
+    assert(png.width>=3000&&png.height>=1500&&png.format==='png')
+    await shot.delete()
+    await p.keyboard.down('a');await wait(343)
+    await p.evaluate(()=>window.dispatchEvent(new Event('blur')))
+    await wait(806)
+    await key('m');const one=await text();await key('m');await wait(863)
+    await key('m');assert.equal(await text(),one,'Key still down after losing focus')
+    await key('Escape');await p.keyboard.up('a')
+    await key('Escape')
+    assert(!await isWalking())
+    assert.equal(await label(),before)
+    await key('v');await select(47);await key('g');await joined()
+    await who('巴鲁')
+    assert(!await pressed('listen'))
+    await act('help');await wait(113);await picture(p,'K4')
+    await key('Escape');await key('g');assert(!await isWalking())
+    await key('v');await select(id)
+ }
+ assert.equal(await label(),before)
+ console.log(touch?'Touch joysticks, boarding, map and orientation OK':'Keyboard, focus, switching, pause, sound, map, clean PNG and return OK')
+ await p.close()
+}
+async function run(){
+ const browser=await chrome()
+ try{
+    const filter=process.argv.slice(2),check=key=>!filter.length||filter.includes(key)
+    if(check('motion'))await motion(browser)
+    if(check('keyboard'))await interactive(browser)
+    if(check('touch'))await interactive(browser,true)
+    assert.deepEqual(issues,[])
+    console.log('Travel OK, no network activity or runtime errors.')
+ }finally{await browser.close()}
+}
+if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1})

@@ -1,0 +1,677 @@
+import {footing,matchTread,beatMatch} from './梯距.js'
+import {noticeVisitor} from '../凝望.js'
+import {T,V,unit,both,smooth,clamp,lerp} from './pattern.js'
+import {ahead,across,groundRadius,rollSole} from './shoes.js'
+import {euler} from './pose.js'
+import {perform,attention,balance} from './神态.js'
+const {abs,sin,cos,min,max,hypot,atan2,PI,sqrt,exp}=Math
+export const wrap=a=>atan2(sin(a),cos(a))
+export const follow=(a,b,h,dt)=>b+(a-b)*exp(-h*dt)
+const towards=(a,b,d)=>a+clamp(b-a,-d,d)
+const M=10
+function height(nav,x,z,plane,range=.054){
+   const y=nav.land(x,z,plane,range,range+.018)
+   return isFinite(y)?y:plane
+}
+// The nominal step is measured at the ankle with the sole flat. On steep
+// flights slide the intended mark a few centimetres to find a whole tread.
+// Once weight is on that foot, the mark is immutable until the next toe-off.
+function foothold(w,point,yaw,rough){
+   const nav=w.nav
+   const dx=sin(yaw),dz=cos(yaw)
+   let loss=Infinity,mark=point.clone(),pitch=0,roll=0
+   const shift=!rough?[0]:w.riser>.295?[0,-.00067,.00067,-.00135,.00135,-.0023,.0023,.004,-.004,.008,-.008,.012,-.012,.016,-.016]:[0,.004,-.004,.008,-.008,.012,-.012,.016,-.016]
+   for(let d of shift){
+      const x=point.x+dx*d,z=point.z+dz*d
+      const y=nav.land(x,z,point.y,.042,.056)
+      if(!Number.isFinite(y))continue
+      const length=w.boy?.01742:.01385
+      const front=height(nav,x+length*dx,z+length*dz,y),back=height(nav,x-.00655*dx,z-.00655*dz,y)
+      const middle=height(nav,x+.0031*dx,z+.0031*dz,y)
+      const peak=max(front,back,middle,y),low=min(front,back,y,middle)
+      let penalty=abs(d)*.614+(peak-low)+.49*abs(y-middle)+.307*abs(y-point.y)
+      if(penalty>=loss)continue
+      loss=penalty
+      const theta=clamp(-atan2(front-back,length+.00655),-.39,.377)
+      pitch=peak-low<.009?theta:0
+      const l=height(nav,x+.0037*dz,z-.0037*dx,y)
+      const r=height(nav,x-.0037*dz,z+.0037*dx,y)
+      roll=abs(l-r)<.0035?clamp(atan2(l-r,.0074),-.261,.261):0
+      const slope=max(y,middle+.0031*sin(pitch),front+length*sin(pitch),back-.00655*sin(pitch))
+      mark.set(x,slope,z)
+      if(loss<.0031)break
+   }
+   if(w.riser>.357&&loss<Infinity){
+      // The worn hollow along the middle of a stone is deeper than its
+      // two shoulders. Sample the ball as well as the extreme toe.
+      const base=mark.y
+      pitch=clamp(pitch,-.039,.039)
+      roll=clamp(roll,-.063,.063)
+      for(let z of [-.0037,.0015,.0091,w.boy?.0114:.0099])for(let side of [-.0024,0,.0024]){
+         const h=nav.probe(mark.x+z*dx+side*dz,mark.z+z*dz-side*dx,base,.0034,.0037)
+         if(isFinite(h))mark.y=max(mark.y,h+z*sin(pitch)-side*sin(roll))
+      }
+   }
+   return {mark,yaw,pitch,roll}
+}
+const restWidth=boy=>boy?.083:.066
+function reachable(w,step){
+   const q=step.mark,p=w.at
+   const d=hypot(q.x-p.x,q.z-p.z)
+   // Limit the change of level at the hip, never accumulate separate
+   // riser allowances from toe, heel and the previous guessed height.
+   // Over a known flight the swing predicts a second tread a fraction
+   // of a second before the root clears the first one.
+   const stepHeight=w.flight&&w.speed>.474&&w.riser>.292?.0452:.0246
+   return abs(q.y-p.y)<stepHeight+max(0,d-.025)*(w.riser>.26?.74:.495)
+}
+function settleFoot(w,step){
+   if(reachable(w,step))return step
+   // A pole, buttress or the terrace under a broken lip can share the
+   // same x,z. Test another complete sole closer to the planted hip.
+   const {nav,at:p}=w,a=step.yaw
+   const x=sin(a),z=cos(a),toe=w.boy?.01742:.01385
+   const d=(step.mark.x-p.x)*cos(w.heading)-(step.mark.z-p.z)*sin(w.heading)
+   const side=(d>0?1:-1)*restWidth(w.boy)/10
+   const safe=p.clone().addScaledVector(across(w.heading),side)
+   safe.addScaledVector(ahead(a),-.0052)
+   let best=Infinity,result
+   const support=(x,z)=>nav.land(x,z,p.y,.0239,.0246)
+   for(let i=0;i<=6;i++){
+      const q=step.mark.clone().lerp(safe,i/6)
+      const y=support(q.x,q.z),front=support(q.x+toe*x,q.z+toe*z),
+         rear=support(q.x-.00655*x,q.z-.00655*z)
+      if(!isFinite(front+y+rear))continue
+      const gap=max(y,front,rear)-min(y,front,rear)
+      const peak=max(y,front,rear),penalty=abs(peak-p.y)*.64+gap+i*.00081
+      if(penalty>=best)continue
+      best=penalty
+      const pitch=gap<.0085?clamp(-atan2(front-rear,toe+.00655),-.361,.363):0
+      q.y=max(y,front+toe*sin(pitch),rear-.00655*sin(pitch))
+      result={mark:q,yaw:a,pitch,roll:0}
+      if(penalty<.0027)break
+   }
+   if(result)return result
+   const h=support(safe.x,safe.z)
+   safe.y=Number.isFinite(h)?h:p.y
+   return {mark:safe,yaw:a,pitch:0,roll:0}
+}
+function resetFeet(w){
+   w.feet=both.map((s,j)=>{
+      const pt=w.at.clone().addScaledVector(across(w.heading),s*restWidth(w.boy)/M)
+        .addScaledVector(ahead(w.heading),s*(w.boy?.0036:-.0027))
+      const contact=settleFoot(w,foothold(w,pt,w.heading+s*(w.boy?.208:.121),true))
+      return {s,...contact,rock:0,lift:0,age:1,strike:0,air:null}
+   })
+}
+export function walker(nav,actor,at,heading,time=0){
+ const w={nav,actor,boy:actor.m.boy,at:at.clone(),heading,clock:time,phase:0,
+    running:0,strength:0,cycle:0,period:.36,speed:0,rate:0,turn:0,guide:0,effort:0,excite:0,
+    slope:0,grade:0,ramp:0,riser:0,brake:0,level:at.y,distance:0,lean:0,twist:0,aim:0,pendulum:0,look:0,up:0,
+    bias:0,flow:0,peer:0,recover:0,fatigue:0,active:false,idle:0,side:1,track:0,trail:0,measure:0,
+    pace:0,drag:0,settle:0,order:0,hat:0,touch:0,locked:0,levelSpeed:0,
+    passage:0,token:0,interlude:0,passPhase:0,appeal:0,sidle:0,stride:0,follow:0,echo:0,drive:0,sweep:0,breath:0,bob:0,jolt:0}
+ resetFeet(w)
+ balance(w,goal,0)
+ w.pose=()=>perform(w)
+ w.change=p=>{
+    if(p===w.actor)return
+    w.actor=p;w.boy=p.m.boy;w.settle=0;w.peer=0;w.recover=0;w.fish=null;w.hat=0;w.wave=false;w.horizon=false;w.lastHorizon=-23;w.keepsake=false;w.idle=0;w.greeted=-30
+    w.passage=w.token=w.interlude=w.passPhase=w.appeal=w.sidle=0
+    if(!w.active)resetFeet(w)
+    balance(w,goal,0);perform(w)
+ }
+ w.step=(input,dt)=>advance(w,input,dt)
+ perform(w)
+ return w
+}
+
+// Slow the rotation of the hips while the loaded shoe is still on the
+// ground. Release the trailing foot before it can cross the planted leg.
+// The locomotion heading is unwrapped. An ankle which passes the back of
+// a half-turn must keep travelling along its own continuous arc.
+function supportTurn(w,desired,dt){
+   const sign=desired<0?-1:1
+   let rate=1
+   w.transfer=0
+   if(abs(desired)<.000001)return 0
+   // A gentle curve or the guide on the stairs changes the tangent,
+   // without asking for a pivot. Preserve normal step timing there.
+   const tracking=smooth(.418,1.171,w.speed)*(1.-smooth(.295,.621,abs(w.guide)))
+   const strength=smooth(.065,1.281,abs(desired)/dt)*(1.-.969*tracking)
+   const a=w.heading
+   const u=sin(a),v=cos(a)
+   for(let f of w.feet){
+      if(f.air&&f.air.progress>.327)continue
+      const release=f.air?smooth(.032,.289,f.air.progress):0
+      const strain=(a-f.yaw)*sign
+      const dx=(f.mark.x-w.at.x)*M,dz=(f.mark.z-w.at.z)*M
+      const forward=(dx*u+dz*v)*sign*f.s
+      const lateral=(dx*v-dz*u)*f.s
+      const pressure=smooth(.435,1.01,strain)
+      const inside=smooth(.011,.085,forward)*(1.-smooth(.032,.105,lateral))
+      const urgent=max(pressure,inside)*strength*(1.-release)
+      w.transfer=max(w.transfer,urgent)
+      rate=min(rate,1.-.986*urgent)
+   }
+   return desired*rate
+}
+function motor(w,input,dt){
+   const {nav,at,boy}=w
+   const desire=input.amount||0,dir=desire?wrap(input.heading-w.heading):0
+   const inputRate=desire&&w.asked?wrap(input.heading-w.wish)/dt:0
+   w.wish=desire?input.heading:w.heading
+   w.steer=abs(inputRate)>5.78?0:follow(w.steer||0,inputRate,25,dt)
+   const forward=ahead(w.heading),x=at.x,z=at.z
+   const sample=.073
+   const high=nav.land(x+forward.x*sample,z+forward.z*sample,at.y,.063,.081)
+   const low=nav.land(x-forward.x*sample*.471,z-forward.z*sample*.471,at.y,.046,.057)
+   const inclination=((Number.isFinite(high)?high:at.y)-(Number.isFinite(low)?low:at.y))/(1.471*sample)
+   w.slope=follow(w.slope,clamp(inclination,-.825,.825),12,dt)
+   // Look over the short intermediate landings before unloading the thigh.
+   // The front probe alone would momentarily report zero slope in each
+   // landing, leading to an acceleration immediately before a descent.
+   const near=clamp(inclination,-.695,.695)
+   const predict=w.speed>.21||desire>.11
+   const fore=predict?.162+.012*w.speed:.104
+   const back=fore*.571
+   const peek=(l,fallback,range)=>{
+      const y=nav.land(x+forward.x*l,z+forward.z*l,at.y,range,range+.01)
+      return isFinite(y)?y:at.y+fallback*l
+   }
+   const rise=peek(fore,near,fore*.734+.023)-peek(-back,near,back*.734+.022)
+   const broad=clamp(rise/(fore+back),-.616,.616)
+   const stairs=smooth(.13,.346,abs(broad))
+   const gradient=lerp(near,broad,stairs*.72)
+   w.grade=follow(w.grade,smooth(.09,.423,max(abs(gradient),abs(broad)*1.19,abs(w.slope)*.836)),14.96,dt)
+   w.ramp=follow(w.ramp,broad,12.7,dt)
+   const stairsHere=w.flight=footing(at,w.heading)
+   const grip=stairsHere?.weight||0
+   w.riser=follow(w.riser,grip,19,dt)
+   const grade=max(w.grade,w.riser*.911)
+   const fast=smooth(1.51,3.48,w.speed)
+   const rush=input.run?(boy?4.07:3.836):(boy?1.486:1.397)
+   const reverse=smooth(1.02,2.18,abs(dir))
+   // A quick reversal loads the near leg first. Avoid turning a sprint
+   // sideways in one frame, or forcing a minimum turning circle at rest.
+   const limit=(7.24-3.81*fast)*(1.-.41*reverse*smooth(.47,2.4,w.speed))
+   const requested=clamp(dir*13,-limit,limit)
+   w.rate=follow(w.rate,requested,21.8,dt)
+   const turn=supportTurn(w,desire&&w.rate*dir>0?Math.sign(dir)*min(abs(dir),abs(w.rate*dt)):0,dt)
+   w.heading+=turn
+   w.turn=follow(w.turn,turn/dt,13,dt)
+   w.guide=follow(w.guide,clamp(dir,-1,1),18.7,dt)
+   w.glance=follow(w.glance||0,w.guide,19.4,dt)
+   w.hurry=!!input.run&&desire>.12
+   const incline=clamp((.082+max(-w.slope,-gradient))/.451)
+   const tread=input.run?(boy?2.082:1.986)-.166*incline:(boy?1.039:.982)-.046*incline
+   const fastStep=boy?.209:.218
+   const walkStep=boy?.337:.35
+   const interval=input.run?fastStep:walkStep
+   const cadence=stairsHere?clamp(stairsHere.pitch*10/interval,.786,input.run?1.926:1.138):tread
+   const ratio=desire>.972?beatMatch(w,stairsHere,interval):1
+   w.beatScale=follow(w.beatScale??1,ratio,18.,dt)
+   let target=lerp(lerp(rush,tread,grade),cadence*w.beatScale,grip)*desire*(1.-.974*reverse)
+   // Read the distance to a solid obstacle before the next stride.
+   // The brake is based on available space, so holding a key at a wall
+   // also leaves both feet planted. Keep stairs on the normal tread solver.
+   const bank=smooth(1.278,2.673,abs(w.turn))
+   if(input.run)target*=1.-.329*bank*(1.-.794*grip)
+   if(input.pivot)target=0
+   target*=1.-.447*w.transfer*(1.-.652*grip)
+   w.room=Infinity
+   if(grip<.11&&grade<.433&&(target>.02||w.speed>.05)&&nav.contact){
+      const probe=.077+.043*fast
+      const touch=nav.contact(x,at.y,z,probe)
+      if(touch){
+         const toward=-sin(w.heading)*touch.x-cos(w.heading)*touch.z
+         if(toward>.38){
+            const room=max(0,probe-touch.depth-.054)
+            const slow=smooth(.367,.816,toward)
+            if(slow>.68)w.room=room/toward
+            const bound=min(sqrt(21.8*room*M),13.3*room*M)
+            const crawl=room<.0021?0:bound
+            target=lerp(target,min(target,crawl),slow)
+            if(slow>=.562&&room<.0021)target=0
+         }
+      }
+   }
+   const before=w.speed
+   // Brake on the leading heel instead of stopping the root between
+   // two moving shoes and then taking two steps in place to square up.
+   if(!desire&&w.asked&&before>.16){
+      let support=-1
+      for(let f of w.feet){
+         if(f.air&&f.air.progress<.581)continue
+         const spot=f.air?.target?.mark||f.mark
+         const lead=(spot.x-at.x)*sin(w.heading)+(spot.z-at.z)*cos(w.heading)
+         support=max(support,lead*M)
+      }
+      const ordinary=before*before/(2*7.94)
+      const extra=clamp(support-.101-ordinary,0,.101)*(1.-grade)
+      w.finish=clamp(before*before/(2*(ordinary+extra)),4.958,7.94)
+   }
+   w.asked=desire
+   const release=desire?7.94:lerp(w.finish||7.94,7.94,grade)
+   const push=(target>before?(input.run?9.34:5.63):(before>1.66?13.94:release))
+   const intended=towards(before,target,push*dt)
+   const speed=.5*(intended+before)
+   const length=nav.move(at,sin(w.heading)*speed*dt/M,cos(w.heading)*speed*dt/M)*M
+   const measured=length/dt
+   w.speed=measured<.931*speed?min(intended,measured):intended
+   w.distance+=length
+   w.pace=follow(w.pace,measured,24,dt)
+   const acceleration=clamp((w.speed-before)/dt,-14.,10)
+   w.effort=follow(w.effort,acceleration,13.4,dt)
+   w.drag=follow(w.drag,clamp(-w.effort*.096),11.2,dt)
+   w.brake=follow(w.brake,clamp(-acceleration*.112),acceleration<0?21:8,dt)
+   w.aim=follow(w.aim,wrap(atan2(at.x-x,at.z-z)-w.heading)*smooth(.091,.74,measured),16,dt)
+   const spring=smooth(1.33-.29*grade,3.26-.861*grade,w.pace)
+   w.running=follow(w.running,max(spring,grip*.699*smooth(.77,1.596,w.pace))*(input.run||w.speed>1.67?1:0),13.3,dt)
+   w.strength=follow(w.strength,clamp(w.pace/1.15),12.9,dt)
+   w.excite=follow(w.excite,clamp(w.pace*.28),w.pace>1.1?5.56:2.38,dt)
+   w.fatigue=follow(w.fatigue,w.running,.67,dt)
+   w.lean=follow(w.lean,clamp(.079*w.effort,-.73,.72),9.74,dt)
+   w.flow=follow(w.flow,clamp(w.turn*.22,-1,1),6.4,dt)
+   // Follow the centre of a contact patch, not the gap between two slabs.
+   const radius=.023+.028*smooth(.042,2.4,w.speed)
+   const dx=forward.x*radius,dz=forward.z*radius
+   // Integrate the ground over the stride. Crossing a grout line must
+   // not move the entire spine or the camera down into the joint.
+   const g=at.y
+   let guide=.22*g
+   for(const s of both){
+      guide+=.116*height(nav,at.x+s*dx,at.z+s*dz,g,.049)
+      guide+=.159*height(nav,at.x+s*dx*.643,at.z+s*dz*.643,g,.039)
+      guide+=.115*height(nav,at.x+s*dx*.283,at.z+s*dz*.283,g,.028)
+   }
+   const rate=21.8+w.running*6
+   const goal=guide+w.slope*w.speed*.00742
+   w.levelSpeed+=((goal-w.level)*rate*rate-1.86*rate*w.levelSpeed)*dt
+   w.level+=w.levelSpeed*dt
+   const walk=w.boy?.352:.367
+   const run=w.boy?.263:.259
+   // A few related steps form a phrase. The walking lines do not drift, as
+   // cadence changes the reach and timing of the loose foot, never a planted one.
+   const beat=w.clock+(boy?1.467:0.)
+   const passage=.574*sin(1.518*beat+.27*sin(2.81*beat))+.31*sin(3.05*beat-.74)+.116*sin(6.17*beat+.121)
+   w.cadence=1.+(.039-.015*w.running)*passage*(1.-grip)
+   const pivot=clamp(abs(w.turn)*.19)*(1.-smooth(.42,2.,w.speed))
+   let period=lerp(walk+.107*(1.-smooth(.11,1.28,w.pace)),run,w.running)
+   period*=w.cadence*(1.-grade*(.142+.133*w.running))
+   // Shorten the walk on a tight curve before a loaded foot turns
+   // too far under the pelvis. Keep the tread rhythm on stairs.
+   const curveBeat=smooth(1.007,2.606,abs(w.turn))*(1.-smooth(.312,.67,abs(w.guide)))
+   period*=1.-.129*curveBeat*(1.-w.running)
+   period=lerp(period,interval,grip*smooth(.514,.978,desire))
+   period=lerp(period,.195,max(pivot,w.transfer,.924*abs(w.guide)*(1.-smooth(1.11,2.93,w.speed))))
+   if(!desire&&w.speed<.42)period=.271
+   w.period=follow(w.period,period,13.7,dt)
+   const active=w.pace>.081||w.speed>.121||abs(w.turn)>.385||abs(dir)>.2
+   if(!active&&w.idle===0&&w.active)w.pauseCount=(w.pauseCount||0)+1
+   w.idle=active?0:w.idle+dt
+   return {active,grade,pivot,request:desire,acceleration:target>w.speed?min((target-w.speed)*5.21,push):max((target-w.speed)*7.84,-push)}
+}
+function launch(w,f,gather=false){
+   const r=w.running,step=clamp(w.pace/1.2),grade=w.grade
+   // During acceleration the interval between toe-offs can shorten before
+   // the hanging foot is ready to land. Its arc has its own clock.
+   const turning=max(w.transfer,smooth(.367,.953,abs(w.guide))*(1-smooth(1.11,3.143,w.speed)),smooth(1.67,6.28,abs(w.turn))*(1-smooth(.26,1.42,w.speed)))
+   const running=clamp(r+.67*Number(w.hurry)*smooth(.8,2.68,w.speed))
+   let duration=lerp(w.boy?.295:.305,w.boy?.382:.377,running)*lerp(1,w.cadence,.71)
+   const first=w.order===0||w.clock-w.lastKick>1.5
+   if(first)duration=lerp(duration,w.boy?.266:.272,1.-running)
+   if(w.hurry&&step<.52)duration=.267
+   duration*=1-.187*grade
+   duration=lerp(duration,w.hurry?.252:.289,w.riser)
+   duration=lerp(duration,.196,turning)
+   if(gather){duration=clamp(.171+.196*f.mark.distanceTo(w.at)*M,.175,.272);f.gathered=true}
+   f.air={from:f.mark.clone(),fromYaw:f.yaw,base:f.pitch,fromRoll:f.roll,
+     toe:f.rock,run:r,step,grade,duration,start:w.phase,progress:0,
+     gather,target:null,side:f.s,first,quality:1+.048*sin(2.697*w.clock-3.145*f.s)+.032*sin(1.443*w.clock+2.633*f.s)}
+   f.age=0;w.order++;w.lastKick=w.clock
+}
+function nominate(w,f,motion,u){
+   const {s}=f,{at,speed,period,heading,running}=w
+   const air=f.air
+   const time=air.duration*(1-u)
+   const accel=motion.acceleration,stop=accel<0?min(time,max(0,-speed/accel)):time
+   const touchdown=max(.0,speed+accel*stop)
+   const edge=max(w.grade,smooth(.074,.419,abs(w.slope)))
+   const lead=min(.237-.031*running,.467*touchdown*max(.131,2*period-air.duration))*
+        (1-edge*lerp(.198,.407,smooth(.086,-.35,w.slope)))
+   const d=min((speed+.5*accel*stop)*stop+lead,(w.room+.015)*M)
+   const amount=air.gather?0:clamp(touchdown*1.069)
+   const aiming=clamp(w.turn*.094+w.guide*.392,-.55,.55)
+   const followCurve=(1.-smooth(.291,.714,abs(w.guide)))*smooth(.617,1.285,w.speed)
+   // Forecast a sustained curve, but never aim the foot past a newly
+   // requested straight heading. The turn of a held Q/E key and a single
+   // switch from W to A give different destinations for the same ankle.
+   const heelTime=time+.181-.094*running
+   const reachTime=time+lead/max(.831,speed)
+   const arc=wrap(w.wish-heading)
+   const bound=(angle,duration)=>{
+      const edge=arc+w.steer*duration
+      return clamp(angle,min(0,edge),max(0,edge))
+   }
+   const advance=bound(lerp(aiming,clamp(w.turn*heelTime,-.76,.76),followCurve),heelTime)
+   const yaw=heading+advance
+   const travel=heading+bound(lerp(advance*.674,w.turn*.5*reachTime,followCurve),.5*reachTime)+clamp(w.aim,-.863,.863)*.632
+   const forward=ahead(travel)
+   const stride=lerp(restWidth(w.boy),w.boy?.059:.049,amount)-.009*running+
+      .022*min(1,abs(w.guide)+.315*abs(w.twist))+.005*w.riser
+   const dest=at.clone().addScaledVector(forward,d/M)
+      .addScaledVector(across(yaw),s*stride/M)
+      .addScaledVector(ahead(yaw),lerp(s*(w.boy?.0033:-.0021),-.001+.001*running,amount))
+   if(air.gather){
+      const stance=w.feet[s>0?0:1]
+      const aheadOfHip=(stance.mark.x-at.x)*sin(heading)+(stance.mark.z-at.z)*cos(heading)
+      const stagger=-.0027*Math.tanh(aheadOfHip*136.)*(1.-w.riser)
+      dest.x=at.x+cos(heading)*s*stride/M+sin(heading)*stagger
+      dest.z=at.z-sin(heading)*s*stride/M+cos(heading)*stagger
+   }
+   dest.y=w.level+(dest.x-at.x)*forward.x*w.slope+(dest.z-at.z)*forward.z*w.slope
+   const orientation=yaw+s*lerp(w.boy?.19:.135,.039-.028*running,amount)
+   const rough=motion.grade>.031||u>.317
+   if(!air.gather)matchTread(w,dest,orientation)
+   let picked=foothold(w,dest,orientation,rough)
+   // A traveller resting on stairs can share the support tread. Plant
+   // alongside the loaded foot only when that step is within easy reach.
+   if(air.gather&&w.riser>.49&&w.speed<.67){
+      const other=w.feet[s>0?0:1]
+      const d=(other.mark.x-at.x)*forward.x+(other.mark.z-at.z)*forward.z
+      if(!other.air&&abs(d)<.0164){
+         const side=across(heading)
+         const q=at.clone().addScaledVector(forward,d).addScaledVector(side,s*stride/M)
+         q.y=other.mark.y
+         const pair=foothold(w,q,orientation,true)
+         if(abs(pair.mark.y-other.mark.y)<.004)picked=pair
+      }
+   }
+   // If two adjoining treads lie equally close to the predicted landing,
+   // prefer the one ahead of the projected hip. Commit while the sole is
+   // still high enough to clear the nosing, not just before it touches.
+   if(!air.gather&&w.riser>.42&&speed>.57){
+      const projected=(speed+.5*accel*stop)*stop
+      const step=p=>((p.x-at.x)*forward.x+(p.z-at.z)*forward.z)*M-projected
+      const prog=step(picked.mark)
+      if(prog<-.041){
+          const q=at.clone().addScaledVector(forward,(projected+.175)/M)
+              .addScaledVector(across(yaw),s*stride/M)
+          q.y=w.level+(q.x-at.x)*forward.x*w.slope+(q.z-at.z)*forward.z*w.slope
+          matchTread(w,q,orientation)
+          const test=foothold(w,q,orientation,true)
+          if(step(test.mark)>prog+.031&&step(test.mark)<.289)picked=test
+      }
+   }
+   const opposite=w.feet[s>0?0:1]
+   // On stairs aim for the next tread before reaching over two risers.
+   // Once a tread is selected, don't exchange it for the neighbouring step
+   // in the last few frames just because the projected toe crossed a joint.
+   const support=opposite.air?.target?.mark||opposite.mark
+   if(w.riser>.468&&w.flight&&abs(picked.mark.y-support.y)>.024&&speed>.372){
+      const {pitch}=w.flight
+      const pull=clamp(pitch,.024,.044)
+      const q=picked.mark.clone().addScaledVector(forward,-pull)
+      q.y=support.y+Math.sign(picked.mark.y-support.y)*w.flight.b.rise
+      matchTread(w,q,orientation)
+      const next=foothold(w,q,orientation,true)
+      const lag=((next.mark.x-at.x)*forward.x+(next.mark.z-at.z)*forward.z)*M-(speed+.5*accel*stop)*stop
+      if(lag>-.126&&abs(next.mark.y-support.y)<.024)picked=next
+   }else if(w.riser<.586&&edge>.239&&u>.27&&speed<1.276&&running<.231&&!opposite.air&&abs(picked.mark.y-opposite.mark.y)>.024){
+      for(let j=1;j<=4;j++){
+         if(j*.047>d-.071*time)break
+         const q=dest.clone().addScaledVector(forward,-j*.0047)
+         const test=foothold(w,q,orientation,true)
+         if(abs(test.mark.y-opposite.mark.y)<.024){
+            picked.mark=test.mark;picked.roll=test.roll;picked.pitch=test.pitch;break
+         }
+      }
+   }
+   picked=settleFoot(w,picked)
+   if(!air.target||u<.18)air.target=picked
+   else{
+      const b=air.target,a=clamp((u-air.last)*lerp(20,9,smooth(.29,.89,u)))
+      b.mark.lerp(picked.mark,a)
+      b.yaw+=(picked.yaw-b.yaw)*a
+      b.pitch=lerp(b.pitch,picked.pitch,a);b.roll=lerp(b.roll,picked.roll,a)
+   }
+   air.last=u
+}
+function swing(w,f,motion,dt){
+   const a=f.air
+   const accelerate=1.+.448*w.transfer*smooth(.262,.572,a.progress)
+   const t=a.progress=clamp(a.progress+dt*accelerate/a.duration),s=f.s
+   // A step on a riser may be chosen early. Retarget it in the air
+   // when the traveller accelerates, brakes or turns before touchdown.
+   // Contact remains immutable from heel strike to the next toe-off.
+   if(a.seated&&t<.646-.231*w.riser){
+      const x=a.target.mark.x-w.at.x,z=a.target.mark.z-w.at.z
+      const prediction=w.speed*(1.-t)*a.duration*.1
+      const lateral=abs(x*cos(w.heading)-z*sin(w.heading))
+      const ahead=x*sin(w.heading)+z*cos(w.heading)-prediction
+      const reach=lerp(.019,.029,w.running)
+      if(!a.gather&&(ahead<-.0096||ahead>reach+.009||lateral>.021)){
+         a.seated=false
+         a.last=t-.027
+      }
+   }
+   if(!a.seated)nominate(w,f,motion,t)
+   const hazard=max(w.grade,smooth(.04,.317,abs(w.slope)))+.81*smooth(.005,.011,abs(w.at.y-a.target.mark.y))
+   if(t>=lerp(.739,.32,clamp(hazard*1.51))&&!a.seated){
+      a.seated=true
+      a.target=settleFoot(w,foothold(w,a.target.mark,a.target.yaw,true))
+   }else if(a.seated&&!reachable(w,a.target))a.target=settleFoot(w,a.target)
+   // Avoid popping across a tread when a run is released into a walk.
+   // Ease the free ankle over the remaining arc, converging to the exact
+   // selected stone with zero residual at touchdown.
+   const desired=a.target
+   if(!a.curve||t<.109){
+      a.curve={...desired,mark:desired.mark.clone()}
+   }else{
+      const path=a.curve
+      const dtWeight=1-exp(-dt*(23.61+10.*w.running))
+      const gain=lerp(dtWeight,1,smooth(.679,.961,t))
+      path.mark.lerp(desired.mark,gain)
+      path.yaw+=(desired.yaw-path.yaw)*gain
+      path.pitch=lerp(path.pitch,desired.pitch,gain)
+      path.roll=lerp(path.roll,desired.roll,gain)
+   }
+   const {mark,yaw,pitch,roll}=a.curve
+   const rise=(mark.y-a.from.y)*M
+   const climbing=smooth(.044,.161,rise),descending=smooth(.062,.22,-rise)
+   const runningFlight=lerp(a.run,w.running,.603*t)
+   const riserGrip=1.-.789*smooth(.324,.918,runningFlight)*(1.-w.riser)
+   const k0=smooth(.154*climbing*riserGrip,1.-.138*descending*riserGrip,t),shock=sin(PI*t)**2
+   // A little less speed through toe release, then fold and sweep through
+   // the line of support. Separate the first step and turn-in-place.
+   const followThrough=a.first||a.gather?0:smooth(.31,1.27,w.pace)*(1.-w.grade)
+   const k=k0+shock*followThrough*lerp(-.041+.036*smooth(.17,.55,t),-.059+.044*smooth(.38,.671,t),runningFlight)
+   const running=lerp(a.run,w.running,.624*t)
+   const step=lerp(a.step,w.strength,t)
+   f.mark.copy(a.from).lerp(mark,k)
+   // Bring the toe above the next nosing before it moves across the riser.
+   // On descent let the toe reach out, then accept the weight on the heel.
+   const shortDrop=descending*(1.-smooth(.236,.373,-rise))
+   const dropStart=.111+.091*descending+shortDrop*(a.gather?.318:.174)
+   f.mark.y=lerp(a.from.y,mark.y,rise>0?smooth(.006,.917-.142*climbing,t):smooth(dropStart,.998,t))
+   const rough=clamp(.72*a.grade+.561*w.riser+.665*climbing+.433*descending)
+   // The sole rocks through late support. Keep clearance small as the
+   // ankles pass and let the heel reach ahead only once the thigh slows.
+   const climb=climbing*max(w.riser,w.grade)
+   const down=descending*max(w.riser,w.grade)
+   const riseOff=(a.gather?.012:a.first?.024:lerp(.024,.032,step)+.071*running*(1-.92*climb))*a.quality
+   const arc=lerp(1.-.109*sin(PI*t)+.264*cos(2*PI*t),1.+.58*sin(2*PI*t),running)
+   const height=riseOff*arc+.034*abs(rise)+(.043-.017*running-.017*climb)*rough
+   const stepHeight=lerp(height,.023+.008*running,down)
+   // Clear the first and the last exposed edge earlier. On the descent
+   // unfold the knee into the drop, without first pulling the heel up.
+   const edge=1-smooth(.224,.328,rise)
+   const tipUp=(.052+.049*edge)*smooth(.0,.278,t)*(1.-smooth(.257,.573,t))
+   f.lift=shock*stepHeight+tipUp*climbing
+   const travel=ahead(w.heading),side=across(w.heading)
+   f.mark.addScaledVector(side,s*shock*(.00053+.00019*(1.-step)+.00042*running))
+   // A foot leaving the ground folds behind the thigh. Keep a live arc
+   // on a tight bend; never pull a free ankle sideways past the other shin.
+   let d=(f.mark.x-w.at.x)*travel.x+(f.mark.z-w.at.z)*travel.z
+   const sx=((f.mark.x-w.at.x)*side.x+(f.mark.z-w.at.z)*side.z)*s
+   const reach=.0401+.0006*w.running+.0062*climbing
+   // The fastest swing is the first stride across a curb. Soften the
+   // horizontal reach in advance and release it at heel strike.
+   const softness=.0046+.0099*runningFlight*sin(PI*t)**2
+   const ease=(z,l)=>z<=l-softness?z:l-softness+softness*Math.tanh((z-l+softness)/softness)
+   const front=.0303-.0065*w.running
+   f.mark.addScaledVector(travel,(d>0?ease(d,front):-ease(-d,reach))-d)
+   // Unload the heel before turning the shoe. Brake its angular motion
+   // along the end of a short pivot so the toe plants without a snap.
+   const toeTurn=smooth(.63,2.437,abs(w.turn))*(1.-smooth(.32,.72,abs(w.guide)))
+   const targetYaw=lerp(a.fromYaw,yaw,lerp(k,smooth(-.039,.914,t),toeTurn))
+   const cap=15.07*dt*(1.-.878*smooth(.744,1,t))
+   f.yaw=towards(f.yaw,targetYaw,cap)
+   const bend=max(w.transfer,smooth(.72,3.14,abs(w.turn)))
+   const inside=-s*sin(f.yaw-w.heading)
+   const stepOut=(w.boy?.0112:.00935)*max(0,inside-.059)
+   const other=w.feet[s>0?0:1]
+   const crossing=max(0,s*sin(other.yaw-w.heading)-.064)
+   const danger=1.-smooth(.006,.021,abs(d-((other.mark.x-w.at.x)*travel.x+(other.mark.z-w.at.z)*travel.z)))
+   const room=max(smooth(.052,.62,bend),smooth(.084,.282,max(inside,crossing)))
+   const stance=-s*((other.mark.x-w.at.x)*side.x+(other.mark.z-w.at.z)*side.z)
+   const narrow=clamp(.0041-stance,0,.0028)*smooth(.081,.296,inside)*danger
+   const width=(w.boy?.00368:.00311)+.0011*danger+.0022*room+narrow+
+       (stepOut+(w.boy?.00985:.00684)*crossing)*room
+   // Without this small outward sweep on a hairpin the returning boot
+   // grazes the support toe, even with the ankle centres well separated.
+   const margin=.00098
+   const spread=max(width-sx,0)+max(0,margin-abs(sx-width))**2/(4*margin)
+   // A chord between successive footprints cuts the inside of a bend.
+   // Bring the airborne shoe back to the hip line as the torso turns,
+   // keeping the endpoints and the support footprint entirely fixed.
+   const turnLoad=max(smooth(.062,.422,abs(w.turn)),smooth(.009,.013,sx))
+   const curve=turnLoad*smooth(.012,.34,t)
+   const standard=(w.boy?.0064:.0055)+.0021*room+.0013*w.riser+.0017*smooth(.586,.978,t)
+   const excess=max(0,sx-standard)
+   const guided=max(width,sx-excess+.00182*Math.tanh(excess/.00182))
+   f.mark.addScaledVector(side,s*(spread*smooth(.001,.274,t)+curve*min(0,guided-sx)))
+   f.pitch=lerp(a.base,pitch,k)
+   f.roll=lerp(a.fromRoll,roll,k)+.022*s*shock
+   const toe=a.gather?.195:lerp(.286+.431*step+.48*running,.247+.187*step,smooth(.288,.183,a.duration))
+   let heel=lerp(.086+.157*step,.087,running)*(1.-.49*motion.grade)
+   heel=lerp(heel,-.278,smooth(.06,.403,-w.slope))
+   if(a.gather)heel=.041
+   else if(a.first)heel*=.73
+   const release=max(a.toe,a.first?.134:a.gather?.089:toe*(1.-.29*climb-.412*down))
+   const high=lerp(.194,.269,running)
+   f.rock=lerp(a.toe,release,smooth(-.056,high,t))-(release+heel)*smooth(high,.807+.052*running,t)
+   if(t>=1){
+      f.air=null;f.rock=-heel;f.strike=-heel;f.age=0;f.lift=0
+      w.jolt=min(1,w.jolt+.28*step+.13*running)
+      w.touch++
+      const hit=w.nav.probe(f.mark.x,f.mark.z,f.mark.y,.014,.024)
+      const stone=isFinite(hit)&&w.nav.surface?w.nav.surface():''
+      const kind=/hoistCart|teak/.test(stone)?'board':/lawn|leaves|grout|loam|bush/.test(stone)?'turf':
+        /bronze|patina|ropeIron|pipe|moorRail|oldGold|inlay|harbour/.test(stone)?'brass':w.nav.berth?'quay':'flagstone'
+      w.impact={t:w.clock,speed:w.pace,gather:a.gather,side:f.s,kind}
+   }
+}
+function ground(w,f,dt){
+   f.age+=dt
+   const t=w.heading
+   const dist=(sin(t)*(w.at.x-f.mark.x)+cos(t)*(w.at.z-f.mark.z))*M
+   const load=clamp(.244*w.pace+.026*w.effort)
+   const elbow=lerp(.386,.355,w.running)
+   const incline=smooth(.058,.471,w.slope)
+   const extend=smooth(.175-.079*incline-.103*w.running,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline)
+   const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+extend*(.897+.103*load)*
+      (1.-.419*smooth(.119,.472,-w.ramp))*
+      (1.-smooth(.012,.264,w.idle))
+   f.rock+=clamp(toe-f.rock,-12.6*dt,13.77*dt)
+   f.lift=0
+}
+function kick(w,motion,dt){
+   // A joint in the paving can force a safe foothold away from the
+   // nominal stance. Once placed, accept that foot until the next move.
+   if(motion.request)for(const f of w.feet)f.gathered=false
+   if(!w.active&&motion.active){
+      w.active=true;w.phase=0;w.order=0
+      const a=w.heading,trailing=w.feet.map(f=>sin(a)*f.mark.x+cos(a)*f.mark.z)
+      const turn=w.guide+w.flow
+      w.side=abs(turn)>.08?Math.sign(turn):trailing[1]>trailing[0]?-1:1
+      launch(w,w.feet[w.side>0?1:0])
+   }
+   if(w.active){
+      const rest=clamp(w.order-1-w.phase,-.33,.75)
+      w.phase+=dt/w.period+dt*max(0,rest)*8
+   }
+   for(let f of w.feet){
+      if(f.air)swing(w,f,motion,dt)
+      else ground(w,f,dt)
+   }
+   if(w.active){
+      const side=w.side*(w.order%2?-1:1)
+      const f=w.feet[side>0?1:0]
+      const d=((w.at.x-f.mark.x)*sin(w.heading)+(w.at.z-f.mark.z)*cos(w.heading))*M
+      const urgent=abs(w.heading-f.yaw)>.624&&abs(w.guide)>.3
+      const opposite=w.feet[side>0?0:1]
+      const lag=((w.at.x-opposite.mark.x)*sin(w.heading)+(w.at.z-opposite.mark.z)*cos(w.heading))*M
+      const shift=w.riser<.65&&!opposite.air&&lag+w.speed*.152>.371
+      const stretch=lerp(.396,.347,w.running)-.103*smooth(.142,.455,w.slope)
+      const early=shift||urgent||w.transfer>.536||d>stretch
+      const away=w.clock-w.lastKick
+      const due=away>=w.period-.0041||early&&away>.125||d>.414&&away>.049
+      const decelerating=!motion.request&&w.speed<.695&&abs(w.guide)<.201
+      if(motion.active&&due&&!f.air&&(f.age>.044||d>.276)&&(!decelerating||d>.19))launch(w,f,decelerating)
+      else if(!motion.active&&w.clock-w.lastKick>.175){
+         const best=w.feet.map(g=>{
+            const point=w.at.clone().addScaledVector(across(w.heading),g.s*restWidth(w.boy)/M)
+            const d=hypot(g.mark.x-point.x,g.mark.z-point.z)*M
+            const depth=((g.mark.x-w.at.x)*sin(w.heading)+(g.mark.z-w.at.z)*cos(w.heading))*M
+            const other=w.feet[g.s>0?0:1]
+            const placed=abs(other.mark.y-g.mark.y)<.004&&abs((other.mark.x-g.mark.x)*sin(w.heading)+(other.mark.z-g.mark.z)*cos(w.heading))<.014
+            const allowance=lerp(depth>0?.183:.158,placed?.184:.092,w.grade)
+            return [g,g.air||g.gathered?0:max(d/allowance,abs(wrap(g.yaw-w.heading))/.574)]
+         }).sort((a,b)=>b[1]-a[1])[0]
+         if(best[1]>1&&!w.feet.some(g=>g.air))launch(w,best[0],true)
+         else if(!w.feet.some(g=>g.air))w.active=false
+      }
+   }
+   w.jolt*=exp(-dt*15)
+   const direction=ahead(w.heading)
+   const [left,right]=w.feet
+   const d=(right.mark.x-left.mark.x)*direction.x+(right.mark.z-left.mark.z)*direction.z
+   const raw=clamp(d*M/(.578+.279*w.running),-1,1)
+   w.stride=follow(w.stride,raw,33.,dt)
+   w.follow=follow(w.follow,w.stride,20,dt)
+   w.echo=follow(w.echo,w.follow,14.81,dt)
+   w.twist=follow(w.twist,clamp(w.turn*.195,-1,1),14.37,dt)
+   w.pendulum=follow(w.pendulum,w.twist,7.1,dt)
+   const target=w.active?w.order-1+clamp((w.clock-w.lastKick)/w.period):w.phase
+   w.phase+=clamp(target-w.phase,-.56,.56)*(1-exp(-11*dt))
+   w.cycle=w.phase*PI
+   // As the leg folds for a run the knee leads the shoe. Drive each
+   // shoulder from the opposite thigh, allowing the wrist to trail behind.
+   const carrier=-w.side*cos(w.cycle+.578+.271*w.running)
+   const range=(.788-.066*w.running)*w.strength*(1.-.369*w.grade)
+   const rise=clamp(w.phase*3.01)
+   const step=lerp(w.stride+.324*(w.stride-w.follow),range*carrier,
+     (.358+.527*w.running)*rise*Number(w.active))
+   w.drive=follow(w.drive,clamp(step,-.967,.967)*smooth(.03,.61,w.strength),35.,dt)
+   w.sweep=follow(w.sweep,w.drive,26.,dt)
+}
+function advance(w,input,dt){
+   w.clock+=dt
+   const m=motor(w,input,dt)
+   kick(w,m,dt)
+   attention(w,dt)
+   noticeVisitor(w,dt)
+   balance(w,goal,dt)
+}
+// Goals in metres, in the actor's yaw-aligned performance space.
+export function goal(w,f){
+   const inv=euler(0,-w.heading)
+   const point=f.mark.clone().sub(w.at).multiplyScalar(M).applyQuaternion(inv)
+   const yaw=wrap(f.yaw-w.heading)
+   const support=rollSole(w.boy,point,yaw,f.rock,f.lift)
+   support.goal.y+=groundRadius(w.boy,f.pitch+f.rock)-groundRadius(w.boy,f.rock)+.016*abs(f.roll)
+   support.axis.copy(euler(f.pitch+f.rock,yaw,f.roll))
+   return support
+}

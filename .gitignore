@@ -6,3 +6,8 @@ dist/
 .dev.vars*
 *.log
 .DS_Store
+/00_*.html
+/01_*/
+/02_*/
+/*.glb
+/*.mp4

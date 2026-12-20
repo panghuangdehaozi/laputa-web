@@ -1,0 +1,25 @@
+{
+  "name": "laputa-exterior-v2",
+  "private": true,
+  "type": "module",
+  "version": "2.0.0",
+  "engines": {
+    "node": ">=22.0"
+  },
+  "scripts": {
+    "build": "node 构建.cjs",
+    "model": "node 构建.cjs --glb",
+    "render": "node 出图.cjs && node 构建.cjs",
+    "test": "node 验收.cjs && node 试走.cjs",
+    "demo": "node 漫游示范.cjs",
+    "release": "npm run model && npm run render && npm test"
+  },
+  "dependencies": {
+    "three": "0.170.0",
+    "esbuild": "0.25.12",
+    "sharp": "0.35.6"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.0"
+  }
+}

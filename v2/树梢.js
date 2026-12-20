@@ -1,0 +1,187 @@
+import * as T from 'three'
+import {MarchingCubes} from 'three/examples/jsm/objects/MarchingCubes.js'
+import {mergeVertices} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import {v,polar,rng,PI,TAU,D,sin,cos,sqrt,min,max,hypot} from './造型.js'
+
+const {floor,abs}=Math,clamp=t=>max(0,min(1,t))
+const X=-2.65,Z=-5.3,mid=51.65
+const branches=[]
+// On each bough the innermost leaves grow towards the light while the older
+// outer fingers turn down. The pads nearest the ground grow at the actual
+// tips of the wood. Each younger fork carries three or four broken sprays.
+export function cloudGarden(W,forks){
+ const n=134,half=32,cell=2*half/n,R=rng(2031821)
+ const field=new MarchingCubes(n,new T.MeshBasicMaterial(),false,false,253000)
+ const density=field.field
+ field.isolation=.15
+ function leafPad(x,y,z,w,h,d,a,pitch,roughness=.86){
+    const u=cos(a),t=sin(a),xx=n/2+x/cell,yy=n/2+(y-mid)/cell,zz=n/2+z/cell
+    const dx=(abs(u*w)+abs(t*d)+.02)/cell,dz=(abs(t*w)+abs(u*d)+.02)/cell
+    const dy=(h+abs(pitch)*d)/cell,iw=cell/w,ih=cell/h,id=cell/d
+    const k0=max(2,floor(zz-dz)),k1=min(n-3,floor(zz+dz))
+    const j0=max(2,floor(yy-dy)),j1=min(n-3,floor(yy+dy))
+    const i0=max(2,floor(xx-dx)),i1=min(n-3,floor(xx+dx))
+    for(let k=k0;k<=k1;k++)for(let i=i0;i<=i1;i++){
+       const rx=(i-xx)*u-(k-zz)*t,rz=(i-xx)*t+(k-zz)*u
+       const side=rx*iw,length=rz*id
+       const rem=1.-side*side-length*length
+       if(rem<.012)continue
+       const droop=(.276*side*side+.231*length*length)*roughness
+       const center=yy+pitch*rz-droop/ih
+       const o1=min(j1,floor(center+sqrt(rem)/ih))
+       for(let j=max(j0,floor(center-sqrt(rem)/ih));j<=o1;j++){
+         const a=(j-center)*ih,g=rem-a*a
+         if(g<=.002)continue
+         const idx=(k*n+j)*n+i,old=density[idx]
+         const overlap=max(0.,1.-5.5*abs(g-old))
+         density[idx]=max(old,g)+overlap*overlap*.0336
+       }
+    }
+ }
+ // Each crown has a centre of gravity, a few offset shoulders and a lip
+ // made of smaller fans. The outlines of neighbouring limbs overlap unevenly.
+ function mass(x,y,z,w,h,d,a,pitch,detail=1){
+    leafPad(x,y,z,w*.953,h*.834,d*.906,a,pitch)
+    const b=2*PI*R(),m=max(5,floor((w+d)*1.42*detail))
+    for(let i=0;i<m;i++){
+       const t=TAU*(i+R(-.32,.32))/m+b,hi=i%3===2
+       const q=hi?R(.183,.746):R(.628,1.016)
+       const u=w*cos(t)*q,l=d*sin(t)*q
+       const j=y+pitch*l+h*(hi?R(.539,.896):R(-.28,.465))-.259*q*q
+       const r=R(.272,.625)
+       const r1=w*r,r2=d*R(.221,.502),r3=h*R(.248,.543)
+       const px=x+u*cos(a)+l*sin(a),pz=z-u*sin(a)+l*cos(a)
+       const angle=a+R(-.83,.65)
+       leafPad(px,j,pz,r1,r3,r2,angle,pitch+R(-.237,.18))
+       if(r1<.748)continue
+       const no=max(3,floor((r1+r2)*1.07))
+       for(let k=0;k<no;k++){
+          const dir=k*TAU/no+R(-.51,.51),c=R(.48,.911)
+          const east=r1*c*cos(dir),north=r2*c*sin(dir)
+          const rad=R(.763,1.331)*min(r1,r2)*.527
+          leafPad(px+east*cos(angle)+north*sin(angle),j+pitch*north+r3*R(.266,.752),pz+north*cos(angle)-east*sin(angle),
+             rad*1.26,rad*R(.313,.615),rad*R(.57,.946),a+.57*dir,R(-.381,.216))
+       }
+    }
+ }
+ // Top light catches the old west leader and the two lower, leeward forks.
+ // Leave a winding saddle between these three, visible in the plan view.
+ leafPad(-1.66,51.2,-1.08,12.79,5.79,9.46,-.317,.037)
+ for(const [x,y,z,w,h,d,turn,pitch] of [
+    [-5.26,57.39,-4.13,6.924,4.15,5.96,.24,-.254],
+    [-9.82,56.74,.573,5.668,3.13,4.86,-.32,-.217],
+    [-1.614,56.58,1.729,5.98,3.34,4.67,-.597,-.249],
+    [4.86,56.641,-6.76,6.36,3.38,5.256,1.077,-.282],
+    [10.83,54.624,-3.55,5.19,3.34,4.86,1.526,-.35],
+    [7.67,54.39,3.477,6.5,3.199,5.02,.451,-.314],
+    [-13.418,53.412,-6.371,6.02,3.349,5.623,-1.876,-.223],
+    [-6.24,53.198,8.33,6.155,3.487,4.63,-.107,-.281],
+    [1.39,52.721,9.136,4.245,2.846,4.36,.217,-.207],
+    [-.755,53.109,-11.641,5.86,3.493,4.23,3.178,-.195],
+    [11.89,51.21,-9.822,5.12,2.566,4.292,1.859,-.188]
+ ])mass(x,y,z,w,h,d,turn,pitch)
+ // Lateral tiers. Different lengths and elevations allow daylight between
+ // the banks of leaves. Each new shoulder has wood all the way to its tip.
+ const deck=[
+    [-172,15.18,50.21,4.270,2.17],[-142,16.13,52.79,5.597,2.812],
+    [-126,19.38,50.61,4.827,2.383],[-105,19.81,51.88,5.473,2.914],
+    [-84,17.923,52.341,5.262,2.612],[-71,18.514,50.532,4.82,2.864],
+    [-52,16.584,52.61,5.837,3.129],[-33,15.293,49.765,5.582,2.814],
+    [-14,13.12,50.412,3.461,2.232],[13,14.363,50.888,4.972,2.326],
+    [33,14.346,51.889,5.116,2.718],[54,17.689,50.373,4.966,2.262],
+    [72,18.659,50.582,4.668,2.824],[94,19.73,53.129,5.49,2.731],
+    [117,17.24,52.77,5.867,2.116],[133,15.31,50.013,5.473,2.97],
+    [157,14.349,50.319,3.797,2.118]]
+ for(let [deg,reach,y,w,h] of deck){
+   const a=deg*D
+   mass(reach*sin(a),y,reach*cos(a),w,h,w*R(.878,1.245),a+R(-.213,.264),R(-.411,-.124))
+ }
+ branches.length=0
+ for(const [p,s,a,short] of forks){
+    branches.push({p:p.clone(),s,a,short})
+    if(short||s<1.54)continue
+    const lift=p.y<47.6?.181:.303
+    const slender=.71+.144*cos(a*7.06+p.y*.576)+.104*cos(5.84*a-p.x*.467)
+    mass(p.x-X,p.y+lift*s,p.z-Z,s*R(.762,1.17),s*R(.36,.565)*slender,s*R(.663,.944),a,R(-.406,.172),.796)
+ }
+ for(let k=1;k<n-1;k++)for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){
+    const o=(k*n+j)*n+i,g=density[o]
+    if(g<.021||g>.56)continue
+    density[o]+=.077*sin(.743*i-.373*j+.261*k)*cos(.581*j+.674*k)+.061*sin(i*1.35-.72*k)*cos(j*.5)+.034*sin(j*1.95+cos(i)*2)
+ }
+ field.update()
+ if(field.count>field.geometry.attributes.position.count)throw Error('Canopy surface overflow')
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.BufferAttribute(field.geometry.attributes.position.array.slice(0,field.count*3),3))
+ const m=mergeVertices(geo,.000025)
+ m.scale(half,half,half)
+ const pos=m.attributes.position
+ for(let i=0;i<pos.count;i++){
+    const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
+    const d=.163*sin(x*1.354+y*1.616+z*.793)*cos(1.181*z-.699*y)+.133*cos(.796*x-.247*z)*sin(y*1.536+z*1.246)
+    pos.setXYZ(i,x+ .149*sin(1.3*y+.76*z)+d*.341,
+        y+.664*d+.083*sin(.535*z-.721*x+.346*y),z+.123*cos(.91*x-.37*y)+.317*d)
+ }
+ m.computeVertexNormals()
+ field.geometry.dispose();field.material.dispose()
+ W.put(m,v(X,mid,Z))
+}
+
+// A shared displacement for the branches, their attached twigs, and their
+// leaves. Lock the base so the growth never pulls away from the old collar.
+export function windward(x,y,z,out){
+ const t=clamp((y-40.635)/6.628),amt=t*t*(3.-2.*t)
+ const u=x-X,w=z-Z
+ const e=clamp((y-48.35)/10.691),r=hypot(u/27,w/20.14)
+ const wind=.85*sin(.151*u+.239*w-.033*y)+.724*cos(.331*w-.142*u+.158*y)
+ const up=.436*sin(.371*u+.146*y-.491*w)+.251*cos(.572*w+.243*u)+.193*sin(1.211*w-.329*u-.19*y)
+ const yaw=.675*sin(.211*w-.16*y)+.428*cos(.376*w+.174*u+.074*y)
+ const old=clamp((51.85-y)/7.626)
+ const lower=.628*old*(1.03+.24*sin(.577*w-.451*u))
+ const light=.581*e-.162
+ const curl=clamp((r-.477)*3.)
+ const q=.023*wind+.013*sin(.19*w+.22*y-.331*u)+.017*cos(.55*w+.122*y)
+ const X1=u*(.983+q)+X+yaw-1.139*e+.63*old
+ const Y1=y+.63*wind+.91*up+lower+light-.439*curl*old+.369*curl*cos(w*.51+.89*y)
+ const Z1=w*(.981+q*.871)+Z+.658*sin(.372*u+.179*y)+.267*wind+.19*old
+ return out.set(x+(X1-x)*amt,y+(Y1-y)*amt,z+(Z1-z)*amt)
+}
+// A suspended clump ends in several forked twigs bearing sprays and
+// folded leaves. The direction of the pendant tip changes as it forks.
+export function skirts(S){
+ const R=rng(206823),name='canopy',UP=v(0,1,0)
+ for(const {p,a,s,short} of branches){
+    const o=windward(p.x,p.y,p.z,v())
+    const base=a+R(-.82,.618)
+    const dye=R(-.09,.13),height=clamp((o.y-44.)/9.)
+    const fall=s*R(.064,.518),N=short?5:11
+    for(let i=0;i<N;i++){
+       const turn=base+(i-(N-1)*.5)/N*R(3.742,5.713)
+       const l=s*(short?R(.257,.847):R(.426,1.16))
+       const ahead=polar(1.,turn,0.),left=polar(1.,turn-PI*.5,0.)
+       const tip=o.clone().addScaledVector(ahead,l)
+       const lift=R(-.317,.334)
+       tip.y+=lift*s-fall*(.532+.35*cos(turn-base))
+       const curve=R(-.24,.221)
+       const branch=o.clone().lerp(tip,.578).addScaledVector(left,l*curve).addScaledVector(UP,s*R(.083,.284))
+       S.tendril(name,[o,branch,tip],min(.104,s*(short?.054:.04)))
+       const pale=height*.321+dye+R(.14,.44)
+       const hue=pale>.622?0xdeec98:pale>.496?0xbed689:pale>.33?0x9fc796:0x97c8bc
+       for(let k=-1;k<=1;k++){
+          const head=k===0?tip:branch.clone().lerp(tip,R(.03,.756)).addScaledVector(left,k*s*R(.14,.303))
+          if(k)head.y+=R(-.134,.264)*s
+          const W=R(.573,.89)*min(1.13,s*(short?.938:.786))
+          const q=turn+.496*k
+          const F=polar(1,q,R(.176,1.276)+.41*lift).normalize()
+          const side=polar(1,q+PI*.5,R(-.61,.579)).normalize()
+          const out=F.clone().addScaledVector(side,-F.dot(side)).normalize()
+          const rise=out.clone().cross(side).normalize()
+          const high=R(.711,.956)
+          S.patch(name,'spray',R(0,16)|0,head,side.multiplyScalar(W),rise.multiplyScalar(W*high),
+             out,W*R(.35,.59),hue,.79+.27*pale+R(-.107,.196),2,2,R()>.5,0,.812)
+          if(R()<.47)S.frond(name,head,out,W*R(.341,.727),q,.856+.223*pale,pale>.47?0x79a854:0x519673)
+       }
+    }
+ }
+ branches.length=0
+}

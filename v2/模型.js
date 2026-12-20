@@ -1,0 +1,134 @@
+import {belvedere} from './看云台.js'
+import {laneside} from './青巷.js'
+import {dockBells} from './泊钟.js'
+import {westGallery} from './引灯.js'
+import {westHoist} from './云梯.js'
+import {cliffWoods} from './悬圃.js'
+import {causeway} from './旧渡.js'
+import {wharf} from './泊台.js'
+import {jambs} from './门廊.js'
+import {walkways} from './过街.js'
+import {cushions} from './石苔.js'
+import {highTurf} from './崖花.js'
+import {landingGates} from './门道.js'
+import {overlook} from './石梯.js'
+import {clockYards} from './钟廊.js'
+import {descent,ribbons} from './台地.js'
+import {rosette} from './底花.js'
+import {relics} from './旧街.js'
+import {quayLights} from './泊岸.js'
+import {pendent} from './悬根.js'
+import {windfalls} from './落叶.js'
+import {land} from './鼓翼机.js'
+import {gardens} from './花境.js'
+import {sentinel} from './园丁.js'
+import {lilies} from './睡莲.js'
+import {koi} from './锦鲤.js'
+import {waterways} from './水渠.js'
+import {waterMeshes} from './瀑布.js'
+import {stoneRoads} from './阶街.js'
+import {dwellings} from './街屋.js'
+import {lots} from './地块.js'
+import {emblems} from './城门.js'
+import {dockLine} from './船坞.js'
+import {workshop,dims} from './造型.js'
+import {fortress} from './城体.js'
+import {port,berth} from './下城.js'
+import {districts} from './遗迹.js'
+import {terrace} from './上城.js'
+import {oldTree} from './巨树.js'
+import {pigment} from './材质.js'
+import * as T from 'three'
+import {plant,canopyAtDawn} from './植被.js'
+import {details} from './细部.js'
+// These independent pieces can be grown in parallel. No geometry data
+// (or lower-resolution substitute) is fetched by the offline viewer.
+function waters(obj){
+ pendent(obj)
+ rosette(obj)
+ waterMeshes(obj)
+ koi(obj)
+ lilies(obj)
+}
+export function grow(kind){
+ if(kind==='canopy'){
+    const w=workshop()
+    oldTree(w)
+    const tree=w.finish()
+    canopyAtDawn(tree)
+    return tree
+ }
+ const obj=new T.Group()
+ if(kind==='dwellings')obj.userData=dwellings(obj,lots)
+ else if(kind==='waters'){
+    waters(obj)
+    obj.userData.stop=obj.children.length
+    land(obj)
+ }else throw Error('Unexpected region '+kind)
+ return obj
+}
+export function* construct(parallel=false){
+ const w=workshop()
+ fortress(w)
+ port(w)
+ const runners=districts(w)
+ emblems(w)
+ stoneRoads(w)
+ descent(w);ribbons(w);walkways(w)
+ const fronts=clockYards(w)
+ overlook(w);causeway(w)
+ const flowers=relics(w)
+ flowers.laneways=laneside(w)
+ belvedere(w)
+ flowers.fronts=fronts
+ waterways(w)
+ yield [50,'架设泊位']
+ terrace(w)
+ highTurf(w)
+ yield [58,'托起树冠']
+ if(!parallel)oldTree(w)
+ details(w,runners.scrub)
+ dockLine(w);dockBells(w)
+ quayLights(w);wharf(w)
+ landingGates(w);jambs(w)
+ yield [65,'围合塔楼']
+ westHoist(w);westGallery(w)
+ const cliff=cliffWoods(w)
+ const obj=w.finish()
+ yield [72,'铺开枝叶']
+ const supply=parallel?yield null:null
+ let planting,leaves
+ if(supply){
+    const wood=[],tree=supply.canopy
+    leaves=[]
+    for(const o of tree.children)(o.userData.foliage?leaves:wood).push(o)
+    const junction=obj.children.findIndex(o=>o.userData.source==='gardenWork')
+    if(junction<0||!leaves.length||!wood.length)throw Error('Could not place the canopy')
+    const rest=obj.children.slice(junction)
+    obj.add(...wood,...rest,...supply.dwellings.children)
+    planting=supply.dwellings.userData
+    for(const rows of [planting.beds,planting.trails]){
+      for(const row of rows)row[0]=new T.Vector3().copy(row[0])
+    }
+ }else planting=dwellings(obj,lots)
+ plant(obj,runners,planting,flowers,cliff,leaves)
+ yield [79,'绘制光影']
+ if(supply)obj.add(...supply.waters.children.slice(0,supply.waters.userData.stop))
+ else waters(obj)
+ sentinel(obj)
+ gardens(obj)
+ if(supply)obj.add(...supply.waters.children)
+ else land(obj)
+ cushions(obj)
+ windfalls(obj)
+ pigment(obj)
+ obj.userData={title:'拉普达 · 整城外观',basis:'Art study. Each design unit represents 10 metres.',...dims,berth}
+ return obj
+}
+// Batch export and the interactive viewer consume the exact same generator.
+export function generate(){
+ const stages=construct()
+ let pass=stages.next()
+ while(!pass.done)pass=stages.next()
+ return pass.value
+}

@@ -3,3 +3,4 @@
 *.bin binary
 *.m4a binary
 *.mp3 binary
+*.ao binary

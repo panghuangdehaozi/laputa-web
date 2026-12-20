@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>拉普达 · 高清图录</title>
+<style>
+:root{--pine:#153e40;--dark:#0e3036;--gold:#aa7540;--paper:#faf7ef;--serif:"Noto Serif SC","Songti SC",STSong,SimSun,serif}
+*{box-sizing:border-box}
+html{scroll-padding-top:98px;background:var(--paper)}
+body{margin:0;color:var(--pine);font:14px/1.8 "Noto Sans SC","Microsoft YaHei",sans-serif}
+a,button{font:inherit;cursor:pointer;background:transparent;border:0;padding:0;text-decoration:none;color:inherit;letter-spacing:.06em}
+button:focus-visible,a:focus-visible{outline:3px solid #ce8439;outline-offset:3px}
+h1,h2,p{margin:0}
+.top,main,footer{width:min(91%,1750px);margin:auto}
+.top,header,nav,.legend,.line,.foot,.actions,footer,.lead{display:flex;align-items:center}
+.top,.line,.foot,footer,.lead{justify-content:space-between}
+header{position:sticky;top:0;z-index:1;min-height:71px;background:#fbf8f0f5;border-bottom:1px solid #153c3c1d;backdrop-filter:blur(10px)}
+.logo{display:flex;align-items:center;gap:9px;flex-shrink:0;font:700 19px var(--serif);letter-spacing:.18em}
+.seal{width:42px;height:42px;color:var(--gold)}
+nav{white-space:nowrap;gap:clamp(12px,1.64vw,35px);font-size:13px;scrollbar-width:none;overflow-x:auto;overscroll-behavior-inline:contain}
+nav a{flex:none;padding-block:9px 7px;border-bottom:2px solid transparent}
+nav a[aria-current]{border-color:#b78953;color:#935926}
+nav::-webkit-scrollbar{display:none}
+.top{gap:20px}
+@media(min-width:1121px) and (max-width:1300px){nav{font-size:12px;gap:clamp(10px,1vw,15px)}.top{gap:12px}}
+@media(max-width:1120px){
+ .top{flex-wrap:wrap;gap:0;padding-top:9px}
+ nav{order:4;width:100%;flex-basis:100%;gap:22px;font-size:13px}
+ .top .back{padding:6px 14px}
+ html{scroll-padding-top:113px}
+}a:hover{color:#af601f}
+.back,.actions a{border:1px solid #65817e70;border-radius:24px;display:inline-block;font-size:13px;padding:7px 19px;flex-shrink:0}
+.back:hover{background:var(--pine);color:var(--paper)}
+.lead{align-items:flex-end;margin:56px 0 35px}
+.kicker{font:15px Georgia,serif;letter-spacing:.27em;color:#8b5c30;margin-bottom:9px}
+h1{font:650 clamp(33px,3.8vw,60px)/1.35 var(--serif);letter-spacing:.18em}
+.lead p{max-width:375px;color:#526868}
+section{margin-bottom:49px}
+.line{border-top:1px solid #bfc7bd;padding:22px 0}
+h2{font:640 21px/1.5 var(--serif);letter-spacing:.13em;display:flex;align-items:center;gap:14px}
+h2:before{width:7px;height:7px;transform:rotate(45deg);background:var(--gold);display:inline-block;content:""}
+.count{font:italic 15px Georgia,serif;color:#557570;letter-spacing:.15em}
+.collection{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 21px}
+.card{min-width:0;text-align:left;display:block}
+.card img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#e2e6e2}
+.card:hover img{outline:2px solid #a87946;outline-offset:2px}
+.legend{gap:12px;margin-top:9px;font:600 15px var(--serif)}
+em{font:italic 16px Georgia,serif;color:var(--gold)}
+footer{font-size:12px;padding:18px 0 40px;color:#5e746f;border-top:1px solid #cad1c9}
+dialog{color:#fff8eb;background:#0d282e;border:0;border-radius:6px;margin:auto;padding:0;max-width:96vw;max-height:95vh;overflow:auto}
+dialog::backdrop{background:#031419e6;backdrop-filter:blur(5px)}
+body:has(dialog[open]){overflow:hidden}
+#big{touch-action:pan-y pinch-zoom;display:block;width:min(94vw,139vh);height:auto;max-height:77dvh;object-fit:contain;aspect-ratio:16/9;background:#092027}
+.foot{padding:14px 21px;gap:28px}
+.foot h2{letter-spacing:.06em;font-size:19px} .foot h2:before{background:#edc18b}
+#text{color:#bed3d7;font-size:13px;margin-top:4px}
+.actions{gap:12px}.actions a{color:#f7ebd6;border-color:#fff5}
+.actions button,.x{min-width:40px;height:40px;font-size:22px;display:inline-grid;place-items:center;border-radius:50%;line-height:1;letter-spacing:0}
+.actions a:hover,.actions button:hover,.x:hover{background:#fbf7e8;color:var(--pine)}
+.x{position:absolute;right:12px;top:12px;background:#072831ae}
+.sheet header,.sheet .line,.sheet footer,.sheet .lead>p{display:none}
+.sheet main{width:auto;padding:48px 63px 55px}
+.sheet .lead{margin:0 0 36px;align-items:center}
+.sheet .kicker{font-size:17px;letter-spacing:.34em;color:#895b30;margin:0 0 7px}
+.sheet .lead:after{content:"LAPUTA    /    II";font:24px Georgia;letter-spacing:.26em;color:#6d807b}
+.sheet h1{font-size:46px;letter-spacing:.19em}
+.sheet section{margin:0}
+.sheet .collection{grid-template-columns:repeat(4,minmax(0,1fr));gap:33px 22px}
+.sheet .legend{font-size:24px;line-height:1.54;margin-top:13px;letter-spacing:.13em}
+.sheet em{font-size:26px;letter-spacing:.06em}
+.sheet .card:hover img{outline:0}
+@media(min-width:1300px){#s0 .collection{grid-template-columns:repeat(5,minmax(0,1fr))}#s1 .collection{grid-template-columns:repeat(4,minmax(0,1fr))}#s7 .collection,#s8 .collection{grid-template-columns:repeat(4,minmax(0,1fr))}#s9 .collection{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1014px){
+ .lead{flex-direction:column;align-items:start;margin-top:38px;gap:15px}.collection{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 14px}
+ .foot{flex-direction:column;align-items:start;gap:12px;padding:15px} .actions{width:100%;justify-content:space-between}
+ .actions a{padding:6px 11px}.actions button,.x{min-width:34px;height:34px}
+}
+@media(max-width:550px){
+ header{min-height:62px}.kicker{font-size:12px}.lead p{font-size:13px}.collection{grid-template-columns:minmax(0,1fr)}
+ .legend{font-size:15px;margin-top:6px}.line{padding-block:14px}
+ .actions{gap:6px}.actions a{font-size:12px}.foot h2{font-size:17px}footer{align-items:start;gap:23px}
+}
+.actions{flex-shrink:0}
+.actions a{padding-inline:14px;min-height:38px}
+#onFoot{background:#f3e4c3;color:#183733;border:1px solid #f3e4c3}
+#onFoot:hover{background:#fff6dd}
+@media(max-width:600px){
+ .top .seal{height:36px;width:36px}.top .logo{font-size:17px}
+ nav{font-size:12px;gap:20px}
+ .actions{gap:6px}
+ .actions a{font-size:12px;letter-spacing:.02em;padding-inline:9px}
+}
+@media(max-width:438px){
+ .foot{padding:14px 11px}
+ .actions a{padding:8px 7px;min-height:37px}
+ #original{border:0;text-decoration:underline;text-underline-offset:4px;padding-inline:1px}
+ .actions{gap:2px}
+ .actions button{min-width:30px;font-size:20px}
+}
+@media(max-height:540px) and (orientation:landscape){
+ .top{flex-wrap:nowrap;padding-top:0}.top nav{order:0;margin:0 18px;flex:1}
+ .top nav a{font-size:12px}.top .seal{width:32px}header{min-height:54px}
+ .top .logo{font-size:16px}.top .back{font-size:12px;padding:4px 12px}
+ html{scroll-padding-top:65px}
+ #big{height:min(75vh,54vw);height:min(75dvh,54vw)}.foot{flex-direction:row;align-items:center;padding:7px 10px}
+ .actions{width:auto;gap:7px}.actions a{font-size:12px;padding:6px 11px;min-height:34px}
+ .foot h2{font-size:14px}.foot p{display:none}
+}
+</style>
+<header><div class="top"><a class="logo" href="#"><svg class="seal" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
+<path d="M32 12C39 23 45 28 51 32L32 57 13 32C19 28 25 23 32 12Z"/>
+<path d="M32 18v32M17 33l15 8 15-8M23 28l9 5 9-5M26 51l6 10 6-10M27 12l5-8 5 8M19 14l-2-3m28 3 2-3"/>
+<path d="M27 20C21 19 10 22 1.8 13.4c2.1 6.8 7.8 10.8 17.2 11.3M6 21c2.4 5 6.6 7 10.5 7M37 20C43 19 54 22 62.2 13.4c-2.1 6.8-7.8 10.8-17.2 11.3M58 21c-2.4 5-6.6 7-10.5 7M16 42l3 5M48 42l-3 5"/>
+<path fill="currentColor" stroke="none" d="M32 17l-4 9 4 3 4-3zM32 41l-7.5-4L32 49l7.5-12z"/>
+</svg> 拉普达</a><nav id="nav" aria-label="图录分组"></nav><a href="00_拉普达外观.html" class="back">进入 3D　↗</a></div></header>
+<main>
+<div class="lead"><div><div class="kicker">LAPUTA　/　VOLUME II</div><h1 id="heading">拉普达外观图录</h1></div>
+<p>从云海上空到树下的庭院，再到城底的泊位。点开一幅画，可以从同一视角看城，也可以跟着希达走进画里。</p></div>
+<div id="groups"></div>
+</main>
+<footer><span>拉普达　·　整城外观重构　 3840 × 2160</span><span>尺度为设计推演。舰体与人群仅用于比例对照。</span></footer>
+<dialog aria-labelledby="nm">
+<img id="big" alt=""><button class="x" title="关闭" aria-label="关闭">×</button>
+<div class="foot"><div><h2 id="nm"></h2><p id="text"></p></div><div class="actions">
+<button id="prev" title="上一张" aria-label="上一张">←</button>
+<a id="original" target="_blank" rel="noopener">查看原图</a>
+<a id="enter">进入 3D</a>
+<a id="onFoot">从这里漫游</a>
+<button id="next" title="下一张" aria-label="下一张">→</button>
+</div></div>
+</dialog>
+<script>
+const scenes=/*SCENES*/,names=/*NAMES*/
+const byId=id=>document.getElementById(id)
+const modal=document.querySelector('dialog')
+const tag=new URLSearchParams(location.search).get('sheet')
+const prints={
+  panorama:['拉普达 · 环城八景',[6,7,8,9,10,11,12,13]],
+  detail:['拉普达 · 花园与港口',[16,17,20,21,39,41,43,46]],
+  walk:['拉普达 · 旧街与水道',[30,31,32,33,34,35,36,37]],
+  close:['拉普达 · 庭院拾景',[22,23,24,25,26,27,28,29]],
+  inspect:['拉普达 · 城与云',[1,2,3,4,5,15,scenes.length-1,scenes.length]],
+  town:['拉普达 · 升降台与街巷',[47,48,49,50,51,52,53,54]],
+  tide:['拉普达 · 泉池与断桥',[55,56,57,58,59,60,61,62]]
+}
+let active=0
+function show(i){
+ active=(i+scenes.length)%scenes.length
+ const r=scenes[active]
+ byId('big').src=r.file;byId('big').alt=r.title
+ byId('nm').textContent=r.title;byId('text').textContent=r.note
+ byId('original').href=r.file
+ byId('enter').href='00_拉普达外观.html?view='+r.i+(r.dusk?'&light=dusk':'')
+ byId('onFoot').href=byId('enter').getAttribute('href')+'&walk=1'
+ if(!modal.open)modal.showModal()
+}
+function shelf(name,list,i){
+ const section=document.createElement('section')
+ section.id='s'+i
+ section.innerHTML='<div class="line"><h2>'+name+'</h2><span class="count">'+list[0].serial+' — '+list.at(-1).serial+'</span></div>'
+ let a=document.createElement('a')
+ a.href='#s'+i;a.textContent=name;byId('nav').appendChild(a)
+ const row=document.createElement('div')
+ row.className='collection'
+ for(const r of list){
+    const b=document.createElement('button')
+    b.className='card'
+    const img=document.createElement('img')
+    if(!tag)img.loading='lazy'
+    img.decoding=tag?'sync':'async';img.src=r.thumb;img.alt=r.title
+    const t=document.createElement('div')
+    t.className='legend';t.innerHTML='<em>'+r.serial+'</em>'+r.title
+    b.append(img,t);b.onclick=()=>show(+r.serial-1);row.appendChild(b)
+ }
+ section.appendChild(row)
+ byId('groups').appendChild(section)
+}
+if(prints[tag]){
+ document.body.className='sheet'
+ const [name,items]=prints[tag]
+ document.querySelector('.kicker').textContent='天空之城　　　　外观图录'
+ byId('heading').textContent=name
+ shelf(name,items.map(n=>scenes[n-1]),-1)
+}else names.forEach((n,i)=>shelf(n,scenes.filter(r=>r.part===i),i))
+if(!prints[tag]){
+ const menu=byId('nav'),items=Array.from(menu.children)
+ const groups=Array.from(byId('groups').children)
+ let chosen=-1,tick=0
+ function activeGroup(){
+    tick=0
+    const top=document.querySelector('header').getBoundingClientRect().bottom+55
+    let id=0
+    for(let i=0;i<groups.length;i++)if(groups[i].getBoundingClientRect().top<top)id=i
+    if(window.scrollY+innerHeight>document.documentElement.scrollHeight-8)id=groups.length-1
+    if(id===chosen)return
+    chosen=id
+    for(const [i,link] of items.entries()){
+       if(i!==id){link.removeAttribute('aria-current');continue}
+       link.setAttribute('aria-current','location')
+       const x=link.getBoundingClientRect().left-menu.getBoundingClientRect().left
+       if(x<2||x+link.offsetWidth>menu.clientWidth-2)
+          menu.scrollLeft+=x-(menu.clientWidth-link.offsetWidth)*.5
+    }
+ }
+ function mark(){if(!tick)tick=requestAnimationFrame(activeGroup)}
+ addEventListener('scroll',mark,{passive:true})
+ addEventListener('resize',()=>{chosen=-1;mark()})
+ mark()
+ const big=byId('big')
+ let point
+ big.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='mouse')return
+    point=e.isPrimary?[e.clientX,e.clientY,e.pointerId]:null
+ })
+ big.addEventListener('pointercancel',()=>point=null)
+ big.addEventListener('pointerup',e=>{
+    if(!point||point[2]!==e.pointerId)return
+    const dx=e.clientX-point[0],dy=e.clientY-point[1]
+    point=null
+    if(Math.abs(dx)>Math.max(42,Math.abs(dy)*1.512))show(active-Math.sign(dx))
+ })
+}
+byId('prev').onclick=()=>show(active-1)
+byId('next').onclick=()=>show(active+1)
+document.querySelector('.x').onclick=()=>modal.close()
+modal.addEventListener('click',e=>{if(e.target===modal)modal.close()})
+document.addEventListener('keydown',e=>{
+ if(!modal.open)return
+ if(e.key==='ArrowRight')show(active+1)
+ if(e.key==='ArrowLeft')show(active-1)
+})
+</script></html>
