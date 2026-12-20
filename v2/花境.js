@@ -129,12 +129,13 @@ class Pattern{
 // Scalloped cosmos, narrow daisies, buttercups and five-fold flax.
 function inflorescence(kind,fine=false){
  const g=new Pattern(),u=rand(87431+kind)
- g.type=kind;g.fine=fine
+ g.type=kind;g.fine=fine;g.rays=[]
  const [petals,width,lift,center]=[[8,.327,.174,.224],[12,.162,.127,.266],[5,.457,.43,.216],[5,.481,.184,.156]][kind]
  g.stem(0.,1.,.0087,.0053,fine?9:4)
  for(let i=0;i<petals;i++){
    let a=TAU*(i+.12)/petals+u(-.036,.036),w=width*u(.86,1.064),size=u(.927,1.09)
    let rise=lift+u(-.13,.14),h=u(.02,.144),crimp=u(-.087,.081)
+   g.rays.push({first:g.position.length/3,a,s:sin(a),c:cos(a),rise})
    let v=u(.844,1.033)
    let f=frame(a)
    function pt(x,z){
@@ -260,17 +261,51 @@ export function florets(B,u){
     const index=level===0?g.lite:level===1?g.mid:g.f.length
     let end=0
     for(let i=0;i<index;i++)end=max(end,g.f[i])
-    u(0,TAU) // preserve the irregular planting order
+    const spin=u(0,TAU)
+    const stage=.5+.5*sin(61.37*x+38.88*z+spin)
+    const curl=stage**4
+    const bud=curl>.861
+    const spread=(bud?.817:.582)*curl+.112*cos(spin)-.086
+    const head=1.-.231*curl+.079*cos(3.33*spin)
+    const disc=1.-.326*curl+.11*cos(spin-1.608)
+    let ray=0,sx=0,cz=1,roll=0,foldCos=1,foldSin=0,asymmetry=0
     for(let i=0;i<=end;i++){
        const part=g.form[i*4],t=g.form[i*4+1],val=g.form[i*4+2],fold=g.form[i*4+3]
-       const X=g.position[i*3],Y=g.position[i*3+1],Z=g.position[i*3+2]
+       let X=g.position[i*3],Y=g.position[i*3+1],Z=g.position[i*3+2]
+       let xu=g.normals[i*3],yu=g.normals[i*3+1],zu=g.normals[i*3+2]
+       if(part===2){
+          if(ray<g.rays.length&&i===g.rays[ray].first){
+             const axis=g.rays[ray++]
+             sx=axis.s;cz=axis.c
+             const sway=sin(axis.a*2+spin)+.52*cos(ray*2.66-spin)
+             const lift=spread+.154*sway-.324*curl*axis.rise
+             foldCos=cos(lift)
+             foldSin=sin(lift)
+             roll=.071*cos(spin+ray*2.9)
+             asymmetry=.116*cos(spin+axis.a*3.162)+.051*sway
+          }
+          const d=X*sx+Z*cz,f=(X*cz-Z*sx)*(1.-.36*curl*fold)
+          const y=Y+roll*fold*fold+asymmetry*f
+          const reach=d*foldCos-y*foldSin+.018*curl-.111*curl*fold*fold
+          const stem=(1+asymmetry*fold)
+          X=head*(reach*sx*stem+cz*f)
+          Z=head*(reach*cz*stem-sx*f)
+          Y=head*(d*foldSin+y*foldCos)*stem
+          const m=xu*sx+zu*cz,k=m*(foldCos-1.)-yu*foldSin
+          xu+=sx*k;zu+=cz*k;yu=m*foldSin+yu*foldCos
+       }else if(part===3){
+          X*=disc*head;Z*=disc*head
+          Y*=head*(1.-.214*curl+.153*cos(2.*spin))
+       }else if(part===4){
+          X*=head;Z*=head
+          Y+=curl*(X*X+Z*Z)
+       }
        const greens=part<1.5
        const k=greens?h:r
        const theta=part===1?turns*t:0
        const px=(X*cos(theta)-Z*sin(theta))*k,py=(greens?Y:Y*phi-Z*psi)*k
        const pz=(greens?Z*cos(theta)+X*sin(theta):Z*phi+Y*psi)*k+bend*h*t*t
        p.set(x+angleC*px+angleS*pz, y+py+h*t*(1.-.456*bend*bend), z-angleS*px+angleC*pz)
-       const xu=g.normals[i*3],yu=g.normals[i*3+1],zu=g.normals[i*3+2]
        const nx=xu*cos(theta)-zu*sin(theta),ny=greens?yu:yu*phi-zu*psi,nz=greens?zu*cos(theta)+xu*sin(theta):zu*phi+yu*psi
        N.set(angleC*nx+angleS*nz,ny,angleC*nz-angleS*nx)
        if(part===1||part===2){

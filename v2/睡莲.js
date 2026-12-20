@@ -51,6 +51,15 @@ export function lilies(root){
        break
     }
  }
+ // The inlet holds a tight bud by the reeds, a new pink cup, and an
+ // older bloom whose nearly white petals have opened towards the light.
+ const inlet=[
+    [21.779,-4.278,.073,.916,.529,.297,-.471],
+    [21.514,-4.049,.586,.926,.69,.235,.898],
+    [21.432,-3.916,1.,.293,.599,.159,-1.42],
+    [21.902,-3.808,.911,.57,.638,.124,-.52],
+    [22.273,-3.659,.359,.58,.502,.077,2.314]
+ ]
  for(let {x,z,radius:r,flower} of spots){
    const phase=u(0,tau),angle=u(0,tau),tone=u(.89,1.094)
    const ps=[],cs=[],ns=[],ii=[],tags=[],uvs=[]
@@ -112,51 +121,101 @@ export function lilies(root){
    // Send every pad through the shared normal and index pass. Only the
    // additional spirals of petals and stamens depend on an open flower.
    if(flower){
-   const diameter=Math.min(r*.65,u(.0256,.0412)),rose=u(),lift=u(.213,.496)
-   // Three spirals of individually cupped petals, uneven on the water side.
-   for(let tier=0;tier<3;tier++){
-     const count=10-tier,rad=diameter*(1.15-.279*tier),w=diameter*(.336-.04*tier)
-     for(let j=0;j<count;j++){
-        const a=j*tau/count+phase+tier*2.4+u(-.109,.109),c=cos(a),s=sin(a)
-        let length=rad*u(.816,1.126),tilt=lift-.024+.334*tier+u(-.148,.139)
-        let key=u(.931,1.061)
-        const curl=local(.086,.154),twist=local(-.243,.242)
-        const lance=local(.584,.824),tear=local(.948,1.18),arch=local(.015,.129)
-        const pt=(i,t)=>{
-          const fraction=i*Math.pow(Math.max(0,sin(PI*t)),lance)*(.797+.36*t)
-          const h=.0045+diameter*(tilt*(.41*t+.63*t*t)+.178*t*(1.-t)+curl*fraction*fraction+.076*fraction*twist-arch*t**8)
-          const dist=diameter*.068+length*t
-          const dx=w*(fraction*tear+twist*t*t)
-          const blush=(.394+.674*rose)*(1.-t*.771)+.039*tier+.096*fraction*fraction
-          const value=(.751+.322*t+.046*i-.07*fraction*fraction+.079*Math.pow(1.-Math.abs(i),4))*key
-          const col=[1.184,1.015-.761*blush,1.056-.416*blush].map(k=>k*value)
-          return vertex(dist*s+dx*c,h,dist*c-dx*s,1,col,.5+i*.48,t)
-        }
-        const root=pt(0,0)
-        let last
-        for(let t of [.106,.229,.363,.517,.654,.779,.89,.968]){
-          const row=[-1,-.53,0,.53,1].map(i=>pt(i,t))
-          for(let i=1;i<row.length;i++){
-             if(last)face(last[i-1],row[i-1],row[i],last[i])
-             else face(root,row[i-1],row[i])
-          }
-          last=row
-        }
-        const tip=pt(0,1)
-        for(let i=1;i<last.length;i++)face(last[i-1],tip,last[i])
-     }
-   }
-   for(let j=0;j<31;j++){
-     let a=j*2.39996,l=diameter*(.117+.177*j/31),h=diameter*u(.429,.764)
-     let p=(t,s,w)=>vertex(l*t*sin(a+s),.006+h*t,l*t*cos(a+s),2,rgb(0xffbd30,w),0,t)
-     let q=p(0,0,.7),l0=p(.871,-.208,1.031),l1=p(.863,.207,.946),c=p(1.081,.069,1.379)
-     face(q,l0,c,l1)
-   }
+      // Closed tips turn back in towards the axis. Outer petals emerge
+      // before the inner whorls. The whole cup can lean towards the sun.
+      const extent=u(.0256,.0412),colorMix=u(),rise=u(.213,.496)
+      const chosen=inlet.find(([a,b])=>Math.hypot(x-a,z-b)<.001)
+      const growth=chosen?.[2]??local(.083,1.081)
+      const rose=chosen?.[3]??colorMix
+      const diameter=chosen?r*chosen[4]:min(r*.67,extent)
+      const tilt=chosen?.[5]??local(.039,.288),dir=chosen?.[6]??local(0,tau)
+      const bud=growth<.318,open=min(1,growth)
+      const fold=1-open,height=diameter*(.93+.347*fold+.166*rise)
+      const ct=cos(tilt),st=sin(tilt),sa=sin(dir),ca=cos(dir)
+      const lift=.0029+diameter*(.046+.242*fold+.173*st)
+      function head(X,y,Z,tag,tint,s,t){
+         const offset=X*sa+Z*ca
+         const dx=(ct-1)*offset+st*y
+         return vertex(X+dx*sa,lift+y*ct-offset*st,Z+dx*ca,tag,tint,s,t)
+      }
+      function blade(point,steps){
+         const start=point(0,0)
+         let last
+         for(const t of steps){
+            const row=[-1,-.53,0,.53,1].map(i=>point(i,t))
+            for(let i=1;i<row.length;i++){
+               if(last)face(last[i-1],row[i-1],row[i],last[i])
+               else face(start,row[i-1],row[i])
+            }
+            last=row
+         }
+         const tip=point(0,1)
+         for(let i=1;i<last.length;i++)face(last[i-1],tip,last[i])
+      }
+      // Outer calyx, joined to the pad even when the flower is banked.
+      for(let j=0;j<5;j++){
+         const a=phase+tau*j/5+.172,s=sin(a),c=cos(a),peak=local(.62,.826)
+         blade((i,t)=>{
+            const edge=i*sin(PI*t)**.685
+            const d=diameter*(.037+(.223+.476*open)*t+(.126+.207*fold)*sin(PI*t)-.051*edge*edge)
+            const dx=diameter*.201*edge
+            const y=-lift*(1-t)+diameter*(.165*t+.071*edge*edge+.106*st*sin(PI*t))+height*peak*fold*t**1.785
+            const col=rgb(bud?0x689833:0x589442,.536+.572*t+.084*(1.-Math.abs(edge))-.094*edge)
+            return head(d*s+dx*c,y,d*c-dx*s,1,col,.5+i*.471,t)
+         },[.082,.179,.295,.433,.579,.702,.819,.912,.967])
+      }
+      for(let tier=0;tier<3;tier++){
+         const count=10-tier-(bud?4:floor(local(0,2.999)))
+         const width=diameter*(.373-.043*tier)*(10-tier)/count
+         const scale=(1.14-.234*tier)
+         const spreading=max(.014,min(1,open*1.19-tier*.1))
+         // Generate the full complement of petal sites before selecting
+         // those that grow. Unrelated pads keep their own positions.
+         for(let j=0;j<10-tier;j++){
+            const a=j*tau/count+phase+tier*2.4+u(-.129,.129),c=cos(a),s=sin(a)
+            const length=diameter*scale*u(.874,1.096),arc=rise-.041+.342*tier+u(-.126,.167)
+            const brightness=u(.963,1.047)
+            if(j>=count)continue
+            const curl=local(.075,.146),twist=local(-.27,.24)*(.34+.66*open)
+            const lance=local(.532,.832),tear=local(.83,1.108),arch=local(.015,.129)
+            const top=height*local(.976,1.139)*(1.-.037*tier)
+            const bend=local(.73,1.17)
+            blade((i,t)=>{
+               const f=i*max(0,sin(PI*t))**lance*(.861+.286*t)
+               const rib=.021*f*twist+.034*f*f
+               const flat=diameter*(arc*(.43*t+.63*t*t)+.182*t*(1-t)+curl*f*f+rib-arch*t**8)
+               const h=max(.00017,lerp(top*t,flat,spreading))
+               const cup=diameter*((.312-.043*tier)*sin(PI*t)**.869+.018*t-rib*1.682)
+               const d=diameter*.046+lerp(cup,length*t,spreading)
+               const dx=width*(f*tear*(.582+.421*open)+twist*t*t)
+               const blush=rose*(.728*(1.-t)+.197+.126*tier+.218*f*f+.149*bend*t**5)
+               const value=(.687+.373*t+.047*i-.069*f*f+.096*(1.-Math.abs(i))**4)*brightness
+               const col=[1.177,1.024-.718*blush,1.004-.36*blush-.093*(1-rose)].map(k=>k*value)
+               return head(d*s+dx*c,h,d*c-dx*s,1,col,.5+i*.48,t)
+            },[.096,.204,.342,.498,.632,.766,.881,.959])
+         }
+      }
+      // Deep saffron bases and a short pollen-bearing tip.
+      for(let j=0;j<31;j++){
+         const l=diameter*(.098+.164*j/31)*max(.32,open)
+         const h=diameter*u(.429,.764)*(.924+.193*fold)
+         if(bud)continue
+         const a=j*2.39996+phase
+         const point=(r,t,w,color)=>head(l*r*sin(a)+w*diameter*cos(a),h*t,
+               l*r*cos(a)-w*diameter*sin(a),2,rgb(color),.5,t)
+         const q=point(.35,.05,.0,0xc76511)
+         const l0=point(.915,.747,-.019,0xe58819),l1=point(.884,.747,.02,0xffc536)
+         const a0=point(1,.912,-.037,0xffca23),a1=point(1,.931,.031,0xffe04f)
+         const tip=point(1.037,1.028,.0,0xffee8b)
+         face(q,l0,l1)
+         face(l0,a0,a1,l1)
+         face(a0,tip,a1)
+      }
    }
     for(let k=0;k<ii.length;k+=3){
        let i=ii[k],j=ii[k+1],l=ii[k+2]
        let N=ps[j].clone().sub(ps[i]).cross(ps[l].clone().sub(ps[i]))
-       if(N.y<0){ii[k+2]=j;ii[k+1]=l;N.negate()}
+       if(tags[i]==='pad'&&N.y<0){ii[k+2]=j;ii[k+1]=l;N.negate()}
        ns[i].add(N);ns[j].add(N);ns[l].add(N)
     }
     const ind=ps.map((p,j)=>B.vert(tags[j],p,ns[j].normalize(),cs[j],uvs[j]))
