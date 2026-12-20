@@ -112,26 +112,37 @@ async function motion(browser){
       check(R.aboard&&!lost,'Hoist approach '+[id,boy,run,elapsed,lost])
       data.approaches.push(elapsed)
    }
-   // Board by walking over the seam, change actor half way up, turn around,
-   // wait until both sets of sliding doors open, and leave at the opposite stop.
-   for(let id of [46,47]){
+   // Change actor mid-ride. Without input the view follows the rising
+   // stonework and turns to the exit. Moving the camera takes precedence.
+   for(const [id,mode] of [[46,'auto'],[47,'auto'],[46,'drag'],[47,'quiet']]){
       const w=await R.enter(id===47,id)
       const old=R.ground.berth
       for(let j=0;j<1036&&!R.aboard;j++)pose(w,{y:1,run:true})
       for(let j=0;j<42;j++)pose(w)
       check(R.aboard,'Could not board '+id)
-      const done=await R.ride()
+      const done=await R.ride(mode!=='quiet'),start=R.facing
       check(done&&!await R.ride(),'Call lock')
-      let crossed=0
+      let crossed=0,manual=0,steep=0,peak=0,prev=start
       for(let i=0;i<1150;i++){
          if(i===476){R.change(await R.load(!w.boy));data.switches++}
-         if(i===769)R.orbit(Math.PI,0)
+         if(i===301&&mode==='drag'){
+            R.orbit(.327,-.021)
+            manual=R.facing
+         }
          const f=pose(w,{})
+         steep=Math.max(steep,f.el)
          if(i%153===0)scene.draw(f,632,356,false)
          check(Math.abs(w.ferry.height-w.at.y)<.006,'Deck alignment')
          if(w.ferry.ride)crossed++
+         if(mode==='quiet')check(Math.abs(R.facing-start)<1e-6,'Reduced motion')
+         if(mode==='drag'&&i>=301)check(Math.abs(R.facing-manual)<1e-6,'Lift kept panning')
+         if(i===868)check(!!R.ground.berth!==old,'Wrong sight-line chart near destination')
+         if(mode==='auto')peak=Math.max(peak,Math.abs(R.facing-prev))
+         prev=R.facing
       }
       check(!!w.nav.berth!==old&&crossed>1030&&!w.ferry.ride,'Ride time / nav band')
+      if(mode==='auto')check(Math.cos(R.facing-start)<-.999&&steep<27&&peak<.017,'Poor framing on the lift '+[id,steep,peak])
+      else R.orbit(start+Math.PI-R.facing,0)
       for(let i=0;i<438;i++)pose(w,{y:1,run:true})
       check(!R.aboard&&Math.hypot(w.at.x,w.at.z)<49.12,'Failed to disembark')
       data.lifts++

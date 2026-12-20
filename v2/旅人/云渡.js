@@ -12,7 +12,7 @@ export function onDeck(w,boarding=false){
    const {x,z,y}=w.at
    if(far(x,z)||y>H+.069||y<L-.06)return false
    const [u,b]=fromLift(x,z)
-   return abs(u)<.531&&b<(boarding?.441:.503)&&b>(boarding?-.339:-.508)
+   return abs(u)<.531&&b<(boarding?.441:.503)&&b>(boarding?-.247:-.508)
 }
 // A single local frame for the carriage at each station and on its journey.
 // The lip and the inlaid compass are included, not the space under the car.
@@ -72,6 +72,26 @@ export function moor(w){
    const t=w.nav.berth?L:H
    w.ferry={height:t,gate:0,ride:0,velocity:0,accel:0,pulse:0,step:0}
 }
+// Only guide an outward-facing passenger. A manual view is retained
+// exactly where the visitor leaves it. After an uninterrupted ride the
+// direction of travel is through the open door, at either station.
+export function boardView(w,look,pitch){
+   const off=Math.atan2(sin(look-lift.angle),cos(look-lift.angle))
+   if(abs(off)>.669||pitch>.443||pitch<-.232)return
+   const side=off>.177?1:-1
+   w.ferry.view={start:look,end:look-off+side*PI,side:look-off+side*1.833,pitch}
+}
+export function throughView(f){
+   const p=f.view
+   const u=ease(clamp(f.step/4.19))
+   const travel=ease(clamp((f.step-3.293)/13.158))
+   const out=ease(clamp((f.step-12.286)/5.413))
+   const swing=.586*travel+.414*out
+   const yaw=p.start+(p.side-p.start)*u+(p.end-p.side)*swing
+   const height=p.pitch+(.019-p.pitch)*u*(1.-out)
+   if(!f.ride||f.step>=17.7)f.view=null
+   return [yaw,height]
+}
 export function embark(w){
    if(!w||!onDeck(w,true)||w.ferry.ride)return false
    const f=w.ferry
@@ -125,13 +145,16 @@ export function sail(w,dt,cache){
 export function cabinSight(start,end,ferry,distance){
    if(!ferry.ride)return distance
    const [u,b]=fromLift(start.x,start.z),[x,z]=fromLift(end.x,end.z)
-   const slide=1.-ease(clamp(ferry.gate*1.47))
-   const endWall=-.474-slide
-   const sideWall=.566+slide
    const d=start.distanceTo(end)
-   const side=abs(x)>sideWall?d*(Math.sign(x)*sideWall-u)/(x-u):d
-   const door=z<endWall?d*(endWall-b)/(z-b):d
-   return min(side,door,distance)
+   const side=abs(x-u)>.0001?d*((x>u?.566:-.566)-u)/(x-u):Infinity
+   const door=z<b-.0001?d*(-.474-b)/(z-b):Infinity
+   // Anticipate both halves of the gate. Taper the camera clearance
+   // as a ray leaves the door, without a one-frame change in lens length.
+   const amount=ease(clamp(ferry.step/.423))*
+      (1.-ease(clamp((ferry.step-pause-trip-.384)/.399)))
+   const bound=max(.071,min(side,door)-.031)
+   const soft=max(0,.031-abs(distance-bound))
+   return distance-amount*(max(0,distance-bound)+soft*soft/.124)
 }
 // The nearest safety rail should never pass through the viewer. Ease to a
 // slightly higher angle on approaching it and sight along the guide channels.

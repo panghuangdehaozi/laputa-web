@@ -2,7 +2,7 @@ import {site} from '../园丁.js'
 import {passMast} from '../看云台.js'
 import {nearby,takeSeat,restInput,cameraRest} from './坐憩.js'
 import {benches} from '../木椅.js'
-import {embark,moor,onDeck,railAngle,sail,cabinSight} from './云渡.js'
+import {embark,boardView,throughView,moor,onDeck,railAngle,sail,cabinSight} from './云渡.js'
 import {fromLift,lift,liftPoint} from '../云梯.js'
 import {V,clamp,smooth,lerp} from './pattern.js'
 import {walker,follow,wrap} from './步法.js'
@@ -62,7 +62,7 @@ export const firstPlatform=i=>startNear(i)[3]<10?'dock':'garden'
 export function routesIn(root,wardrobe){
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,aligned=false,lift=0
+ let heading=0,framing=0,aligned=false,gazeOffset=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -124,7 +124,7 @@ export function routesIn(root,wardrobe){
     moor(w)
     time=t;offset=0
     look=az;tilt=attitude=pitch*D
-    lift=0
+    gazeOffset=0
     distance=current=r;level=p.y;fov=51;drift=0
     slide=side=slope=manual=framing=0;aligned=false
     focus.copy(p);focus.y+=.105
@@ -150,7 +150,7 @@ export function routesIn(root,wardrobe){
        if(!cache[k]&&!queue[k])chart(!nav.berth,false).catch(()=>{})
     }
  }
- async function ride(){
+ async function ride(guide=true){
     if(w?.leap)return false
     if(w&&(w.rest||nearby(w)))return takeSeat(w)
     if(!w||w.ferry.ride||w.ferry.wait||!onDeck(w,true))return false
@@ -158,20 +158,25 @@ export function routesIn(root,wardrobe){
     who.ferry.wait=true
     try{
        if(!cache[+(!nav.berth)])await chart(!nav.berth,true)
-       return w===who&&embark(w)
+       if(w!==who||!embark(w))return false
+       if(guide&&!manual)boardView(w,look,tilt)
+       return true
     }finally{who.ferry.wait=false}
  }
  function change(actor){if(w)w.change(actor)}
  function orbit(x,y){
     if(abs(x)>.0001)manual=.688
+    if(w?.ferry.view&&abs(x)+abs(y)>.00001)w.ferry.view=null
     if(w.rest&&abs(x)+abs(y)>.0001)w.rest.pan=false
     look+=x
     tilt=clamp(tilt+y,-19*D,68*D)
  }
  function lens(zoom){
+    if(w?.ferry.view&&abs(zoom-1)>.00001)w.ferry.view=null
     distance=clamp(distance*zoom,.25,.771)
  }
  function center(){
+    if(w?.ferry.view)w.ferry.view=null
     if(w.rest)w.rest.pan=false
     look+=wrap(w.heading-look)
     tilt=9*D;distance=.398
@@ -191,6 +196,10 @@ export function routesIn(root,wardrobe){
           level+=sail(w,fixed,cache)
           const atPort=w.ferry.height<(lift.lower+lift.upper)*.5
           nav=cache[+atPort]||nav
+          if(w.ferry.view){
+             if(stick>.016||input.rotate||input.jump||input.jumpTap)w.ferry.view=null
+             else [look,tilt]=throughView(w.ferry)
+          }
        }
        const rate=input.rotate||0
        look+=rate*2.51*fixed
@@ -241,9 +250,9 @@ export function routesIn(root,wardrobe){
     // the head. This leaves room for the shoes without putting the camera
     // on the ground when the player looks up at the tree.
     const gaze=.0387*smooth(.053,.276,-rails)*smooth(.233,.43,current)
-    lift=adjust?gaze:follow(lift,gaze,9.9,dt)
+    gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
-    focus.set(at.x+sin(look)*move,level+.0956-.013*(1.-smooth(.188,.321,current))+.037*root+lift+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z+cos(look)*move)
+    focus.set(at.x+sin(look)*move,level+.0956-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z+cos(look)*move)
     // Pavements and the tops of shallow steps are walkable surfaces.
     // They aren't walls, so the normal line-of-sight trace ignores them.
     // Check the camera footprint and both lower corners of the frame too.
@@ -288,8 +297,8 @@ export function routesIn(root,wardrobe){
     const h=pedestal(rails,yaw,ideal,true)
     const cover=(phi,bias=0)=>{
        eye.copy(focus).add(polar(ideal*cos(phi),yaw+bias,ideal*sin(phi)))
-       const reach=cabinSight(focus,eye,w.ferry,nav.sight(focus,eye,min(.023,.0037+.0295*cos(phi))))
-       return reach>=ideal-.002?ideal:max(.071,reach-.031)
+       const sight=nav.sight(focus,eye,min(.023,.0037+.0295*cos(phi)))
+       return cabinSight(focus,eye,w.ferry,sight>=ideal-.002?ideal:max(.071,sight-.031))
     }
     let angle=h,room=cover(angle),deflect=0
     const near=min(.29,.828*ideal)

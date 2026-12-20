@@ -276,7 +276,7 @@ async function ride(){
  const run=party
  if(!running)winds(true)
  try{
-    await model.travel.ride()
+    await model.travel.ride(!reduce.matches)
     if(run!==party||!hiking)return
     area()
     stage.focus({preventScroll:true})
