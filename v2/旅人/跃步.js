@@ -20,7 +20,7 @@ export function prepareLeap(w,input,dt){
    if(tap&&(!j||j.stage==='land'&&j.t>.151)&&!w.rest&&!w.ferry?.ride&&!w.ferry?.wait){
       // Start the push on the current support foot, without squaring up.
       const running=clamp(w.pace/5.21)
-      const duration=lerp(.127,.082,running)
+      const duration=lerp(.149,.087,running)
       const last=w.jumpSide??(w.boy?-1:1)
       w.leap=j={stage:'load',t:0,duration,duck:0,swing:0,spread:0,reach:0,fall:0,
          tuck:0,side:-last,pose:0,pressure:0,cut:false,velocity:0,
@@ -35,12 +35,14 @@ export function prepareLeap(w,input,dt){
       const t=j.t,run=w.running
       const settle=lerp(.352,.193,run)
       const peak=lerp(.095,.061,run)
-      const sink=smooth(.0,peak,t),rise=smooth(peak,settle,t)
+      const q=clamp(t/peak)
+      const sink=.49*smooth(.0,peak,t)+.51*q*(2.-q),rise=smooth(peak,settle,t)
       j.duck=(.27+.73*sink)*(1.-rise)*j.pressure
       j.pose=1.-smooth(.032,settle,t)
       j.swing=lerp(j.catchAngle,.454,smooth(.0,peak+.041,t))
       j.spread=lerp(j.catchSpread,.118,smooth(.014,settle,t))
       j.fall=1.-smooth(.023,settle,t)
+      j.takeSide=j.landing
       j.bank=j.landing*.069*j.pose*(1.-.59*sink)
       j.lead=j.catchLead*(1.-smooth(.0,.8*settle,t))
       j.loft=-.628*smooth(.012,peak,t)*(1.-rise)
@@ -55,23 +57,32 @@ export function prepareLeap(w,input,dt){
       // and are still travelling as the toes release.
       j.duck=smooth(0,.516,u)*(1.-.761*smooth(.516,1.,u))*(1.-.49*w.running)
       j.pose=smooth(0,.779,u)*(1.-.68*w.running)
-      j.swing=.832-.438*smooth(.574,1.,u)
+      j.swing=.781-.553*smooth(.369,1.,u)
       j.push=smooth(.55,1.,u)
       j.spread=.084+.063*j.duck
       j.lead=.582*w.drive*w.running
+      j.support=j.takeSide=j.side
       j.bank=j.side*.036*j.duck
       j.loft=-.422*j.push
+      // Retain the incoming ankle velocity. A planted heel is moving
+      // backwards relative to the body while the other is already rising.
+      const previous=j.ankles
+      j.ankles=w.feet.map((f,i)=>{
+         const d=f.mark.clone().sub(w.at).multiplyScalar(10)
+         const z=d.dot(ahead(w.heading)),y=d.y+f.lift,old=previous?.[i]
+         const rate=(v,key,max)=>old?clamp((v-old[key])/dt,-max,max):0
+         return {x:d.dot(across(w.heading)),z,y,
+            vz:rate(z,'z',7.5),vy:rate(y,'y',2.78),toe:rate(f.rock,'rock',13.13),
+            yaw:wrap(f.yaw-w.heading),pitch:f.pitch,roll:f.roll,rock:f.rock}
+      })
       if(u<1)return false
       j.base=w.at.clone()
-      j.source=w.feet.map(f=>{
-         const d=f.mark.clone().sub(w.at).multiplyScalar(10)
-         return {x:d.dot(across(w.heading)),z:d.dot(ahead(w.heading)),y:d.y,
-            yaw:wrap(f.yaw-w.heading),pitch:f.pitch,roll:f.roll,lift:f.lift,rock:f.rock}
-      })
+      j.source=j.ankles
+      j.stride=w.stride;j.drive=w.drive
       // Preserve the leg that is already rising. At rest use a small
       // asymmetry instead of launching with the knees spread.
       const [a,b]=j.source
-      const bias=b.z-a.z+.71*(b.y+b.lift-a.y-a.lift)
+      const bias=b.z-a.z+.71*(b.y-a.y)+.639*w.running*w.drive
       j.side=abs(bias)>.044?Math.sign(bias):j.side
       w.jumpSide=j.side
       j.landing=j.side;j.takePace=w.speed;j.fromArm=j.lead
@@ -150,13 +161,14 @@ export function airborne(w,input,dt,plant,touch){
    const up=smooth(0,.119,age),rise=smooth(.018,.191,age)
    const land=down&&height<=.00001
    const footTravel=smooth(.09,1.53,w.pace),run=w.running
-   const lift=smooth(.0,.127,age)
+   const lift=smooth(.0,.166,age)
    const crest=smooth(2.49,-1.26,j.velocity)
    const drop=smooth(.34,-4.13,j.velocity)
    const fold=smooth(.049,.228,age)*(1.-smooth(.185,1.,drop))
    const reach=smooth(.135,.372,age)
    const finish=1.-recovery
    const blend=smooth(.0,.138,age)
+   const carry=age*(1.-smooth(.0,.061,age))
    // One long bounding stride during a held running jump. A short tap
    // lands on the original lead foot. Pick the landing leg only once.
    if(!j.chosen&&age>=.129){
@@ -167,16 +179,18 @@ export function airborne(w,input,dt,plant,touch){
    const pass=j.switchFeet?smooth(.193,.502,age):0
    const arc=sin(Math.PI*pass)
    const scissor=1.-2.*pass
-   const arms=j.switchFeet?1.-2.*smooth(.218,.548,age):1.
+   const arms=j.switchFeet?1.-2.*smooth(.203,.501,age):1.
+   j.counter=j.switchFeet?1.-2.*smooth(.263,.54,age):1.
    j.fall=drop
    j.duck=.239*(1.-up)*(1.-.49*run)+.27*recovery
    j.push=1.-rise
-   j.swing=.394-1.34*lift+.333*crest+.693*drop
+   j.swing=.228-1.126*lift+.303*crest+.674*drop
    j.spread=.096+.152*rise+.434*reach-.324*recovery
    j.tuck=fold*finish
    j.reach=rise*finish
    j.pose=1.-.68*run*(1.-smooth(0,.098,age))
    j.stretch=rise*(1.-.64*crest)*finish
+   j.takeSide=lerp(j.support,j.side*scissor,up)
    j.bank=j.side*(.113*rise+.037*crest-.057*recovery)*scissor
    j.lead=lerp(j.fromArm,j.side*arms*(.313+.352*footTravel),rise)
    j.loft=-.48*(1.-up)+.68*crest+.374*drop-1.034*recovery
@@ -186,19 +200,27 @@ export function airborne(w,input,dt,plant,touch){
    const d=ahead(w.heading),side=across(w.heading)
    for(let [i,f] of w.feet.entries()){
       const s=f.s,start=s===j.side,lead=s===j.landing,o=source[i]
-      const swing=start?1.-pass:pass
-      const lateral=s*((w.boy?.076:.068)+(.016+.009*run)*arc+.012*fold)
-      // The knee draws up, the heel folds under it, then the lower
-      // leg opens forward just before the new support foot takes load.
-      const rear=-.079-.197*footTravel-.124*run+.092*crest+.06*arc-.135*drop
-      const front=.019+.084*footTravel+.024*run+.122*fold+.097*drop+.073*run*drop
+      // The trailing heel follows a longer arc than the lead ankle. At
+      // crossover the new knee is already rising while the opposite foot
+      // sweeps back. Keep an open silhouette from directly behind as well.
+      const passLift=arc*run*finish
+      const footPass=start?1.-pass:pass
+      const sideBeat=start?-1.:1.
+      const swing=clamp(footPass+(start?.073:-.132)*passLift)
+      const lateral=s*((w.boy?.076:.068)+(.009+.009*run)*arc+.009*fold)
+      const rear=-.101-.197*footTravel-.124*run+.081*crest+.031*arc-.128*drop
+      const front=.036+.076*footTravel+.022*run+.117*fold+.097*drop+.073*run*drop
       const extend=lerp(rear,front,swing)
-      const rearY=.037+.071*run+.118*crest+.074*arc-.057*drop
-      const frontY=.079+.047*footTravel+.124*fold+.042*run+.061*arc-.08*drop
-      const Y=lerp(rearY,frontY,swing)
-      const foot=lerp(o.z,extend,smooth(0,.168,age))
-      const raised=lerp(o.y+o.lift,Y,blend)
-      const fore=lead?.037+.129*footTravel+.086*run:-.047-.121*footTravel-.143*run
+      const rearY=.044+.071*run+.094*crest+.041*arc-.057*drop
+      const frontY=.079+.041*footTravel+.166*fold+.029*run+.052*arc-.08*drop
+      const Y=lerp(rearY,frontY,swing)+sideBeat*.097*passLift
+      const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
+      const foot=lerp(toe,extend,smooth(0,.168,age))
+      const raised=lerp(max(min(0.,o.y),o.y+carry*o.vy),Y,blend)
+      // Sweep the landing foot back as it meets the stone. At contact
+      // the shoe has already lost most of its forward velocity.
+      const swingBack=lead?min(.093,w.speed*remaining*.84)*smooth(.147,.047,remaining):0
+      const fore=lead?.037+.129*footTravel+.069*run+swingBack:-.047-.121*footTravel-.143*run
       const goal=base.clone().addScaledVector(side,.1*lateral).addScaledVector(d,fore*.1)
       const yaw=w.heading+s*(.038+.057*(1.-footTravel))
       const contact=recovery?plant(w,base,goal,yaw):null
@@ -209,18 +231,18 @@ export function airborne(w,input,dt,plant,touch){
             base.y+(.0055+.009*run)*smooth(.184,2.36,w.speed))
          const offset=max(0,w.at.y-base.y)
          f.mark.lerp(contact.mark,recovery)
-         f.mark.y+=offset*recovery
+         f.mark.y+=(offset+swingBack*.061)*recovery
       }
       f.yaw=w.heading+lerp(lerp(o.yaw,s*(.027+.055*fold),up),wrap((contact?.yaw??yaw)-w.heading),recovery)
       f.pitch=lerp(o.pitch*(1.-up),contact?.pitch||0,recovery)
       f.roll=lerp(o.roll,.032*s*fold,up)+(contact?.roll||0)*recovery
       const point=lerp(.741+.312*run-.173*crest,.557-.184*crest-.461*drop,swing)
-      f.rock=lerp(lerp(o.rock,point,up),lead?-.047:.55*footTravel,recovery)
+      f.rock=lerp(lerp(o.rock+o.toe*carry,point,up),lead?-.047:.55*footTravel,recovery)
       f.lift=0;f.age=0;f.strike=f.rock
    }
    const stride=j.side*scissor*(.241+.565*footTravel)
-   w.stride=ease(w.stride,stride,19.2,dt);w.follow=ease(w.follow,w.stride,13.,dt)
-   w.drive=ease(w.drive,stride,16.3,dt);w.sweep=ease(w.sweep,w.drive,13.2,dt)
+   w.stride=ease(w.stride,lerp(j.stride,stride,up),19.2,dt);w.follow=ease(w.follow,w.stride,13.,dt)
+   w.drive=ease(w.drive,lerp(j.drive,stride,up),16.3,dt);w.sweep=ease(w.sweep,w.drive,13.2,dt)
    w.echo=ease(w.echo,w.follow,15,dt)
    if(land){
       w.at.copy(base);w.level=base.y;w.active=false
@@ -248,16 +270,16 @@ export function leapArms(w,n){
     const lead=-s*j.lead
     const trailing=max(0,-lead),reaching=max(0,lead)
     const float=j.reach*(.52+.48*j.tuck)
-    const open=.194+j.spread*(w.boy?.75:.93)*(1.-.445*running)+.114*Number(bag)
+    const open=.189+j.spread*(w.boy?.74:.946)*(1.-.496*running)+.104*Number(bag)
        +float*(w.boy?.091:.192)*(1.-.824*running)
-       +.093*s*j.side*float+.129*trailing-.196*reaching
-    const sweep=j.tuck*j.side*s
+       +.093*s*j.side*float*(j.counter??1)+.129*trailing-.148*reaching
+    const sweep=j.tuck*j.side*s*(j.counter??1)
     const throwArm=(w.boy?.76:.91)*max(0,-sweep)
     const trail=max(0,sweep)
     // Accelerate the high elbow first. The other arm trails behind, then
     // opens for balance. The upper body stays clear of the satchel.
     const drive=j.swing*(1.-.693*running)+.052*running-.122*float
-    const angle=drive-lead*(.946+.119*j.stretch)+.126*trailing-.086*j.fall-.123*j.duck
+    const angle=drive-lead*(1.034+.117*j.stretch)+.126*trailing-.086*j.fall-.123*j.duck
         +.428*trail*running-.278*throwArm
     const fold=.341+.526*running+.367*j.stretch+.435*reaching-.134*trailing+.193*j.duck-.125*j.fall-.241*trail+.227*throwArm
     arm.position.y+=weight*(.026*reaching+.025*j.stretch+.025*throwArm-.014*j.duck)
@@ -271,9 +293,9 @@ export function leapArms(w,n){
     palm.rotation.z+=s*(.149*j.fall-.156*j.reach)*weight
     // A high leading hand follows the shoulder's own line. Let the
     // forearm turn in before the palm, keeping a bent elbow in silhouette.
-    const high=weight*smooth(.064,.311+.337*smooth(.08,1.49,w.pace),reaching)*smooth(.037,.739,j.reach)
+    const high=weight*smooth(.008,.292+.234*smooth(.08,1.49,w.pace),reaching)*smooth(.009,.621,j.reach)
     const uncoil=weight*(.323*j.stretch+.677*j.tuck)*smooth(.09,.62,reaching)
-    const arc=(1.-running)*smooth(.268,.565,reaching)
+    const arc=(1.-running)*smooth(.027,.625,reaching)
     arm.rotation.y+=s*(.409+.092*arc)*high
     arm.rotation.x+=(.249+.073*(1.-running)+.428*arc)*high
     elbow.rotation.z+=s*(.254+.116*arc)*high

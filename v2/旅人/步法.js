@@ -332,7 +332,7 @@ function launch(w,f,gather=false){
    const turning=max(w.transfer,smooth(.367,.953,abs(w.guide))*(1-smooth(1.11,3.143,w.speed)),smooth(1.67,6.28,abs(w.turn))*(1-smooth(.26,1.42,w.speed)))
    const running=clamp(r+.67*Number(w.hurry)*smooth(.8,2.68,w.speed))
    const sprint=smooth(3.11,6.44,max(w.speed,w.hurry?min(5.32,w.speed+.97):0))*(1.-grade)
-   let duration=lerp(w.boy?.295:.305,lerp(w.boy?.382:.377,w.boy?.351:.346,sprint),running)*lerp(1,w.cadence,.71)
+   let duration=lerp(w.boy?.295:.305,lerp(w.boy?.382:.377,w.boy?.362:.358,sprint),running)*lerp(1,w.cadence,.71)
    const first=w.order===0||w.clock-w.lastKick>1.5
    if(first)duration=lerp(duration,w.boy?.266:.272,1.-running)
    if(w.hurry&&step<.52)duration=.267
@@ -535,9 +535,10 @@ function swing(w,f,motion,dt){
    let d=(f.mark.x-w.at.x)*travel.x+(f.mark.z-w.at.z)*travel.z
    const sx=((f.mark.x-w.at.x)*side.x+(f.mark.z-w.at.z)*side.z)*s
    const reach=.0401+.0006*w.running+.0046*smooth(3.18,6.47,w.pace)+.0062*climbing
+      -.0064*sprint*(1.-smooth(.057,.248,t))
    // The fastest swing is the first stride across a curb. Soften the
    // horizontal reach in advance and release it at heel strike.
-   const softness=.0046+.0099*runningFlight*sin(PI*t)**2
+   const softness=.0046+.0099*runningFlight*sin(PI*t)**2+.0068*sprint*(1.-smooth(.05,.174,t))
    const ease=(z,l)=>z<=l-softness?z:l-softness+softness*Math.tanh((z-l+softness)/softness)
    const front=.0303-.0065*w.running+.0056*smooth(3.62,6.59,w.pace)-.0117*sprint*unfold*(1.-smooth(.603,.882,t))
    f.mark.addScaledVector(travel,(d>0?ease(d,front):-ease(-d,reach))-d)
@@ -600,9 +601,10 @@ function ground(w,f,dt){
    const t=w.heading
    const dist=(sin(t)*(w.at.x-f.mark.x)+cos(t)*(w.at.z-f.mark.z))*M
    const load=clamp(.244*w.pace+.026*w.effort)
-   const elbow=lerp(.386,.355,w.running)
+   const fast=w.running*smooth(3.757,6.339,w.pace)*(1.-w.grade)
+   const elbow=lerp(.386,.355,w.running)-.023*fast
    const incline=smooth(.058,.471,w.slope)
-   const extend=smooth(.175-.079*incline-.103*w.running,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline)
+   const extend=smooth(.175-.079*incline-.103*w.running-.064*fast,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline)
    const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+extend*(.897+.103*load)*
       (1.-.419*smooth(.119,.472,-w.ramp))*
       (1.-smooth(.012,.264,w.idle))
@@ -639,7 +641,10 @@ function kick(w,motion,dt){
       const stretch=lerp(.396,.347,w.running)-.103*smooth(.142,.455,w.slope)
       const early=shift||urgent||w.transfer>.536||d>stretch
       const away=w.clock-w.lastKick
-      const due=away>=w.period-.0041||early&&away>.125||d>.414&&away>.049
+      // Permit the trailing leg to start recovery before its knee locks,
+      // especially on the first stride after a long jump.
+      const trailingLimit=.414-.102*w.running*smooth(3.97,6.432,w.pace)*(1.-w.grade)
+      const due=away>=w.period-.0041||early&&away>.125||d>trailingLimit&&away>.049
       const decelerating=!motion.request&&w.speed<.695&&abs(w.guide)<.201
       if(motion.active&&due&&!f.air&&(f.age>.044||d>.276)&&(!decelerating||d>.19))launch(w,f,decelerating)
       else if(!motion.active&&w.clock-w.lastKick>.175){

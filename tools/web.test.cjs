@@ -302,7 +302,7 @@ function stepTrace(actor,press,run){
     const stage=w.leap?.stage??'ground'
     if(stages.at(-1)!==stage)stages.push(stage)
     const lead=joint=>position(joint+'1').z-position(joint+'-1').z
-    frames.push({stage,y:10*w.at.y,z:10*w.at.z,arm:lead('hand'),knee:lead('knee'),
+    frames.push({stage,y:10*w.at.y,z:10*w.at.z,offset:position("shoe1").y-position("shoe-1").y,arm:lead('hand'),knee:lead('knee'),
       width:position('shoe1').x-position('shoe-1').x,bend:w.leap?.duck||0})
   }
   assert.deepEqual(stages,['ground','load','air','land','ground'])
@@ -323,8 +323,29 @@ test('Both walkers sprint, gather, exchange the lead in flight and absorb one to
     assert.ok(walk.peak>.249&&walk.peak<.371)
     assert.ok(sprint.peak>.777&&sprint.peak<.94)
     assert.ok(sprint.air.length>walk.air.length*1.45)
+    const peak=sprint.air.reduce((a,b)=>a.y>b.y?a:b)
+    assert.ok(Math.abs(peak.offset)>.054,'the two boots should read separately from behind at the apex')
     for(const sign of [-1,1]){
       assert.ok(sprint.air.some(f=>sign*f.knee>.19&&sign*f.arm<-.34))
+    }
+  }
+})
+test('A standing jump absorbs the last step down without bouncing back up on first contact',()=>{
+  for(const boy of [false,true]){
+    const actor=rig(boy)
+    for(const press of [1,96]){
+      const w=walker(ground,actor,new T.Vector3(),0)
+      const trace=[]
+      for(let i=0;i<194;i++){
+        w.step({amount:0,heading:0,jump:i>=26&&i<26+press},1/120)
+        trace.push([w.leap?.stage,w.balance.world])
+      }
+      const touch=trace.findIndex(([s])=>s==='land')
+      assert.ok(touch>26&&trace[touch-1][0]==='air')
+      const contact=trace.slice(touch-1,touch+8).map(t=>t[1])
+      assert.ok(contact.every((h,i)=>!i||h-contact[i-1]<.004),contact)
+      assert.ok(contact.at(-1)<contact[1]-.023,contact)
+      assert.equal(w.leap,null)
     }
   }
 })
