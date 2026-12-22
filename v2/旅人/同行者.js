@@ -3,6 +3,7 @@ import * as T from 'three'
 import {shaders,fitClass} from './衣纹.js'
 import {lighter,seam} from './轻装.js'
 import {player,tailor} from './players.js'
+import {workshopScript} from '../线程.js'
 
 function assemble(boy){
  const cloth=LOOMS[+boy]
@@ -10,12 +11,12 @@ function assemble(boy){
  const same=()=>lighter(tailor(boy),light)
  if(typeof Worker==='undefined')return Promise.resolve().then(same)
  return new Promise((resolve,reject)=>{
-    const url=URL.createObjectURL(new Blob([WARDROBE],{type:'text/javascript'}))
+    const script=workshopScript(WARDROBE)
     let worker,done=false
-    const close=()=>{worker?.terminate();URL.revokeObjectURL(url);done=true}
+    const close=()=>{worker?.terminate();script.close();done=true}
     const fallback=()=>{if(!done){close();Promise.resolve().then(same).then(resolve,reject)}}
     try{
-       worker=new Worker(url,{name:'Tailor'})
+       worker=script.create('Tailor')
        worker.onerror=e=>{e.preventDefault();fallback()}
        worker.onmessageerror=fallback
        worker.onmessage=({data})=>{if(!done){close();resolve(data.packet)}}

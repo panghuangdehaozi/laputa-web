@@ -105,7 +105,7 @@ window.voyage={stage,progress,growth,ready,fail,mobile,lowMotion,load:async deco
     const bytes=await pending
     downloads.delete(key)
     if(!bytes)throw Error('Download failed')
-    await decode(key,bytes)
+    await decode(key,bytes,manifest[key])
   })
   await Promise.all([...data,byId('art').decode()])
 }}

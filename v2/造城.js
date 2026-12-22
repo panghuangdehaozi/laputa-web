@@ -7,6 +7,7 @@ import {construct} from './模型.js'
 import {painter} from './绘制.js'
 
 import {recover,forDisplay} from './装箱.js'
+import {workshopScript} from './线程.js'
 
 async function sameThread(progress){
  const generator=construct()
@@ -20,12 +21,12 @@ async function sameThread(progress){
 export function assemble(progress,platform=null,parallel=navigator.hardwareConcurrency>=6&&(navigator.deviceMemory??8)>=6){
  if(typeof Worker==='undefined')return sameThread(progress)
  return new Promise((resolve,reject)=>{
-   const link=URL.createObjectURL(new Blob([WORKSHOP],{type:'text/javascript'}))
+   const link=workshopScript(WORKSHOP)
    let ended=false
    const crew=[]
    function close(){
      ended=true;for(const worker of crew)worker.terminate()
-     URL.revokeObjectURL(link)
+     link.close()
    }
    function fallback(err){
      if(ended)return
@@ -35,7 +36,7 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
      else sameThread(progress).then(resolve,reject)
    }
    function helper(task){
-     const worker=new Worker(link,{name:'Laputa-'+task})
+     const worker=link.create('Laputa-'+task)
      crew.push(worker)
      worker.onerror=e=>{e.preventDefault();fallback(e)}
      worker.onmessageerror=fallback

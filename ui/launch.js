@@ -38,12 +38,12 @@ function soundscape(sound){
 
 if(voyage){
   document.addEventListener('voyage-end',release,{once:true})
-  voyage.assets=voyage.load(async(key,bytes)=>{
+  voyage.assets=voyage.load(async(key,bytes,entry)=>{
     if(key==='theme'){
       voyage.sound=orchestra(await soundtrack(bytes))
       voyage.tick=soundscape(voyage.sound)
     }else if(key==='banks'||key==='tufts'||key==='towers'){
-      WEATHER[key]=bytes
+      WEATHER[key]=entry?.predicted?{predicted:bytes}:bytes
     }else if(key==='aoA'||key==='aoB'){
       LOOMS[key==='aoA'?0:1]=await unpack(bytes)
     }else{

@@ -15,7 +15,11 @@ const load=url=>readFileSync(join(root,'dist',url))
 test('Pages artifact only references local, content-addressed assets',()=>{
   assert.doesNotMatch(html,/@@\w+@@|(?:src|href)="https?:|type="file"/)
   const files=readdirSync(join(root,'dist/assets'))
-  assert.equal(files.length,Object.keys(manifest).length+4)
+  const scripts=files.filter(f=>f.endsWith('.js'))
+  assert.equal(files.length,Object.keys(manifest).length+2+scripts.length)
+  assert.ok(scripts.reduce((n,file)=>n+load('assets/'+file).length,0)<2400000,'Shared modules were duplicated')
+  assert.match(html,/<script id="world" type="module" data-city="\/assets\/[a-f0-9]{20}\.js" data-tailor="\/assets\/[a-f0-9]{20}\.js"/)
+  assert.doesNotMatch(html,/<video\b|\.(mp4|webm|mov)\b/i)
   for(const name of files){
      assert.match(name,/^[0-9a-f]{20}\.(js|mp3|webp|bin)$/)
      assert.ok(html.includes('/assets/'+name),name)
@@ -88,7 +92,8 @@ test('The two runners share a preloaded transparent eight-frame strip per charac
   assert.equal(width/8,height/2)
   assert.equal(width%8,0)
 })
-test('Full-size resources survive packing and decompression',()=>{
+test('Full-size resources survive packing and decompression',async()=>{
+  const {predictVolume}=await import('../v2/云纹.js')
   for(const [key,{url,bytes}] of Object.entries(manifest)){
     const data=load(url)
     assert.equal(bytes,data.length,key)
@@ -98,6 +103,8 @@ test('Full-size resources survive packing and decompression',()=>{
        if(['banks','towers','tufts'].includes(key)){
           assert.equal(raw.length%2,0)
           assert.equal(raw.find(x=>x>63),undefined)
+          assert.equal(manifest[key].predicted,true)
+          assert.deepEqual(predictVolume(key,raw),gunzipSync(readFileSync(join(root,'v2/素材/'+key+'.bin'))))
        }
        if(key==='light')assert.equal(raw.length,384*128*384)
     }
@@ -539,7 +546,7 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
   assert.match(html,/<kbd>P<\/kbd>/)
   assert.match(html,/<kbd>空格<\/kbd>/)
   assert.doesNotMatch(html,/00_外观图录\.html/)
-  assert.match(load('_headers').toString(),/worker-src 'self' blob:/)
+  assert.match(load('_headers').toString(),/worker-src 'self';/)
   assert.equal(manifest.clearance,undefined)
   for(let id of ['A','B']){
     assert.deepEqual(gunzipSync(load(manifest['ao'+id].url)),readFileSync(join(root,'v2/旅人/'+id+'.ao')))

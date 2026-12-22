@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {predictVolume,volumes} from './云纹.js'
 // A high, broken stratum. The same field is evaluated by looking up
 // through the blue sky, and by projecting a point in the city towards
 // the sun. Motion is entirely in world space.
@@ -13,7 +14,7 @@ float sailField(vec2 q){
 }
 `
 export function weatherTexture(name,data){
- const [w,h]=({banks:[152,72],towers:[224,96],tufts:[64,64]})[name]
+ const [w,h]=volumes[name]
  if (data.byteLength!==w*h*w*2) throw Error('Bad weather data')
  const t=new T.Data3DTexture(new Uint8Array(data),w,h,w)
  t.format=T.RGFormat;t.type=T.UnsignedByteType
@@ -312,9 +313,10 @@ export async function weather(data){
  if(!globalThis.DecompressionStream)return null
  const set={}
  await Promise.all(Object.entries(data).map(async([id,code])=>{
-    const packed=typeof code==='string'?Uint8Array.from(atob(code),v=>v.charCodeAt(0)):code
+    const packed=typeof code==='string'?Uint8Array.from(atob(code),v=>v.charCodeAt(0)):code.predicted||code
     const plain=new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))
     const src=new Uint8Array(await new Response(plain).arrayBuffer())
+    if(code.predicted)predictVolume(id,src)
     const n=src.length/2,raw=new Uint8Array(src.length)
     for(let i=0;i<n;i++){
        raw[2*i]=Math.round(255*src[i]/63)

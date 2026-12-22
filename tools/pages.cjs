@@ -1,14 +1,44 @@
 'use strict'
 const fs=require('node:fs')
-const {gzipSync}=require('node:zlib')
+const {basename}=require('node:path')
+const {gzipSync,gunzipSync}=require('node:zlib')
 const {buildSync,transformSync}=require('esbuild')
 const {sourceImages}=require('../v2/构建.cjs')
 const {screen,style}=require('../v2/面板.cjs')
 const target=['chrome95','safari16.4','firefox113']
-function script(file){
-  return buildSync({entryPoints:[file],bundle:true,format:'iife',write:false,
-    platform:'browser',minify:true,target,charset:'utf8',define:{PAGES:'true'},
-    sourcemap:false,legalComments:'none'}).outputFiles[0].text
+// Bundle the entry and the two workers together. Store shared code (notably
+// Three.js and the two fallback builders) exactly once. Hash the final bytes
+// including rewritten import URLs so immutable caching is safe across deploys.
+function scripts(emit){
+  const build=buildSync({
+    entryPoints:{world:'ui/launch.js',city:'v2/造城线程.js',tailor:'v2/旅人/裁衣线程.js'},
+    inject:['ui/inputs.js'],define:{PAGES:'true',MODULE_WORKERS:'true'},
+    bundle:true,format:'esm',splitting:true,outdir:'dist',write:false,metafile:true,
+    platform:'browser',minify:true,target,charset:'utf8',sourcemap:false,legalComments:'none'
+  })
+  const files=new Map(build.outputFiles.map(f=>[basename(f.path),f.text]))
+  const urls=new Map(),active=new Set(),shared=new Set()
+  function publish(file){
+    if(urls.has(file))return urls.get(file)
+    if(active.has(file))throw Error('Circular bundle import: '+file)
+    active.add(file)
+    let code=files.get(file)
+    for(const dep of build.metafile.outputs['dist/'+file].imports){
+      const name=basename(dep.path),from=JSON.stringify('./'+name)
+      if(dep.external||!code.includes(from))throw Error('Unexpected import '+dep.path)
+      const url=publish(name)
+      shared.add(url)
+      code=code.replaceAll(from,JSON.stringify(url))
+    }
+    const url=emit(code,'js')
+    active.delete(file)
+    urls.set(file,url)
+    return url
+  }
+  const engine=publish('world.js'),city=publish('city.js'),tailor=publish('tailor.js')
+  const preload=Array.from(shared,url=>'<link rel="modulepreload" href="'+url+'">').join('\n  ')
+  const template=screen().replace('<script id="world"',preload+'\n  <script id="world" type="module" data-city="'+city+'" data-tailor="'+tailor+'"')
+  return {template,engine}
 }
 module.exports=async function pages(emit){
   const media={}
@@ -16,11 +46,13 @@ module.exports=async function pages(emit){
     media[id]={url:emit(content,ext),bytes:content.length}
   }
   for(const [k,bytes] of Object.entries(await sourceImages()))add(k,bytes,'webp')
-  for(const k of ['banks','towers','tufts'])add(k,fs.readFileSync('v2/素材/'+k+'.bin'),'bin')
+  const {volumes,predictVolume}=await import('../v2/云纹.js')
+  for(const k of Object.keys(volumes)){
+    const raw=gunzipSync(fs.readFileSync('v2/素材/'+k+'.bin'))
+    add(k,gzipSync(predictVolume(k,raw,true),{level:9}),'bin')
+    media[k].predicted=true
+  }
   for(const k of ['A','B'])add('ao'+k,gzipSync(fs.readFileSync('v2/旅人/'+k+'.ao'),{level:9}),'bin')
   add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
-  const workers={WARDROBE:'旅人/裁衣线程',WORKSHOP:'造城线程'}
-  const constants=Object.entries(workers).map(([k,v])=>k+'='+JSON.stringify(script('v2/'+v+'.js')))
-  const program='const IMAGES={},LOOMS=[],WEATHER={},BOOK={},'+constants.join(',')+';\n'+script('ui/launch.js')
-  return {media,template:screen(),engine:emit(program,'js'),css:style(transformSync)}
+  return {media,...scripts(emit),css:style(transformSync)}
 }
