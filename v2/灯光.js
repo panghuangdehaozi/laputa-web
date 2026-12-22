@@ -859,7 +859,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       // remains in view from underneath, independently of its crew.
       const box=passengers.geometry.boundingBox
       passengers.visible=!service||!service.watching&&bounds.intersectsBox(box)&&
-         (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49:height<65)
+         (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49&&
+            !service.conceals(cam.position,box):height<65)
       if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,service?.traffic)
       else env.uStudyOn.value=0
    }

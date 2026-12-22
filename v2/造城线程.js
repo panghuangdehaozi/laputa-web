@@ -89,8 +89,8 @@ onmessage=async({data})=>{
    const version=data.harbour&&data.platform==='garden'&&typeof MODULE_WORKERS!=='undefined'&&
       MODULE_WORKERS&&self.location.pathname
    // Overlap I/O with construction, never wait on a slow storage provider.
-   let cached
-   if(version)loadSurvey(version).then(walk=>{cached=walk})
+   let cached,reading=!!version
+   if(version)loadSurvey(version).then(walk=>{cached=walk;reading=false})
    const supply=feeders.map(async([key,port])=>[key,recover(await receive(port))])
    // While the quay is being finished the street and tree workers
    // have free time. Plant the window boxes, climbing flowers and
@@ -126,6 +126,10 @@ onmessage=async({data})=>{
       else if(step.value.then)step=generator.next(await step.value)
       else{
          postMessage({progress:step.value})
+         // Parallel builders naturally yield at their transfer points.
+         // A single builder would otherwise monopolise the worker until
+         // after the survey, starving the IndexedDB and stream callbacks.
+         if(!parallel&&reading)await new Promise(resume=>setTimeout(resume,0))
          step=generator.next()
       }
    }

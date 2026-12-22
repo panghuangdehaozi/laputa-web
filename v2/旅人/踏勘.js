@@ -24,7 +24,7 @@ function grid(xz,y,lo,hi,saved,box=null){
     if(i<l||i>=r||j<f||j>=t||k<b||k>=b+h)return -2
     return ((k-b)*width+i-l)*depth+j-f
  }
- return {xz,y,offsets,key,ids:saved?.ids,
+ return {xz,y,offsets,key,ids:saved?.ids,l,r,f,t,b,h,width,depth,
     size(){
        let total=0
        for(let j=0;j<offsets.length;j++){total+=offsets[j];offsets[j]=total}
@@ -127,29 +127,32 @@ export function* surveyBatches(root,berth=false,cached=null){
           const lx=min(x,ps[b],ps[c]),hx=max(x,ps[b],ps[c])
           const lz=min(z,ps[b+2],ps[c+2]),hz=max(z,ps[b+2],ps[c+2])
           if(detail&&max(hx-lx,hy-ly,hz-lz)<.037)continue
-          const ux=ps[b]-x,uz=ps[b+2]-z,uy=ps[b+1]-y
-          const vx=ps[c]-x,vz=ps[c+2]-z,vy=ps[c+1]-y
-          const dx=uy*vz-vy*uz,dz=ux*vy-vx*uy,dy=uz*vx-ux*vz
-          // Leaves part for the player. Real bark on a root, bough or trunk
-          // supports the soles on its upper side and blocks the capsule only
-          // where the wood actually is. Never snap up to a branch underside.
-          // Only the upper face of a projecting sill or cornice can
-          // carry a traveller. A reveal, an underside and the bevels of
-          // a moulding are still walls, even when approached in a glide.
-          const sill=stoneTrim&&ly>32.25&&hy-ly<.0002&&dy>.011
-          const good=(!berth||hy>1.169)&&!(source==='gangways'&&ly>1.29)&&(!noGround||sill)&&(timber?dy:abs(dy))>1e-11&&
-             dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
           const table=hy>limit||(1+(hx-lx)*fine.xz)*(1+(hz-lz)*fine.xz)*(1+(hy-ly)*fine.y)>84?wide:fine
-          const id=(mesh+k/3)|(good?0:0x80000000),limitX=floor(hx*table.xz),limitZ=floor(hz*table.xz),limitY=floor(min(upper,hy)*table.y)
-          for(let X=floor(lx*table.xz);X<=limitX;X++)
-          for(let Z=floor(lz*table.xz);Z<=limitZ;Z++)
-          for(let Y=floor(max(lower,ly)*table.y);Y<=limitY;Y++){
-             const code=table.key(X,Z,Y)
-             if(code<0)continue
-             if(!pass)table.offsets[code]++
-             else table.ids[--table.offsets[code]]=id
+          // The counting pass only needs the footprint. Classify each
+          // triangle once, when writing its ID into the allocated rows.
+          let id
+          if(pass){
+             const ux=ps[b]-x,uz=ps[b+2]-z,uy=ps[b+1]-y
+             const vx=ps[c]-x,vz=ps[c+2]-z,vy=ps[c+1]-y
+             const dx=uy*vz-vy*uz,dz=ux*vy-vx*uy,dy=uz*vx-ux*vz
+             // A branch supports soles only from above. A projecting sill
+             // may support a traveller, but the rest of the moulding is solid.
+             const sill=stoneTrim&&ly>32.25&&hy-ly<.0002&&dy>.011
+             const good=(!berth||hy>1.169)&&!(source==='gangways'&&ly>1.29)&&(!noGround||sill)&&(timber?dy:abs(dy))>1e-11&&
+                dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
+             id=(mesh+k/3)|(good?0:0x80000000)
+          }else count++
+          // Clip once per box and visit adjacent Z slots consecutively.
+          const {xz,y:ys,l,r,f,t,b:base,h,width,depth,offsets,ids}=table
+          const firstX=max(floor(lx*xz),l),limitX=min(floor(hx*xz),r-1)
+          const firstZ=max(floor(lz*xz),f),span=min(floor(hz*xz),t-1)-firstZ
+          const firstY=max(floor(ly*ys),base),limitY=min(floor(hy*ys),base+h-1)
+          for(let Y=firstY;Y<=limitY;Y++)
+          for(let X=firstX;X<=limitX;X++){
+             const first=((Y-base)*width+X-l)*depth+firstZ-f
+             if(!pass)for(let code=first;code<=first+span;code++)offsets[code]++
+             else for(let code=first;code<=first+span;code++)ids[--offsets[code]]=id
           }
-          if(!pass)count++
        }
       }
     }

@@ -5,13 +5,14 @@ const {chromium}=require('playwright-core')
 const serve=require('./serve.cjs')
 
 const fine=(w,h,scale)=>({viewport:{width:w,height:h},deviceScaleFactor:scale})
+const launch=()=>chromium.launch({headless:true,...(process.env.CHROME_PATH?
+  {executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
 async function inspect(profile,check){
   const http=serve()
   await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
   let browser
   try{
-    browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?
-      {executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
+    browser=await launch()
     const p=await browser.newPage(profile),issues=[]
     const origin='http://127.0.0.1:'+http.address().port
     p.on('pageerror',e=>issues.push(e.message))
@@ -588,3 +589,36 @@ async function phone(p,mode){
 test('Desktop at native resolution',()=>inspect(fine(1920,1080,1),keyboard))
 test('Desktop with display scaling',()=>inspect(fine(1366,768,1.5),keyboard))
 test('Portrait viewing, pinch and the original controls',()=>inspect({...fine(390,844,3),isMobile:true,hasTouch:true},phone))
+
+test('An early WebGL failure stops the builders and leaves a working retry button',async()=>{
+  const http=serve()
+  await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
+  let browser
+  try{
+    browser=await launch()
+    const p=await browser.newPage(),errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    await p.addInitScript(()=>{
+      const context=HTMLCanvasElement.prototype.getContext
+      HTMLCanvasElement.prototype.getContext=function(type,...args){
+        return type==='webgl2'?null:context.call(this,type,...args)
+      }
+      window.builders={started:0,active:0}
+      window.Worker=class extends Worker{
+        constructor(...args){super(...args);builders.started++;builders.active++}
+        terminate(){builders.active--;super.terminate()}
+      }
+    })
+    await p.goto('http://127.0.0.1:'+http.address().port)
+    await p.locator('#failure').waitFor()
+    assert.match(await p.textContent('#failure'),/WebGL 2/)
+    assert.equal(await p.locator('#retry').isEnabled(),true)
+    assert.equal(await p.locator('#go').isHidden(),true)
+    assert.ok(await p.evaluate(()=>builders.started>0&&builders.active===0))
+    assert.deepEqual(errors,[])
+  }finally{
+    if(browser)await browser.close()
+    http.closeAllConnections()
+    http.close()
+  }
+})

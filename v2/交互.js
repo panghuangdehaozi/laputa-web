@@ -119,7 +119,7 @@ let onFoot=false,hiking=false,headingOut=false,boy=false,changeToken=0,party=0,o
 const identity=b=>b?'巴鲁':'希达'
 let framingChanged=false,fromCraft=false
 const controls=motionInput({resume(){if(!running)winds(true)},swap,ride,center:recenter})
-const map=atlas(()=>model.book,travelTo)
+const map=atlas(()=>model.book,travelTo,canTravel)
 let minimap,showFPS=false,ambient=true,score=true,restSince=0,quiet=false
 let nextBanner=0
 const banners=[]
@@ -145,8 +145,11 @@ function cloudReturn(){
  ears.cue('rescue')
  notice('微风将你送回了安全石台')
 }
+function canTravel(p){
+ return p.fastTravel&&(model.book.seen.has(p.id)||p.id==='dock'&&!!model.arrival)
+}
 async function travelTo(p){
- if(headingOut||!model.book.seen.has(p.id)&&!(web&&p.id==='dock'))return
+ if(headingOut||!canTravel(p))return
  resetMotion()
  await join(p)
 }

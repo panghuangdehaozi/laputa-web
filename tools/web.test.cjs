@@ -884,6 +884,7 @@ test('North port lifts the ship, docks three walkable bridges and only then rele
   assert.equal(new Set(rotors.map(m=>m.userData.rotor.centre.join(','))).size,6)
   assert.ok(links.length>0)
   sea.advance(40,new T.Vector3(0,35,-21))
+  sea.advance(40,new T.Vector3(0,1,-180))
   assert.ok(!sea.started&&sea.elapsed===0)
   sea.advance(5,visitor)
   assert.ok(sea.dy> -16&&sea.dy<0&&rotors.every(m=>m.quaternion.w!==1))
@@ -908,6 +909,10 @@ test('North port lifts the ship, docks three walkable bridges and only then rele
   assert.ok(rotors.every(m=>m.quaternion.w===1&&m.position.length()<1e-6))
   assert.equal(sea.traffic,0)
   sea.advance(2.5,visitor)
+  const bounds=crowd.geometry.boundingBox
+  assert.equal(sea.conceals(new T.Vector3(-5.52,-15.66,-69.1),bounds),true)
+  assert.equal(sea.conceals(new T.Vector3(35,-1,-52),bounds),false)
+  assert.equal(sea.conceals(visitor,bounds),false)
   for(const x of [-6.53,0,6.53]){
     assert.ok(Math.abs(dock.probe(x,-34.11,1.26)-1.252)<.001)
     assert.ok(dock.surface().startsWith('gangways'))

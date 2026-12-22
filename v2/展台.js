@@ -14,12 +14,28 @@ const canvas=document.getElementById('model')
 const online=typeof PAGES!=='undefined'&&PAGES
 const params=new URLSearchParams(online?'':location.search)
 const hi=!online&&params.has('capture')
+
+// Upload a small set of immutable textures at a time while the builders
+// are busy. Do not extend the critical path when the model finishes first.
+async function loadWorld(building,ready,gl,tex){
+ let pending=true
+ const group=building.finally(()=>{pending=false})
+ const prefill=async()=>{
+    await ready
+    for(const map of [...Object.values(tex),...Object.values(tex.weather||{})]){
+       if(!pending||document.hidden)return
+       if(!map?.isTexture)continue
+       gl.initTexture(map)
+       await new Promise(resolve=>setTimeout(resolve,16))
+    }
+ }
+ const [scene]=await Promise.all([group,prefill()])
+ return scene
+}
 export async function run(){
  if(!hi){
     start(params)
     fill(6,'展开图卷')
-    await step()
-    if(!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
  }
  let sequence=6
  const report=(percent,title)=>{
@@ -28,15 +44,25 @@ export async function run(){
  }
  const playback=params.get('capture')==='live'
  const threaded=!hi||params.get('capture')==='parallel'||playback
- const warm=threaded&&typeof Worker!=='undefined'&&(((online||innerWidth>=840)&&(navigator.deviceMemory??8)>=6&&navigator.hardwareConcurrency>=6)||params.has('walk'))
+ // Four-core phones still use one city builder. Let it index the terrain
+ // before handing the model to the UI instead of surveying on each tap.
+ const capacity=Math.min(navigator.deviceMemory??8,navigator.hardwareConcurrency??2)
+ const warm=threaded&&typeof Worker!=='undefined'&&(params.has('walk')||
+    (online?capacity>=4:innerWidth>=840&&capacity>=6))
  const boy=params.get('walk')==='pazu'
  const platform=warm?firstPlatform(Number(params.get('view'))||9):null
- const building=threaded?assemble(report,platform,undefined,!!online):null
+ // Start worker module downloads before the first WebGL context handshake.
+ const early=online&&typeof Worker!=='undefined'&&assemble(report,platform,undefined,true)
+ if(!hi){
+    await step()
+    if(!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
+ }
+ const building=early||(threaded?assemble(report,platform,undefined,!!online):null)
  if(online)await window.voyage.assets
  const sky=weather(WEATHER)
  if(warm){
     cutCloth(boy).catch(()=>{})
-    if(!matchMedia('(pointer:coarse)').matches){
+    if(online||!matchMedia('(pointer:coarse)').matches){
        cutCloth(!boy).catch(()=>{})
     }
  }
@@ -48,11 +74,12 @@ export async function run(){
  const stage=lighting(gl,tex,hi&&!playback)
  if(warm&&!hi){
     stage.wardrobe.load(boy).catch(()=>{})
-    if(!matchMedia('(pointer:coarse)').matches)stage.wardrobe.load(!boy).catch(()=>{})
+    if(online||!matchMedia('(pointer:coarse)').matches)stage.wardrobe.load(!boy).catch(()=>{})
  }
  tex.weather=await sky
  if(!hi)stage.screens=screens(gl,tex,stage,false,true)
- const group=building?await building:generate()
+ const group=early?await loadWorld(early,ready,gl,tex):building?await building:generate()
+ if(!group)return
  if(!hi){report(87,'引入天光');await step()}
  const clear=await ready
  const scene=studio(canvas,group,hi&&!playback,tex,gl,stage,hi)

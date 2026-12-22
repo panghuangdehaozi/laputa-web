@@ -25,8 +25,11 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
    const link=workshopScript(WORKSHOP)
    let ended=false,port=null
    const crew=[]
+   function cancel(){close();resolve(null)}
+   if(harbour)document.addEventListener('voyage-end',cancel,{once:true})
    function close(finishing=null){
      ended=true
+     if(harbour)document.removeEventListener('voyage-end',cancel)
      for(const worker of crew){
         if(worker===finishing){
            // The model has already been transferred. The city worker

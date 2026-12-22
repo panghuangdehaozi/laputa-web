@@ -25,6 +25,7 @@ function digest(...values){
 }
 async function city(parallel){
   const crew=[]
+  let harbour
   try{
     const model=await new Promise((resolve,reject)=>{
       function spawn(){
@@ -33,6 +34,10 @@ async function city(parallel){
         w.on('error',reject)
         w.on('message',data=>{
           if(data.failure)reject(Error(data.failure))
+          if(data.port){
+            const parts=data.port.pieces.map(p=>digest(p.name,p.data,p.box,...p.attributes.map(a=>a[1])))
+            harbour={people:data.rows.length,source:digest(data.rows,parts)}
+          }
           if(data.pieces)resolve(data)
         })
         return w
@@ -41,11 +46,12 @@ async function city(parallel){
       if(parallel)for(const task of ['canopy','dwellings','waters']){
         const {port1,port2}=new MessageChannel()
         feeders[task]=port1
-        spawn().postMessage({task,pipe:port2},[port2])
+        spawn().postMessage({task,pipe:port2,harbour:task==='dwellings'},[port2])
       }
-      master.postMessage({task:'city',feeders,platform:'garden'},Object.values(feeders))
+      master.postMessage({task:'city',feeders,platform:'garden',harbour:true},Object.values(feeders))
     })
     const {walk,parcels,flowers,pieces}=model
+    assert.equal(harbour?.people,216,'The harbour must be ready before the geometry workers close')
     assert.equal(parcels.length,pieces.length)
     assert.ok(walk.count&&walk.dock?.count&&walk.dock.berth&&flowers.length)
     assert.ok(walk.dock.shore?.byteLength>0)
@@ -54,7 +60,7 @@ async function city(parallel){
       pieces:pieces.map(({name,box,attributes,order,cast,receive})=>[name,digest(
         box,order,cast,receive,...attributes.map(([id,a,n,normalized,half])=>
           digest([id,a.constructor.name,a.length,n,normalized,half],a)))]),
-      parcels:digest(parcels),flowers:digest(flowers),
+      parcels:digest(parcels),flowers:digest(flowers),harbour,
       dockSection:digest(walk.dock.shore),
       walk:[walk,walk.dock].map(w=>digest(w.names,w.count,w.fine.ids,w.fine.offsets,w.wide.ids,w.wide.offsets))
     }

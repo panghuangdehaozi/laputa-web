@@ -6,7 +6,7 @@ import {berth} from './下城.js'
 const {abs,min,max}=Math
 const ease=t=>t<=0?0:t>=1?1:t*t*t*(10+t*(6*t-15))
 const ascent=11.8,extend=3.2,ready=ascent+extend
-const near=p=>p&&p.y<10.5&&p.z< -16&&abs(p.x)<54
+const near=p=>p&&p.y<10.5&&p.y> -55&&p.z< -16&&p.z> -94&&abs(p.x)<54
 const reaches=(p,height)=>p&&abs(p.x)<15.93&&abs(p.z-berth.cz)<4.52&&
    p.y-height> -4.22&&p.y-height<4.86
 const crossing=p=>p&&abs(p.x-6.53*Math.round(p.x/6.53))<.75&&abs(p.x)<7.3&&
@@ -20,9 +20,25 @@ export function arrival(port,reduced=false){
    else if(m.userData.source==='ship')hull.push(m)
    if(m.userData.source==='gangways')links.push(m)
  }
- const state={elapsed:reduced?ready+120:0,started:reduced,dy:0,dz:0,traffic:0,advance,
+ const state={elapsed:reduced?ready+120:0,started:reduced,dy:0,dz:0,traffic:0,advance,conceals,
     watching:false,view,wideUntil:8.66}
  port.arrival=state
+ // A cylinder wholly inside the closed hull (see sections in 尺度.js).
+ // Its shadow from a perspective eye is convex. Skip the entire passenger
+ // batch only if all eight corners of its box are behind that cylinder.
+ function conceals(eye,box){
+   const y=eye.y-state.dy,z=eye.z-berth.cz
+   if(z>=-3.5)return false
+   for(let i=0;i<4;i++){
+      const dy=(i&1?box.min.y:box.max.y)-eye.y
+      const dz=(i&2?box.min.z:box.max.z)-eye.z
+      const t=-(y*dy+z*dz)/(dy*dy+dz*dz)
+      if(t<=0||t>=1||(y+t*dy)**2+(z+t*dz)**2>2.36**2)return false
+      const x=(1-t)*eye.x
+      if(x+t*box.min.x< -9||x+t*box.max.x>9)return false
+   }
+   return true
+ }
  function pose(){
    const t=state.elapsed
    state.dy=-16*(1-ease(t/ascent))
