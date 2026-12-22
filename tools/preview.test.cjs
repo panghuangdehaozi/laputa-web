@@ -43,9 +43,6 @@ async function inspect(profile,check){
       await p.addInitScript(data=>localStorage.setItem('laputa_v2_journal_v1',JSON.stringify(data)),
         {seen:landmarks.map(p=>p.id),lit:crystals.map(p=>p.id)})
     }
-    if(profile.viewport.width===1366)await p.addInitScript(()=>{
-      localStorage.setItem('laputa_v2_journal_v1',JSON.stringify({seen:['dock'],lit:[]}))
-    })
     await p.goto(origin+'/?capture=1',{timeout:90000})
     await p.waitForFunction(()=>!document.getElementById('go').hidden||!document.getElementById('failure').hidden,null,{timeout:120000})
     assert.equal(await p.locator('#failure').isHidden(),true,issues.join('\n'))
@@ -480,19 +477,42 @@ async function keyboard(p,mode){
   await key('g');await mode('pilot');await wait(491);await disembark('p')
   await key('p');await mode('pilot')
   if(p.viewportSize().width===1366){
+    // The north port must be reachable without first editing the journal
+    // or flying to a hidden inspection view.
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.laputa_v2_journal_v1).seen.includes('dock')),false)
     await key('l')
     if(await p.textContent('#mapLayer')==='北港')await p.locator('#mapLayer').click()
     await p.locator('[data-landmark=dock]').click()
     await p.locator('#travelTo').click()
     await mode('walk')
     await p.waitForFunction(()=>document.querySelector('#location').textContent.includes('北港下城'))
-    assert.equal(await p.evaluate(()=>new Promise(resolve=>{
+    const port=await p.evaluate(()=>new Promise(resolve=>{
       const tick=voyage.tick
-      voyage.tick=(...args)=>{voyage.tick=tick;tick(...args);resolve(args[5].dockScale)}
-    })),false)
+      voyage.tick=(...args)=>{
+        voyage.tick=tick;tick(...args)
+        const w=args[5],ship=w.actor.root.parent.children.find(o=>o.arrival)
+        window.atPort={w,ship}
+        resolve([w.dockScale,ship?.arrival.watching,ship?.arrival.dy<0,
+          ship?.children.some(m=>m.userData.source==='gangways'&&m.visible),
+          document.querySelector('#discovery strong').textContent])
+      }
+    }))
+    assert.deepEqual(port,[true,true,true,false,'发现 · 北港泊岸'])
+    await press('w')
+    await p.waitForFunction(()=>!atPort.ship.arrival.watching,null,{timeout:2500})
+    await up('w')
+    await p.evaluate(()=>atPort.ship.arrival.advance(132,atPort.w.at))
+    await p.waitForFunction(()=>{
+      const {ship,w}=atPort
+      const people=ship.children.find(o=>o.userData.source==='figures')
+      return people.visible&&people.geometry.drawRange.count>0&&
+        [-6.53,0,6.53].every(x=>Math.abs(w.nav.probe(x,-34.11,1.26)-1.252)<.001)
+    })
+    assert.equal(await p.evaluate(()=>JSON.parse(localStorage.laputa_v2_journal_v1).seen.includes('dock')),true)
     await key('l');await p.locator('#mapLayer').click()
     await p.locator('[data-landmark=meadow]').click();await p.locator('#travelTo').click()
     await p.waitForFunction(()=>document.querySelector('#location').textContent.includes('上层庭院'))
+    await p.waitForFunction(()=>!atPort.ship.children.find(o=>o.userData.source==='figures').visible)
     await p.locator('#return').click()
   }else await key('r')
   await mode('orbit')

@@ -89,6 +89,24 @@ export function forDisplay(root){
  return root
 }
 
+// The web player reloads the scene after losing its WebGL context. Once an
+// immutable attribute is on the GPU there is no need to keep its CPU copy.
+// Keep every collision, airspace and animation input. Inspection/export
+// paths deliberately retain the complete source geometry.
+export function retirePaint(root){
+ function uploaded(){this.array=null}
+ for(const o of root.children){
+    const {source,surface,foliage}=o.userData,g=o.geometry
+    if(!g||!g.boundingBox||!g.boundingSphere||source==='flapter'||source==='sentinel')continue
+    const leaves=foliage&&surface!=='bark'&&surface!=='loam'&&surface!=='planter'
+    for(const name of ['normal','color','uv','position','index']){
+       if(!leaves&&(name==='position'||name==='index'))continue
+       const a=name==='index'?g.index:g.attributes[name]
+       if(a?.usage===T.StaticDrawUsage&&!a.isInterleavedBufferAttribute)a.onUpload(uploaded)
+    }
+ }
+}
+
 // Relinquish the typed arrays at each boundary. Only the small hierarchy
 // and material labels are cloned during a transfer.
 export function pack(group,flowers){

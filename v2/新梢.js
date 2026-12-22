@@ -6,7 +6,7 @@ const {floor,hypot}=Math
 const up=v(0,1,0)
 const clamp=x=>min(1,max(0,x))
 const mix=(x,y,t)=>x+(y-x)*t
-export function hedgeLeaves(root,S,surface,kerb,doorstep,rim=false){
+export function trimHedge(root,rim=false){
  const garden=root.children.filter(o=>(rim?o.userData.source==='terraces':o.userData.source.startsWith('garden'))&&o.userData.surface==='bush')
  const base=y=>rim?(y>29?31.631:y>17?23.619:12.619):32.041
  const grid=new Map()
@@ -65,6 +65,9 @@ export function hedgeLeaves(root,S,surface,kerb,doorstep,rim=false){
        if((x-cx)**2*a+(y-cy)**2*b+(z-cz)**2*c<.616)return false
     return true
  }
+ return {garden,rim,base,visible}
+}
+export function hedgeLeaves({garden,rim,base,visible},S,surface,kerb,doorstep){
  // A few related colours applied to whole sweeps of leaves, not noise
  // from one leaf to the next. The pale new growth favours the southwest.
  const R=rng(1206427),owner='evergreen'

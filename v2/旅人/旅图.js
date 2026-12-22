@@ -516,7 +516,7 @@ export function atlas(getBook,onTeleport){
     card.hidden=true
     delete card.dataset.stop
     for(const p of landmarks){
-       if(!p.fastTravel||!book.seen.has(p.id)||port!==(p.layer==='dock'))continue
+       if(!p.fastTravel||!book.seen.has(p.id)&&!(p.id==='dock'&&hero.dockScale)||port!==(p.layer==='dock'))continue
        const b=document.createElement('button')
        b.className='windMark';b.dataset.landmark=p.id
        b.title=p.name;b.setAttribute('aria-label',p.name+' · 乘风传送')
@@ -604,7 +604,7 @@ export function atlas(getBook,onTeleport){
     for(const p of landmarks){
        if(port!==(p.layer==='dock'))continue
        const known=book.seen.has(p.id)
-       if(known&&p.fastTravel)continue
+       if((known||p.id==='dock'&&hero.dockScale)&&p.fastTravel)continue
        const [x,y]=points(p.x,p.z)
        // At overview scale the garden hint would otherwise hide under
        // the meadow's travel button. Keep the leader on the true position.

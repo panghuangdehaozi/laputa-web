@@ -66,8 +66,12 @@ export function grow(kind){
     return tree
  }
  const obj=new T.Group()
- if(kind==='dwellings')obj.userData=dwellings(obj,lots)
- else if(kind==='waters'){
+ if(kind==='dwellings'){
+    obj.userData=dwellings(obj,lots)
+    // The parked craft has no terrain dependencies. Build it on the
+    // shorter street job, retaining its original slot after the ponds.
+    land(obj)
+ }else if(kind==='waters'){
     // The pools, the terrace and the small garden beds share a height
     // field. Build them here while the main worker lays out the streets.
     const w=workshop()
@@ -76,7 +80,6 @@ export function grow(kind){
     const end=court.children.length
     waters(court)
     sentinel(court);gardens(court)
-    land(court)
     court.userData={end,ferns:ferns.splice(0),cracks:cracks.splice(0),
        piers:piers.splice(0),origins:origins.splice(0),nectar:nectar.splice(0)}
     return court
@@ -129,7 +132,8 @@ export function* construct(parallel=false,deferPaint=false,dispatch=null){
     const rest=obj.children.slice(junction)
     const court=supply.waters
     const anchors=court.userData
-    obj.add(...court.children.slice(0,anchors.end),...wood,...rest,...supply.dwellings.children)
+    const houses=supply.dwellings.children.filter(o=>o.userData.source!=='flapter')
+    obj.add(...court.children.slice(0,anchors.end),...wood,...rest,...houses)
     // Structured cloning strips vector methods. Rebind just the two ends
     // of each crack and preserve the order of the street and garden joints.
     const vector=p=>new T.Vector3().copy(p)
@@ -146,7 +150,7 @@ export function* construct(parallel=false,deferPaint=false,dispatch=null){
  }else planting=dwellings(obj,lots)
  yield* plant(obj,runners,planting,flowers,cliff,leaves,beds)
  yield [79,'绘制光影']
- if(supply)obj.add(...supply.waters.children)
+ if(supply)obj.add(...supply.waters.children,...supply.dwellings.children)
  else{waters(obj);sentinel(obj);gardens(obj);land(obj)}
  cushions(obj)
  windfalls(obj)

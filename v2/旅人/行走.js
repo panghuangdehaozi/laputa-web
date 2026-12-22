@@ -93,7 +93,7 @@ export function motionInput(actions){
     let x=axisX+on('KeyD','ArrowRight')-on('KeyA','ArrowLeft')
     let y=axisY+on('KeyW','ArrowUp')-on('KeyS','ArrowDown')
     let rotate=on('KeyQ')-on('KeyE'),run=sprinting||!!on('ShiftLeft','ShiftRight')
-    let padHeld=false
+    let padHeld=false,looking=false
     // A connected standard pad may take over without a mode switch.
     let pad
     if(!blockPad&&navigator.getGamepads)try{
@@ -110,11 +110,15 @@ export function motionInput(actions){
        if(buttons&2&&!(prev&2))actions.center()
        if(buttons&4&&!(prev&4))actions.ride?.()
        prev=buttons
-       R.orbit(-2.77*dt*curve(pad.axes[2]||0),1.74*dt*curve(pad.axes[3]||0))
+       const pan=curve(pad.axes[2]||0),tilt=curve(pad.axes[3]||0)
+       looking=!!(pan||tilt)
+       R.orbit(-2.77*dt*pan,1.74*dt*tilt)
     }else prev=0
     buttonJump=padHeld
-    R.step(dt,{x,y,rotate,run,jump:held.has('Space')||pointer!==null||padHeld,jumpTap:tap})
+    const jump=held.has('Space')||pointer!==null||padHeld,active=!!(x||y||rotate||jump||tap||looking)
+    R.step(dt,{x,y,rotate,run,jump,jumpTap:tap})
     tap=false
+    return active
  }
  const flight={
     get x(){return axisX},get z(){return axisY},

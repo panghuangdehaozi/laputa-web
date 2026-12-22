@@ -1,5 +1,5 @@
 import {hatch,keelDetail} from './舷窗.js'
-import {harbourCrew} from './港客.js'
+import {harbourCrew,greet} from './港客.js'
 import {workshop} from './造型.js'
 import {pigment} from './材质.js'
 import {v,PI,TAU,lerp,sin,cos,rng} from './造型.js'
@@ -8,11 +8,17 @@ import {berth} from './下城.js'
 // An unarmed volume study in decametres. The bounding box includes fins,
 // keel and propellers. X runs from bow to stern, +Z is the disembarkation side.
 export const shipSize=[31.2,8.2,8.4],peopleCount=216
-export function scaleStudy(W){
+export function scaleStudy(W,rotors=null){
  const {group,put,box,skin,cyl,lathe,oval,beam}=W
  const {floor,cz,zInner}=berth
  const p=(x,y,z)=>v(x,y,cz+z)
- group('ship','战舰体量参照 · 312 × 84 × 82 m')
+ const hull=()=>group('ship','北港飞行战舰 · 312 × 84 × 82 m')
+ function blades(axis,centre,turns){
+    const id='propeller'+rotors.size
+    rotors.set(id,{axis,centre:centre.toArray(),turns})
+    group(id,'战舰 · 螺旋桨')
+ }
+ hull()
  W.tint('hull')
  const annulus=(rows,n=48)=>put(skin(rows.map(([x,y,h,w,z=0])=>
     Array.from({length:n},(_,i)=>p(x,y+h*cos(TAU*i/n),z+w*sin(TAU*i/n))))))
@@ -86,6 +92,7 @@ export function scaleStudy(W){
        }
        // Two opposed pairs of twisted blades, with a round bearing cap.
        const hub=x+1.934
+       if(rotors)blades('x',p(hub,-.32,s*3.05),s*(x<0?9:10))
        for(let j=0;j<4;j++){
           const a=TAU*j/4,ca=cos(a),sa=sin(a)
           const ring=[[.139,.038,-.036,.26],[.364,.103,-.072,.21],[.786,.138,-.082,-.053],[1.024,.106,.008,-.293],[1.122,.059,.049,-.37],[1.15,.002,.061,-.39]]
@@ -96,6 +103,7 @@ export function scaleStudy(W){
           W.tint('oldGold')
           put(skin(ps))
        }
+       if(rotors)hull()
        W.tint('oldGold')
        beam(p(hub-.108,-.32,s*3.05),p(hub+.121,-.32,s*3.05),.173,.136,14)
        W.tint('ropeIron')
@@ -154,6 +162,7 @@ export function scaleStudy(W){
  // Elevated propulsion sets kept within the flight envelope.
  for(let x of [-8.14,6.92]){
    lathe(p(x,2.34,0),[[0,0],[1.12,0],[1.06,.35],[.76,.5],[.67,.62],[.48,.74],[.36,1.15],[.25,1.23],[.19,1.7],[.12,1.96],[0,1.96]],24)
+   if(rotors)blades('y',p(x,4.013,0),x<0?7:-7)
    for(let j=0;j<8;j++){
        const angle=j*TAU/8+.24,ca=cos(angle),sa=sin(angle)
        const rib=(u,q,h,offset)=>p(x+ca*u+sa*q,h+4.013,-sa*u+ca*q+offset)
@@ -165,6 +174,7 @@ export function scaleStudy(W){
        W.tint('band');put(skin(blades))
        W.tint('moorRail');beam(rib(.069,0,0,0),rib(.327,0,0,0),.047,.069,11)
     }
+    if(rotors)hull()
     W.tint('harbour')
     cyl(p(x,3.926,0),.26,.29,.066,25)
     W.tint('oldGold')
@@ -179,7 +189,7 @@ export function scaleStudy(W){
  for(let t of [-1,1])for(let x=0;x<7;x++)box(p(-4.47+x*.347,3.36,.823*t),.218,.19,.092)
  for(let x=11;x<15;x++)box(p(x,1.65,.02),1.18,1.61+(x-11)*.53,.27)
  keelDetail(W,p,sections)
- group('gangways','三座登船桥')
+ group('quayPath','北港 · 岸上石道')
  // Paving between the flagstone approaches, level with the three
  // walks. Keep the windlasses, lanterns and rail feet unobstructed.
  for(let side of [-1,1]){
@@ -196,6 +206,7 @@ export function scaleStudy(W){
        }
     }
  }
+ group('gangways','三座登船桥')
  W.tint('bridge')
  for(let x of [-6.53,0,6.53]){
     const end=zInner+.035,start=cz+3.29,mid=(end+start)/2
@@ -237,12 +248,21 @@ export function scaleStudy(W){
  }
 }
 
-export function comparison(){
- const w=workshop()
- scaleStudy(w)
+export function buildPort(arrivals=false){
+ const w=workshop(),rotors=arrivals?new Map():null
+ scaleStudy(w,rotors)
  const body=w.finish()
- if(harbourCrew(body)!==peopleCount)throw Error('Missing scale figures')
+ if(rotors)for(const {userData:data} of body.children){
+    const rotor=rotors.get(data.source)
+    if(rotor){data.rotor=rotor;data.source='ship'}
+ }
+ const rows=harbourCrew(body,arrivals)
+ if(rows.length!==peopleCount)throw Error('Missing port passengers')
  pigment(body)
  for(const m of body.children)m.userData.scaleStudy=true
- return body
+ return {body,rows}
+}
+export function comparison(arrivals=false){
+ const {body,rows}=buildPort(arrivals)
+ return greet(body,rows)
 }

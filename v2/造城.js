@@ -8,6 +8,7 @@ import {painter} from './绘制.js'
 
 import {recover,forDisplay} from './装箱.js'
 import {workshopScript} from './线程.js'
+import {greet} from './港客.js'
 
 async function sameThread(progress){
  const generator=construct()
@@ -18,21 +19,29 @@ async function sameThread(progress){
     await new Promise(resolve=>requestAnimationFrame(resolve))
  }
 }
-export function assemble(progress,platform=null,parallel=navigator.hardwareConcurrency>=6&&(navigator.deviceMemory??8)>=6){
+export function assemble(progress,platform=null,parallel=navigator.hardwareConcurrency>=6&&(navigator.deviceMemory??8)>=6,harbour=false){
  if(typeof Worker==='undefined')return sameThread(progress)
  return new Promise((resolve,reject)=>{
    const link=workshopScript(WORKSHOP)
-   let ended=false
+   let ended=false,port=null
    const crew=[]
-   function close(){
-     ended=true;for(const worker of crew)worker.terminate()
+   function close(finishing=null){
+     ended=true
+     for(const worker of crew){
+        if(worker===finishing){
+           // The model has already been transferred. The city worker
+           // closes itself as soon as its optional local write completes.
+           worker.onerror=worker.onmessageerror=worker.onmessage=null
+        }else worker.terminate()
+     }
+     crew.length=0
      link.close()
    }
    function fallback(err){
      if(ended)return
      close()
      console.warn('建模线程已切换到兼容模式',String(err?.message||err?.data?.failure||err||''))
-     if(parallel)assemble(progress,platform,false).then(resolve,reject)
+     if(parallel)assemble(progress,platform,false,harbour).then(resolve,reject)
      else sameThread(progress).then(resolve,reject)
    }
    function helper(task){
@@ -40,7 +49,10 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
      crew.push(worker)
      worker.onerror=e=>{e.preventDefault();fallback(e)}
      worker.onmessageerror=fallback
-     worker.onmessage=fallback
+     worker.onmessage=({data})=>{
+        if(data.port)port=data
+        else fallback(data.failure)
+     }
      return worker
    }
    try{
@@ -49,9 +61,10 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
      worker.onmessage=({data})=>{
         if(ended)return
         if(data.failure){fallback(data.failure);return}
+        if(data.port){port=data;return}
         if(data.progress){progress(...data.progress);return}
         try{
-           close()
+           close(data.saving?worker:null)
            nectar.length=0
            if(data.flowers)nectar.push(...data.flowers)
            const model=pigment(recover(data),true)
@@ -65,6 +78,7 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
              })
            }
            if(data.walk)model.walkIndex=data.walk
+           if(port)model.harbour=greet(pigment(recover(port.port),true),port.rows)
            resolve(model)
         }catch(err){reject(err)}
      }
@@ -72,10 +86,10 @@ export function assemble(progress,platform=null,parallel=navigator.hardwareConcu
         for(const task of ['canopy','dwellings','waters']){
            const {port1,port2}=new MessageChannel()
            feeders[task]=port1
-           helper(task).postMessage({task,pipe:port2},[port2])
+           helper(task).postMessage({task,pipe:port2,harbour:harbour&&task==='dwellings'},[port2])
         }
      }
-     worker.postMessage({task:'city',feeders,platform},Object.values(feeders))
+     worker.postMessage({task:'city',feeders,platform,harbour},Object.values(feeders))
    }catch(e){fallback(e)}
  })
 }

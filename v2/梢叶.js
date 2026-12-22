@@ -202,7 +202,7 @@ function clusters(mesh,stems,cells=new Map(),stride=36){
    }
    return cells
 }
-export function nearLeaves(scene,root,env){
+export function nearLeaves(scene,root,env,precompute=false){
    const mesh=root.getObjectByName('canopy_spray')
    if(!mesh)return ()=>{}
    const g=sprig(),capacity=4096
@@ -227,6 +227,9 @@ export function nearLeaves(scene,root,env){
       }
       return cells
    }
+   // The player can discard immutable foliage buffers after GPU upload.
+   // Extract both sets of attachment points before the first shadow pass.
+   if(precompute){island=clusters(mesh,root.getObjectByName('canopy_twigs'));garden=orchard()}
    const last=V(0,-100,0),rotation=new T.Quaternion()
    // Include the complete sprig, its wind travel and the camera movement
    // allowed before the next rebuild. Never clip an individual leaflet.

@@ -12,7 +12,7 @@ const U=v(0,1,0), zero=v(0,0,0)
 export const dims={outer:100,base:57,levels:[0,12.5,23.5,31.5],top:62.5,axis:[0,17,0]}
 
 export function workshop(){
- const bodies=[], root=new T.Group(), cache=new Map()
+ const bodies=[], finishes=new Map(), root=new T.Group(), cache=new Map()
  const mat=new T.MeshStandardMaterial({color:0xf3f2ed,roughness:.96,metalness:0,side:T.DoubleSide})
  mat.name='Plaster'
  root.name='Laputa_Exterior'
@@ -21,10 +21,15 @@ export function workshop(){
  function group(key,title,base=null){if(base)defaults[key]=base;owner={key,title};tint()}
  function tint(material=defaults[owner.key]||'wall'){
    const key=owner.key
-   part=bodies.find(b=>b.owner===key&&b.pigment===material)
+   // Keep first-use order for the exported names and collision slots.
+   // Thousands of ornaments switch finish on an already built wall.
+   let paints=finishes.get(key)
+   if(!paints)finishes.set(key,paints=new Map())
+   part=paints.get(material)
    if(!part){
-     const id=bodies.some(b=>b.owner===key)?key+'_'+material:key
+     const id=paints.size?key+'_'+material:key
      part={key:id,owner:key,title:owner.title,pigment:material,list:[],nv:0,ni:0}
+     paints.set(material,part)
      bodies.push(part)
    }
  }
@@ -99,10 +104,11 @@ export function workshop(){
        }
      }
      const geometry=new T.BufferGeometry()
-     geometry.setAttribute('position',new T.BufferAttribute(p2.slice(0,vi*3),3))
-     geometry.setAttribute('normal',new T.BufferAttribute(n2.slice(0,vi*3),3))
-     geometry.setIndex(new T.BufferAttribute(vi<65535?new Uint16Array(idx.subarray(0,ii)):idx.slice(0,ii),1))
-     if(wood)geometry.setAttribute('grainMap',new T.BufferAttribute(wood.slice(0,vi*2),2))
+     const trim=(a,n)=>a.length===n?a:a.slice(0,n)
+     geometry.setAttribute('position',new T.BufferAttribute(trim(p2,vi*3),3))
+     geometry.setAttribute('normal',new T.BufferAttribute(trim(n2,vi*3),3))
+     geometry.setIndex(new T.BufferAttribute(vi<65535?new Uint16Array(idx.subarray(0,ii)):trim(idx,ii),1))
+     if(wood)geometry.setAttribute('grainMap',new T.BufferAttribute(trim(wood,vi*2),2))
      geometry.computeBoundingBox()
      const mesh=new T.Mesh(geometry,mat)
      mesh.userData.surface=block.pigment

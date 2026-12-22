@@ -1,4 +1,4 @@
-// Small figures are a removable ruler, independent of the building.
+// Passenger geometry is built once, independently of the city survey.
 // The standing pattern uses centimetres. Its crown is 170 cm above the sole.
 import {streams,offRoute,embark} from './登岸.js'
 import {DataTexture,RedFormat,LinearFilter} from 'three'
@@ -41,10 +41,9 @@ function footprintSheet(){
  texture.generateMipmaps=false;texture.minFilter=LinearFilter;texture.magFilter=LinearFilter
  return {drop,texture,freeze(){fixed.set(ink)},begin(live){if(live)ink.fill(0);else ink.set(fixed)},finish(){texture.needsUpdate=true}}
 }
-export function harbourCrew(root){
- const shadow=footprintSheet()
+export function harbourCrew(root,arrivals=false){
  const {floor,zInner}=berth
- const B=colored('figures','泊岸人群 · 尺度参照'),id='people'
+ const B=colored('figures','北港旅客'),id='people'
  const {tube,sleeve,trunk}=tailoring(B,id,tint)
  const queue=rng(16227),rnd=rng(207),pose=rng(75148),form=rng(782951)
  const pick=a=>a[form(0,a.length)|0]
@@ -137,7 +136,7 @@ export function harbourCrew(root){
    const w=form(.861,1.116)*(lady?.898:worker?1.043:1)
    const load=style===2?sock:jacket
    const stamps=[]
-   const stamp=(...values)=>{stamps.push(values);shadow.drop(...values)}
+   const stamp=(...values)=>stamps.push(values)
    if(!path)stamp(x+.005,z-.002,5.36,6.4,cos(yaw),sin(yaw),.304)
    const stance=[-1,1].map(k=>[k,k*form(travelling?7.3:9.1,travelling?10.2:13.5),form(.067,.231)*k])
    const hem=coat?form(49,64):form(72,80)
@@ -458,7 +457,7 @@ export function harbourCrew(root){
  // friend in the spaces to either side, never on the moving line.
  const clear=offRoute()
  for(let j of [-1,0,1]){
-    const planted=[],count=j===0?26:39,bridge=j===0?0:16
+    const planted=[],count=j===0?26:39,bridge=arrivals||j===0?0:16
     for(let n=0;n<count;n++){
        let x,z,turn,free=false
        const gangway=n<bridge
@@ -477,6 +476,7 @@ export function harbourCrew(root){
              if(Math.abs(x0-lane)>far||z0<(gangway?-34.933:zInner+.112)||z0>(gangway?zInner-.084:-31.49+.192*Math.abs(j)))continue
              x=x0;z=z0
           }
+          if(arrivals&&Math.hypot(x,z+32.6)<.258)continue
           if(!clear(x,z)||planted.some(q=>Math.hypot(q.x-x,q.z-z)<(pass<120?.153:.126)))continue
           if(!gangway){
              if(z< -32.74&&Math.abs(x-lane)>.526)continue
@@ -503,8 +503,16 @@ export function harbourCrew(root){
  }
  for(const path of streams())person(0,0,0,0,path)
  B.commit(root)
+ return rows
+}
+
+// Rebind the fixed footprints and animation after the worker relinquishes
+// its buffers. Textures and scene objects never cross the worker boundary.
+export function greet(root,rows){
+ const shadow=footprintSheet()
+ for(const row of rows)for(const stamp of row.stamps)shadow.drop(...stamp)
  shadow.freeze()
  root.footholds=shadow.texture
  embark(root,rows,shadow)
- return personCount
+ return root
 }

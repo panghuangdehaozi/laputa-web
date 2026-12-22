@@ -17,7 +17,9 @@ function grid(xz,y,lo,hi,saved,box=null){
  const l=box?floor(box[0]*xz):-a,r=box?floor(box[1]*xz)+1:a
  const f=box?floor(box[2]*xz):-a,t=box?floor(box[3]*xz)+1:a
  const width=r-l,depth=t-f
- const offsets=saved?.offsets||new Uint32Array(width*depth*h+1)
+ const slots=width*depth*h+1
+ if(saved&&saved.offsets?.length!==slots)throw Error('不匹配的地形索引')
+ const offsets=saved?.offsets||new Uint32Array(slots)
  function key(i,j,k){
     if(i<l||i>=r||j<f||j>=t||k<b||k>=b+h)return -2
     return ((k-b)*width+i-l)*depth+j-f
@@ -100,7 +102,7 @@ export function* surveyBatches(root,berth=false,cached=null){
       let slot=start
       for(const o of children){
        const {source,surface,foliage}=o.userData,g=o.geometry,b=g.boundingBox
-       if(ship&&source!=='ship'&&source!=='gangways')continue
+       if(ship&&source!==ship)continue
        // The flowers can part, their stone planter and soil cannot.
        const bed=source==='flowerbeds'&&(surface==='planter'||surface==='loam')
        if(movingHoist(source)||!bed&&(foliage||ignored.has(surface))||b.max.y<lower||b.min.y>upper)continue
@@ -163,9 +165,21 @@ export function* surveyBatches(root,berth=false,cached=null){
     if(!group){levels.length=2;return}
     if(!moored){
        const bounds=[-17,17,-44,-30],lo=-4.5,hi=5.5
-       moored=[grid(4,2,lo,hi,null,bounds),grid(.83,.76,lo,hi,null,bounds)]
-       const job=append(group.children,moored,lo,hi,null,true)
-       while(!job.next().done){}
+       moored=[]
+       // Survey each rigid part once in its local coordinates. Use the
+       // actual drawn translations for soles, walls and camera ribbons.
+       for(const key of ['ship','gangways','quayPath']){
+          const mesh=group.children.find(o=>o.userData.source===key)
+          if(!mesh)continue
+          const tables=[grid(4,2,lo,hi,null,bounds),grid(.83,.76,lo,hi,null,bounds)]
+          const job=append(group.children,tables,lo,hi,null,key)
+          while(!job.next().done){}
+          for(const table of tables){
+             table.moving=mesh.position
+             if(key==='gangways')table.link=mesh
+             moored.push(table)
+          }
+       }
     }
     if(levels.length===2)levels.push(...moored)
  }
@@ -187,8 +201,10 @@ export function* surveyBatches(root,berth=false,cached=null){
        if(floorY!==-Infinity){last=-2;return floorY}
     }
     for(const L of levels){
-       const X=floor(x*L.xz),Z=floor(z*L.xz),hi=floor(highest*L.y)
-       for(let j=floor(lowest*L.y);j<=hi;j++){
+       if(L.link&&!L.link.visible)continue
+       const dy=L.moving?.y||0,dz=L.moving?.z||0
+       const X=floor(x*L.xz),Z=floor((z-dz)*L.xz),hi=floor((highest-dy)*L.y)
+       for(let j=floor((lowest-dy)*L.y);j<=hi;j++){
           const id0=L.key(X,Z,j)
           if(id0<0)continue
           for(let i=L.offsets[id0];i<L.offsets[id0+1];i++){
@@ -198,12 +214,12 @@ export function* surveyBatches(root,berth=false,cached=null){
              const P=position[part],I=index[part],a=I[f]*3,b=I[f+1]*3,c=I[f+2]*3
              const X=P[a],Z=P[a+2]
              const ax=P[b]-X,az=P[b+2]-Z,bx=P[c]-X,bz=P[c+2]-Z
-             const px=x-X,pz=z-Z,det=ax*bz-az*bx
+             const px=x-X,pz=z-dz-Z,det=ax*bz-az*bx
              const u=(px*bz-pz*bx)/det
              if(u<-.00002||u>1.00002)continue
              const v=(pz*ax-px*az)/det
              if(v<-.00002||u+v>1.00002)continue
-             const h=P[a+1]*(1-u-v)+P[b+1]*u+P[c+1]*v
+             const h=P[a+1]*(1-u-v)+P[b+1]*u+P[c+1]*v+dy
              if(h>best&&h>=lowest&&h<=highest){best=h;last=id}
           }
        }
@@ -226,9 +242,12 @@ export function* surveyBatches(root,berth=false,cached=null){
     q=max(q,probe(x,z-d,y,up,down))
     return h===-Infinity||q-h<.0168||(h<y-.023&&q>y-.012&&q-h<.042)?max(h,q):h
  }
- function visit(x,y,z,r,lo,hi,accept){
-    if(!Number.isFinite(x+y+z))return
+ const shifted=new Float64Array(9)
+ function visit(x,worldY,worldZ,r,lo,hi,accept){
+    if(!Number.isFinite(x+worldY+worldZ))return
     for(const L of levels){
+       if(L.link&&!L.link.visible)continue
+       const dy=L.moving?.y||0,dz=L.moving?.z||0,y=worldY-dy,z=worldZ-dz
        const X=floor((x+r)*L.xz),Z=floor((z+r)*L.xz),Y=floor((y+hi)*L.y)
        for(let i=floor((x-r)*L.xz);i<=X;i++)
        for(let j=floor((z-r)*L.xz);j<=Z;j++)
@@ -241,7 +260,14 @@ export function* surveyBatches(root,berth=false,cached=null){
              if(min(P[a],P[b],P[c])>x+r||max(P[a],P[b],P[c])<x-r)continue
              if(min(P[a+2],P[b+2],P[c+2])>z+r||max(P[a+2],P[b+2],P[c+2])<z-r)continue
              if(min(P[a+1],P[b+1],P[c+1])>y+hi||max(P[a+1],P[b+1],P[c+1])<y+lo)continue
-             accept(P,a,b,c,id,L.ids[f]<0x80000000)
+             if(!dy&&!dz)accept(P,a,b,c,id,L.ids[f]<0x80000000)
+             else{
+                for(let j=0;j<9;j+=3){
+                   const h=j===0?a:j===3?b:c
+                   shifted[j]=P[h];shifted[j+1]=P[h+1]+dy;shifted[j+2]=P[h+2]+dz
+                }
+                accept(shifted,0,3,6,id,L.ids[f]<0x80000000)
+             }
           }
        }
     }

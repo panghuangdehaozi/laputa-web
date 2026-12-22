@@ -33,10 +33,11 @@ export function airspace(object,parcels=new Map()){
  const field=new Uint8Array(plane*width)
  const rows=new Uint8Array(width)
  let scale=null,offset=0,hidden=false,anchor=-1,nTiles=0,nRegions=0,nTest=0
+ let hull=null,links=null
  function add(group,aux=false){
     for(const o of group.children){
        const {source,surface,foliage}=o.userData
-       if(soft.has(surface)||foliage&&surface!=='bark'||source==='flapter'||source==='calendar'||source==='millWheel')continue
+       if(soft.has(surface)||foliage&&surface!=='bark'||source==='figures'||source==='flapter'||source==='calendar'||source==='millWheel')continue
        const crown=source==='crown'||source==='canopy'||source==='boughs'
        const g=o.geometry
        if(!g?.index)continue
@@ -51,11 +52,19 @@ export function airspace(object,parcels=new Map()){
  // the inspection camera on the exterior side of the twilight falloff.
  const exterior=object.children.some(o=>o.userData.source==='dockReturns')
  function layers(extra=null,dy=0,noTree=false){
+    // Moving hull and gangways have their own reusable distance fields.
+    // Do not invalidate every cached tile in the city on each lift tick.
+    if(extra?.arrival)dy=0
     if(extra===scale&&dy===offset&&noTree===hidden)return
     if(extra!==scale){
        if(anchor<0)anchor=bins.length
        bins.length=anchor
-       if(extra)add(extra,true)
+       hull=links=null
+       if(extra?.arrival){
+          const parts=key=>({children:extra.children.filter(m=>m.userData.source===key)})
+          hull=airspace(parts('ship'));links=airspace(parts('gangways'))
+          add(parts('quayPath'))
+       }else if(extra)add(extra,true)
     }
     offset=dy;scale=extra;hidden=noTree
     regions.clear();cache.clear()
@@ -162,8 +171,13 @@ export function airspace(object,parcels=new Map()){
     if(abs(X)>61||abs(Z)>61||Y>86||Y< -53)return far
     const x=X*density-.5,y=Y*density-.5,z=Z*density-.5
     const i=floor(x),j=floor(y),k=floor(z),u=x-i,v=y-j,w=z-k
-    const solid=(1-w)*((1-v)*((1-u)*sample(i,j,k)+u*sample(i+1,j,k))+v*((1-u)*sample(i,j+1,k)+u*sample(i+1,j+1,k)))+
+    let solid=(1-w)*((1-v)*((1-u)*sample(i,j,k)+u*sample(i+1,j,k))+v*((1-u)*sample(i,j+1,k)+u*sample(i+1,j+1,k)))+
        w*((1-v)*((1-u)*sample(i,j,k+1)+u*sample(i+1,j,k+1))+v*((1-u)*sample(i,j+1,k+1)+u*sample(i+1,j+1,k+1)))
+    if(hull&&abs(X)<16.3&&Z< -32.7&&Z> -43.2){
+       const {dy,dz}=scale.arrival
+       if(abs(Y-dy)<4.84)solid=min(solid,hull.at(X,Y-dy,Z))
+       if(dy===0&&abs(Y-1.25)<.61)solid=min(solid,links.at(X,Y,Z-dz))
+    }
     if(!exterior||Y<.52||Y>31.8||X*X+Z*Z>900)return solid
     const radius=sqrt(X*X+Z*Z)
     return min(solid,max(radius-28.688,.77-Y,Y-30.1),max(radius-29.677,22.91-Y,Y-31.534))

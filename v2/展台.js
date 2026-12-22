@@ -28,10 +28,10 @@ export async function run(){
  }
  const playback=params.get('capture')==='live'
  const threaded=!hi||params.get('capture')==='parallel'||playback
- const warm=threaded&&typeof Worker!=='undefined'&&((innerWidth>=840&&(navigator.deviceMemory??8)>=6&&navigator.hardwareConcurrency>=6)||params.has('walk'))
+ const warm=threaded&&typeof Worker!=='undefined'&&(((online||innerWidth>=840)&&(navigator.deviceMemory??8)>=6&&navigator.hardwareConcurrency>=6)||params.has('walk'))
  const boy=params.get('walk')==='pazu'
  const platform=warm?firstPlatform(Number(params.get('view'))||9):null
- const building=threaded?assemble(report,platform):null
+ const building=threaded?assemble(report,platform,undefined,!!online):null
  if(online)await window.voyage.assets
  const sky=weather(WEATHER)
  if(warm){

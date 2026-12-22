@@ -166,6 +166,16 @@ function articulate(mesh,rows,ink){
    // contact and the measured stride, varying the rise at the waist.
    for(const e of rows){
       const offset=e.height
+      // In a live arrival only queues already on shore are present.
+      // A traveller just rounding the hatch bend must also wait for
+      // the bridge, even if they have already crossed the half turn.
+      if(e.path){
+         const d=travelled(e.path,0),u=d-length*floor(d/length)
+         if(passage(e.path,d,P).z< -33.024){
+            const exit=u<course[6].start?course[6].start:length
+            e.board=max(d+.001,d-u+exit-turn*PI*.5)
+         }
+      }
       if(e.folding){
          // Feather the bend across the last rings of the upper sleeve.
          e.folding.start=e.folding.first+6*10*3
@@ -255,37 +265,51 @@ function articulate(mesh,rows,ink){
       index.needsUpdate=true
    }
    let last=-Infinity,foreground=false
-   return (t,hero,eye,frustum)=>{
+   return (t,hero,eye,frustum,traffic)=>{
       const active=hero&&Math.abs(hero.x)<9&&hero.z< -30&&hero.z> -36&&Math.abs(hero.y-1.25)<.71?hero:null
-      if(t===last&&!active&&!foreground&&!frustum&&!clipped)return
+      if(t===last&&!active&&!foreground&&!frustum&&!clipped&&traffic==null)return
       clipped=!!frustum
       foreground=!!active
       let changed=false,crop=false
       position.clearUpdateRanges();normal.clearUpdateRanges()
       last=t
       ink.begin(active)
+      const walking=traffic==null?1:smooth(traffic/.41)
       for(const e of rows){
          const {x,y,z,path,phase,yaw,bound,style,handed,tilt}=e
          const [a,b,c,d,f,g,h,end]=bound
          const breath=sin(t*(1.41+phase*.044)+phase)
          const glance=sin(t*.724+phase)+.463*sin(t*1.811+3.61*phase)
-         let step=0,rock=0,part=0
+         let step=0,rock=0,part=0,distance=0
          if(path){
-            const distance=travelled(path,t)
+            distance=travelled(path,traffic??t)
+            if(traffic!=null&&distance<e.board){
+               if(e.inView){e.inView=false;crop=true}
+               continue
+            }
             passage(path,distance,P)
-            stride(path,distance,-1,foot);stride(path,distance,1,next)
-            part=makeWay(e,P,active)||0
-            const cycle=TAU*(distance/path.step+path.phase)
-            step=-cos(cycle-.153)
-            rock=-.00264-.00229*cos(2*(cycle-.185))
          }else{
             P.x=x;P.y=y;P.z=z;P.c=cos(yaw);P.s=sin(yaw)
-            part=makeWay(e,P,active)||0
          }
          focus.center.set(P.x,P.y+.094,P.z)
          const visible=!frustum||frustum.intersectsSphere(focus)
          if(e.inView!==visible){e.inView=visible;crop=true}
          if(!visible)continue
+         if(path){
+            stride(path,distance,-1,foot)
+            stride(path,distance,1,next)
+            if(walking<1)for(const q of [foot,next]){
+               q.x*=walking;q.z*=walking;q.y*=walking
+               q.c=1+(q.c-1)*walking;q.s*=walking;q.lift*=walking
+               const side=q===foot?-1:1
+               q.wx=P.x+(side*.00827+q.x)*P.c+q.z*P.s
+               q.wz=P.z+q.z*P.c-(side*.00827+q.x)*P.s
+            }
+            const cycle=TAU*(distance/path.step+path.phase)
+            step=-cos(cycle-.153)*walking
+            rock=(-.00264-.00229*cos(2*(cycle-.185)))*walking
+         }
+         part=makeWay(e,P,active)||0
          if(frustum){
             position.addUpdateRange(a,end-a)
             normal.addUpdateRange(a,end-a)
@@ -301,7 +325,8 @@ function articulate(mesh,rows,ink){
          const veil=occlusion(P,active,eye)
          if(Math.abs(veil-(e.veil||0))>.0001){
             e.veil=veil
-            mask.fill(veil,2*(a/3),2*(end/3));changed=true
+            mask.fill(veil,2*(a/3),2*(end/3))
+            uv.addUpdateRange(2*(a/3),2*((end-a)/3));changed=true
          }
          const {temper,stanceShift,speaker}=e
          const pause=sin(.978*t+phase+.361*sin(phase*3+t*.762))

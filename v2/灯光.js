@@ -24,6 +24,8 @@ import {streamPaint} from './瀑布.js'
 import {airspace} from './航行/空域.js'
 import {framing,reframe} from './取景.js'
 import {comparison} from './尺度.js'
+import {arrival} from './北港.js'
+import {retirePaint} from './装箱.js'
 import {painter} from './绘制.js'
 import * as T from 'three'
 import {v,polar,D,rng} from './造型.js'
@@ -600,7 +602,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  // Finish its in-place sorting before creating either lookup.
  const pick=partitions(gl,object,walk,walkRef)
  const blades=sward(scene,object,TEX,env)
- const canopyDetail=nearLeaves(scene,object,env)
+ const canopyDetail=nearLeaves(scene,object,env,typeof PAGES!=='undefined'&&!!PAGES)
  const moveFish=shoal(object)
  const creatures=visitors(scene,env)
  const motes=seeds(scene,env)
@@ -705,10 +707,13 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     }
  }
  const center=v(0,17,0)
- let anchorStudy,skyway
+ const playable=typeof PAGES!=='undefined'&&!!PAGES
+ let anchorStudy,skyway,passengers
  function mooredShip(){
     if(!anchorStudy){
-       anchorStudy=comparison()
+       anchorStudy=object.harbour||comparison(playable)
+       delete object.harbour
+       passengers=anchorStudy.children.find(m=>m.userData.source==='figures')
        env.uStudyFeet.value=anchorStudy.footholds
        painter(anchorStudy,TEX,env)
        anchorStudy.visible=false
@@ -716,7 +721,14 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     }
     return anchorStudy
  }
- function air(){return skyway??=airspace(object,pick.parcels)}
+ const service=playable?arrival(mooredShip(),matchMedia('(prefers-reduced-motion: reduce)').matches):null
+ function air(){
+    if(!skyway){
+       skyway=airspace(object,pick.parcels)
+       if(service)skyway.layers(anchorStudy)
+    }
+    return skyway
+ }
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
  const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
@@ -804,20 +816,24 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
         if(!close&&state.span>45&&state.el<-18&&(owner==='garden'||owner==='arboretum'||owner==='gardenWork'))o.visible=false
      }
    }
-   const withScale=!!state.scaleStudy
+   const withScale=!!service||!!state.scaleStudy
    if(withScale)mooredShip()
-   env.uStudyOn.value=withScale&&!state.shipY?1:0
+   env.uStudyOn.value=withScale&&(service||!state.shipY)?1:0
    if(anchorStudy){
      anchorStudy.visible=withScale
-     const dy=state.shipY||0
-     for(const m of anchorStudy.children){
-        const ship=m.userData.source==='ship'
-        m.visible=ship||Math.abs(dy)<.0001
-        m.position.y=ship?dy:0
+     if(!service){
+        const dy=state.shipY||0
+        for(const m of anchorStudy.children){
+           const ship=m.userData.source==='ship'
+           m.visible=ship||Math.abs(dy)<.0001
+           m.position.y=ship?dy:0
+        }
      }
    }
    skyway?.layers(withScale?anchorStudy:null,withScale?(state.shipY||0):0,!!hideCrown)
-   const ferry=state.traveller?.ferry,ship=state.shipY||0
+   // A 24-million triangle sunlight pass cannot be redrawn on each inch
+   // of ascent. Track motion in the local map and rebake once on docking.
+   const ferry=state.traveller?.ferry,ship=service?(service.dz===0?0:-1):state.shipY||0
    const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(hour<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
    const changed=flags!==lastFlags||lightChanged||ship!==lastShip
    if(changed){
@@ -838,7 +854,15 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    env.uUnderwaterOn.value=0;env.uUnderwaterTex.value=null
    cam.updateMatrixWorld()
    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-   if(env.uStudyOn.value)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds)
+   if(env.uStudyOn.value){
+      // The whole port is hidden below the gardens. The distant ship
+      // remains in view from underneath, independently of its crew.
+      const box=passengers.geometry.boundingBox
+      passengers.visible=!service||!service.watching&&bounds.intersectsBox(box)&&
+         (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49:height<65)
+      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,service?.traffic)
+      else env.uStudyOn.value=0
+   }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
    const visibleWater=field.update(cam,state,bounds)
    poolMirror(cam,state,w,h,quick)
@@ -910,5 +934,6 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return quality
  }
  applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
- return {draw,gl,field,wardrobe,book,object,outfit,air,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel:routesIn(object,wardrobe,mooredShip)}
+ if(playable)retirePaint(object)
+ return {draw,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel:routesIn(object,wardrobe,mooredShip)}
 }

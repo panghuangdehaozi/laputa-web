@@ -123,7 +123,7 @@ const map=atlas(()=>model.book,travelTo)
 let minimap,showFPS=false,ambient=true,score=true,restSince=0,quiet=false
 let nextBanner=0
 const banners=[]
-const craftHero={at:null,nav:{berth:false},heading:0,distance:0}
+const craftHero={at:null,nav:{berth:false},heading:0,distance:0,dockScale:!!web}
 function currentHero(){
  if(hiking)return model.travel.hero
  const {at,rotation:q}=nav.plane
@@ -146,7 +146,7 @@ function cloudReturn(){
  notice('微风将你送回了安全石台')
 }
 async function travelTo(p){
- if(headingOut||!model.book.seen.has(p.id))return
+ if(headingOut||!model.book.seen.has(p.id)&&!(web&&p.id==='dock'))return
  resetMotion()
  await join(p)
 }
@@ -339,6 +339,17 @@ async function join(destination=null,departing=false){
     fromCraft=pilot&&!destination
     if(destination){
        nav.panorama();framingChanged=true;wakeHUD()
+       // A quick map trip can finish before the last place name has
+       // faded. Keep journal rewards but never show the old place here.
+       banners.length=0
+       const banner=$('discovery')
+       if(!banner.dataset.medal||banner.hidden){
+          for(const a of banner.getAnimations())a.cancel()
+          banner.hidden=true
+          nextBanner=0
+       }
+       const service=model.arrival
+       if(service)service.watching=destination.id==='dock'&&!service.started&&!reduce.matches
        $('rescueVeil').animate([{opacity:.72},{opacity:0}],450)
     }else if(pilot){
        nav.releaseToCruise()
@@ -373,6 +384,7 @@ async function join(destination=null,departing=false){
 }
 function leave(){
  if(!hiking&&!headingOut)return
+ if(model?.arrival)model.arrival.watching=false
  party++;changeToken++;clearArrival()
  $('walk').disabled=false
  $('walk').querySelector('span').textContent='入城漫游'
@@ -497,9 +509,18 @@ function tick(now){
        if(step>0&&step<120)drs.update(step,quality.drs)
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
+       model.arrival?.advance(dt,model.camera.position,hiking?model.travel.hero:null,
+         !hiking&&nav.mode==='pilot'?nav.plane.at:null)
        if(hiking)nav.cruiseOnly(dt)
        else shiftInAir(dt)
-       if(hiking){controls.poll(model.travel,dt,web&&!guide.hidden);ears.advance(model.travel);map.record(model.travel.hero);area()}
+       if(hiking){
+          const input=controls.poll(model.travel,dt,web&&!guide.hidden),service=model.arrival
+          if(service?.watching&&(input||service.elapsed>=service.wideUntil)){
+             if(!input)dissolve()
+             service.watching=false
+          }
+          ears.advance(model.travel);map.record(model.travel.hero);area()
+       }
        if(hiking||nav.mode==='pilot')explore()
        then=now
        draw(dt,null)
@@ -528,6 +549,7 @@ function draw(dTime=0,size=null){
  try{
    if(hiking){
      const view=model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged)
+     if(model.arrival?.watching)Object.assign(view,model.arrival.view(w,h))
      framingChanged=false
      model.draw({...view,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
    }else{
@@ -619,6 +641,7 @@ function select(i,restore=false){
  const scene=views[index]
  const previous=state
  state={...scene,dusk:light==='dusk',plain:light==='plain'}
+ if(web)state.scaleStudy=true
  if(!backup){
     // Respect a manual layer choice throughout a sequence of dock views.
     if(dockCameras.includes(index)&&scalePreference!==null)state.scaleStudy=scalePreference
@@ -690,6 +713,7 @@ function attachMotion(){
  stage.addEventListener('touchmove',e=>e.preventDefault(),{passive:false})
  stage.addEventListener('pointerdown',e=>{
    if(e.button>2)return
+    if(model?.arrival)model.arrival.watching=false
    if(web&&!guide.hidden)webGuide(false)
    layers(false);$('hint').classList.remove('active')
    if(document.pointerLockElement===stage)return
@@ -745,6 +769,7 @@ function attachMotion(){
  for(const key of ['pointerup','pointercancel','lostpointercapture'])stage.addEventListener(key,release)
  stage.addEventListener('dblclick',recenter)
  stage.addEventListener('wheel',e=>{
+    if(model?.arrival)model.arrival.watching=false
    if(e.ctrlKey&&e.deltaMode===1)return
    e.preventDefault()
    const factor=Math.exp(clamp(e.deltaY*(e.deltaMode?32:1)*.00105,-.48,.48))

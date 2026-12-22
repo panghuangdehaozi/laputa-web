@@ -857,3 +857,85 @@ test('Exploration only records nearby discoveries and tolerates unavailable stor
   assert.equal(blocked.discover(landmarks[0]),landmarks[0])
   assert.equal(blocked.resonate(crystals[0]),crystals[0])
 })
+
+test('North port lifts the ship, docks three walkable bridges and only then releases the queues',async()=>{
+  const T=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {pack,recover,forDisplay}=await import('../v2/装箱.js')
+  const {arrival}=await import('../v2/北港.js')
+  const {survey}=await import('../v2/旅人/踏勘.js')
+  const {airspace}=await import('../v2/航行/空域.js')
+  const {body,rows:crew}=buildPort(true)
+  forDisplay({children:body.children.filter(o=>o.userData.source!=='figures')})
+  const [packet,transfer]=pack(body)
+  const {copy,rows}=structuredClone({copy:packet,rows:crew},{transfer})
+  const port=greet(recover(copy),rows),sea=arrival(port)
+  const crowd=port.children.find(o=>o.userData.source==='figures')
+  const dock=survey(new T.Group(),true),air=airspace(new T.Group())
+  dock.setShip(port)
+  air.layers(port)
+  const visitor=new T.Vector3(0,1.262,-32.6)
+  const {travelled,passage}=await import('../v2/登岸.js')
+  const rotors=port.children.filter(m=>m.userData.rotor)
+  const links=port.children.filter(m=>m.userData.source==='gangways')
+  assert.equal(rows.length,216)
+  assert.equal(rows.filter(e=>e.path).length,112)
+  assert.equal(new Set(rotors.map(m=>m.userData.rotor.centre.join(','))).size,6)
+  assert.ok(links.length>0)
+  sea.advance(40,new T.Vector3(0,35,-21))
+  assert.ok(!sea.started&&sea.elapsed===0)
+  sea.advance(5,visitor)
+  assert.ok(sea.dy> -16&&sea.dy<0&&rotors.every(m=>m.quaternion.w!==1))
+  assert.ok(links.every(m=>!m.visible))
+  for(const x of [-6.53,0,6.53]){
+    assert.equal(dock.probe(x,-34.11,1.26),-Infinity)
+    assert.ok(air.at(x,1.252,-34.11)>.16)
+  }
+  port.tide(5,visitor,null,null,sea.traffic)
+  for(const e of rows){
+    if(!e.inView)continue
+    const pos=e.path?passage(e.path,travelled(e.path,0),{}):e
+    assert.ok(pos.z> -33.109,'No passenger may stand on an absent bridge')
+  }
+  const visible=crowd.geometry.drawRange.count
+  assert.ok(visible>0&&visible<crowd.geometry.index.count)
+  const plane=new T.Vector3(0,sea.dy,-38.4)
+  sea.advance(1,visitor,null,plane)
+  assert.equal(sea.elapsed,5,'Give aircraft crossing the lift priority')
+  sea.advance(7.5,visitor)
+  assert.ok(sea.dy===0&&sea.dz<0&&links.every(m=>m.visible&&m.position.z===sea.dz))
+  assert.ok(rotors.every(m=>m.quaternion.w===1&&m.position.length()<1e-6))
+  assert.equal(sea.traffic,0)
+  sea.advance(2.5,visitor)
+  for(const x of [-6.53,0,6.53]){
+    assert.ok(Math.abs(dock.probe(x,-34.11,1.26)-1.252)<.001)
+    assert.ok(dock.surface().startsWith('gangways'))
+    assert.ok(air.at(x,1.252,-34.11)<.02)
+  }
+  for(let i=1;i<=60;i++){
+    sea.advance(1/60,visitor)
+    assert.ok(Math.abs(sea.traffic-.5*(i/60)**2)<1e-10)
+  }
+  sea.advance(122,visitor)
+  port.tide(sea.elapsed,visitor,null,{intersectsSphere:()=>false},sea.traffic)
+  assert.equal(crowd.geometry.drawRange.count,0)
+  port.tide(sea.elapsed,visitor,null,null,sea.traffic)
+  assert.equal(crowd.geometry.drawRange.count,crowd.geometry.index.count)
+  assert.ok(rows.every(e=>e.inView))
+  dock.setShip(null)
+  assert.equal(dock.probe(0,-34.11,1.26),-Infinity)
+  const calm=arrival(port,true)
+  assert.ok(calm.started&&!calm.watching&&calm.dy===0&&calm.dz===0&&calm.traffic>100)
+})
+
+test('Survey compression preserves unsigned triangle IDs after the worker transfers live buffers',async()=>{
+  const {compressGrid,expandGrid,loadSurvey}=await import('../v2/地形缓存.js')
+  for(const ids of [[],[0,0,1,3,3,7,8],[0x80000000,32,0xffffffff,0x80000002,0,0,9]]){
+    const a=new Uint32Array(ids),pending=compressGrid(a)
+    structuredClone(a,{transfer:[a.buffer]})
+    assert.deepEqual([...await expandGrid(await pending)],ids)
+  }
+  await assert.rejects(expandGrid(new Uint8Array([1,2,3])))
+  assert.equal(await loadSurvey('no-indexeddb'),undefined)
+})

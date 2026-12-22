@@ -5,7 +5,7 @@ import {cliffBlooms} from './悬圃.js'
 import {bellGrass} from './旧渡.js'
 import {boxgardens} from './钟廊.js'
 import {finialMoss} from './盔亭.js'
-import {hedgeLeaves} from './新梢.js'
+import {trimHedge,hedgeLeaves} from './新梢.js'
 import {runners as starVines} from './星廊.js'
 import {aqueductFern} from './泉垣.js'
 import {wellIvy} from './泉亭.js'
@@ -875,7 +875,7 @@ function fringe(tree,S,visible){
  })
 }
 
-function foliage(root,S,zone='both'){
+function foliage(root,S,zone='both',dispatch){
  let R=rng(947)
  const tips=rng(372096)
  function bough(owner,p,n,w,h,shade,colour,id,cell,edge=false){
@@ -1048,8 +1048,11 @@ function foliage(root,S,zone='both'){
       }
    })
  }
- hedgeLeaves(root,S,surface,kerb,doorstep)
- hedgeLeaves(root,S,surface,kerb,doorstep,true)
+ // Both nurseries sample the same deformed hedge surfaces. Take the
+ // worker snapshot after sculpting the garden AND the terrace hedges.
+ const hedges=[trimHedge(root),trimHedge(root,true)]
+ const ground=dispatch?.(root)
+ for(const hedge of hedges)hedgeLeaves(hedge,S,surface,kerb,doorstep)
  function sunrise(p,n){return .326+.21*n.y+.155*sin(2.27*p.y+.51*p.x+p.z)+R(-.13,.37)}
  for(const mesh of root.children.filter(m=>m.userData.surface==='bush')){
    const owner=mesh.userData.source
@@ -1066,6 +1069,7 @@ function foliage(root,S,zone='both'){
      if(n.y>-.16&&R()<(garden?.25:.152))S.frond(owner,p,n,R(.093,.292),R(0,TAU),R(.79,1.33),n.y>.28?0x82a63b:0x648639)
    })
  }
+ return ground
 }
 const rings=[[48.3,20,12.5,1.24,0],[40.32,18,23.5,1.265,-.032],[33.05,17,31.5,1.125,.104]]
 export function canopyAtDawn(root){
@@ -1085,7 +1089,7 @@ export function plantAhead(runners,flowers,dispatch){
     dwellings:{buds,rows:runners.slice()},
     canopy:{scrub:runners.scrub}
  })
- return {alley,ready}
+ return {alley,ready,ground:dispatch.ground}
 }
 function wallGarden(root,S,runners,trellis){
  const springs=garlands(root,S)
@@ -1123,6 +1127,21 @@ export function gardenWing(key,job,houses){
  }else throw Error('Unknown planting list '+key)
  return group
 }
+function groundPlants(root,S,heightAt){
+ meadow(S,heightAt)
+ drifts(S,heightAt)
+ onStone(root,S)
+ understory(root,S)
+ epiphytes(root,S,surface,doorstep)
+ edges(S,heightAt)
+ windflowers(S,doorstep)
+}
+export function meadowWing(root){
+ const group=new T.Group(),S=bed(group)
+ groundPlants(root,S,soilAt(root))
+ S.finish()
+ return group
+}
 export function* plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,canopy=null,beds=null){
  // Limit the volume below each planting bed to the soil depth. The bottom
  // faces of the narrow open-sided walks can be seen from the mooring.
@@ -1137,7 +1156,7 @@ export function* plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,ca
  }
  const S=bed(root)
  if(!canopy)bendTree(root)
- foliage(root,S,canopy?'low':'both')
+ const ground=foliage(root,S,canopy?'low':'both',beds?.ground)
  yield [70,'展开藤架']
  let garden
  if(beds){
@@ -1158,14 +1177,9 @@ export function* plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,ca
  else roadside(root,S,runners.scrub)
  yield [74,'铺开草甸']
  const heightAt=soilAt(root)
- meadow(S,heightAt)
- drifts(S,heightAt)
- onStone(root,S)
- understory(root,S)
+ if(ground)S.insert((yield ground).children.slice())
+ else groundPlants(root,S,heightAt)
  yield [75,'点缀树根']
- epiphytes(root,S,surface,doorstep)
- edges(S,heightAt)
- windflowers(S,doorstep)
  yield [76,'种下野花']
  ruins(root,S,surface)
  bellGrass(root,S)
