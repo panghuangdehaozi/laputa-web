@@ -45,7 +45,9 @@ vec3 throughLeaves(vec2 ndc,float z,float jitter){
      float gap=smoothstep(.499,.613,film+.027*rim);
      float clear=smoothstep(.514,.712,.57*pattern.r+.31*pattern.g+.12*shapes.r);
      vec3 sh=uv0+delta*along;
-     float datum=dot(texture2D(groveDepth,sh.xy),vec4(.99609375,.00389099,.000015198,.0000000596));
+     // The packed shadow map has one level. A variable-length march
+     // cannot rely on derivatives from the neighbouring fragments.
+     float datum=dot(textureLod(groveDepth,sh.xy,0.),vec4(.99609375,.00389099,.000015198,.0000000596));
      float direct=smoothstep(-.0035,.0022,datum-sh.z);
      float volume=mask*weight;
      float core=mix(gap*gap*.231,.031+1.718*gap,direct)*(.162+1.238*clear);
