@@ -1176,11 +1176,13 @@ export async function reveal(studio){
  await step()
  if(web){
     let landing
+    // The two warm-up views are already rendered and the final progress
+    // state gets a paint in ready(). Enable departure without a timer hold.
     await new Promise(resolve=>web.ready(()=>{
        web.sound.start()
        if(web.sound.playing)enableEars()
        landing=join(null,true)
-    },resolve))
+    },resolve,0))
     await landing
     if(backup)return
  }

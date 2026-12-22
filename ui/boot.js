@@ -44,7 +44,7 @@ async function stage(value,caption){
   progress(value,caption)
   await nextPaint()
 }
-async function ready(start,enable){
+async function ready(start,enable,hold=400){
   if(failed)return
   await stage(100,'拉普达就在眼前')
   setTimeout(()=>{
@@ -65,7 +65,7 @@ async function ready(start,enable){
         enable()
       },lowMotion?0:2280)
     }
-  },lowMotion?0:400)
+  },lowMotion?0:hold)
 }
 const manifest=JSON.parse(byId('manifest').textContent)
 const total=Object.values(manifest).reduce((s,b)=>s+b.bytes,0)

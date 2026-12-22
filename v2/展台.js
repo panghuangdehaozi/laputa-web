@@ -36,6 +36,10 @@ export async function run(){
  if(!hi){
     start(params)
     fill(6,'展开图卷')
+    // Give the cover the first two frames before the builders compete
+    // with the browser compositor on a cold launch.
+    await step()
+    if(online&&!document.getElementById('failure').hidden)return
  }
  let sequence=6
  const report=(percent,title)=>{
@@ -53,10 +57,7 @@ export async function run(){
  const platform=warm?firstPlatform(Number(params.get('view'))||9):null
  // Start worker module downloads before the first WebGL context handshake.
  const early=online&&typeof Worker!=='undefined'&&assemble(report,platform,undefined,true)
- if(!hi){
-    await step()
-    if(!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
- }
+ if(!hi&&!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
  const building=early||(threaded?assemble(report,platform,undefined,!!online):null)
  if(online)await window.voyage.assets
  const sky=weather(WEATHER)
