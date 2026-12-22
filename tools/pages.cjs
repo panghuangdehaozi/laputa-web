@@ -46,13 +46,17 @@ module.exports=async function pages(emit){
     media[id]={url:emit(content,ext),bytes:content.length}
   }
   for(const [k,bytes] of Object.entries(await sourceImages()))add(k,bytes,'webp')
-  const {volumes,predictVolume}=await import('../v2/云纹.js')
+  const {volumes,predictVolume,predictLight}=await import('../v2/云纹.js')
   for(const k of Object.keys(volumes)){
     const raw=gunzipSync(fs.readFileSync('v2/素材/'+k+'.bin'))
     add(k,gzipSync(predictVolume(k,raw,true),{level:9}),'bin')
     media[k].predicted=true
   }
-  for(const k of ['A','B'])add('ao'+k,gzipSync(fs.readFileSync('v2/旅人/'+k+'.ao'),{level:9}),'bin')
+  for(const k of ['A','B']){
+    const raw=fs.readFileSync('v2/旅人/'+k+'.ao')
+    add('ao'+k,gzipSync(predictLight(raw,true),{level:9}),'bin')
+    media['ao'+k].predicted=true
+  }
   add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
   return {media,...scripts(emit),css:style(transformSync)}
 }

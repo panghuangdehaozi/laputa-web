@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {run} from '../v2/展台.js'
+import {predictLight} from '../v2/云纹.js'
 import {orchestra,soundtrack} from '../src/soundscape.js'
 
 // Use the existing Pages loader and the existing local arrangement. Only
@@ -45,7 +46,8 @@ if(voyage){
     }else if(key==='banks'||key==='tufts'||key==='towers'){
       WEATHER[key]=entry?.predicted?{predicted:bytes}:bytes
     }else if(key==='aoA'||key==='aoB'){
-      LOOMS[key==='aoA'?0:1]=await unpack(bytes)
+      const ao=await unpack(bytes)
+      LOOMS[key==='aoA'?0:1]=entry?.predicted?predictLight(ao):ao
     }else{
       const url=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}))
       IMAGES[key]=url

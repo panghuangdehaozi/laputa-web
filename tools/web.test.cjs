@@ -531,7 +531,7 @@ test('Keyboard taps, held jumps and a standard gamepad take a single stride inpu
   assert.equal(swaps,2)
   assert(!poll(true).jump&&!sample.run&&sample.y===0)
 })
-test('Pages contains V2 navigation, both original light maps, and the launch screen',()=>{
+test('Pages contains V2 navigation, both original light maps, and the launch screen',async()=>{
   assert.match(html,/id="go"/)
   const classic=readFileSync(join(root,'ui/index.html'),'utf8')
   const cover=source=>source.slice(source.indexOf('<main id="start"'),source.indexOf('<nav id="hud"'))
@@ -548,8 +548,11 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
   assert.doesNotMatch(html,/00_外观图录\.html/)
   assert.match(load('_headers').toString(),/worker-src 'self';/)
   assert.equal(manifest.clearance,undefined)
+  const {predictLight}=await import('../v2/云纹.js')
   for(let id of ['A','B']){
-    assert.deepEqual(gunzipSync(load(manifest['ao'+id].url)),readFileSync(join(root,'v2/旅人/'+id+'.ao')))
+    const entry=manifest['ao'+id]
+    assert.equal(entry.predicted,true)
+    assert.deepEqual(predictLight(gunzipSync(load(entry.url))),readFileSync(join(root,'v2/旅人/'+id+'.ao')))
   }
 })
 

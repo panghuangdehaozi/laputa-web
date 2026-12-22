@@ -12,10 +12,20 @@ export function predictVolume(name,bytes,encode=false){
     const step=encode?-1:1
     for(let i=encode?size-1:plane+width+1;i<size&&i>=plane+width+1;i+=step){
        const a=data[i-1],b=data[i-width],c=data[i-plane]
-       const guess=sparse?(a&&b&&c?a+b+c-data[i-width-1]-data[i-plane-1]-
-          data[i-plane-width]+data[i-plane-width-1]:0):Math.floor((a+b+c+1)/3)
+       // Average the three planar extrapolations. At the edge of a
+       // sparse cloud, predict empty space until all neighbours agree.
+       const guess=sparse?(a&&b&&c?((a+b+c+1)/3)|0:0):
+          ((2*(a+b+c)-data[i-width-1]-data[i-plane-1]-data[i-plane-width]+1)/3)|0
        data[i]=(data[i]+step*guess)&63
     }
  }
+ return bytes
+}
+
+// Adjacent vertices of a character tend to share an occlusion value.
+// Subtraction and summation both wrap in the original eight-bit channel.
+export function predictLight(bytes,encode=false){
+ if(encode)for(let i=bytes.length-1;i>0;i--)bytes[i]-=bytes[i-1]
+ else for(let i=1;i<bytes.length;i++)bytes[i]+=bytes[i-1]
  return bytes
 }
