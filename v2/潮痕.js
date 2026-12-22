@@ -7,7 +7,7 @@ export function quayFoot(W,p,a,index){
  const {tint,lathe,put,beam,skin}=W,R=rng(97915+index*36113)
  const q=(r,t,y)=>polar(r,a+t,p.y+y,p.x,p.z)
  const collar=(key,profile,N=64)=>{tint(key);lathe(p,profile,N)}
- collar('recess',[[.972,-.029],[.972,.325],[.799,.463],[.627,.999]],60)
+ collar('recess',[[.967,-.029],[.967,.308],[.906,.342],[.764,.452],[.627,.999]],60)
  collar('wall',[[.794,.451],[.657,1.084],[.632,1.205],[.571,7.84],[.78,8.1],[.95,8.18],[1.1,9.1]],36)
  function course(key,n,lo,hi,r,top,offset,depth=.012){
     const step=TAU/n
@@ -44,7 +44,9 @@ export function quayFoot(W,p,a,index){
  for(let j=0;j<4;j++)course(j?'brine':'kelpStone',count,heights[j],heights[j+1],.985,.985,stagger+j*PI/count,.018)
  collar('harbour',[[.971,.034],[.991,.038],[.993,.046],[.987,.055],[.975,.058]])
  collar('kelpStone',[[.972,.299],[.988,.302],[.992,.315],[.988,.327],[.963,.339],[.961,.344],[.946,.351],[.799,.452],[.788,.458]])
- collar('moorRail',[[.778,.449],[.804,.454],[.812,.465],[.806,.48],[.778,.487]])
+ // The sloping apron laps the recessed bed all the way to the upper fillet.
+  course('kelpStone',24,.343,.463,.969,.798,stagger*.873,.027)
+  collar('moorRail',[[.778,.449],[.804,.454],[.812,.465],[.806,.48],[.778,.487]])
  const cap=[.484,.573,.66,.747,.833,.918]
  for(let j=0;j<5;j++){
     const size=t=>.797-(t-.472)*.217

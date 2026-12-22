@@ -25,7 +25,7 @@ function wetBank(S,at,w,sign,start,end,seed,hero){
        const direction=a+theta
        const mid=root.clone().add(polar(.19*size,direction,.127*size))
        if(i%4===1)S.frond(detail,mid,polar(.329,direction,.851),size*1.346,direction,R(.97,1.23),pick(bright))
-       else S.geranium(owner,mid,direction,size,R(.076,.3),R(.122,1.271),i%3?hue:pick(cool),R(.692,1.214))
+       else S.geranium(owner,mid,direction,size,R(.076,.3),R(.122,1.271),i%3?hue:pick(cool),R(.692,1.214),hero)
     }
     const seeds=R(.15,.827),k=R(2,7)|0
     for(let i=0;i<k;i++){
@@ -33,7 +33,7 @@ function wetBank(S,at,w,sign,start,end,seed,hero){
        const top=root.clone().add(polar(.489*size,theta,1.251*size))
        const p=root.clone().lerp(top,.423).add(polar(.084*size,theta+1.22,.086*size))
        S.tendril(owner,[root,p,top],.014*size)
-       for(let j of [-1,1])S.geranium(owner,p,theta+1.447*j,size*.451,.147,R(.196,.837),pick(bright),1.12)
+       for(let j of [-1,1])S.geranium(owner,p,theta+1.447*j,size*.451,.147,R(.196,.837),pick(bright),1.12,hero)
        if(flower&&i<k-1)S.bloom(top,theta,Math.min(.032,size*R(.093,.171)),seeds>.413?flower:0xffeaa4,detail)
        else S.blade(owner,top,theta,.027*size,.44*size,.143*size,0xb4bc56)
     }
@@ -48,8 +48,8 @@ function wetBank(S,at,w,sign,start,end,seed,hero){
        const q=local.clone().addScaledVector(vAlong,z+dz).add(polar(.081+.076*u+.019*sin(5*t),a,.219+.047*sin(PI*u)-t*length))
        ps.push(q)
        const k=R(.021,.041)*(1-.47*t)*size
-       S.ivy(owner,q,a+R(-.461,.673),(i%2?1:-1)*R(.746,1.467),k*.61,k*1.231,pick(cool),R(.788,1.247))
-       if(i%2===0)S.geranium(owner,q,a+i*2.399,k*1.411,.159,-.151,pick(bright),1.16)
+       S.ivy(owner,q,a+R(-.461,.673),(i%2?1:-1)*R(.746,1.467),k*.61,k*1.231,pick(cool),R(.788,1.247),hero)
+       if(i%2===0)S.geranium(owner,q,a+i*2.399,k*1.411,.159,-.151,pick(bright),1.16,hero)
     }
     S.tendril(owner,ps,.0032)
  }
@@ -83,13 +83,14 @@ export function riparian(S){
        const X=sign*(w*.5+.104)
        const face=a-sign*PI/2
        wetBank(S,at,w,sign,start,r,16723+ci*83+j*223+sign*1249,ci===0&&j===1)
+       const fringe=ci===0&&j===1
        const leaf=(p,yaw,sz,light=1)=>{
           const green=[0xafcd54,0x72a85b,0x708f37,0x96d870,0xc8e476][Math.floor(5*R())]
           const angle=(R()-.5)*.986
           const exposure=light*R(.814,1.286)
           const pitch=R()<.5?.486:.118
-          S.geranium(owner,p,yaw+angle,sz*.543,.166,pitch,green,exposure*.876)
-          S.geranium(owner,p,yaw-1.47*angle,sz*.659,.271,pitch+.534,green,exposure)
+          S.geranium(owner,p,yaw+angle,sz*.543,.166,pitch,green,exposure*.876,fringe)
+          S.geranium(owner,p,yaw-1.47*angle,sz*.659,.271,pitch+.534,green,exposure,fringe)
        }
        const L=r-start,n=Math.ceil(L/.383)
        for(let i=0;i<n;i++){
@@ -109,7 +110,7 @@ export function riparian(S){
              if(k%3===0){
                 const p=at(X-sign*.136,.199,u)
                 leaf(p,face,size*.746)
-                S.ivy(owner,p,face,R(-1.3,1.4),.024,.056,0x79a143,R(.978,1.38))
+                S.ivy(owner,p,face,R(-1.3,1.4),.024,.056,0x79a143,R(.978,1.38),fringe)
              }
           }
           if(R()<.472)continue
@@ -130,7 +131,7 @@ export function riparian(S){
              const t=l/11
              const p=at(X+sign*(.051+.113*Math.min(1,6*t)+.019*cos(6*t)),.221-len*t,q+.047*sin(7*t+j))
              path.push(p)
-             S.ivy(owner,p,face+PI,(l%2?1:-1)*R(.51,1.38),.025*(1-.38*t),.049,0x97b644,R(.81,1.27))
+             S.ivy(owner,p,face+PI,(l%2?1:-1)*R(.51,1.38),.025*(1-.38*t),.049,0x97b644,R(.81,1.27),fringe)
              if(l%2===1)leaf(p,face+PI,.166-.118*t)
           }
           S.tendril(owner,path,.009)

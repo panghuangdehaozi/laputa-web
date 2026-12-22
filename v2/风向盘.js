@@ -1,3 +1,4 @@
+import {compass,aircraftScale as k,foot} from './停机坪.js'
 import {TAU,v,polar,rng,PI} from './造型.js'
 // A flat wind rose let into the stone at a fork. The brass needles point
 // north. Lapis markers are set only in the directions of outgoing paths.
@@ -80,6 +81,35 @@ export function rose(W,x,z,exits){
     const d=k%2?.016:.023
     tint('bronze')
     beam(point(.305,a,.0001),point(.305,a,.0027),d*.68,d*.61,10)
+ }
+ // The aircraft rests on two recessed iron shoes. The small brass
+ // shoulders flank the runners, leaving the curved tips unsupported.
+ if(Math.hypot(x-compass.x,z-compass.z)<.001){
+    const turn=compass.yaw
+    const rail=(s,u,t,h)=>point(t*k,turn,h).add(polar(s*(foot.half+u),turn+PI/2,0))
+    const block=(s,u,t,y,w,h,d)=>W.box(rail(s,u,t,y),w,h,d*k,turn)
+    for(let s of [-1,1]){
+       tint('bronze')
+       block(s,0,.008,.0046,.0234,.0086,.251)
+       tint('ropeIron')
+       block(s,0,.008,.00857,.014,.00329,.247)
+       for(let t of [-.116,.132]){
+          tint('bronze')
+          cyl(rail(s,0,t,.0046),.0117,.0117,.0086,16)
+          tint('ropeIron')
+          cyl(rail(s,0,t,.00858),.0072,.0075,.00313,14)
+          for(let edge of [-1,1]){
+             tint('oldGold')
+             cyl(rail(s,edge*.0088,t,.00932),.00163,.00189,.00134,8)
+          }
+       }
+       for(let edge of [-1,1])for(let t of [-.076,-.018,.04,.098]){
+          tint('patina')
+          block(s,edge*.0091,t,.00913,.0044,.00118,.033)
+          tint('oldGold')
+          cyl(rail(s,edge*.0091,t,.00982),.00153,.00176,.00132,6)
+       }
+    }
  }
  for(const angle of exits){
     const O=point(.328,angle,.001)

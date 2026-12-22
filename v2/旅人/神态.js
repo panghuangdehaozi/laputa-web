@@ -1,7 +1,7 @@
 import {leapArms} from './跃步.js'
 import {vane,lookout} from '../看云台.js'
 import {seatedFrame,seatedUpper,seatedKit} from './坐憩.js'
-import {heartbeat,steadyBag} from './随身物.js'
+import {heartbeat,steadyBag,feelLight} from './随身物.js'
 import {T,V,both,unit,clamp,smooth,lerp,bell} from './pattern.js'
 import {reset,arm,ankle,carry,flutter,euler,loc,ori,dab,placePlayer} from './pose.js'
 import {grasp} from './sleeves.js'
@@ -134,16 +134,28 @@ export function attention(w,dt){
    }
    const ferry=w.ferry
    if(ferry?.ride){
-      const look=arc(ferry.step,.27,1.19,2.67,3.735)+.861*arc(ferry.step,14.93,16.148,17.79,18.76)
-      const skyline=arc(ferry.step,4.63,6.116,11.663,13.61)
-      side=lerp(side,(w.boy?.263:-.36)*ferry.ride+.067*sin(t*2.198),look)
-      side+=skyline*(.186*sin(t*.842)+.145*ferry.ride)
-      up=lerp(up,.211*ferry.ride+.041*cos(1.94*t),look)-.123*skyline-.037*ferry.pulse
+      const u=ferry.step
+      const look=arc(u,.153,1.13,3.473,4.656)+arc(u,14.374,15.37,16.376,17.81)
+      const skyline=arc(u,7.669,8.654,12.744,14.235)
+      const face=ferry.stance?-.523:(w.boy?.367:-.36)*ferry.ride
+      side=lerp(side,face+.073*sin(t*2.28),look)
+      side=lerp(side,.164*cos(u*1.833)+.19,skyline)
+      const follow=arc(u,3.497,4.291,4.998,6.698)
+      const brake=arc(u,16.72,17.66,18.144,18.783)
+      up=lerp(up,.256*ferry.ride+.047*cos(1.94*t),look)
+      up=lerp(up,.076+.047*cos(2.17*t),skyline)
+      up-=.124*follow+.191*brake+.059*ferry.pulse
    }
    const [landmark,nod]=onTheWay(w,dt,best)
    const stable=move*(1-.817*w.running)
    side+=landmark
    up+=nod-.104*max(w.grade,w.riser)*stable
+   if(w.visit){
+      const {amount,face,bell}=w.visit,delta=face-a
+      side=lerp(side,clamp(atan2(sin(delta),cos(delta))*.76,-.68,.68),amount)
+      const incline=atan2(.172,max(.231,hypot(site.x-w.at.x,site.z-w.at.z)))
+      up=lerp(up,bell?.54:min(.36,incline*.842),amount)
+   }
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)
@@ -153,7 +165,9 @@ export function attention(w,dt){
    const exposed=vast&&!salute&&t-(w.lastHorizon??-19)>12.8
    const pause=exposed?(w.boy?1.084:1.399):(w.boy?3.407:4.419)+(beat?.466*sideBeat:0)
    const first=salute&&u>.758&&u<2.427&&t-(w.greeted??-25)>11
-   const later=u>pause&&u<=pause+dt&&!salute&&t-(w.lastHorizon??-19)>6.
+   // Raise a hand to shade the eyes after the last glimmer at the clasp.
+   const restBeat=exposed?max(pause,(w.chordTime??-20)+1.364-t+u):pause
+   const later=u>restBeat&&u<=restBeat+dt&&!salute&&t-(w.lastHorizon??-19)>6.
    const rest=u>(w.stretchAt??21.38)
    // Let an unfinished gesture trail off when movement is resumed.
    if(!w.rest&&!w.leap&&(first||later||rest)&&w.settle<.004&&!w.ferry?.ride){
@@ -401,7 +415,8 @@ function gesturePose(w){
 function inertia(w,p,n,lean,twist){
  const loadState=w.bobState
  const {clock:t,strength:k,running:r,boy,cycle}=w
- const breeze=w.leap?.glide||0
+ const gust=w.ferry?.ride?arc(w.ferry.step,7.61,10.58,12.78,15.96):0
+ const breeze=max(w.leap?.glide||0,.527*gust)
  const wind=.046+.174*breeze+.038*breeze*cos(t*5.91)+.015*sin(t*1.164)+.017*cos(t*2.094)+k*.084+r*.126
  const bank=.062*twist+.153*w.pendulum
  flutter(p,t,wind,bank,k,lean)
@@ -439,6 +454,7 @@ function inertia(w,p,n,lean,twist){
 // of the paint cadence. Limit hip rise after toe-off, allow the hanging knee
 // to flex, and never stretch a supporting leg in order to raise the torso.
 export function balance(w,goal,dt){
+ const ride=w.ferry?.ride?w.ferry:null
  const {boy,clock:t,strength:k,running:r}=w,m=w.actor.m
  const stride=clamp(.992*w.stride,-1,1),swing=w.follow
  const pace=t+(boy?.639:0)
@@ -461,14 +477,21 @@ export function balance(w,goal,dt){
  const jump=w.leap
  const coil=jump?jump.duck*jump.takeSide*(1.-.692*r):0
  const lift=jump?jump.bank*jump.reach:0
+ // A tilted pelvis lets the uphill leg relax without moving either
+ // ankle. Let the belt follow the slope, keeping shoulders nearly level.
+ const onBank=!w.leap&&!w.rest&&!w.active&&w.riser<.31&&
+    w.feet.some(f=>abs(f.pitch)>.091||abs(f.roll)>.091)
+ const delta=foot[1].goal.y-foot[0].goal.y
+ const rollTarget=onBank?.136*Math.tanh(12.6*delta):0
+ const bank=w.bankRest=dt?blend(w.bankRest||0,rollTarget,13.2,dt):rollTarget
  const rotation=euler(.013*k+.044*r+.109*w.peer+.048*(jump?.tuck||0),
-    -.137*stride+.023*w.twist-.086*coil-.146*lift,.073*rock-.038*w.twist+.074*coil+.29*lift)
+    -.137*stride+.023*w.twist-.086*coil-.146*lift,.073*rock-.038*w.twist+.074*coil+.29*lift+bank)
  const swingSpeed=(.013+.011*(1.-r))*k
- const x=-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
+ let x=-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
  const stagger=(foot[0].mark.z+foot[1].mark.z)*.5
  const support=(1-smooth(.068,.209,abs(foot[0].mark.y-foot[1].mark.y)))*
     smooth(.061,.391,w.idle)*w.riser
- const z=-.039*(jump?.duck||0)*(1.-.519*r)+.008*w.lean-.015*w.brake+.013*r-.031*w.slope*k-.053*w.peer-.018*w.recover+
+ let z=-.039*(jump?.duck||0)*(1.-.519*r)+.008*w.lean-.015*w.brake+.013*r-.031*w.slope*k-.053*w.peer-.018*w.recover+
     support*clamp(stagger,-.116,.141)
  const airborne=w.leap?.stage==='air'
  const ground=airborne?0:(w.level-w.at.y)*10
@@ -485,20 +508,48 @@ export function balance(w,goal,dt){
  // A fast ground contact needs some knee flex left at toe-off. Ease
  // into the bend while the heel is rising, then extend in the air.
  const race=r*smooth(3.73,6.44,w.pace)*(1.-stairs)*(1.-.76*float)
- let y=landing-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
+ let y=landing+.069*abs(bank)-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
     k*lerp(walkerWave,runWave,r)*(1-.486*stairs)-.009*load-.01*abs(w.twist)-.028*slope*k+
     uphill*(.045+.018*r)+smooth(.077,.418,-w.ramp)*k*.019-.077*w.peer-.019*w.recover
- if(w.ferry?.ride){
-    // A loaded knee gives on acceleration and extends on deceleration.
-    const lift=w.ferry
-    y-=.051*max(0,lift.accel)+.0081*lift.pulse
-    y+=.012*max(0,-lift.accel)+.0013*sin(21.37*w.clock)*lift.velocity
+ if(ride){
+    // Press through one leg while the cage picks up speed. Follow the
+    // passing cornice with the shoulders before leaning over the rail.
+    const u=ride.step,still=1-smooth(.023,.58,k)
+    const away=ride.stance?-1:ride.ride*(boy?1:-1)
+    const load=arc(u,.396,.958,1.575,2.739)+.73*arc(u,16.697,17.717,17.972,18.697)
+    const scan=arc(u,1.291,2.08,2.753,4.98)-.734*arc(u,7.792,8.681,9.474,11.63)
+       +1.118*arc(u,14.391,15.296,15.932,17.27)
+    const lean=arc(u,3.211,4.446,5.266,6.869)+.829*arc(u,12.284,13.517,14.211,15.59)
+    const turn=away*still*scan,press=still*load
+    // A gust at the open third tier picks up the visor or the fringe.
+    // A stick input releases the hand without losing the bent elbow.
+    ride.steady=blend(ride.steady||0,still*(w.interlude||w.settle?0:1),9.6,dt)
+    ride.scan=turn
+    ride.brace=press
+    ride.lean=still*lean
+    const weight=.043*turn-.033*press*away-.036*ride.lean
+    x+=weight
+    z+=.029*ride.lean-.039*press
+    rotation.multiply(euler(.056*press,.139*turn,-1.38*weight))
+    y-=.074*max(0,ride.accel)+.014*ride.pulse+.046*press+.031*ride.lean
+    y+=.016*max(0,-ride.accel)+.0017*sin(21.37*t)*ride.velocity
  }
  if(w.leap){
     const j=w.leap
     y+=j.glide*(.005+.013*sin(t*2.39-.47))-j.duck*(.147-.044*r)-.036*j.tuck
     y+=.03*j.stretch-float*k*lerp(walkerWave,runWave,r)*(1.-.486*stairs)
+    if(j.glide){
+       const g=j.glide,roll=j.airRoll||0,pitch=j.bow||0
+       rotation.multiply(euler(.231*pitch*g,-.131*roll*g,-.299*roll*g))
+       x+=.038*roll*g;z-=.03*pitch*g
+       y+=g*(.017*j.catchLift-.018*(j.flare||0)+.008*j.drift)
+    }
  }
+ // Load the uphill knee before pushing off. Keep the pelvis below the
+ // point of full extension; the shin can then cross a stair nose without
+ // a one-frame change in the height of the head.
+ const press=w.riser*smooth(.084,.481,w.ramp)*smooth(.341,1.66,w.pace)*(1.-float)
+ y-=press*(boy?.051:.067)
  let ceiling=y+.12
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
@@ -511,7 +562,11 @@ export function balance(w,goal,dt){
        const t=f.air.progress
        const fold=r*.018*smooth(.36,.641,t)*(1-smooth(.768,.986,t))
        const over=-softMin(0,-short-fold,.018+.019*r)
-       a.y+=over*smooth(.003,.137,t)*(1.-smooth(.795,.993,t))
+       // Uphill, the hips can already be two risers above the trailing
+       // toe. Transfer reach to the free knee gradually as the heel
+       // leaves the tread, instead of snapping to full extension.
+       const stepUp=f.air.curve?stairs*smooth(.069,.292,(f.air.curve.mark.y-f.air.from.y)*10):0
+       a.y+=over*smooth(.003,.137+.142*stepUp,t)*(1.-smooth(.795,.993,t))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
  }
@@ -558,6 +613,11 @@ export function balance(w,goal,dt){
 export function perform(w){
  const p=w.actor,n=reset(p),{m}=p
  const {boy,clock:t,strength:k,running:r}=w
+ // When a shard answers, first look down at the pendant and then let
+ // its coloured light come up under the chin. Never drive lift from this.
+ const chord=t-(w.chordTime??-20)
+ const answer=arc(chord,.206,.59,.755,1.554)
+ const trace=arc(chord,.068,.401,.63,1.22)*(1-.82*k)*(1-(w.leap?.pose||0))
  const {foot,load,rock,stride,swing,pace,beat,breath,rotation,x,y,z}=seatedFrame(w)
  const pelvis=n.hips
  pelvis.quaternion.copy(rotation)
@@ -577,10 +637,23 @@ export function perform(w){
  }
  if(w.wave)n.waist.rotation.x+=.031*bell(w.hat-1.647,.261)*w.settle
  n.waist.rotation.x+=.034*w.appeal
- n.waist.rotation.z+=.058*w.sidle
+ n.waist.rotation.z+=.058*w.sidle-.894*w.bankRest
  n.head.rotation.set(-.704*tilt+.016*cos(1.889*pace)+.022*k*sin(beat-.6)-headTilt,
     look*(1-.886*reach)+reach*(boy?.369*study-.194*tug:-.114+.056*tug)+.004*stride-.058*w.drive-.034*w.sweep+.019*sin(1.581*pace)-(w.wave?.013:w.horizon?.011:boy?.062:.243)*gesture,
     .043*rock+.014*sin(1.346*pace)+.037*w.bias+.036*w.twist,'YXZ')
+ if(trace>0){
+    n.head.rotation.x+=.217*trace
+    n.head.rotation.z+=(boy?.039:-.051)*trace
+    n.waist.rotation.x+=.029*trace
+ }
+ if(w.ferry?.ride){
+    const {scan=0,lean=0,brace=0}=w.ferry
+    n.head.rotation.y+=.268*scan
+    n.head.rotation.x+=.185*lean+.038*brace
+    n.waist.rotation.x+=.201*lean+.133*brace
+    n.waist.rotation.y+=.382*scan
+    n.waist.rotation.z+=.071*scan+.039*lean
+ }
  if(w.leap){
     const j=w.leap
     n.head.rotation.x+=.146*j.fall-.131*j.stretch+.073*dip
@@ -589,12 +662,24 @@ export function perform(w){
     n.waist.rotation.y+=.085*j.lead-.263*j.bank+.173*j.takeSide*dip*(1.-.718*r)
     n.waist.rotation.x+=(.121-.077*r)*dip+.035*j.tuck
     n.head.rotation.y-=.079*j.lead+.064*j.takeSide*dip
+    if(j.stage==='land'&&j.sailing){
+       const settle=smooth(.51,2.12,j.open)
+       // Follow the knee with the chest, then recover the head last.
+       const tip=arc(j.t,.01,.127,.163,.409)*settle*(1.-.62*r)
+       n.waist.rotation.x+=.134*tip
+       n.waist.rotation.z+=.061*j.landing*tip
+       n.head.rotation.x+=.069*settle*arc(j.t,.081,.157,.181,.429)-.08*tip
+    }
     if(j.glide){
        const g=j.glide
-       n.waist.rotation.x=lerp(n.waist.rotation.x,.006+.158*k+.026*sin(t*2.32),g)
-       n.waist.rotation.z=lerp(n.waist.rotation.z,-.322*w.twist-.056*sin(t*1.91),g)
-       n.head.rotation.x=lerp(n.head.rotation.x,.122-.147*k+.054*sin(t*1.63),g)
-       n.head.rotation.z+=.074*w.twist*g
+       const {airflow:flow,catchLift:lift,sway,peek,airRoll:angle=0,bow=0,flare=0}=j
+       n.waist.rotation.x=lerp(n.waist.rotation.x,.026+.211*flow-.127*lift+.068*peek+.023*sin(t*2.32)+.815*bow,g)
+       n.waist.rotation.z=lerp(n.waist.rotation.z,-.324*w.twist-.061*sway-.091*j.drift+.051*peek-.686*angle,g)
+       n.waist.rotation.y+=g*(.104*j.side+.152*w.twist+.071*cos(t*1.625)-.157*peek-.201*j.drift-.324*angle)
+       n.head.rotation.x=lerp(n.head.rotation.x,.107-.188*flow-.108*lift+.457*peek+.052*sin(t*1.63)-.095*j.drift-.663*bow+.182*flare,g)
+       n.head.rotation.y+=g*(.103*cos(t*1.083)-.097*j.side-.077*peek+.342*j.scan)
+       n.head.rotation.y=lerp(n.head.rotation.y,boy?-.016:-.086,g*peek)
+       n.head.rotation.z+=g*(.154*w.twist+.032*sway-.098*peek+.493*angle)
     }
  }
  const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
@@ -618,11 +703,22 @@ export function perform(w){
       lower.rotation.x+=.068*press-.087*huff
       lower.rotation.z-=.038*press*s
       wrist.rotation.x+=.077*press-.029*huff*breath
+      if(w.ferry?.ride){
+         const {scan=0,lean=0,brace=0}=w.ferry
+         const slack=boy&&s>0?.53:1
+         upper.rotation.z+=s*(.327*brace+.111*lean+.072*abs(scan))
+         upper.rotation.x+=slack*(.238*s*scan-.197*lean+.18*brace)
+         lower.rotation.x-=slack*(.137*lean+.14*brace+.123*abs(scan))
+         wrist.rotation.z-=s*.157*brace
+      }
   }
  if(!w.keepsake&&(gesture>.00001||w.hat>.073&&w.hat<4.116&&w.settle>.001)){
     if(w.wave)waveHello(p,w.hat,w.settle,w)
     else if(boy||w.horizon)capHold(p,w.hat,w.settle,!boy)
     else petal(p,w.hat,w.settle)
+ }
+ if(w.ferry?.ride&&w.ferry.step>9.872&&w.ferry.step<14.003&&w.ferry.steady>.0001){
+    capHold(p,w.ferry.step-9.872,w.ferry.steady,!boy)
  }
  leapArms(w,n)
  seatedUpper(w,p,n)
@@ -638,23 +734,27 @@ export function perform(w){
  }
  const eyeTime=(pace+.829*sin(t*.168))%13.447
  p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+dab(eyeTime,5.626,.118)+dab(eyeTime,10.464,.177))
+ p.look.y-=1.184*trace
+ p.life.y+=.31*answer
  // Lift the gaze before the knee comes up, then find the landing stone.
  // Breath, brow and lids follow the impact instead of a fixed smile.
  if(w.leap){
     const j=w.leap,anticipate=j.duck*(1.-j.fall)
     const floating=j.reach*clamp(.48*j.stretch+.68*j.tuck)
     const press=j.fall*j.duck,air=j.stretch+.43*floating
-    p.look.y+=.79*j.push+.546*j.stretch-.984*j.fall
-    p.look.x+=.586*j.bank
+    p.look.y+=.79*j.push+.546*j.stretch-.984*j.fall-1.552*j.glide*(j.peek||0)
+    p.look.x+=.586*j.bank+.614*j.glide*(j.scan||0)
+    p.look.x=lerp(p.look.x,boy?.085:-.164,j.glide*(j.peek||0))
     p.look.w+=.327*floating-.438*anticipate-.635*press-.238*j.stretch
     p.life.x+=(boy?.755:.56)*air+.571*j.fall-.327*press
     p.life.y+=(boy?1.25:.876)*air-.734*anticipate-.96*press
     p.life.z+=.035*j.pose
     p.look.z=max(p.look.z,.264*anticipate+.619*press)
  }
- if(w.stone>.001){
-    const g=w.stone,lamp=p.uniforms.rising.value
-    lamp.w=g*(.916+.084*sin(t*4.13))
+ if(w.stone>.001||answer>.001){
+    const g=max(w.stone,.717*answer),lamp=p.uniforms.rising.value
+    const cradle=w.leap?.cradle||0
+    lamp.w=g*(.919+.061*sin(t*4.13)+.084*cradle)
     if(!boy){
        // Lift the clasp out from the blouse and up, with the stone still
        // swinging on the lower ring. No detached geometry at the neckline.
@@ -666,8 +766,12 @@ export function perform(w){
     }else{
        // With the pilot in control, the same light hovers in front of
        // the waistcoat. Use his own chest transform, including in turns.
-       const orb=n.waist.localToWorld(V(.039,.197+.031*g+.0064*sin(t*3.19),.179+.022*g))
+       const orb=n.waist.localToWorld(V(.026,.206+.031*g+.0064*sin(t*3.19),.134+.022*g))
        p.uniforms.jewel.value.set(orb.x,orb.y,orb.z,1.93*lamp.w)
+    }
+    if(cradle>.0001){
+       const center=boy?V().copy(p.uniforms.jewel.value):n.stone.localToWorld(V(0,-.0348,0))
+       feelLight(p,w.leap,center,t)
     }
  }
  placePlayer(p)

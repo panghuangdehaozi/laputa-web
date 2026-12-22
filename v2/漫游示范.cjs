@@ -18,7 +18,7 @@ const cuts=[
   drag:[[.08,1.26,0,-3.6,.886,1],[2.96,6.41,179,1.8,.923,1],[8.72,11.47,34,-1,1.183,1],[13.26,16.56,69,1.6,1.04,1]]},
  {i:41,boy:true,sec:8,sun:-39,clock:4,move:[[.2,2.47],[2.47,5.97,1],[5.97,7.67]],
   drag:[[0,4.98,-63,8,1.34,1],[5,7.83,12,-6,1.02,1]]},
- {i:39,boy:false,sec:17,sun:53,clock:3,
+ {i:39,boy:false,sec:17,sun:53,clock:3,resonate:12.09,
   move:[[.41,1.41],[1.41,9.81,1],[9.81,11.4]],
   drag:[[.1,2.51,0,-2,1.19],[11.79,16.71,106,2,.91]]},
  {i:33,boy:false,sec:9,sun:33,clock:16,move:[[.25,4.59]],
@@ -106,6 +106,13 @@ async function init({cut,fps,rate,width}){
     R.step(dt,{...input,jump:pressed})
     if(w.leap?.stage==='air')event('leap')
     if(w.leap?.glide>.8)event('glide')
+    // The same journal action as pressing T at the wind vane.
+    if(cut.resonate!=null&&j===Math.round(cut.resonate*fps)){
+       const stone=scene.book.touch(w,.22,true)
+       if(stone?.id!=='wind')throw Error('Outside resonance range at '+t)
+       sound.cue('resonate',t)
+       event('resonate')
+    }
     const v=R.frame(dt,sun,dusk,j===0)
     sound.mix(study.listen(w,R.facing),t)
     state.foot=Math.max(w.measure.error,state.foot)

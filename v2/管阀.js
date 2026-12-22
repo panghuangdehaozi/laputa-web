@@ -85,17 +85,32 @@ export function pipework(W){
     }
     if(ctrl||j===-3){
        const q=-s*.106,Y=location+.741
-       link('harbour',q,Y,31.583,31.856,.158,.174,20)
-       link('oldGold',q,Y,31.836,31.892,.178,.165,24)
-       link('dial',q,Y,31.888,31.893,.136,.139,28)
-       for(let z=-6;z<=6;z++){
-          const t=z*.365
-          tint('harbour')
-          beam(point(q,Y,31.896,t,z%3===0?.092:.107),point(q,Y,31.896,t,.123),.005,.005,5)
+       // A stepped brass case, enamel sweep and a separate spindle. The
+       // scale sits inside a proud rim so it reads from the gangway too.
+       link('harbour',q,Y,31.583,31.854,.148,.174,24)
+       link('oldGold',q,Y,31.838,31.875,.177,.177,40)
+       link('bronze',q,Y,31.872,31.893,.179,.164,40)
+       link('ropeIron',q,Y,31.891,31.895,.149,.149,40)
+       link('dial',q,Y,31.894,31.897,.139,.139,40)
+       const stroke=(id,t,b,lo,hi,w,d=31.9)=>{
+          tint(id)
+          beam(point(q,Y,d,t,lo),point(q,Y,d,b,hi),w,w,5)
+       }
+       for(let z=-12;z<=12;z++){
+          const t=z*.1905,major=z%4===0
+          stroke('harbour',t,t,major?.088:z%2?.109:.099,.12,major?.0047:.0025)
+          if(z<12)stroke(z>=7?'valve':z< -8?'patina':'bronze',t,t+.191,.128,.128,.004)
+          if(major)stroke('ropeIron',t,t,.073,.076,.0041)
+       }
+       for(let i=0;i<4;i++){
+          const theta=(i+.5)*PI*.5
+          link('oldGold',q+.156*sin(theta),Y+.156*cos(theta),31.892,31.899,.008,.006,8)
        }
        const dir=.397+1.16*sin(j+1.)
-       tint('valve');beam(point(q,Y,31.898,dir-PI,.034),point(q,Y,31.898,dir,.103),.011,.0036,5)
-       link('bronze',q,Y,31.897,31.914,.014,.012,12)
+       tint('valve')
+       beam(point(q,Y,31.908,dir-PI,.039),point(q,Y,31.908,dir,.109),.01,.0025,6)
+       link('harbour',q,Y,31.896,31.915,.017,.014,16)
+       link('oldGold',q,Y,31.914,31.919,.009,.008,8)
     }
     // A smaller relief line leaves the principal return at different
     // levels, bending into a brass stop in the nearest engaged column.

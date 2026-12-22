@@ -1,3 +1,4 @@
+import {stoneProfile as drop} from './石型.js'
 import {neckline,cordPath} from './collar.js'
 import {both,lerp,bell,smooth,tau,table,spline,offset,mirror,hz,skin,linen,leather,brass,gem} from './pattern.js'
 const {sin,cos,PI,abs,hypot,max,min,sqrt}=Math
@@ -86,11 +87,6 @@ function pendant(b,surface){
  b.bone('stone','waist',...socket)
  b.place(socket,null,()=>{
    b.ring([0,-3.918,0],2.142,2.443,.613,brass(0xc5a570),[0,PI/2,0],84,21)
-   const drop=[[-22.27,.005,.005],[-22.22,.95,.685],[-21.93,2.535,1.676],
-     [-21.33,4.146,2.517],[-20.26,5.552,3.284],[-18.63,6.594,3.924],
-     [-16.81,7.034,4.397],[-15.64,7.076,4.48],[-14.03,6.924,4.462],
-     [-11.9,6.272,4.091],[-10.28,5.55,3.801],[-8.36,4.404,3.33],
-     [-6.36,3.04,2.403],[-4.829,1.74,1.41],[-4.32,.719,.71],[-4.19,.002,.002]]
    b.loft(drop,gem(0x138be5),132,6)
    b.ring([0,-4.946,0],1.614,1.407,.291,brass(0xceaa68),[PI/2,0,0],64,15)
    // Recess a tapered thread in the curved face. Evaluate its elevation on

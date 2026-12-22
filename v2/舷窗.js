@@ -29,7 +29,48 @@ export function hatch(W,p,x,side){
  const edge=new T.ExtrudeGeometry(cut,{curveSegments:5,depth:.967,bevelThickness:.009,bevelSize:.009,bevelSegments:1})
  tint('band')
  put(edge,q(0,0,2.344),side>0?0:PI)
- plate('recess',0,1.45,3.117,1.093,.498,.02)
+ // The outer doors reveal a short, sealed airlock. Riveted inner
+ // leaves close the hull beyond the passengers' turnaround.
+ plate('ropeIron',0,1.45,3.117,1.093,.498,.02)
+ if(side===1){
+    for(let s of [-1,1]){
+       plate('pipe',s*.224,1.434,3.128,.442,.387,.008)
+       plate('harbour',s*.229,1.321,3.133,.428,.119,.006)
+       plate('oldGold',s*.013,1.43,3.135,.008,.372,.006)
+       plate('moorRail',s*.422,1.43,3.138,.026,.388,.017)
+       for(let k of [-1,1]){
+          const u=s*(.246+.097*k),cy=1.469
+          bar('oldGold',[u,cy,3.131],[u,cy,3.139],.059,.056,24)
+          bar('ropeIron',[u,cy,3.138],[u,cy,3.142],.048,.049,24)
+          bar('cargoGlass',[u,cy,3.141],[u,cy,3.144],.044,.044,24)
+          bar('oldGold',[u-.03,cy+.031,3.144],[u+.006,cy+.042,3.144],.0021)
+          for(let i=0;i<10;i++){
+             const a=TAU*i/10,X=u+.052*cos(a),Y=cy+.052*sin(a)
+             bar('ropeIron',[X,Y,3.138],[X,Y,3.141],.0022)
+          }
+       }
+       for(let i=0;i<6;i++){
+          const u=s*(.068+.059*i)
+          plate('ropeIron',u,1.322,3.138,.008,.103,.005)
+          for(let y of [1.283,1.36])bar('oldGold',[u,y,3.14],[u,y,3.143],.0027)
+       }
+       plate('oldGold',s*.232,1.386,3.134,.422,.004,.006)
+       for(let y of [1.289,1.53])plate('moorRail',s*.063,y,3.136,.052,.019,.013)
+    }
+    // Spoked handwheel on the central locking bar.
+    const hub=mid?1.423:1.401
+    bar('oldGold',[0,hub,3.128],[0,hub,3.148],.016,.012,14)
+    const rim=a=>[.046*cos(a),hub+.046*sin(a),3.146]
+    for(let i=0;i<24;i++){
+       const a=TAU*i/24
+       bar('moorRail',rim(a),rim(a+TAU/24),.0046)
+       if(i%4===0)bar('oldGold',[0,hub,3.146],rim(a),.0034)
+    }
+    for(const x of [-.327,0,.327]){
+       plate('ropeIron',x,1.575,3.134,.12,.027,.011)
+       plate('deckLamp',x,1.574,3.142,.106,.012,.009)
+    }
+ }
  plate('harbour',0,1.238,3.248,1.098,.024,.297)
  plate('ropeIron',0,1.839,2.931,2.471,.116,.889)
  plate('oldGold',0,1.892,2.95,2.475,.022,.904)
@@ -74,6 +115,143 @@ export function hatch(W,p,x,side){
  plate('band',0,1.726,3.37,1.29,.104,.19)
  plate('oldGold',0,1.666,3.369,.895,.024,.166)
  plate('deckLamp',.034,1.611,3.135,.219,.012,.024)
+ if(side===1)thresholds(W,q,x,plate,bar)
+}
+
+// Each boarding bridge can be recognised from the ground by its roof.
+// The skylight, forward shutters and cargo winch remain inside the beam
+// of the vessel. Nothing descends through the passenger headroom.
+function thresholds(W,q,x,plate,bar){
+ const {tint,put,box,beam,lathe,sweep}=W
+ const pipe=(ink,path,r=.008,n=20)=>{
+    tint(ink)
+    sweep(path.map(p=>q(...p)),path.map(()=>r),7,n)
+ }
+ const panel=(color,x,y,z,w,h,d,tilt=0)=>{
+    tint(color)
+    box(q(x,y,z),w,h,d,new T.Quaternion().setFromAxisAngle(v(0,0,1),tilt))
+ }
+ function roundel(x,y,z,R,signal=false){
+    bar('harbour',[x,y,z-.038],[x,y,z+.016],R*1.167,R*1.113,22)
+    bar(signal?'safetyPaint':'oldGold',[x,y,z+.014],[x,y,z+.026],R,R*.94,27)
+    bar(signal?'honeyGlass':'cargoGlass',[x,y,z+.026],[x,y,z+.031],R*.827,R*.789,27)
+    if(signal)return
+    for(let j=0;j<8;j++){
+       const a=j*PI/4,w=R*(j%2?.482:.761)
+       bar('moorRail',[x,y,z+.034],[x+w*cos(a),y+w*sin(a),z+.036],.008,.004)
+       const p=x+R*.904*cos(a),H=y+R*.904*sin(a)
+       bar('ropeIron',[p,H,z+.024],[p,H,z+.031],.004,.0033,6)
+    }
+    bar('oldGold',[x,y,z+.028],[x,y,z+.04],R*.176,R*.13,13)
+ }
+ function lamp(x,y,z){
+    const P=q(x,y,z)
+    tint('honeyGlass')
+    lathe(P,[[.014,-.063],[.04,-.04],[.046,.019],[.034,.048],[.019,.052]],11)
+    tint('harbour')
+    lathe(P,[[.031,.029],[.065,.04],[.065,.046],[.031,.066],[.015,.081],[.015,.097]],12)
+    tint('moorRail')
+    lathe(P,[[.004,-.073],[.034,-.058],[.039,-.051],[.028,-.044]],12)
+    for(let i=0;i<4;i++){
+       const a=.73+i*PI/2
+       beam(polar(.039,a,y-.057,P.x,P.z),polar(.055,a,y+.037,P.x,P.z),.004,.004,6)
+    }
+ }
+ if(x===0){
+    // Barrel roof and an arched fanlight. The fan bars carry a small
+    // brass sun on axis with the two moving leaves of the door.
+    const arch=(a,z,f=0)=>[(1.174+f)*cos(a),1.871+(.49+f)*sin(a),z]
+    for(let k=0;k<22;k++){
+       const t0=k*PI/22,t1=(k+1)*PI/22
+       const c=(t0+t1)*.5
+       const point=(a,z)=>q(...arch(a,z))
+       const front=3.701,back=2.37
+       const mid=q(0,1.872,front)
+       const a=point(t0,front),b=point(t1,front),d=point(t0,back),e=point(t1,back)
+       tint(k%2?'ceramic':'patina')
+       put(W.raw([a,b,d,e].flatMap(p=>p.toArray()),[0,1,2,2,1,3]))
+       tint('skypane')
+       put(W.raw([a,b,mid].flatMap(p=>p.toArray()),[0,1,2]))
+       for(const z of [2.431,3.118,3.716]){
+          bar(z>3.6?'oldGold':'harbour',arch(t0,z),arch(t1,z),.027,.027,7)
+       }
+       if(k%2===0){
+          bar('harbour',arch(t0,2.394,.009),arch(t0,3.746,.009),.018)
+          bar('moorRail',[0,1.871,3.719],arch(t0,3.716),.014)
+       }
+       if(k%2)bar('deckLamp',arch(c,3.732,-.049),arch(c,3.733,-.056),.009,.011)
+    }
+    for(let side of [-1,1]){
+       plate('harbour',side*1.166,1.864,3.57,.13,.126,.449)
+       pipe('moorRail',[[side*1.139,1.57,3.364],[side*1.137,1.746,3.503],[side*1.144,1.813,3.719]],.024)
+       lamp(side*1.041,1.739,3.609)
+    }
+    plate('harbour',0,1.884,3.62,2.447,.049,.234)
+    plate('oldGold',0,1.903,3.736,2.419,.018,.016)
+    roundel(0,2.039,3.72,.131)
+ }else if(x<0){
+    // Small forward cabin with rounded portholes and a shallow green visor.
+    for(let side of [-1,1]){
+       const x=side*.891
+       plate('ceramic',x,1.506,3.457,.423,.368,.026)
+       plate('oldGold',x,1.329,3.473,.421,.024,.038)
+       roundel(x,1.503,3.489,.132)
+       for(let k of [-1,1])plate('moorRail',x+.171*k,1.511,3.488,.01,.328,.008)
+       bar('harbour',[side*1.136,1.478,3.38],[side*1.137,1.759,3.614],.026,.021)
+       lamp(side*1.132,1.677,3.578)
+    }
+    for(let i=-6;i<=6;i++){
+       const w=.1969,b=2.414,e=3.679-.248*(Math.abs(i)/6)**5
+       plate(i%4===1?'patina':'ceramic',w*i,1.906,(b+e)*.5,w-.002,.048,e-b)
+       plate('harbour',w*i,1.838,e,w+.005,.119,.038)
+       plate('oldGold',w*i,1.78,e+.018,w+.006,.022,.022)
+       bar('moorRail',[w*(i-.43),1.93,b],[w*(i-.43),1.932,e],.0078)
+    }
+    for(let i=-5;i<=5;i++){
+       const h=1.904+.231*(1.-Math.abs(i)/5.56),l=1.895
+       plate('harbour',i*.096,(h+l)*.5,3.572,.097,h-l,.121)
+       panel('moorRail',i*.096,h,3.634,.113,.021,.035,-.392*Math.sign(i))
+    }
+    roundel(0,1.952,3.664,.138)
+ }else{
+    // A stern cargo davit. The tackle is parked above the right jamb.
+    const y=2.366
+    plate('harbour',.708,1.939,3.08,.48,.099,.541)
+    tint('moorRail')
+    lathe(q(.708,1.951,3.08),[[.189,0],[.193,.068],[.116,.088],[.102,.296],[.083,.361]],16)
+    for(const side of [-1,1]){
+       const k=.708+.067*side
+       bar('harbour',[k,2.041,3.087],[k,y,3.98],.042,.031)
+       bar('harbour',[k,2.074,3.031],[k,2.646,3.167],.052,.037)
+       bar('oldGold',[k,2.638,3.164],[k,2.403,4.004],.011)
+       bar('moorRail',[k,2.402,3.12],[k,2.395,3.878],.014)
+       bar('harbour',[k,2.053,3.083],[k,2.471,3.103],.044,.032)
+       bar('ropeIron',[k,2.646,3.161],[k,1.926,2.578],.01)
+    }
+    for(const [y1,z,w] of [[2.43,3.11,.14],[2.361,3.973,.079],[2.118,3.964,.052]]){
+       bar('oldGold',[.616,y1,z],[.802,y1,z],w,w,18)
+       for(const x of [.624,.797])bar('ropeIron',[x-.012,y1,z],[x+.013,y1,z],w*1.143,w*1.129,17)
+    }
+    for(let i=0;i<8;i++){
+       const u=.638+.021*i
+       bar('ropeIron',[u-.004,2.43,3.116],[u+.005,2.43,3.116],.142,.143,16)
+    }
+    for(const k of [.604,.814]){
+       bar('oldGold',[k-.022,2.43,3.11],[k+.021,2.43,3.11],.057,.056,12)
+       bar('oldGold',[k-.01,2.361,3.973],[k+.019,2.361,3.973],.029,.032,12)
+    }
+    for(const z of [3.923,4.014])bar('ropeIron',[.71,2.356,z],[.71,2.115,z],.007)
+    pipe('oldGold',[[.711,2.103,3.962],[.709,2.043,3.962],[.704,1.997,3.941],[.704,1.989,3.967],[.712,2.012,4.023]],.012)
+    for(let j=0;j<5;j++){
+       plate('harbour',-.677+j*.169,1.931,2.979,.122,.084,.499)
+       for(let d=0;d<6;d++)plate('moorRail',-.679+j*.169,1.983,2.783+d*.071,.121,.021,.02)
+    }
+    for(let k of [-1,1]){
+       roundel(k*1.06,1.824,3.485,.067,true)
+       plate('harbour',.891*k,1.692,3.353,.498,.109,.081)
+       for(let j=0;j<6;j++)panel(j%2?'safetyPaint':'ropeIron',k*(.704+j*.073),1.697,3.383,.068,.073,.028,.348*k)
+    }
+ }
 }
 
 // Permanently bolted ribs follow the hull stations, with separate

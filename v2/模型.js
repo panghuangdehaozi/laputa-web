@@ -4,6 +4,9 @@ import {dockBells} from './泊钟.js'
 import {westGallery} from './引灯.js'
 import {westHoist} from './云梯.js'
 import {cliffWoods} from './悬圃.js'
+import {tideRoad} from './潮路.js'
+import {skyway} from './余桥.js'
+import {windBridge} from './悬跨.js'
 import {causeway} from './旧渡.js'
 import {wharf} from './泊台.js'
 import {jambs} from './门廊.js'
@@ -43,7 +46,7 @@ import {terrace} from './上城.js'
 import {oldTree} from './巨树.js'
 import {pigment} from './材质.js'
 import * as T from 'three'
-import {plant,canopyAtDawn} from './植被.js'
+import {plant,plantAhead,canopyAtDawn} from './植被.js'
 import {details} from './细部.js'
 // These independent pieces can be grown in parallel. No geometry data
 // (or lower-resolution substitute) is fetched by the offline viewer.
@@ -80,35 +83,41 @@ export function grow(kind){
  }else throw Error('Unexpected region '+kind)
  return obj
 }
-export function* construct(parallel=false,deferPaint=false){
+export function* construct(parallel=false,deferPaint=false,dispatch=null){
  const w=workshop()
- fortress(w)
- port(w)
+ yield* fortress(w)
+ yield [40,'铺砌港口']
+ port(w);tideRoad(w)
  const runners=districts(w)
  emblems(w)
  stoneRoads(w)
+ yield [45,'铺开长街']
  descent(w);ribbons(w);walkways(w)
  const fronts=clockYards(w)
- overlook(w);causeway(w)
+ overlook(w);causeway(w);windBridge(w);skyway(w)
  const flowers=relics(w)
  flowers.laneways=laneside(w)
  belvedere(w)
  flowers.fronts=fronts
  waterways(w)
- yield [50,'架设泊位']
  const streetsEnd=ferns.length
- if(!parallel){terrace(w);highTurf(w)}
- yield [58,'托起树冠']
- if(!parallel)oldTree(w)
+ if(!parallel){
+    yield [47,'敷设台地']
+    terrace(w);highTurf(w)
+    yield [49,'托起树冠']
+    oldTree(w)
+ }
+ yield [52,'架设泊位']
  details(w,runners.scrub)
+ const beds=dispatch?plantAhead(runners,flowers,dispatch):null
  dockLine(w);dockBells(w)
  quayLights(w);wharf(w)
  landingGates(w);jambs(w)
- yield [65,'围合塔楼']
+ yield [55,'围合塔楼']
  westHoist(w);westGallery(w)
  const cliff=cliffWoods(w)
  const obj=w.finish()
- yield [72,'铺开枝叶']
+ yield [58,'铺开枝叶']
  const supply=parallel?yield null:null
  let planting,leaves
  if(supply){
@@ -135,7 +144,7 @@ export function* construct(parallel=false,deferPaint=false){
       for(const row of rows)row[0]=new T.Vector3().copy(row[0])
     }
  }else planting=dwellings(obj,lots)
- plant(obj,runners,planting,flowers,cliff,leaves)
+ yield* plant(obj,runners,planting,flowers,cliff,leaves,beds)
  yield [79,'绘制光影']
  if(supply)obj.add(...supply.waters.children)
  else{waters(obj);sentinel(obj);gardens(obj);land(obj)}

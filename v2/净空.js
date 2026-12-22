@@ -17,6 +17,14 @@ export async function file(){
     delete o.userData.rig
     delete o.userData.spans
  }
+ for(const o of object.children)if(o.userData.source==='flapter'){
+    // The static interchange file needs neither the flight palette nor
+    // the movable mesh's draw-range metadata.
+    o.geometry.deleteAttribute('joint')
+    delete o.userData.joints
+    delete o.userData.limit
+    delete o.userData.far
+ }
  ambient(object)
  const sky=canopyMap(object),roots=woodField(object)
  const paints=new Map()
@@ -39,7 +47,7 @@ export async function file(){
        if(id==='celeste'){model.roughness=.13;model.metalness=.35}
        if(id==='orrery'){model.roughness=.331;model.metalness=.448}
        if(id==='vessel'){model.roughness=.373;model.metalness=.286}
-       if(id==='keeper'){model.roughness=.721;model.metalness=.19}
+       if(id==='keeper'){model.roughness=.537;model.metalness=.344}
        if(id==='harbour'||id==='oldGold'||id==='ropeIron'){model.roughness=.612;model.metalness=.31}
        if(id==='lamp'){model.emissive.setRGB(.54,.096,.027)}
        if(id==='spume'){
@@ -153,22 +161,29 @@ export async function file(){
  // Check the diameter against the built fabric. The wind-pruned tree on
  // the eastern cliff projects past it. Give that planting a separate,
  // explicit bound without increasing the permitted size of the city.
- const core=new Box3(),stone=new Box3(),plants=new Box3()
+ const core=new Box3(),stone=new Box3(),masonry=new Box3(),plants=new Box3()
  verify.scene.traverse(o=>{
     if(!o.isMesh)return
     const k=o.userData.source
     const b=new Box3().setFromObject(o)
     if(k==='hangingGarden')plants.union(b)
     else core.union(b)
-    if(k==='outerWest'||k==='outerEast')stone.union(b)
+    if(k==='outerWest'||k==='outerEast'){
+       stone.union(b)
+       if(o.material.name==='wall'||o.material.name==='pier')masonry.union(b)
+    }
  })
  for(const axis of ['x','z']){
+    // Enforce the same wall-and-pier extent as an independent import
+    // before packing the textures. Trim and cliff trees stay separate.
+    const diameter=masonry.max[axis]-masonry.min[axis]
+    if(Math.abs(diameter-1000)>=12)throw Error('Masonry diameter '+axis+' '+diameter)
     const size=stone.max[axis]-stone.min[axis]
     if(size<990||stone.max[axis]>521||stone.min[axis]<-521)throw Error('Outer wall dimensions '+axis+' '+size)
  }
  if(extent.min.y< -290||extent.max.y>655||core.max.x>521||core.min.x< -521||core.max.x-core.min.x<990)throw Error('Dimensions outside reference envelope')
  if(plants.isEmpty()||plants.min.x< -521||plants.max.x>553||plants.min.z< -521||plants.max.z>521)throw Error('Cliff tree dimensions')
- console.log('Masonry diameter (m)',stone.max.x-stone.min.x,stone.max.z-stone.min.z)
+ console.log('Masonry diameter (m)',masonry.max.x-masonry.min.x,masonry.max.z-masonry.min.z)
  // Restore design units on this validation instance only.
  verify.scene.scale.setScalar(.1)
  verify.scene.updateMatrixWorld(true)
@@ -212,6 +227,7 @@ export function checkPort(scene){
     if(!local.length)return
     for(let i=0;i<idx.length;i+=3){
        triangle.setFromAttributeAndIndices(pos,idx[i],idx[i+1],idx[i+2])
+       triangle.a.applyMatrix4(o.matrixWorld);triangle.b.applyMatrix4(o.matrixWorld);triangle.c.applyMatrix4(o.matrixWorld)
        if(triangle.a.y>4.32&&triangle.b.y>4.32&&triangle.c.y>4.32)continue
        bounds.makeEmpty().expandByPoint(triangle.a).expandByPoint(triangle.b).expandByPoint(triangle.c)
        if(bounds.max.y>=floor-.001&&bounds.min.y<=floor+.02)for(const q of samples){
@@ -232,39 +248,86 @@ export function checkPort(scene){
  console.log('Verified 345 x 105 m opening, ship envelope (x,y,z) m',size.toArray().map(x=>Math.round(10*x)), '3 approaches, apron ground samples',samples.length)
 }
 
+// A ray on a threshold needs only the few blocks below that door. Use
+// conservative boxes in mesh space, retaining the exact triangles from the
+// round-tripped GLB for the narrow phase. No simplified collision data here.
+function sectionsOfDoors(){
+ const chunks=new WeakMap()
+ const stride=3*192
+ function build(g){
+    const ranges=[],p=g.attributes.position,idx=g.index.array,temp=v()
+    for(let first=0;first<idx.length;first+=stride){
+       const end=Math.min(first+stride,idx.length),box=new Box3()
+       for(let i=first;i<end;i++)box.expandByPoint(temp.fromBufferAttribute(p,idx[i]))
+       ranges.push({first,end,box})
+    }
+    chunks.set(g,ranges)
+    return ranges
+ }
+ return function sections(o,region,inspect){
+    if(!o.isMesh)return
+    const g=o.geometry
+    if(!g.boundingBox)g.computeBoundingBox()
+    const inv=o.matrixWorld.clone().invert()
+    const local=region.clone().applyMatrix4(inv).expandByScalar(.000001)
+    if(!local.intersectsBox(g.boundingBox))return
+    const ranges=chunks.get(g)||build(g)
+    for(const range of ranges)if(local.intersectsBox(range.box)){
+       if(inspect(range.first,range.end)===false)return
+    }
+ }
+}
+
 export function checkEntries(scene,entries){
- const errors=new Set()
- for(let point of entries.children){
+ scene.updateMatrixWorld(true)
+ const errors=new Set(),sections=sectionsOfDoors()
+ for(const point of entries.children){
     const {widthM:w,clearHeightM:h,depthM:d}=point.userData
     const b=new Box3(v(-w/20,.007,-d/20),v(w/20,h/10,d/20))
-    for(let x of [-.413,0,.413]){
-       const origin=v(x*w/10,.418,0).applyMatrix4(point.matrixWorld)
-       const r=new T.Raycaster(origin,v(0,-1,0),0,.593)
-       const hits=r.intersectObject(scene,true)
-       if(!hits.length||Math.abs(hits[0].distance-.418)>.0002)errors.add('Sill '+point.name+' '+hits[0]?.distance)
-    }
     const broad=b.clone().applyMatrix4(point.matrixWorld)
     const inv=point.matrixWorld.clone().invert()
-    scene.traverse(o=>{
-      if(!o.isMesh||!broad.intersectsBox(new Box3().setFromObject(o)))return
-      const positions=o.geometry.attributes.position,idx=o.geometry.index.array,tri=new Triangle()
-      const mat=inv.clone().multiply(o.matrixWorld)
-      for(let i=0;i<idx.length;i+=3){
-         tri.setFromAttributeAndIndices(positions,idx[i],idx[i+1],idx[i+2])
-         tri.a.applyMatrix4(mat);tri.b.applyMatrix4(mat);tri.c.applyMatrix4(mat)
-         if(b.intersectsTriangle(tri)){errors.add(point.name+' / '+o.name);break}
-      }
+    const tests=[-.413,0,.413].map(x=>{
+       const origin=v(x*w/10,.418,0).applyMatrix4(point.matrixWorld)
+       const r=new T.Raycaster(origin,v(0,-1,0),0,.593)
+       broad.expandByPoint(origin).expandByPoint(r.ray.at(.593,v()))
+       return {r,hits:[]}
     })
+    scene.traverse(o=>{
+       if(!o.isMesh)return
+       const g=o.geometry,idx=g.index.array,positions=g.attributes.position
+       const mat=inv.clone().multiply(o.matrixWorld),tri=new Triangle()
+       const {start,count}=g.drawRange
+       try{
+          sections(o,broad,(first,end)=>{
+             // Preserve the importer’s own material side and ray semantics.
+             const lo=Math.max(first,start),hi=Math.min(end,start+count)
+             if(hi>lo){
+                g.setDrawRange(lo,hi-lo)
+                for(const {r,hits}of tests)r.intersectObject(o,false,hits)
+             }
+             for(let i=first;i<end;i+=3){
+                tri.setFromAttributeAndIndices(positions,idx[i],idx[i+1],idx[i+2])
+                tri.a.applyMatrix4(mat);tri.b.applyMatrix4(mat);tri.c.applyMatrix4(mat)
+                if(b.intersectsTriangle(tri)){errors.add(point.name+' / '+o.name);break}
+             }
+          })
+       }finally{g.setDrawRange(start,count)}
+    })
+    for(const {hits}of tests){
+       if(!hits.length||Math.abs(hits[0].distance-.418)>.0002)errors.add('Sill '+point.name+' '+hits[0]?.distance)
+    }
  }
  if(errors.size)throw Error('Blocked entrance '+[...errors].join(', '))
  const reserve=new Box3(v(-19.5,1.38,-19.5),v(19.5,30.78,19.5))
  scene.traverse(o=>{
-    if(!o.isMesh||!reserve.intersectsBox(new Box3().setFromObject(o)))return
-    const p=o.geometry.attributes.position,idx=o.geometry.index.array,tri=new Triangle()
-    for(let i=0;i<idx.length;i+=3){
-      tri.setFromAttributeAndIndices(p,idx[i],idx[i+1],idx[i+2])
-      if(reserve.intersectsTriangle(tri))throw Error('Reserved volume occupied by '+o.name)
-    }
+    sections(o,reserve,(first,end)=>{
+       const p=o.geometry.attributes.position,idx=o.geometry.index.array,tri=new Triangle()
+       for(let i=first;i<end;i+=3){
+          tri.setFromAttributeAndIndices(p,idx[i],idx[i+1],idx[i+2])
+          tri.a.applyMatrix4(o.matrixWorld);tri.b.applyMatrix4(o.matrixWorld);tri.c.applyMatrix4(o.matrixWorld)
+          if(reserve.intersectsTriangle(tri))throw Error('Reserved volume occupied by '+o.name)
+       }
+    })
  })
  console.log('Clear exterior thresholds',entries.children.length,'central interior reserve empty')
 }

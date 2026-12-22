@@ -32,6 +32,8 @@ export const library={
  sash:['wash',0x8f845f,.65,17],
  teak:['wash',0x845135,.361,17],
  oldWood:['wash',0x936340,.246,17],
+ aquamarine:['wash',0x5393a1,.21,17],
+ seaFoam:['wash',0x84ada5,.137,17],
  ceramic:['wash',0x5a9099,.28,17],
  ocherPane:[null,0xf4c984,.1,31],
  fireClay:['wash',0xb76947,.27,17],
@@ -46,6 +48,7 @@ export const library={
  harbour:['wash',0x466066,.827,39],
  ropeIron:['rust',0x505763,1.386,39],
  sounding:['rust',0xc58446,.786,54],
+ safetyPaint:['wash',0xffcd75,.174,17],
  signalTrim:['wash',0xffd680,.19,55],
  signalRed:['wash',0xe45236,.44,55],
  oldGold:['rust',0xc89353,1.037,39],
@@ -77,6 +80,9 @@ export const library={
  flint: ['wash',0xb39469,1.53,1],
  wall:  ['tile', 0xd9b68b,6.7,1],
  stone: ['tile', 0xe5c59c,5.6,1],
+ walkstone:['tile',0xe6d4b5,1.084,1],
+ facing:['wash',0xb9b3a2,.307,1],
+ honeyStone:['wash',0xd5bd8f,.221,1],
  pier:  ['tile', 0xedc68e,5.9,1],
  slab:  ['tile', 0xe2c19b,4.8,1],
  verdigris:['stone',0xb8c5aa,3.52,2],
@@ -84,6 +90,7 @@ export const library={
  umber: ['stone',0xc58968,3.26,2],
  roof:  ['stone',0xe2d8c5,3.3,2],
  ivory: ['tile', 0xfdf6e8,3.04,3],
+ alabaster:['tile',0xf7e7cb,.956,3],
  chalk: ['tile', 0xfff1c8,3.85,3],
  grout: ['meadow',0x7e875e,1.362,8],
  path:  ['tile', 0xd6c295,2.1,3],
@@ -232,8 +239,8 @@ export function pigment(object,prepared=false){
       o.renderOrder=pane?7:6
       o.material.opacity=pane?.248:.421;o.material.forceSinglePass=true
    }
-   if(surface==='pool'){
-      o.castShadow=false;o.renderOrder=9
+   if(surface==='pool'||surface==='canal'||surface==='springVein'){
+      o.castShadow=false;o.renderOrder=surface==='springVein'?10:surface==='pool'?9:8
       o.material.transparent=true;o.material.depthWrite=false;o.material.forceSinglePass=true
    }
    if(surface==='cascade'||surface==='filaments')o.castShadow=false

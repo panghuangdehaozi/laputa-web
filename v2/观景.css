@@ -485,3 +485,120 @@ body[data-camera=pilot] #caption,body[data-camera=free] #caption{font-size:clamp
   .tools #helm{position:fixed;top:calc(var(--top) + 58px);right:var(--right);width:38px;height:38px;background:var(--veil)}
   .walking .tools #helm{display:none}
 }
+
+/* Compass */
+:root{--pine:#103f42eb;--gold:#f4d998;--glass:linear-gradient(135deg,#153f41eb,#10373dcc);--edge:1px solid #f4deaa73;--rose:164px;--topHud:max(18px,env(safe-area-inset-top))}
+:is(#instruments,#compass,#fps,#discovery){position:fixed;z-index:2;color:#fff8dc;transition:opacity .5s}
+#compass{right:max(22px,env(safe-area-inset-right));top:var(--topHud);width:var(--rose);height:var(--rose)}
+#openMap,#north,#minimap{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;padding:0}
+#openMap{box-shadow:0 3px 18px #112c3459}
+#minimap{cursor:pointer}
+#north{pointer-events:none}
+#north i{display:block;width:28px;height:28px;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);pointer-events:auto;border-radius:50%}
+#north:hover i{background:#ffe99942}
+#mapZoom,#location,#lock,#fps,#quality,.glass,#trip,#mapLayer,#travelTo{background:var(--glass);backdrop-filter:blur(14px);border:var(--edge);box-shadow:0 4px 15px #04262529;color:#fff8dc;border-radius:32px;letter-spacing:.05em}
+#lock,#mapZoom{position:absolute;bottom:0;font-size:12px;height:31px}
+#lock{left:-6px;width:31px;display:grid;place-items:center}
+#lock[aria-pressed=true],#presets [aria-pressed=true]{background:#ffedbe;color:#164246}
+#mapZoom{right:-8px;padding:0 10px}
+#location,#fps{font-size:12px;white-space:nowrap;padding:5px 11px}
+#location{position:absolute;top:calc(100% + 9px);right:50%;transform:translateX(50%);max-width:calc(var(--rose) + 32px);overflow:hidden;text-overflow:ellipsis}
+#fps{right:calc(var(--rose) + 40px);top:calc(var(--topHud) + var(--rose) + 9px);font:12px/1.5 monospace}
+#instruments{right:calc(var(--rose) + 42px);top:calc(var(--topHud) + 60px)}
+/* In the album the header, map and tools share the upper edge.
+   Keep the title and support controls clear of both map and quality. */
+body:not(.pages){--tools-top:calc(var(--top) + 65px);--tools-gap:calc(var(--rose) + 26px)}
+body:not(.pages) :is(#compass,#instruments){top:var(--tools-top)}
+body:not(.pages) #fps{top:calc(var(--tools-top) + var(--rose) + 9px)}
+body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px);overflow:auto}
+@media(max-width:900px){
+ body:not(.pages){--tools-top:calc(var(--top) + 53px)}
+ body:not(.pages)[data-camera=pilot] .tools #helm{top:calc(var(--tools-top) + 43px);right:var(--tools-gap)}
+}
+@media(max-width:688px){
+ body:not(.pages) #instruments{right:var(--tools-gap)}
+ body.walking:not(.pages) #quality{font-size:0;gap:0;padding:0;width:37px}
+ body.walking:not(.pages) #listen{top:calc(var(--tools-top) + 43px);right:var(--tools-gap)}
+}
+@media(max-width:565px) and (orientation:portrait){
+ body.walking:not(.pages) .tools #help{top:calc(var(--tools-top) + 43px);right:var(--tools-gap)}
+ body.walking:not(.pages) #listen{top:calc(var(--tools-top) + 86px)}
+ body.walking:not(.pages) .who{gap:9px}
+ body.walking:not(.pages) .who i{width:16px}
+}
+@media(min-width:566px) and (max-height:880px){
+ body:not(.pages)[data-camera=pilot] #rail,body.walking:not(.pages) #rail{right:auto;left:var(--left);top:50%;transform:translateY(-50%)}
+ body:not(.pages)[data-camera=pilot] #panel{left:calc(var(--left) + 52px);right:auto}
+}
+@media(max-width:390px) and (orientation:portrait){
+ body.walking:not(.pages) .who{flex-direction:column;align-items:flex-start;gap:4px}
+ body.walking:not(.pages) .who i{display:none}
+ body.walking:not(.pages) #statusBar{top:calc(var(--top) + 57px)}
+}
+#quality{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;height:37px;padding:0 13px}
+.glass{position:absolute;right:0;top:46px;border-radius:18px;padding:12px;width:min(292px,91vw);font-size:14px;z-index:4}
+.glass button{display:flex;align-items:center;justify-content:center;gap:7px;height:38px;border-radius:12px}
+#presets{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;background:#041d243b;border-radius:14px;padding:3px;margin-bottom:6px}
+#qualityPanel [role=switch]{width:100%;padding:0 10px}
+#qualityPanel small{color:var(--gold);font:11px monospace}
+#qualityPanel i{margin-left:auto;border-radius:20px;width:32px;padding:3px;background:#71918b}
+#qualityPanel i:after{display:block;content:'';border-radius:50%;width:13px;height:13px;background:#fff6dc;transition:transform .2s}
+#qualityPanel [aria-checked=true] i{background:#b98a48}
+#qualityPanel [aria-checked=true] i:after{transform:translateX(13px)}
+#rescueVeil{position:fixed;inset:0;z-index:4;pointer-events:none;opacity:0;background:radial-gradient(ellipse,#fffff7,#cffafa 50%,#7ccada)}
+#discovery{left:50%;top:calc(var(--topHud) + 50px);transform:translateX(-50%);text-align:center;pointer-events:none;padding:10px 36px;background:linear-gradient(90deg,transparent,#113c42d6 15% 85%,transparent);text-shadow:0 1px 4px #052429}
+#discovery strong{display:block;font:600 20px var(--serif);letter-spacing:.17em;color:#ffedba}
+#discovery strong:before,#discovery strong:after{content:'✧';padding:0 12px;color:#eac887}
+#discovery span:empty{display:none}
+#discovery span{display:block;border-top:1px solid #ffda9887;font-size:13px;letter-spacing:.08em;margin-top:6px;padding-top:5px}
+#mapMarks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#mapMarks .windMark{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #ffdf89;background:#155456;color:#ffeb95;box-shadow:0 1px 6px #452b1380;border-radius:50%;width:25px;height:25px;padding:0;display:grid;place-items:center;font:20px/1 Georgia}
+#mapMarks button:hover{z-index:1;scale:1.12}
+#trip{position:absolute;z-index:3;left:14px;top:14px;width:min(280px,92%);padding:15px 19px;border-radius:17px;text-align:center;overflow:auto;max-height:calc(100% - 12px)}
+#tripName{font:600 20px var(--serif);color:var(--gold)}
+#closeTrip{position:absolute;right:7px;top:5px;width:32px;height:32px;font-size:22px}
+#trip p{font-size:13px;margin:8px 0 14px}
+#mapLayer,#travelTo{font-size:13px;padding:7px 15px;white-space:nowrap}
+#travelTo{background:#fce6b5;color:#114044}
+@media(max-height:560px),(max-width:740px){
+ #trip{width:min(330px,95%);padding:9px 34px 9px 14px;border-radius:14px;text-align:left}
+ #trip:not([hidden]){display:grid;grid-template-columns:1fr auto;column-gap:6px;align-items:center}
+ #trip p{margin:3px 0 0;font-size:12px}
+ #tripName{font-size:16px}
+ #closeTrip{right:0;top:0}
+ #travelTo{padding:7px 10px;grid-area:1/2/3/3;font-size:12px}
+}
+@media(max-height:470px) and (orientation:landscape){
+ #trip{width:min(247px,41%)}
+ #trip p{font-size:11px}
+ #trip{column-gap:2px}
+}
+#mapLayer{margin-left:auto}
+#closeMap{margin-left:0}
+#progressText{color:#165a54;font-weight:600}
+#progressText b{white-space:nowrap;color:#885515;background:#fff1bc;border:1px solid #d4b06d;border-radius:1em;padding:2px 8px;margin-left:5px}
+#discovery[data-medal="views"]{background:linear-gradient(90deg,transparent,#644522eb 15% 85%,transparent)}
+#discovery[data-medal="stones"]{background:linear-gradient(90deg,transparent,#115565ed 15% 85%,transparent)}
+#discovery[data-medal="stones"] strong{color:#adfff4}
+#discovery[data-medal="views"] strong{color:#ffdf84}
+@media(max-width:420px){.chartKey:has(#progressText b){height:auto;padding:7px 4px}#progressText b{display:table;margin:3px auto 0}}
+#atlas{width:96vw;height:92dvh;max-height:94dvh}
+body:is(.hidden,.boot) :is(#compass,#instruments,#discovery,#fps),body.boot #notice{display:none}
+body.quiet :is(#hud,.hud,#compass,#instruments,#fps,#discovery){opacity:0!important}
+.hud{transition:opacity .6s}
+@media(pointer:coarse),(max-width:740px),(max-height:560px){
+ :root{--rose:110px;--topHud:max(12px,env(safe-area-inset-top))}
+ #lock,.chartKey span:not(#progressText),#mapArea{display:none}
+ #progressText{display:block;margin:auto;font-size:12px}
+ #compass{right:max(14px,env(safe-area-inset-right))}
+ #location{font-size:10px;right:-6px;transform:none;max-width:145px;padding:4px 7px}
+ #mapZoom{height:26px;padding-inline:8px;font-size:11px}
+ #fps{top:calc(var(--topHud) + 147px);right:15px;font-size:10px}
+ body:not(.pages) #fps{top:calc(var(--tools-top) + 148px)}
+ #discovery{top:calc(var(--topHud) + 188px);width:100%;font-size:12px}
+ #discovery strong{font-size:17px}
+ #discovery span{font-size:12px}
+ body:not(.pages) #qualityPanel{right:calc(12px - var(--tools-gap))}
+}
+@media(pointer:coarse){#lock{display:none}}
+@media(max-height:450px){#discovery{top:25%;width:330px}}

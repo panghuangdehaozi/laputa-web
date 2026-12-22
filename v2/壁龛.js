@@ -1,13 +1,14 @@
 import * as T from 'three'
+import {dressedReveals} from './深廊.js'
 import {polar,PI,TAU,D,rng,max,min,lerp,cos,sin,v} from './造型.js'
 
 // Bay numbers are indexed from the southern meridian. The old pointed
 // double lancet remains the principal motif. Changes mark the old sluices,
 // eastern garden, bridgehead, harbour galleries and defensive screens.
 const schedule={
- 20:{'-8':'springs','-6':'record','-2':'southWindow',4:'record',7:'lantern'},
- 18:{'-7':'highPair','-4':'springs','-1':'eye',2:'record',4:'daylight',7:'springs'},
- 17:{'-6':'eye','-4':'doves','-2':'highPair',0:'daylight',3:'eye',7:'record'}
+ 20:{'-8':'springs','-6':'record','-2':'southWindow',4:'loft',7:'lantern'},
+ 18:{'-8':'cloisterEnd','-7':'highPair','-4':'springs','-1':'eye',2:'record',4:'daylight',7:'springs'},
+ 17:{'-7':'bellCourt','-6':'eye','-4':'doves','-2':'highPair',0:'daylight',3:'eye',4:'bellCourt',7:'record'}
 }
 export function bayDesign(n,j,defaultStyle){
  return schedule[n][j]||defaultStyle
@@ -15,6 +16,8 @@ export function bayDesign(n,j,defaultStyle){
 export function stonePlan(kind,L,H){
  // The north gallery was walled up in two campaigns. Keep the load-
  // bearing infill on the outside of the port apron, clear of the ship lift.
+ if(kind==='bellCourt')return {panels:[[-2.873,.967,3.257,H-3.118,1,1,2],[1.635,.936,5.092,H-1.869,0,1,1]]}
+ if(kind==='cloisterEnd')return {panels:[[.11,.863,L*.75,H-1.991,1,3,2]]}
  if(kind==='infill'){
     return {panels:[[-3.118,1.058,5.841,H-1.832,0,2,2],[2.97,.91,5.679,H-2.618,0,2,1]]}
  }
@@ -34,6 +37,11 @@ export function stonePlan(kind,L,H){
  if(kind==='daylight')return [[0,.974,L*.339,H*.817,0,.173],
     ...[-1,1].map(s=>[s*L*.312,1.982,L*.139,H*.537,1,.122])]
  const p=L*.41
+ if(kind==='loft'){
+    return {panels:[[0,5.963,10.875,5.499,0,3,1],
+       [-3.44,1.197,2.495,4.048,1,1,1],[0,.826,2.888,4.619,0,1,2],
+       [3.316,1.377,2.529,3.774,1,1,1]]}
+ }
  if(kind==='record'){
     // Each row specifies an arch, its spring line, the number of subsidiary
     // recessed lights and the number of horizontal louvres in each of them.
@@ -52,6 +60,96 @@ export function stonePlan(kind,L,H){
     return {panels:[[0,.857,1.763*p,H-1.733,0,2,1]]}
  }
  return kind
+}
+
+// The gallery above the eastern storehouse survives on its corbels.
+// Seat each bracket in a web of solid masonry between the lower arches.
+function eastGallery(W,r,a,Y,wall){
+ const {tint,box,lathe,arc,put,skin}=W
+ const pt=(x,y,d=0)=>polar(wall+d,a+x/r,Y+y)
+ const block=(x,y,d,w,h,t)=>box(pt(x,y,d),w,h,t,a+x/r)
+ const ledge=(x1,x2,y,d,w,h)=>arc(wall+d,w,a+x1/r,a+x2/r,Y+y,Y+y+h,Math.ceil((x2-x1)*2.2))
+ const xs=[-4.91,-1.696,1.661,4.784],floor=6.104
+ for(let [i,x] of xs.entries()){
+    tint('pier')
+    block(x,4.806,.046,.413,.656,.401)
+    block(x,5.274,.125,.617,.324,.645)
+    block(x,5.511,.264,.679,.229,.896)
+    tint('stone')
+    block(x,5.73,.393,.814,.269,1.228)
+    tint('pier')
+    tint('dockStone')
+    lathe(pt(x,floor,.731),[[.281,0],[.285,.135],[.199,.218],[.148,.295],
+       [.128,1.663],[.161,1.778],[.23,1.831],[.242,1.953]],12)
+    block(x,floor+1.949,.424,.605,.176,1.211)
+    // Where the parapet has fallen, the stub and last cap still touch.
+    if(i<3){
+       const u=xs[i+1]
+       const end=i===2?x+(u-x)*.459:u
+       tint('slab')
+       ledge(x,end,floor,.741,.153,.236)
+       for(let j=0;j<(i===2?4:9);j++){
+          let t=x+(u-x)*((j+.5)/9)
+          block(t,floor+.326,.741,.117,j===3&&i===2?.246:.337,.144)
+       }
+       ledge(x,end-(i===2?.17:0),floor+.461,.738,.201,.085)
+    }
+ }
+ tint('slab')
+ ledge(-5.347,5.27,5.843,.116,1.821,.188)
+ tint('stone')
+ ledge(-5.412,5.355,6.024,.112,1.949,.0787)
+ // A continuous bed carries feet between the chamfers. Keep the upper
+ // faces level. The only change of height is at each worn perimeter.
+ const rnd=rng(42357),lanes=[-.791,-.576,-.384,-.193,.022,.228,.419,.518,.664,.895,1.067]
+ const flag=(u,w,x,c)=>{
+    const b=rnd(.0014,.0021),d=b+rnd(.00047,.00092)
+    const corner=(a,z)=>[pt(x+z,a,u+z),pt(x+z,a,w-z),pt(c-z,a,w-z),pt(c-z,a,u+z)]
+    const top=corner(floor,d),rim=corner(floor-b*.601,d-b),base=corner(floor-.003,d-b)
+    const coords=[],ids=[]
+    function quad(a,b,c,d){
+        const j=coords.length/3
+        for(let p of [a,b,c,d])coords.push(p.x,p.y,p.z)
+        ids.push(j,j+1,j+2,j+2,j+3,j)
+    }
+    quad(...top)
+    for(let i=0;i<4;i++){
+       const k=(i+1)%4
+       quad(top[k],top[i],rim[i],rim[k])
+       quad(rim[k],rim[i],base[i],base[k])
+    }
+    put(W.raw(coords,ids))
+ }
+ for(let i=1;i<lanes.length;i++){
+    const border=i===7||i===2
+    const n=border?58:i===10?41:35+i%4
+    let x=-5.382
+    for(let k=1;k<=n;k++){
+       const h=lerp(-5.382,5.319,k/n)+(k===n?0:rnd(-.074,.074))
+       tint(border?(k%4?'silverFlag':'goldFlag'):rnd()<.213?'silverFlag':rnd()<.624?'goldFlag':'limeFlag')
+       flag(lanes[i-1],lanes[i],x,h)
+       x=h
+    }
+ }
+ // Build the curved voussoirs as individual wedges, with a deep return
+ // into the wall behind the front lip of the arcade.
+ for(let i=0;i<3;i++){
+    const x=(xs[i]+xs[i+1])*.5,R=x-xs[i]
+    const point=(s,d,k)=>pt(x+(R+k)*cos(s),floor+2.019+(1.065+k)*sin(s),d)
+    for(let j=0;j<17;j++){
+       const A=(j+.009)*PI/17,B=(j+.991)*PI/17
+       const z=j===8?.968:.928-.018*(j%2),top=j===8?.196:.149
+       const loop=s=>[point(s,-.503,-.14),point(s,z,-.14),point(s,z,top),point(s,-.503,top)]
+       const left=loop(A),right=loop(B)
+       tint(j===8?'stone':'pier')
+       const faces=skin([left,right]).toNonIndexed()
+       faces.computeVertexNormals()
+       put(faces)
+       put(skin([[left[0],left[1]],[left[3],left[2]]],true,false))
+       put(skin([[right[0],right[1]],[right[3],right[2]]],false,false))
+    }
+ }
+ tint()
 }
 
 // Small stonework matches the measured arches; all sills follow the circular
@@ -105,12 +203,15 @@ export function carving(W,r,a,span,Y,H,t,kind,j,n,plan){
        }
     }
  }
+ if(kind==='loft')eastGallery(W,r,a,Y,wall)
  if(plan.panels){
-   for(let [i,[x,f,w,h,mode,rows,layers]] of plan.panels.entries()){
+   for(let [i,[x,f,w,h,mode,rows,layers,room]] of plan.panels.entries()){
+      if(room)dressedReveals(W,r,a,Y,wall,plan.panels[i],n,j,frame)
       tint('pier')
       const small=w<4
       const d=w>7?.142:small?.081:.099
       frame(x,f,w,h,mode,.011,d,w>8?25:small?15:19,kind==='highPair'||kind==='doves')
+      if(kind==='loft'&&i===0)continue // the gallery floor doubles as its sill
       const ledge=small?w*.518:w*.5
       tint('slab')
       course(x-ledge,x+ledge,f-.078,-.118,.669,.174)
@@ -139,7 +240,26 @@ export function carving(W,r,a,span,Y,H,t,kind,j,n,plan){
             carvingEye(x,f+.824*h,-.312,.073*h,n===17?5:9)
          }
       }else{
-         if(kind==='infill'){
+         if(kind==='loft'&&i!==0){
+          const iy=f+.068*h,ih=h*.733,iw=w*.712
+          frame(x,iy,iw,ih,mode===1?0:1,-.391,.071,13,i===3)
+          tint('slab')
+          course(x-.372*w,x+.372*w,iy-.078,-.418,.522,.14)
+          // Bronze shutters are deep inside the openings, behind the lip.
+          const slit=Math.min(.413,iw*.173)
+          for(let k=0;k<layers;k++){
+             const sill=iy+ih*(layers>1?.145+.531*k:.336)
+             const length=ih*(layers===1?.277:.156)
+             tint('patina')
+             for(let h=0;h<6;h++){
+                const rise=h*length*.13
+                set(x,sill+rise+.036,-.864,slit*.977,length*.124,.09)
+             }
+             tint('bronze')
+             set(x,sill+.39*length,-.814,.023,length*.78,.027)
+          }
+       }
+       if(kind==='infill'){
             // Older springers and a small lancet below each pointed arch.
             for(const hand of [-1,1]){
                const u=x+w*.197*hand

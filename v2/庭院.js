@@ -336,7 +336,13 @@ export function paving(W){
       W.tint('path')
       const split=R(.878,1.013)
       wedge(.606,split,.00058,32.047+R(-.002,.005),.103,31.998)
-      wedge(split+.006,1.327,.00058,32.043+R(-.001,.004),.124,31.982)
+      // Let the exposed flags wear at different rates on the outer
+      // verge. The polished inner steps keep their measured rise.
+      const wave=.462*sin(4*a+z)+.347*sin(9*a+x)+.274*cos(21*a-x)+.196*sin(j*4.021)
+      const edge=Math.max(0,wave-.143)
+      const rough=.035*sin(j*6.19)+.017*cos(j*4.3)
+      const width=Math.max(split+.114,1.327+rough-.143*edge)
+      wedge(split+.006,width,.00058+.00137*edge,32.043+R(-.001,.004)-.0067*edge,.124+.283*edge,31.982)
       W.tint('chalk')
       wedge(.424,.6,.00049,32.063+R(-.0009,.0017),.064,32.012)
       wedge(.271,.419,.00047,32.08+R(-.0008,.0015),.026,32.033)

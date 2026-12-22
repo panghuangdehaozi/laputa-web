@@ -10,8 +10,22 @@ function corbel(){
  const g=new T.ExtrudeGeometry(shape,{depth:.124,bevelEnabled:false})
  return g.translate(0,0,-.062).rotateY(-PI*.5)
 }
+// Locate each upper landing on a real floor. The door replaces one
+// upper bay; the diagonal braces belong to the solid piers below it.
+const galleries={
+   0:[-1.73,1.238],5:[1.472,.842],9:[-2.29,.921],12:[.28,1.624],19:[2.618,1.929]
+}
+export function galleryAt(slot,axis,N,band){
+   const spec=galleries[slot]
+   if(!spec)return null
+   const [middle,span]=spec
+   const shift=slot===9||slot===12?0:.477
+   const nearest=Math.round((middle-axis)*N/TAU-shift)
+   const gate=(nearest%N+N)%N
+   return {start:middle-span*.5,span,level:32+band+(slot===19?.12:.137),gate}
+}
 let bracket
-export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot){
+export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot,balcony){
  const {box,put,cyl,lathe,beam,tint}=W
  const R=rng(Math.floor(x*1061+z*716))
  const near=(d,a,y)=>polar(r+d,a,y,x,z)
@@ -46,23 +60,43 @@ export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot){
     const g=new T.LatheGeometry(profile.map(([u,y])=>new T.Vector2(r+u,y)),p,start,length)
     put(g,v(x,0,z))
  }
- const balcony=({0:[-1.73,1.238,35.6],5:[1.472,.842,35.77],9:[-2.29,.921,35.35],12:[.28,1.624,34.43],19:[2.618,1.929,34.34]})[slot]
  if(balcony){
-    const [axis,span,level]=balcony,start=axis-span*.5,end=start+span
+    const {start,span,level}=balcony,end=start+span
     tint('ivory')
     profile(start,span,[[-.122,level-.407],[.082,level-.338],[.304,level-.155],[.477,level-.106],[.466,level+.023],[-.011,level+.019]])
     tint('chalk')
-    const n=Math.ceil(span*r/.637)
-    for(let i=0;i<=n;i++){
-      const a=start+span*i/n
+    const posts=Math.ceil(span*r/.637)
+    for(let i=0;i<=posts;i++){
+      const a=start+span*i/posts
       if(!visible(a))continue
       const p=near(.404,a,level)
       lathe(p,[[.101,0],[.109,.09],[.066,.114],[.049,.32],[.096,.333],[.095,.384],[0,.385]],9)
-      box(near(.263,a,level-.201),.148,.187,.244,a)
-      const pt=near(.018,a,level-.654)
-      beam(pt,near(.298,a,level-.195),.076,.104,6)
-      if(i===0||i===n)for(const y of [level,level+.369])box(near(.212,a,y),.152,.117,.452,a)
+      if(i===0||i===posts)for(const y of [level,level+.369])box(near(.212,a,y),.152,.117,.452,a)
     }
+    // The rhythm of the rails is independent of the supporting
+    // corbels. Paired brackets meet the ring beam, never the glazing.
+    const step=TAU/n
+    for(let k=0;k<n;k++){
+       const mid=axis+step*(k+.5)
+       const centre=mid+TAU*Math.round(((start+end)*.5-mid)/TAU)
+       const pair=step*r>1.52&&slot!==12
+       for(const spread of pair?[-.135,.135]:[0]){
+          const a=centre+spread*step
+          if(a<start+.06/r||a>end-.06/r||!visible(a))continue
+          tint('ivory')
+          box(near(.282,a,level-.19),.174,.162,.258,a)
+          const lower=level-(slot===12?.485:.628)
+          const p=near(.026,a,lower),q=near(.349,a,level-.181)
+          tint('chalk')
+          box(near(.018,a,lower+.029),.148,.159,.185,a)
+          beam(p,q,.068,.094,8)
+          tint('inlay')
+          box(near(.069,a,lower-.033),.157,.032,.127,a)
+          tint('chalk')
+          box(near(.344,a,level-.133),.178,.074,.193,a)
+       }
+    }
+    tint('chalk')
     profile(start,span,[[.318,level+.451],[.457,level+.451],[.48,level+.406],[.458,level+.344],[.309,level+.344],[.318,level+.451]])
     tint('inlay')
     profile(start,span,[[.471,level-.074],[.48,level-.071],[.48,level-.021],[.391,level-.008]])

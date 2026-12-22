@@ -91,7 +91,10 @@ export function noticeVisitor(w,dt){
  const lean=(atan2(.185,d)-.319)*watch
  v.sign=fade(v.sign,clamp(turn,-1.,1.)*near,6.33,dt)
  const respond=!!(w.wave&&w.settle>.12&&w.hat<1.42)
- if(watch>.538&&!v.seen&&((w.idle>.31&&d<.785)||respond)){v.seen=true;v.beat=0}
+ const called=w.visit?.kind==='wave'&&!w.visit.cancel
+ if(watch>.538&&!v.seen&&((w.idle>.31&&d<.785)||respond||called)){
+    v.seen=true;v.beat=0
+ }
  if(near<.085){v.seen=false;v.beat=0}
  if(v.seen&&!respond&&v.beat>7.241&&w.idle<.016)v.seen=false
  if(v.seen)v.beat+=dt
@@ -241,5 +244,6 @@ export function keeper(group){
        mesh.matrix.multiplyMatrices(bone.matrixWorld,inverse)
        mesh.matrixWorldNeedsUpdate=true
     }
+    return n.hand1.matrixWorld
  }
 }

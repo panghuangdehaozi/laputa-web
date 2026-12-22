@@ -25,12 +25,13 @@ export function finishBay(W,r,a,span,y,h,t,style,openings,j,n){
     W.tint('kelpStone')
     arc(r,t+.112,a-span*.5,a+span*.5,y+h+.023,y+h+.119,2*count+3)
  }
- W.tint('stone')
+ W.tint(n===18||n===20?'walkstone':'stone')
  for(let k=0;k<count;k++){
    const u=-L/2+(k+.5)*pitch
    const z=R(-.027,.028),d=R(.186,.252)
    coping(W,point,u,-t*.5+z,pitch,h+.034,d,t+.346+R(-.012,.047),cornersRng)
  }
+ W.tint('stone')
  const footer=style==='harbour'?.533:.507
  for(let i=0;i<count;i++){
    const u=-L/2+pitch*(i+.5)

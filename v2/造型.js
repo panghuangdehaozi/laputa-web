@@ -171,12 +171,24 @@ export function workshop(){
    mesh.computeVertexNormals()
    return mesh
  }
- function sweep(points,radii,n=10,segments=0,ridges=0,ground=null){
+ function sweep(points,radii,n=10,segments=0,ridges=0,ground=null,bank=false){
+   const laid=ground&&part.owner==='roots'&&part.pigment==='bark'
    const mature=part.owner==='roots'&&part.pigment==='bark'&&!ground&&n>=8&&Math.max(...radii)>.182
+   const heel=!bank&&part.owner==='roots'&&part.pigment==='bark'&&
+     points.some((p,i)=>p.y>31.8&&p.y<33.33&&radii[i]>.041&&p.x>9&&p.x<16.73&&p.z>4.24&&p.z<13.3)
    const seed=points[0].x*.419+points[0].z*.471
    if(mature)n=max(n,Math.max(...radii)>.57?32:21)
    const path=new T.CatmullRomCurve3(points)
-   const steps=segments||max(6,points.length*3),rows=[],trace=[],profile=[]
+   const base=segments||max(6,points.length*3)
+   // Even a small shoot on the tower can fill the frame from the lawn.
+   // Resolve the return into the soil and round its silhouette there.
+   if(heel)n=max(n,mature?27:Math.max(...radii)>.14?15:11)
+   const west=!ground&&part.pigment==='bark'&&part.owner==='roots'&&
+      points.some((p,j)=>p.x< -20.69&&p.x> -24.13&&p.y<37.93&&p.y>32.672&&p.z> -4.4&&p.z<1.78&&radii[j]>.027)
+   if(west)n=max(n,mature?(n>30?44:26):Math.max(...radii)>.087?19:13)
+   const steps=west?max(base,min(192,Math.ceil(path.getLength()/.048))):
+      heel?max(base,min(221,Math.ceil(path.getLength()/.063))):base
+   const rows=[],trace=[],profile=[]
    for(let i=0;i<=steps;i++){
      const t=i/steps,at=(part.pigment==='bark'?path.getUtoTmapping(t):t)*(radii.length-1),j=min(Math.floor(at),radii.length-2)
      const p=path.getPointAt(t),r=lerp(radii[j],radii[j+1],at-j)
@@ -186,23 +198,79 @@ export function workshop(){
    // Reparameterise by the actual length, including the short descent into soil.
    const line=ground?new T.CatmullRomCurve3(trace):path
    const frames=line.computeFrenetFrames(steps,false)
+   const side=v()
    for(let i=0;i<=steps;i++){
      const t=i/steps,at=ground?line.getUtoTmapping(t)*steps:i,j=min(Math.floor(at),steps-1)
      const r=lerp(profile[j],profile[j+1],at-j),p=ground?line.getPoint(at/steps):trace[i]
      const row=[]
+     if(bank)side.crossVectors(U,frames.tangents[i]).normalize()
+     const taper=laid&&!bank&&p.y>31.79&&p.y<32.82?
+        T.MathUtils.smoothstep(r,.037,.127)*T.MathUtils.smoothstep(Math.hypot(p.x,p.z),17.6,21.2)*
+        T.MathUtils.smoothstep(p.y,31.79,31.99)*(1.-T.MathUtils.smoothstep(p.y,32.36,32.82)):0
      for(let k=0;k<n;k++){
        const a=TAU*k/n
+       if(bank){
+          // A ground root sinks into a flared apron. Keep each section
+          // upright as it turns; a transported circular tube would expose
+          // its underside when the shoot bends sharply downhill.
+          const s=sin(a),u=cos(a)
+          const bend=.82*u+.33*u*u*u+.043*sin(t*8.37+seed)
+          const high=max(0,s)
+          const crown=.792+.037*cos(8.*t+seed)+ridges*.33*sin(5.*a+3.*t)
+          const profile=high*high*(.45+.55*high)*(crown+.543)-.543+.312*min(0,s)
+          const q=p.clone().addScaledVector(side,bend*r*1.274)
+          q.y+=r*profile
+          row.push(q)
+          continue
+       }
        let b=r*(1+ridges*(.7*sin(5*a+t*5)+.3*sin(9*a+t*4)))
+       if(west){
+          // Attenuate the fine fluting on thin rootlets where fewer
+          // sections meet at each turn of the winding grain.
+          const detail=T.MathUtils.smoothstep(n,13,38)
+          b=r*(1+ridges*((.35+.219*detail)*sin(5*a+t*5)+.217*detail*sin(9*a+t*4)))
+       }
+       if(taper)b=lerp(b,r,.892*taper)
+       if(heel&&!mature)b=r*.392+b*.608+r*.052*sin(3*a-t*6.24+seed)
        if(mature){
           const lobe=sin(a*3.+seed+t*7.21)
           const hollow=.5+.5*cos(7*a+seed+.676*cos(t*8.27+a)+t*5.16)
           const swell=sin(a*2.0-seed+t*9.76)*.067+.037*lobe
           const ridge=.144*hollow**4-.054+.017*cos(11.*a+seed-3.71*t)
-          b+=r*(swell+ridge)
+          b+=r*(swell+ridge*(west?.621:1))
        }
-       row.push(p.clone().addScaledVector(frames.normals[i],cos(a)*b).addScaledVector(frames.binormals[i],sin(a)*b))
+       const q=p.clone().addScaledVector(frames.normals[i],cos(a)*b).addScaledVector(frames.binormals[i],sin(a)*b)
+       if(taper){
+          // Flare an emerging root into the soil instead of exposing
+          // a vertical pipe wall at knee height. Navigation, shadows and
+          // attached plants all read this same cross section.
+          const rise=(q.y-p.y)/r,top=max(0,rise)
+          const shoulder=1.+taper*(.322+.101*(1.-top))
+          q.x=p.x+(q.x-p.x)*shoulder
+          q.z=p.z+(q.z-p.z)*shoulder
+          const profile=top*top*(.633+.564*top)-.49+.318*min(0,rise)
+          q.y+=taper*r*(profile-rise)
+       }
+       row.push(q)
      }
      rows.push(row)
+   }
+   if(west){
+      // At small wall returns the inner grain bunches up under the
+      // outside of the elbow. Round the ridges along the fibre rather
+      // than blurring their cross-section or the fork against the stone.
+      const tangent=v(),last=v(),now=v()
+      for(let pass=0;pass<4;pass++)for(let k=0;k<n;k++){
+         last.copy(rows[0][k])
+         for(let i=1;i<steps;i++){
+            now.copy(rows[i][k])
+            tangent.copy(last).add(rows[i+1][k]).multiplyScalar(.5)
+            const tight=T.MathUtils.smoothstep(now.distanceTo(tangent),.001,.016)
+            const blend=.267+.384*tight
+            rows[i][k].lerp(tangent,blend)
+            last.copy(now)
+         }
+      }
    }
    for(const [j,sign] of [[0,-1],[rows.length-1,1]]){
      const pts=rows[j].map(k=>k.toArray()).flat(),ind=[]
@@ -217,17 +285,17 @@ export function workshop(){
    // Keep the seam at an integer turn. On a bend, the outside has a
    // longer way to travel than the inside. Integrate that difference
    // along each ridge, fading out old turns to avoid accumulating twist.
-   const bend=mature?new Float32Array(n):null
+   const bend=mature||heel||bank||west?new Float32Array(n):null
    let grain=0
    for(let i=0;i<=steps;i++){
      const a=i*(n+1),b=a+n,t=i/steps
      const join=v().fromBufferAttribute(nn,a).add(v().fromBufferAttribute(nn,b)).normalize()
      nn.setXYZ(a,join.x,join.y,join.z);nn.setXYZ(b,join.x,join.y,join.z)
      if(i>0){
-        const pitch=max(mature?.865:1.71,min(5.34,PI*(profile[i]+profile[i-1])/repeat))
+        const pitch=max(bend?.865:1.71,min(5.34,PI*(profile[i]+profile[i-1])/repeat))
         const d=len/steps
         grain+=d/pitch
-        if(mature){
+        if(bend){
            const decay=Math.exp(-d/(pitch*.49))
            for(let k=0;k<n;k++){
               const arc=rows[i][k].distanceTo(rows[i-1][k])
@@ -237,7 +305,7 @@ export function workshop(){
      }
      for(let k=0;k<=n;k++){
         const angle=k/n,d=grain
-        if(mature){
+        if(bend){
            const p=k%n
            const dv=.509*bend[p]+.2455*(bend[(p+1)%n]+bend[(p+n-1)%n])
            tint.push(repeat*angle+.026*sin(d*4.047+seed)+.031*d,d+dv+.019*sin(angle*TAU*3+t*5.46))
@@ -247,14 +315,15 @@ export function workshop(){
    geo.setAttribute('grainMap',new T.Float32BufferAttribute(tint,2))
    put(geo)
  }
- function arc(r,t,start,end,lo,hi,N=max(3,Math.ceil((end-start)*30))){
+ // lo and hi are world elevations. The optional centre affects X/Z only.
+ function arc(r,t,start,end,lo,hi,N=max(3,Math.ceil((end-start)*30)),origin=zero){
    const sh=new T.Shape()
    for(let i=0;i<=N;i++){const a=start+(end-start)*i/N;sh[i?'lineTo':'moveTo']((r+t/2)*sin(a),-(r+t/2)*cos(a))}
    for(let i=N;i>=0;--i){const a=start+(end-start)*i/N;sh.lineTo((r-t/2)*sin(a),-(r-t/2)*cos(a))}
    sh.closePath()
    let g=new T.ExtrudeGeometry(sh,{depth:hi-lo,bevelEnabled:false})
    g.rotateX(-PI/2)
-   put(g,v(0,lo,0))
+   put(g,v(origin.x,lo,origin.z))
  }
  function lathe(p,profile,N=32){
    const m=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),N)
@@ -272,6 +341,14 @@ export function workshop(){
  return {group,tint,put,box,cyl,beam,lathe,oval,sweep,raw,skin,arc,finish}
 }
 
+// The reveal in the masonry and its timberwork share the same arch.
+export function lightBay([x,y,w,H,mode,num],i){
+ const height=H*(num===3?.606:num===2?.647:.733)
+ const width=w*(num===3?.249:num===2?.366:.712)
+ const center=x+w*(i-(num-1)/2)*(num===3?.282:.394)
+ const base=y+(num===3?.12:.068)*H
+ return [center,base,width,height,num===3?1:mode===1?0:1]
+}
 // Curved front wall. A recess is cut into the face, then a smaller arch is cut
 // into its back. Each bevel, reveal and slit has actual depth at grazing angles.
 export function facade(W,r,alpha,y0,y1,thick,style='double'){
@@ -327,16 +404,20 @@ export function facade(W,r,alpha,y0,y1,thick,style='double'){
    }
    face(all,inner,-d,true)
  }else if(style?.panels){
-   for(let [x,y,w,H,mode,num,layers] of style.panels){
+   for(let row of style.panels){
+      const [x,y,w,H,mode,num,layers,room]=row
       const [A,B]=inset(x,y,w,H,d,.413,min(.113,w*.022),mode)
       cuts.push(A)
       const inner=[]
-      const sy=y+(num===3?.12:.068)*H,H0=H*(num===3?.606:num===2?.647:.733)
-      const W0=w*(num===3?.249:num===2?.366:.712)
       for(let i=0;i<num;i++){
-         const cx=x+w*(i-(num-1)/2)*(num===3?.282:.394)
-         const [C,E]=inset(cx,sy,W0,H0,d-.413,.26,.069,num===3?1:mode===1?0:1)
+         const [cx,sy,W0,H0,arch]=lightBay(row,i)
+         const vault=room?.[i],depth=vault?vault.depth-.413:.26
+         const [C,E]=inset(cx,sy,W0,H0,d-.413,depth,.069,arch)
          inner.push(C)
+         if(vault){
+            face(E,[],d-vault.depth)
+            continue
+         }
          const slots=[]
          for(let j=0;j<layers;j++){
             const cy=sy+H0*(layers>1?.145+.531*(j/(layers-1)):.336)

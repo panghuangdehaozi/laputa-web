@@ -83,15 +83,15 @@ export function cloudGarden(W,forks){
  // Lateral tiers. Different lengths and elevations allow daylight between
  // the banks of leaves. Each new shoulder has wood all the way to its tip.
  const deck=[
-    [-172,15.18,50.21,4.270,2.17],[-142,16.13,52.79,5.597,2.812],
-    [-126,19.38,50.61,4.827,2.383],[-105,19.81,51.88,5.473,2.914],
-    [-84,17.923,52.341,5.262,2.612],[-71,18.514,50.532,4.82,2.864],
-    [-52,16.584,52.61,5.837,3.129],[-33,15.293,49.765,5.582,2.814],
-    [-14,13.12,50.412,3.461,2.232],[13,14.363,50.888,4.972,2.326],
-    [33,14.346,51.889,5.116,2.718],[54,17.689,50.373,4.966,2.262],
-    [72,18.659,50.582,4.668,2.824],[94,19.73,53.129,5.49,2.731],
-    [117,17.24,52.77,5.867,2.116],[133,15.31,50.013,5.473,2.97],
-    [157,14.349,50.319,3.797,2.118]]
+    [-172,15.18,51.91,4.270,2.17],[-142,16.13,54.19,5.597,2.812],
+    [-126,19.38,50.61,4.827,2.383],[-105,19.81,50.13,5.473,2.914],
+    [-84,17.923,51.379,5.262,2.612],[-71,18.514,51.764,4.82,2.864],
+    [-52,16.584,52.61,5.837,3.129],[-33,15.293,51.917,5.582,2.814],
+    [-14,13.12,48.659,3.461,2.232],[13,14.363,52.11,4.972,2.326],
+    [33,14.346,51.889,5.116,2.718],[54,17.689,49.65,4.966,2.262],
+    [72,18.659,50.161,4.668,2.824],[94,19.73,54.796,5.49,2.731],
+    [117,17.24,51.489,5.867,2.116],[133,15.31,49.032,5.473,2.97],
+    [157,14.349,49.426,3.797,2.118]]
  for(let [deg,reach,y,w,h] of deck){
    const a=deg*D
    mass(reach*sin(a),y,reach*cos(a),w,h,w*R(.878,1.245),a+R(-.213,.264),R(-.411,-.124))
@@ -103,6 +103,23 @@ export function cloudGarden(W,forks){
     const lift=p.y<47.6?.181:.303
     const slender=.71+.144*cos(a*7.06+p.y*.576)+.104*cos(5.84*a-p.x*.467)
     mass(p.x-X,p.y+lift*s,p.z-Z,s*R(.762,1.17),s*R(.36,.565)*slender,s*R(.663,.944),a,R(-.406,.172),.796)
+ }
+ // Above the tips of the long leaders keep only a few heavy shelves.
+ // Their height follows the wood. They dip clear of the windows and
+ // leave the inner elbows bare when seen from the garden.
+ for(const [deg,r,h,width,tall,depth,grade] of [
+    [-103,22.33,46.042,3.511,2.261,3.913,-.517],
+    [-98,24.631,44.289,2.132,1.717,2.462,-.362],
+    [-28,17.164,47.304,3.812,2.025,3.684,-.246],
+    [53,20.045,46.825,3.431,2.35,3.241,-.452],
+    [137,17.508,45.611,3.782,2.369,3.746,-.558],
+    [157,19.254,46.378,4.124,2.681,3.792,-.497],
+    [161,21.891,44.022,2.369,1.464,2.274,-.379],
+    [-96,26.583,43.312,2.261,1.491,2.35,-.417],
+    [-93,28.345,42.718,1.629,.945,1.416,-.237]
+ ]){
+    const a=deg*D
+    mass(r*sin(a),h,r*cos(a),width,tall,depth,a,grade,.777)
  }
  for(let k=1;k<n-1;k++)for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){
     const o=(k*n+j)*n+i,g=density[o]
@@ -146,31 +163,80 @@ export function windward(x,y,z,out){
  const Z1=w*(.981+q*.871)+Z+.658*sin(.372*u+.179*y)+.267*wind+.19*old
  return out.set(x+(X1-x)*amt,y+(Y1-y)*amt,z+(Z1-z)*amt)
 }
+// Suckers grow from the wood, first out towards the light, then down
+// where clusters of older leaves have weighed the shoot away from the sky.
+// Vary the span by exposure, keeping the inside of the crown open.
+function mantle(p,s){
+ const x=p.x-X,z=p.z-Z,r=hypot(x/27,z/21.25),a=Math.atan2(x,z)
+ if(r<.552||p.y>50.3)return 0
+ const light=clamp((r-.552)*3.4)*clamp((50.3-p.y)/4.36)
+ const lobes=.47+.32*cos(5.*a-.29)+.29*sin(3.*a-1.53)+.219*cos(8.*a+.63)+.14*sin(.79*x-.22*z)
+ const curtain=.342+.682*clamp(1.66*cos(4.*a+1.451))+.369*clamp(sin(7.*a-.82)+.146)
+ const west=clamp((-x-17.)*.143)*clamp(1.-abs(z)/11.)
+ return min(4.98,1.58+1.531*s)*light*clamp(curtain*lobes+.561*west)*clamp(s*1.178)
+}
 // A suspended clump ends in several forked twigs bearing sprays and
 // folded leaves. The direction of the pendant tip changes as it forks.
 export function skirts(S){
- const R=rng(206823),name='canopy',UP=v(0,1,0)
+ const R=rng(206823),Q=rng(46318),name='canopy',UP=v(0,1,0)
  for(const {p,a,s,short} of branches){
     const o=windward(p.x,p.y,p.z,v())
     const base=a+R(-.82,.618)
     const dye=R(-.09,.13),height=clamp((o.y-44.)/9.)
-    const fall=s*R(.064,.518),N=short?5:11
+    const tuft=clamp((X-o.x-24.21)*.312)*clamp((46.719-o.y)*.49)
+    const fall=s*R(.064,.518),N=short?5:11,load=mantle(o,s)*(1.-.461*tuft)
     for(let i=0;i<N;i++){
        const turn=base+(i-(N-1)*.5)/N*R(3.742,5.713)
        const l=s*(short?R(.257,.847):R(.426,1.16))
        const ahead=polar(1.,turn,0.),left=polar(1.,turn-PI*.5,0.)
        const tip=o.clone().addScaledVector(ahead,l)
        const lift=R(-.317,.334)
-       tip.y+=lift*s-fall*(.532+.35*cos(turn-base))
+       const droop=load*(.721+.252*cos(turn-base)+.191*sin(i*3.774+o.y))*
+          clamp(.481+.7*l/max(.17,s))
+       tip.y+=lift*s-fall*(.532+.35*cos(turn-base))-droop
        const curve=R(-.24,.221)
-       const branch=o.clone().lerp(tip,.578).addScaledVector(left,l*curve).addScaledVector(UP,s*R(.083,.284))
-       S.tendril(name,[o,branch,tip],min(.104,s*(short?.054:.04)))
+       const branch=o.clone().lerp(tip,.578).addScaledVector(left,l*curve)
+          .addScaledVector(UP,s*R(.083,.284)+droop*.198)
+       branch.addScaledVector(ahead,min(.29*l,.16*droop))
+       // A spray sits on a light side shoot. Forking all the tips at
+       // full limb thickness made a pair of poles when seen from below.
+       const reach=o.distanceTo(branch)+branch.distanceTo(tip)
+       const radius=min(.045,reach*(.016+.0031*sin(6.24*turn)),s*(short?.031:.02))
+       if(radius>.019){
+          const elbow=branch.clone().lerp(o,.593).addScaledVector(left,l*.046*sin(7*turn))
+          elbow.y+=.053*l
+          const hook=branch.clone().lerp(tip,.41).addScaledVector(left,-l*.053*cos(3.8*turn))
+          hook.y+=.048*l+.04*droop
+          S.tendril(name,[o,elbow,branch,hook,tip],radius)
+       }else S.tendril(name,[o,branch,tip],radius)
        const pale=height*.321+dye+R(.14,.44)
        const hue=pale>.622?0xdeec98:pale>.496?0xbed689:pale>.33?0x9fc796:0x97c8bc
+       // Smaller leaves along the inside of hanging shoots keep the
+       // terminal leaf fans connected at distance and from below.
+       if((droop>.55||o.x<X-19.)&&o.y<48.1&&s>.62){
+          const face=polar(1.,turn+Q(-.73,.54),Q(-.47,.564)).normalize()
+          const side=face.clone().cross(UP).normalize(),tall=side.clone().cross(face)
+          const W=min(.94,s*Q(.412,.728))
+          const H=min(.98,W*.704+droop*.132)
+          const seat=o.clone().lerp(branch,Q(.47,.961))
+          seat.y+=.094*l
+          S.patch(name,'spray',Q(0,16)|0,seat,side.multiplyScalar(W),tall.multiplyScalar(H),
+             face,W*Q(.26,.52),hue,.731+.319*pale+Q(-.103,.103),2,2,Q()>.5,0,.75)
+          if(droop>1.05){
+             const d=branch.clone().lerp(tip,.491)
+             const yaw=turn+(i%2?-.87:1.33)
+             S.frond(name,d,face,W*Q(.64,.973),yaw,.87+.168*pale,0x78a254)
+          }
+       }
        for(let k=-1;k<=1;k++){
           const head=k===0?tip:branch.clone().lerp(tip,R(.03,.756)).addScaledVector(left,k*s*R(.14,.303))
           if(k)head.y+=R(-.134,.264)*s
-          const W=R(.573,.89)*min(1.13,s*(short?.938:.786))
+          const W=R(.573,.89)*min(1.13,s*(short?.938:.786))*(1.+.38*tuft)
+          if(k&&radius>.018&&head.distanceTo(branch)>.43*W){
+             const fork=branch
+             const elbow=fork.clone().lerp(head,.53).addScaledVector(UP,.085*W)
+             S.tendril(name,[fork,elbow,head],radius*.343)
+          }
           const q=turn+.496*k
           const F=polar(1,q,R(.176,1.276)+.41*lift).normalize()
           const side=polar(1,q+PI*.5,R(-.61,.579)).normalize()

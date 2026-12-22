@@ -264,8 +264,10 @@ export function visitors(scene,env){
     f.quiet=(1.-soft(arc,.013,.109))*.76
     return pivot.applyAxisAngle(v(0,1,0),w.heading).add(w.at)
  })
- return (t,cam,state)=>{
+ const update=(t,cam,state)=>{
     root.visible=!state.clay&&!state.plain&&!state.isolate
     if(root.visible)for(let fn of moves)fn(t,cam,state)
  }
+ update.group=root
+ return update
 }

@@ -3,22 +3,24 @@ import {carriage} from './云渡.js'
 import {prospect} from '../西台.js'
 import {bollards,berth as quay} from '../下城.js'
 import {towers} from '../庭院.js'
-import {rim,pools,overWater} from './掠水.js'
 import {corbeilles} from '../花境.js'
 import {site} from '../园丁.js'
-import {compass} from '../鼓翼机.js'
+import {parked,occupiesPad} from '../停机坪.js'
 import * as T from 'three'
 import {quaySection,sectionY,accessible} from './岸线.js'
 import {maxRise} from './pattern.js'
 const {sin,cos,hypot,min,max,abs,floor,sqrt}=Math
 const MASK=1048575,STRIDE=MASK+1
 // Flat ranges in typed arrays avoid keeping half a million JS arrays alive.
-function grid(xz,y,lo,hi,saved){
- const a=Math.ceil(58*xz),n=a*2,b=floor(lo*y),h=floor(hi*y)-b+1
- const offsets=saved?.offsets||new Uint32Array(n*n*h+1)
+function grid(xz,y,lo,hi,saved,box=null){
+ const a=Math.ceil(58*xz),b=floor(lo*y),h=floor(hi*y)-b+1
+ const l=box?floor(box[0]*xz):-a,r=box?floor(box[1]*xz)+1:a
+ const f=box?floor(box[2]*xz):-a,t=box?floor(box[3]*xz)+1:a
+ const width=r-l,depth=t-f
+ const offsets=saved?.offsets||new Uint32Array(width*depth*h+1)
  function key(i,j,k){
-    if(i< -a||i>=a||j< -a||j>=a||k<b||k>=b+h)return -2
-    return (k-b)*n*n+(i+a)*n+(j+a)
+    if(i<l||i>=r||j<f||j>=t||k<b||k>=b+h)return -2
+    return ((k-b)*width+i-l)*depth+j-f
  }
  return {xz,y,offsets,key,ids:saved?.ids,
     size(){
@@ -33,16 +35,13 @@ const gap=(x,z,a,b)=>sqrt((x-a)*(x-a)+(z-b)*(z-b))
 // roots are tested directly against the authored triangles.
 const objects=[
  ...towers.map(([x,z,r,top])=>[x,z,r-.09,top]),
- ...pools.map(({x,z,r})=>[x,z,r-.033,rim]),
- ...corbeilles.map(([x,z,r])=>[x,z,r*1.127,32.254]),
  [site.x,site.z,.107,32.386],
  [prospect.x,prospect.z,.204,32.594],
- ...[[-.123,.089,32.262],[-.042,.194,32.275],[.072,.15,32.289],[.132,.103,32.308]].map(([i,r,top])=>[
-     compass.x+sin(compass.yaw)*i,compass.z+cos(compass.yaw)*i,r,top
- ])
+ ...parked
 ]
+const padStart=objects.length-parked.length
 const drums=bollards.flatMap(x=>[quay.zInner+.312,quay.zOuter-.312].map(z=>[x,z,.169,1.513]))
-const largeProps=objects.slice(towers.length+pools.length).filter(row=>row[3])
+const largeProps=[...corbeilles.map(([x,z,r])=>[x,z,r+.014,32.19]),...objects.slice(towers.length).filter(row=>row[3])]
 // Clip to the height of the traveller. Projecting an entire leaning arch
 // would close the passage; testing a point alone would miss a narrow post.
 const A=new Float64Array(24),B=new Float64Array(24)
@@ -88,64 +87,93 @@ export function* surveyBatches(root,berth=false,cached=null){
  const wide=grid(.5,.33,lower,upper,cached?.wide),levels=[fine,wide]
  const position=[],index=[],names=[],wood=[]
  const section=berth&&!cached&&root.children.some(o=>o.userData.source==='quay')?quaySection():null
- const ignored=new Set('leaves bush pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
- let count=cached?.count||0,capacity=0,steps=0
- for(let pass=0;pass<(cached?1:2);pass++){
-   if(pass)for(const table of levels)table.size()
-   let slot=0
-   for(const o of root.children){
-    const {source,surface,foliage}=o.userData,g=o.geometry,b=g.boundingBox
-    if(movingHoist(source)||foliage||ignored.has(surface)||b.max.y<lower||b.min.y>upper)continue
-    if(/^(sentinel|flapter|flowerbeds|rivers|surf|calendar|millWheel|racemes|espalier|wind|gardenAutumn|alleyLeaves|vane)/.test(source))continue
-    const ix=g.index.array,ps=g.attributes.position.array
-    if(ix.length/3>=STRIDE)throw Error('过大的地形分区')
-    const mesh=slot++*STRIDE
-    const timber=/^(bark|stem|orchard|heartwood)$/.test(surface)
-    if(!pass){position.push(ps);index.push(ix);names.push(o.name);wood.push(timber)}
-    if(cached)continue
-    const roof=surface==='verdigris'&&/^tower\d+/.test(source)
-    const noGround=!roof&&/^(ivory|gloom|pool|canal|oldWood|beamOil|sash|verdigris|moor|oldpane|recess|riverbed|windowPane)$/.test(surface)
-    const detail=/^(beamOil|oldGold|bronze|patina|harbour|sash)$/.test(surface)
-    for(let k=0;k<ix.length;k+=3){
-       if((++steps&8191)===0)yield steps
-       const a=ix[k]*3,b=ix[k+1]*3,c=ix[k+2]*3
-       const x=ps[a],y=ps[a+1],z=ps[a+2]
-       const ly=min(y,ps[b+1],ps[c+1]),hy=max(y,ps[b+1],ps[c+1])
-       if(hy<lower||ly>upper)continue
-       if(section&&!pass&&ly<=sectionY&&hy>=sectionY)section.cut(ps,a,b,c)
-       const lx=min(x,ps[b],ps[c]),hx=max(x,ps[b],ps[c])
-       const lz=min(z,ps[b+2],ps[c+2]),hz=max(z,ps[b+2],ps[c+2])
-       if(detail&&max(hx-lx,hy-ly,hz-lz)<.037)continue
-       const ux=ps[b]-x,uz=ps[b+2]-z,uy=ps[b+1]-y
-       const vx=ps[c]-x,vz=ps[c+2]-z,vy=ps[c+1]-y
-       const dx=uy*vz-vy*uz,dz=ux*vy-vx*uy,dy=uz*vx-ux*vz
-       // Leaves part for the player. Real bark on a root, bough or trunk
-       // supports the soles on its upper side and blocks the capsule only
-       // where the wood actually is. Never snap up to a branch underside.
-       const good=(!berth||hy>1.169)&&!noGround&&(timber?dy:abs(dy))>1e-11&&
-          dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
-       const table=hy>fineTop||(1+(hx-lx)*fine.xz)*(1+(hz-lz)*fine.xz)*(1+(hy-ly)*fine.y)>84?wide:fine
-       const id=(mesh+k/3)|(good?0:0x80000000),limitX=floor(hx*table.xz),limitZ=floor(hz*table.xz),limitY=floor(min(upper,hy)*table.y)
-       for(let X=floor(lx*table.xz);X<=limitX;X++)
-       for(let Z=floor(lz*table.xz);Z<=limitZ;Z++)
-       for(let Y=floor(max(lower,ly)*table.y);Y<=limitY;Y++){
-          const code=table.key(X,Z,Y)
-          if(code<0)continue
-          if(!pass)table.offsets[code]++
-          else table.ids[--table.offsets[code]]=id
+ const ignored=new Set('pool canal leaves bush pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
+ // A moored ship is an optional, independent layer in this chart.
+ // Keep triangle IDs stable when the city arrives pre-indexed from the
+ // worker. A visit to an empty port does not build any ship geometry.
+ function* append(children,layers,lower,upper,saved=null,ship=false){
+    const [fine,wide]=layers,limit=min(upper,fineTop)
+    let count=saved?.count||0,steps=0
+    const start=position.length
+    for(let pass=0;pass<(saved?1:2);pass++){
+      if(pass)for(const table of layers)table.size()
+      let slot=start
+      for(const o of children){
+       const {source,surface,foliage}=o.userData,g=o.geometry,b=g.boundingBox
+       if(ship&&source!=='ship'&&source!=='gangways')continue
+       // The flowers can part, their stone planter and soil cannot.
+       const bed=source==='flowerbeds'&&(surface==='planter'||surface==='loam')
+       if(movingHoist(source)||!bed&&(foliage||ignored.has(surface))||b.max.y<lower||b.min.y>upper)continue
+       if(/^(sentinel|flapter|rivers|surf|calendar|millWheel|racemes|espalier|wind|gardenAutumn|alleyLeaves|vane)/.test(source))continue
+       const ix=g.index.array,ps=g.attributes.position.array
+       if(ix.length/3>=STRIDE)throw Error('过大的地形分区')
+       const mesh=slot++*STRIDE
+       const timber=/^(bark|stem|orchard|heartwood)$/.test(surface)
+       if(!pass){position.push(ps);index.push(ix);names.push(o.name);wood.push(timber)}
+       if(saved)continue
+       const roof=surface==='verdigris'&&/^tower\d+/.test(source)
+       const stoneTrim=surface==='ivory'&&/^tower\d+/.test(source)
+       const noGround=!roof&&/^(ivory|gloom|pool|canal|oldWood|beamOil|sash|verdigris|moor|oldpane|recess|windowPane)$/.test(surface)
+       const detail=/^(beamOil|oldGold|bronze|patina|harbour|sash)$/.test(surface)
+       for(let k=0;k<ix.length;k+=3){
+          if((++steps&8191)===0)yield steps
+          const a=ix[k]*3,b=ix[k+1]*3,c=ix[k+2]*3
+          const x=ps[a],y=ps[a+1],z=ps[a+2]
+          const ly=min(y,ps[b+1],ps[c+1]),hy=max(y,ps[b+1],ps[c+1])
+          if(hy<lower||ly>upper)continue
+          if(!ship&&section&&!pass&&ly<=sectionY&&hy>=sectionY)section.cut(ps,a,b,c)
+          const lx=min(x,ps[b],ps[c]),hx=max(x,ps[b],ps[c])
+          const lz=min(z,ps[b+2],ps[c+2]),hz=max(z,ps[b+2],ps[c+2])
+          if(detail&&max(hx-lx,hy-ly,hz-lz)<.037)continue
+          const ux=ps[b]-x,uz=ps[b+2]-z,uy=ps[b+1]-y
+          const vx=ps[c]-x,vz=ps[c+2]-z,vy=ps[c+1]-y
+          const dx=uy*vz-vy*uz,dz=ux*vy-vx*uy,dy=uz*vx-ux*vz
+          // Leaves part for the player. Real bark on a root, bough or trunk
+          // supports the soles on its upper side and blocks the capsule only
+          // where the wood actually is. Never snap up to a branch underside.
+          // Only the upper face of a projecting sill or cornice can
+          // carry a traveller. A reveal, an underside and the bevels of
+          // a moulding are still walls, even when approached in a glide.
+          const sill=stoneTrim&&ly>32.25&&hy-ly<.0002&&dy>.011
+          const good=(!berth||hy>1.169)&&!(source==='gangways'&&ly>1.29)&&(!noGround||sill)&&(timber?dy:abs(dy))>1e-11&&
+             dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
+          const table=hy>limit||(1+(hx-lx)*fine.xz)*(1+(hz-lz)*fine.xz)*(1+(hy-ly)*fine.y)>84?wide:fine
+          const id=(mesh+k/3)|(good?0:0x80000000),limitX=floor(hx*table.xz),limitZ=floor(hz*table.xz),limitY=floor(min(upper,hy)*table.y)
+          for(let X=floor(lx*table.xz);X<=limitX;X++)
+          for(let Z=floor(lz*table.xz);Z<=limitZ;Z++)
+          for(let Y=floor(max(lower,ly)*table.y);Y<=limitY;Y++){
+             const code=table.key(X,Z,Y)
+             if(code<0)continue
+             if(!pass)table.offsets[code]++
+             else table.ids[--table.offsets[code]]=id
+          }
+          if(!pass)count++
        }
-       if(!pass)count++
+      }
     }
-   }
+    return count
  }
+ const count=yield* append(root.children,levels,lower,upper,cached)
  if(cached&&(names.length!==cached.names.length||names.some((n,i)=>cached.names[i]!==n)))
     throw Error('行走地形与模型的分区次序不同')
- capacity=fine.ids.length+wide.ids.length
+ const capacity=fine.ids.length+wide.ids.length,baseCount=names.length
+ let moored=null
+ function setShip(group){
+    if(!berth)return
+    if(!group){levels.length=2;return}
+    if(!moored){
+       const bounds=[-17,17,-44,-30],lo=-4.5,hi=5.5
+       moored=[grid(4,2,lo,hi,null,bounds),grid(.83,.76,lo,hi,null,bounds)]
+       const job=append(group.children,moored,lo,hi,null,true)
+       while(!job.next().done){}
+    }
+    if(levels.length===2)levels.push(...moored)
+ }
  // Send only the compact section and indices. Vertex arrays are shared
  // with the renderer on the receiving end.
  const shore=cached?.shore??section?.finish()
  const openDeck=(x,z)=>accessible(shore,x,z)
- const packet=()=>({berth,count,names,shore,fine:{offsets:fine.offsets,ids:fine.ids},wide:{offsets:wide.offsets,ids:wide.ids}})
+ const packet=()=>({berth,count,names:names.slice(0,baseCount),shore,fine:{offsets:fine.offsets,ids:fine.ids},wide:{offsets:wide.offsets,ids:wide.ids}})
  // Signed barycentrics at the exact XZ. Several stories may have the
  // same plan position, so only search within reach of the current foot.
  let last=-1
@@ -246,6 +274,7 @@ export function* surveyBatches(root,berth=false,cached=null){
     let best=r*r,cx=0,cz=0,wall=-1
     if(berth?y>1.09&&y<1.552:y>31.963){
        for(let i=0;i<posts.length;i++){
+          if(!berth&&i===padStart&&!occupiesPad(root.padFlight))break
           const [u,v,s,top]=posts[i]
           if(top&&y>top)continue
           if(abs(x-u)>s+r||abs(z-v)>s+r)continue
@@ -287,11 +316,10 @@ export function* surveyBatches(root,berth=false,cached=null){
     normal.depth=r-d;normal.wall=names[wall>>>20]
     return normal
  }
- // Exclude only the unfinished core and the pond. A cliff with a missing
+ // Exclude only the unfinished core. A cliff with a missing
  // neighbour is traversable. The larger footprint is for a *stationary*
  // placement (entry, a seat or a return from beneath the island).
  function reserved(x,z,y,r){
-    if(y>31.92&&y<=rim&&overWater(x,z,r-.031))return true
     return berth&&y>.71&&y<10.57&&x*x+z*z<(28.981+r)**2
  }
  function safe(x,z,y,r=.031){
@@ -335,7 +363,8 @@ export function* surveyBatches(root,berth=false,cached=null){
        const radius=sqrt(max(0,28.57**2-min(0,y+.153)**2))
        const d=hypot(u,v)
        if(d<radius&&d>.0001){u*=radius/d;v*=radius/d}
-    }else{
+    }
+    if(y>=-2.078||levels.length>2){
        const hit=contact(u,y,v,.032)||(!berth&&contact(u,y,v,.012,false,true))
        if(hit){
           const dot=min(0,hit.x*dx+hit.z*dz)
@@ -441,7 +470,9 @@ export function* surveyBatches(root,berth=false,cached=null){
     if(!berth&&(at.y<31.74||at.y>32.68))return phi
     const x=sin(yaw),z=cos(yaw)
     let target=phi
-    for(const [u,v,r,top] of highProps){
+    for(const object of highProps){
+       if(object===parked[0]&&!occupiesPad(root.padFlight))break
+       const [u,v,r,top]=object
        const dx=u-at.x,dz=v-at.z
        const l=hypot(dx,dz),gap=l-r
        if(gap>distance+.157||top<at.y+.052)continue
@@ -459,5 +490,5 @@ export function* surveyBatches(root,berth=false,cached=null){
     }
     return target
  }
- return {packet,berth,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ return {packet,setShip,berth,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

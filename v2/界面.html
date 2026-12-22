@@ -45,6 +45,24 @@
 <img id="fallback" hidden alt="拉普达定帧">
 </main>
 <canvas id="dissolve" width="1" height="1" hidden aria-hidden="true"></canvas>
+<div id="rescueVeil"></div>
+<div id="instruments">
+ <button id="quality" aria-expanded="false" aria-controls="qualityPanel"><svg class="icon"><use href="#i-layers"/></svg>画质</button>
+ <section id="qualityPanel" class="glass" hidden aria-label="画质设置">
+  <div id="presets"><button data-preset="low">流畅</button><button data-preset="medium">均衡</button><button data-preset="high">精致</button><button data-preset="ultra">极致</button></div>
+  <button role="switch" aria-checked="false" id="drs">动态稳帧 <small>DRS</small><i></i></button>
+  <button role="switch" aria-checked="false" id="fpsToggle">显示 FPS<i></i></button>
+ </section>
+</div>
+<aside id="compass" hidden>
+ <button id="openMap" aria-label="打开全图并定位"><canvas id="minimap" width="164" height="164"></canvas></button>
+ <button id="north" aria-label="地图随视角旋转" title="切换地图朝向" aria-pressed="false"><i></i></button>
+ <button id="mapZoom" title="切换地图范围">全城</button>
+ <button id="lock" aria-label="自由环顾 Tab" title="锁定鼠标环顾 Tab" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg></button>
+ <div id="location"></div>
+</aside>
+<output id="fps" hidden></output>
+<div id="discovery" role="status" hidden><strong></strong><span></span></div>
 <div class="hud">
 <header>
 <button type="button" id="home" title="回到云海初见" aria-label="回到云海初见"><svg class="seal" viewBox="0 0 64 64" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">
@@ -103,7 +121,7 @@
   <button id="swap" type="button" title="切换角色  C"><svg class="icon" aria-hidden="true"><use href="#i-change"/></svg><span id="other"></span><kbd>C</kbd></button>
   <button id="return" type="button" title="退出漫游  Esc"><svg class="icon" aria-hidden="true"><use href="#i-view"/></svg><span>退出漫游</span></button>
  </div>
- <button id="ride" type="button" hidden title="乘云梯  T">
+ <button id="ride" type="button" hidden>
   <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 7-7 7 7M5 18l7-7 7 7"/></svg>
   <span id="rideLabel"></span><kbd>T</kbd>
  </button>
@@ -138,7 +156,7 @@
 <path d="M32 18v32M17 33l15 8 15-8M23 28l9 5 9-5M26 51l6 10 6-10M27 12l5-8 5 8M19 14l-2-3m28 3 2-3"/>
 <path d="M27 20C21 19 10 22 1.8 13.4c2.1 6.8 7.8 10.8 17.2 11.3M6 21c2.4 5 6.6 7 10.5 7M37 20C43 19 54 22 62.2 13.4c-2.1 6.8-7.8 10.8-17.2 11.3M58 21c-2.4 5-6.6 7-10.5 7M16 42l3 5M48 42l-3 5"/>
 <path fill="currentColor" stroke="none" d="M32 17l-4 9 4 3 4-3zM32 41l-7.5-4L32 49l7.5-12z"/>
-</svg></div><h2 id="bookTitle">视角图录</h2><span>62 机位 · 另有 2 张黄昏</span></div>
+</svg></div><h2 id="bookTitle">视角图录</h2><span>64 幅风景 · 含 2 幅黄昏</span></div>
 <button id="closeBook" type="button" title="关闭图录" aria-label="关闭图录" class=""><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
 </div>
 <div id="categories" aria-label="分类"></div>
@@ -148,16 +166,18 @@
  <div class="chartBar">
    <h2 id="mapTitle">拉普达漫游图</h2>
    <span id="mapArea"></span>
-   <button id="closeMap" type="button" title="关闭地图  Esc" aria-label="关闭地图  Esc"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+   <button id="mapLayer">北港</button><button id="closeMap" type="button" title="关闭地图  Esc" aria-label="关闭地图  Esc"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
  </div>
  <div id="sheet">
    <canvas id="chart" role="img" width="1" height="1"></canvas>
+   <div id="mapMarks"></div>
+   <section id="trip" hidden><button id="closeTrip" aria-label="关闭地点">×</button><strong id="tripName"></strong><p id="tripNote"></p><button id="travelTo">乘风前往</button></section>
    <div id="mapTools">
     <button id="chartPlus" type="button" title="放大地图  +" aria-label="放大地图  +"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="chartMinus" type="button" title="缩小地图  −" aria-label="缩小地图  −"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
     <button id="chartLocate" type="button" title="回到我的位置  R" aria-label="回到我的位置  R"><svg class="icon" aria-hidden="true"><use href="#i-here"/></svg></button><button id="chartHome" type="button" title="整张地图  0" aria-label="整张地图  0"><svg class="icon" aria-hidden="true"><use href="#i-view"/></svg></button>
    </div>
  </div>
- <div class="chartKey"><span><i></i>我的位置</span><span><i></i>足迹</span><span><i></i>石阶</span><span id="mapDistance"></span></div>
+ <div class="chartKey"><span><i></i>我的位置</span><span><i></i>足迹</span><span><i></i>石阶</span><span id="progressText"></span><span id="mapDistance"></span></div>
 </dialog>
 <dialog id="guide" aria-labelledby="helpTitle">
 <div class="bar"><h2 id="helpTitle">漫游指南</h2><button id="closeGuide" type="button" title="关闭指南" aria-label="关闭指南" class=""><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
@@ -175,7 +195,7 @@
 </dl>
 <dl id="flightGuide">
 <dt>自由视角</dt><dd>按 <kbd>WASD</kbd> 离开环绕视角，拖动画面转向，<kbd>R</kbd> 回到全景。</dd>
-<dt>双人飞行</dt><dd><kbd>G</kbd>　接管鼓翼机，再按一次交回巡航。巴鲁驾驶，希达坐后排。</dd>
+<dt>双人飞行</dt><dd><kbd>G</kbd>　接管鼓翼机，再按 G 或 P 下机漫游。巴鲁驾驶，希达坐后排。</dd>
 <dt>转向</dt><dd>左键拖动转向，右键拖动环顾。滚轮调节跟随距离。</dd>
 <dt>移动</dt><dd><kbd>WASD</kbd> 移动，<kbd>Q</kbd> 下降，<kbd>E</kbd> 上升，按住 <kbd>Shift</kbd> 加速。</dd>
 </dl>

@@ -65,3 +65,45 @@ test('Workers preserve city geometry, pigments, draw ranges, garden anchors and 
   const baseline=await city(false)
   assert.deepEqual(await city(true),baseline)
 })
+
+// A gate may be nested below a rotated wall sector. Check world-space
+// clearance, all three sill rays and the separate volume kept for future rooms.
+test('A rotated portal still detects a raised sill, an intruder and a blocked interior',()=>{
+  const T=require('three')
+  const {checkEntries}=require('../v2/构建.cjs').nodeFile('净空.js')
+  const scene=new T.Group(),entries=new T.Group(),point=new T.Object3D()
+  point.position.set(35,21,-6)
+  point.rotation.y=.946
+  point.userData={widthM:1.5,clearHeightM:2.25,depthM:3.2}
+  point.name='Gate'
+  entries.add(point)
+  scene.add(entries)
+  const mat=new T.MeshStandardMaterial({side:T.DoubleSide})
+  const sill=new T.Mesh(new T.BoxGeometry(.18,.016,.36,35,23,18),mat)
+  sill.name='paving'
+  const gate=new T.Group()
+  gate.position.copy(point.position)
+  gate.rotation.copy(point.rotation)
+  sill.position.set(0,-.008,0)
+  gate.add(sill)
+  scene.add(gate)
+  const obstacle=new T.Mesh(new T.BoxGeometry(.04,.08,.04,16,29,11),mat)
+  obstacle.name='piece'
+  gate.add(obstacle)
+  const check=()=>checkEntries(scene,entries)
+  obstacle.position.set(.122,.055,.019)
+  assert.doesNotThrow(check)
+  sill.position.y+=.001
+  assert.throws(check,/Sill Gate/)
+  sill.position.y-=.001
+  obstacle.position.x=.084
+  assert.throws(check,/Gate \/ piece/)
+  obstacle.position.x=.312
+  assert.doesNotThrow(check)
+  scene.add(obstacle)
+  obstacle.position.set(3,12.5,3)
+  assert.throws(check,/Reserved volume/)
+  obstacle.position.set(37,12,11)
+  assert.doesNotThrow(check)
+  assert.deepEqual(sill.geometry.drawRange,{start:0,count:Infinity})
+})

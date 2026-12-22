@@ -3,7 +3,10 @@ const locations=[path.join(__dirname,'node_modules'),path.join(__dirname,'../nod
 const get=id=>require(require.resolve(id,{paths:locations}))
 const esbuild=get('esbuild'),sharp=get('sharp')
 const src=f=>join(__dirname,f)
-const out=f=>join(__dirname,'..',f)
+// Keep repeatable exports in their own directory without mixing them
+// with a previous gallery, its thumbnail cache or the hosted build.
+const output=process.env.LAPUTA_OUTPUT_DIR?path.resolve(process.env.LAPUTA_OUTPUT_DIR):path.resolve(__dirname,'..')
+const out=f=>join(output,f)
 const bundle=(file,opt={})=>esbuild.buildSync({entryPoints:[src(file)],nodePaths:locations,bundle:true,platform:'browser',write:false,minify:true,format:"iife",legalComments:'inline',...opt}).outputFiles[0].text
 function nodeFile(file){
  const code=bundle(file,{platform:'node',format:'cjs',minify:false})
@@ -30,7 +33,7 @@ async function sourceImages(){
 function standalone({study,theme,program,lic,esbuild,locations}){
    const {screen,style,asset,ui}=require('./面板.cjs')
    const picture=name=>'data:image/webp;base64,'+fs.readFileSync(asset('media/'+name+'.webp')).toString('base64')
-   const slots={CSS:style(esbuild.transformSync),PENDANT:ui('pendant.svg'),COVER:picture('cover'),
+   const slots={CSS:style(esbuild.transformSync),PENDANT:ui('pendant.svg'),COVER:picture('laputa-cover'),
       RUNNERS:picture('runners'),MANIFEST:JSON.stringify({theme:{bytes:theme.length,url:'data:audio/mpeg;base64,'+theme.toString('base64')}})}
    const pack=(contents,define={})=>esbuild.buildSync({stdin:{contents,resolveDir:__dirname},nodePaths:locations,
       bundle:true,platform:'browser',format:'iife',minify:true,write:false,charset:'utf8',legalComments:'inline',define}).outputFiles[0].text
@@ -60,6 +63,7 @@ ${launch}`
           entry.split('</script').join('<\\/script')+'</script>\n</body>')
 }
 async function build(){
+ fs.mkdirSync(output,{recursive:true})
  const maps=await sourceImages()
  const weather=Object.fromEntries(['tufts','banks','towers'].map(name=>[name,fs.readFileSync(src('素材/'+name+'.bin')).toString('base64')]))
  const data=Object.fromEntries(Object.entries(maps).map(([k,v])=>[k,'data:image/webp;base64,'+v.toString('base64')]))
@@ -73,9 +77,9 @@ async function build(){
  const art=fs.existsSync(poster)?'url(data:image/webp;base64,'+(await sharp(poster).resize(1600,900).webp({quality:84}).toBuffer()).toString('base64')+')':'none'
  const html=fs.readFileSync(src('界面.html'),'utf8').replace('/*STYLE*/',()=>fs.readFileSync(src('观景.css'),'utf8').replace('/*COVER*/',()=>art))
  const looms=['A','B'].map(id=>fs.readFileSync(src('旅人/'+id+'.ao')).toString('base64'))
- const js='const LOOMS='+JSON.stringify(looms)+',WARDROBE='+JSON.stringify(bundle('旅人/裁衣线程.js'))+';\nconst AIRFRAME='+JSON.stringify(bundle('航行/装配线程.js'))+',WORKSHOP='+JSON.stringify(bundle('造城线程.js'))+';\n'
+ const js='const LOOMS='+JSON.stringify(looms)+',WARDROBE='+JSON.stringify(bundle('旅人/裁衣线程.js'))+';\nconst WORKSHOP='+JSON.stringify(bundle('造城线程.js'))+';\n'
  const lic=fs.readFileSync(path.resolve(path.dirname(require.resolve('three',{paths:locations})),"../LICENSE"),'utf8')
- const musicPath=[out('media/theme.mp3'),src('素材/theme.mp3')].find(f=>fs.existsSync(f))
+ const musicPath=[src('../media/theme.mp3'),src('素材/theme.mp3')].find(f=>fs.existsSync(f))
  if(!musicPath)throw Error('Missing media/theme.mp3')
  const program='const WEATHER='+JSON.stringify(weather)+',BOOK='+JSON.stringify(book)+',IMAGES='+JSON.stringify(data)+';\n'+js
  const file=standalone({study:html,theme:fs.readFileSync(musicPath),program,lic,esbuild,locations})

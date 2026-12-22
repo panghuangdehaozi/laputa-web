@@ -20,9 +20,10 @@ const basins=[{x:17.3,z:19.65,r:4.5},{x:24.35,z:-5.24,r:4.1},{x:20.2,z:-14,r:3.4
 const falls=[]
 function soundscape(sound){
   const listener={position:audioEye,matrixWorld:null}
-  let flight=null
+  let flight=null,onFoot=false
   const craft={root:{position:source},status:()=>flight}
   return (dt,t,walking,cam,nav)=>{
+    if(onFoot!==walking){onFoot=walking;sound.setAmbienceScale(walking?.15:1)}
     // The new scene uses decametres. Keep the original engine distances
     // and velocities in metres while anchoring the pools to their new sites.
     const mode=walking?'walk':nav.mode
@@ -30,8 +31,8 @@ function soundscape(sound){
     audioEye.copy(cam.position)
     audioEye.y=30.911+(audioEye.y-32.079)*2.8
     source.copy(nav.plane.at).sub(cam.position).multiplyScalar(10).add(audioEye)
-    flight=walking?null:{phase:nav.plane.phase,speed:nav.speed*10}
-    sound.tick({dt,t,mode,cam:listener,craft,keepers,basins,falls})
+    flight=walking||nav.plane.parked?null:{phase:nav.plane.phase,speed:nav.speed*10}
+    sound.tick({dt,t,mode,cam:listener,craft,keepers,basins,falls,boarding:walking?null:nav.plane.board})
   }
 }
 

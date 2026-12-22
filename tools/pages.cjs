@@ -19,7 +19,7 @@ module.exports=async function pages(emit){
   for(const k of ['banks','towers','tufts'])add(k,fs.readFileSync('v2/素材/'+k+'.bin'),'bin')
   for(const k of ['A','B'])add('ao'+k,gzipSync(fs.readFileSync('v2/旅人/'+k+'.ao'),{level:9}),'bin')
   add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
-  const workers={WARDROBE:'旅人/裁衣线程',AIRFRAME:'航行/装配线程',WORKSHOP:'造城线程'}
+  const workers={WARDROBE:'旅人/裁衣线程',WORKSHOP:'造城线程'}
   const constants=Object.entries(workers).map(([k,v])=>k+'='+JSON.stringify(script('v2/'+v+'.js')))
   const program='const IMAGES={},LOOMS=[],WEATHER={},BOOK={},'+constants.join(',')+';\n'+script('ui/launch.js')
   return {media,template:screen(),engine:emit(program,'js'),css:style(transformSync)}

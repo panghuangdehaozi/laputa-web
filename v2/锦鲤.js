@@ -1,5 +1,5 @@
 import {ponds} from './庭院.js'
-import {v,polar,rng,TAU,min} from './造型.js'
+import {v,rng,min} from './造型.js'
 import {colored} from './彩绘.js'
 import * as T from 'three'
 const {cos,sin,max,atan2,PI,sqrt}=Math,tau=PI*2
@@ -62,9 +62,9 @@ for(const [i,[x,z,r]] of ponds.entries()){
      for(let j=0;j<n;j++){
         const s=random(.049,.087)*([1,10,13,22,23].includes(schools.length)?1.121:1.)
         const phase=az+j*(speed>0?.201:.287)/R,seed=random(1.316,8.93)
-        const h=32.075-.0479-random(.003,.031)
+        const h=random(32.055,32.0575)
         let d=j%2?.049:-.068
-        schools.push({x,z,phase,seed,r:R+d,rad:R,speed,h,s,pattern:schools.length%5})
+        schools.push({x,z,limit:r-.71,phase,seed,r:R+d,rad:R,speed,h,s,pattern:schools.length%5})
      }
    }
 }
@@ -75,15 +75,15 @@ for(const [bank,[x,z,rim]] of ponds.entries()){
    let j=0
    for(const angle of [0,.064,.619,1.393,2.185,3.286,3.354,4.373,5.438]){
       const seed=.173+1.925*j+.937*bank
-      const rad=rim-.427-(j===1||j===6?.167:0)
+      const rad=rim-.887-(j===1||j===6?.167:0)
       const phase=(bank?-.986:-1.648)+angle
-      const f={bank,phase,seed,x,z,rad,r:rad,speed:bank?-.143:.153,h:32.038-.004*cos(seed),
+      const f={bank,phase,seed,x,z,limit:rim-.71,rad,r:rad,speed:bank?-.143:.153,h:32.056+.001*cos(seed),
          s:.065+.01*cos(seed*3.),pattern:[2,4,0,1,2,3,4,0,1][j++]}
       foragers.push(f)
       schools.push(f)
    }
 }
-function glide(f,t){
+function glide(f,t,out){
    const {x,z,h,seed,speed,rad,phase}=f
    const beat=.439*t+seed
    const u=t+.341*sin(beat)+.462*cos(.213*t+1.377*seed)
@@ -92,15 +92,17 @@ function glide(f,t){
    const R=rad+.126*cos(turn)+.041*sin(follow)
    const tilt=atan2(-.03654*sin(turn)+.023493*cos(follow),Math.abs(speed))
    const heading=a+(speed<0?-1:1)*(PI/2-tilt)
-   const p=polar(R,a,h+.011*sin(.667*t+seed)+.0024*cos(beat),x,z)
-   return {p,heading}
+   out.p.set(x+R*sin(a),h+.001*sin(.667*t+seed)+.0004*cos(beat),z+R*cos(a))
+   out.heading=heading
+   return out
 }
+const gaze={p:v(),heading:0}
 export function findCarp(bank,t,at,heading,prior){
    let best=0,result=null
    const cx=sin(heading),cz=cos(heading)
    for(const f of foragers){
       if(f.bank!==bank)continue
-      const {p}=glide(f,t)
+      const {p}=glide(f,t,gaze)
       const x=p.x-at.x,z=p.z-at.z
       if(Math.abs(x)>1.187||Math.abs(z)>1.187)continue
       const angle=atan2(cz*x-cx*z,cx*x+cz*z),d=Math.hypot(x,z)
@@ -113,14 +115,15 @@ export function findCarp(bank,t,at,heading,prior){
    }
    return result
 }
-function frame(f,t){
-    if(f.bank!=null)return glide(f,t)
+function frame(f,t,out={p:v(),heading:0}){
+    if(f.bank!=null)return glide(f,t,out)
     const {phase,seed,x,z,h,r,speed,rad}=f
     const time=t+.176*sin(.389*t+seed)+.237*sin(.197*t+seed*2.132)
     const a=phase+time*speed/(rad>2.9?(z>0?3.56:3.01):rad),R=r+.057*sin(2.51*a+seed)+.063*cos(2.6*a-seed*4+.253*t)
-    const p=polar(R,a,h+.01*sin(seed+1.53*a+.21*t),x,z)
+    out.p.set(x+R*sin(a),h+.0012*sin(seed+1.53*a+.21*t),z+R*cos(a))
     const heading=a+(speed<0?-1:1)*PI/2+.114*sin(3.16*a+seed+.29*t)
-    return {p,heading}
+    out.heading=heading
+    return out
 }
 function pattern(t,w,part,seed,k){
     if(part>=2&&part<3)return w<.564?[.002,.002,.007]:w<1.39?[.874,.411,.029]:[.023,.02,.016]
@@ -152,8 +155,10 @@ export function koi(root){
        const t=base.Q[k*2],w=base.Q[k*2+1],part=base.K[k]
        const q=F.fromArray(base.P,3*k)
        q.x+=.124*t*t*sin(6.12*t-3.452*f.seed)+.012*sin(3.452*f.seed+1.91)
+       q.y*=.61
        q.multiplyScalar(f.s).applyAxisAngle(Y,heading).add(p)
-       const N=v().fromArray(base.N,k*3).applyAxisAngle(Y,heading)
+       const N=v().fromArray(base.N,k*3)
+       N.y/=.61;N.normalize().applyAxisAngle(Y,heading)
        B.vert('carp',q,N,pattern(t,w,part,f.seed,f.pattern),[t,f.seed])
     }
     for(let k=0;k<base.I.length;k+=3)B.tri('carp',...base.I.slice(k,k+3))
@@ -171,17 +176,46 @@ export function shoal(root){
        flow[i*2+1]=.124*f.s
     }
     o.geometry.setAttribute('school',new T.BufferAttribute(flow,2))
-    return {o,f,origin}
+    return {o,f,origin,dx:0,dz:0,turn:0}
  })
- const shift=v()
+ const shift=v(),sample={p:v(),heading:0}
+ let last=-Infinity
  return (seconds,waves,visitor)=>{
+    const dt=seconds-last,reset=dt<0||dt>1
+    last=seconds
     let n=0
-    for(const {o,f,origin} of list){
-       const {p,heading}=frame(f,seconds)
+    for(let i=0;i<list.length;i++){
+       const fish=list[i],{o,f,origin}=fish
+       const {p}=frame(f,seconds,sample)
+       let heading=sample.heading
+       if(reset)fish.dx=fish.dz=fish.turn=0
+       let tx=0,tz=0
+       if(visitor&&visitor.y>=32.0349&&visitor.y<=32.075&&
+          (visitor.x-f.x)**2+(visitor.z-f.z)**2<(f.limit+.31)**2){
+          const dx=p.x-visitor.x,dz=p.z-visitor.z,d=Math.hypot(dx,dz)
+          if(d<.55){
+             // Choose a passing side in the fish's local frame, including
+             // a head-on encounter. Steer clear of the submerged stair.
+             const nx=cos(heading),nz=-sin(heading),side=dx*nx+dz*nz
+             const sign=Math.abs(side)<.025?(nx*(p.x-f.x)+nz*(p.z-f.z)>0?-1:1):Math.sign(side)
+             const force=.32*(1-d/.55)**2
+             tx=force*(sign*nx+.32*dx/(.04+d))
+             tz=force*(sign*nz+.32*dz/(.04+d))
+          }
+       }
+       const gain=reset?1:1-Math.exp(-(tx||tz?6:2.1)*dt)
+       fish.dx+=(tx-fish.dx)*gain
+       fish.dz+=(tz-fish.dz)*gain
+       const bend=(tx-fish.dx)*cos(heading)-(tz-fish.dz)*sin(heading)
+       fish.turn+=(Math.atan2(bend,.077)-fish.turn)*gain
+       heading+=fish.turn
+       const x=p.x+fish.dx-f.x,z=p.z+fish.dz-f.z
+       const scale=min(1,f.limit/Math.max(.001,Math.hypot(x,z)))
+       p.x=f.x+scale*x;p.z=f.z+scale*z
        if(waves&&visitor&&f.bank!=null&&n<4&&Math.abs(p.x-visitor.x)<1.96&&Math.abs(p.z-visitor.z)<1.96){
            waves[n++].set(p.x,p.z,sin(heading),cos(heading))
         }
-        o.rotation.y=heading-origin.heading
+       o.rotation.y=heading-origin.heading
        shift.copy(origin.p).applyQuaternion(o.quaternion)
        o.position.copy(p).sub(shift)
     }

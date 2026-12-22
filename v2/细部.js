@@ -81,6 +81,12 @@ export function details(W,scrub){
  // Thin brass bands accent the vertical ribs under the apron.
  for(let j=-15;j<=15;j++){
     let a=j*10*D
+    if(j===-4){
+       box(polar(36.032,a,-.51),.123,.084,10.241,a)
+       box(polar(41.072,a,-.518),.491,.137,.406,a)
+       box(polar(32.9,a,-.53),.49,.128,.415,a)
+       continue
+    }
     if(j%3!==0)box(polar(38.12,a,-.51),.123,.084,14.43,a)
     for(let r of [32.9,42.3])box(polar(r,a,-.53),.49,.128,.415,a)
  }

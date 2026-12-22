@@ -246,6 +246,7 @@ uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
 uniform float dayEnd,sunTime,upperLeaves;
+uniform vec2 wetness;
 uniform vec3 sunDirection;
 uniform mat4 gardenPose;
 uniform sampler2D leafField;
@@ -280,6 +281,11 @@ float castShadow(vec3 p){
 }
 float shelterAt(vec3 p){return .709*(1.-townLight(p));}
 vec3 air(vec3 c,vec3 p){
+   if(wetness.x>.001&&p.y<wetness.y+.098){
+      float hem=p.y+.047*(noise(p.xz*18.+p.y*4.)-.5);
+      float wet=wetness.x*(1.-smoothstep(wetness.y-.046,wetness.y+.069,hem));
+      c=mix(c,c*vec3(.61,.67,.73)+vec3(.005,.013,.021),wet);
+   }
    vec3 world=(gardenPose*vec4(p,1.)).xyz;
    if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){
       float shaft=bowerLight(world,sunDirection,sunTime,leafField);

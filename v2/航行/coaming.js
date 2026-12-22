@@ -103,7 +103,7 @@ export function stepPan(b,s,rivet){
  })
 }
 
-export function drawStep(n,side,board){
+export function drawStep(n,side,board,drop=0){
     const boy=side==='F'
     // First come off the curved chine, then turn to meet the boot.
     // Both ferrules on a step move with the hinge pin. The stays remain
@@ -112,6 +112,7 @@ export function drawStep(n,side,board){
        const key=s+side,tread=n['tread'+key],hinge=n['hinge'+key]
        const recess=(boy?.044:.112)*(1-step(board/.72))
        tread.position.x=hinge.position.x=s*(.659-recess)
+       tread.position.y=hinge.position.y=-.568-drop
        tread.rotation.z=s*(boy?1.197:1.117)*(1-step((board-.149)/.851))
        for(const d of [-.102,.102]){
           const arm=n['jack'+key+d]

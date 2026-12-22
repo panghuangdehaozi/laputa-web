@@ -2,8 +2,8 @@ import {colored} from './彩绘.js'
 import * as T from 'three'
 import {V,tau,Workshop,seeded,iron,cloth,lacquer,glow,moss,copper} from './旧城部件.js'
 const {sin,cos,abs,max,min,floor,sqrt,hypot,PI}=Math
-const old=iron(0xa68163),ochre=iron(0xb5906e),dull=iron(0x87654d),edge=iron(0xd3ae7c)
-const dark=0x463933,groove=0x382d24,shaft=0x635344
+const old=iron(0x9e7756),ochre=iron(0xb79067),dull=iron(0x76533b),edge=iron(0xdcb67b)
+const dark=0x3b302b,groove=0x281f19,shaft=0x51443c
 const enamel=lacquer(0x645549),ruby=glow(0xff6336),gold=iron(0xeec782)
 const sides=[-1,1],r90=PI/2
 const yUp=V(0,1,0),down=V(0,-1,0),clamp=T.MathUtils.clamp
@@ -72,7 +72,7 @@ function chestShell(b){
      b.ring([0,0,.022],.081,.146,.0036,dull,null,30)
    })
    b.ball(.459*s,shoulderY-.016,0,.069,.138,.152,dark,[0,0,-.11*s],20,15)
-   b.ball(.586*s,shoulderY,0,.15,.147,.146,old,null,21,15)
+   b.ball(.586*s,shoulderY,0,.15,.147,.146,old,null,31,21)
    b.ring([.589*s,shoulderY,0],.131,.137,.008,dull,[0,r90,0])
    b.place([.302*s,.629,-.307],[0,s*(PI-.61),.023*s],()=>{
      b.pad(0,0,0,.076,.126,.027,groove,.42)
@@ -167,7 +167,12 @@ function segment(b,y0,y1,x,z,ink,bulge=0){
  let h=y0-y1
  b.shell([[y1,0],[y1,x*.776,z*.767],[y1+.006,x*.926,z*.912],
  [y1+.019,x*.98,z*.974],[y1+h*.46,x,z],[y0-.028,x*.965,z*.962],
- [y0-.01,x*(.916+bulge),z*.926],[y0,x*(.808+bulge),z*.821],[y0,0]],ink,15,.816)
+ [y0-.01,x*(.916+bulge),z*.926],[y0,x*(.808+bulge),z*.821],[y0,0]],ink,24,.832)
+ // Raised lips catch the key light above the dark cuff.
+ b.shell([[y1+.006,x*.916,z*.904],[y1+.009,x*.953,z*.932],
+          [y1+.011,x*.966,z*.951],[y1+.0125,x*.947,z*.931]],dull,24,.832)
+ b.shell([[y0-.013,x*.931,z*.939],[y0-.011,x*.937,z*.947],
+          [y0-.008,x*.923,z*.916],[y0-.006,x*.861,z*.871]],iron(0xc49769),24,.832)
 }
 function knee(b,s){
  b.node('thigh'+s,'root')
@@ -299,14 +304,15 @@ function mossGarden(b){
        b.tube(row,.00234,moss(0x648233),13,4)
        for(let i=2;i<=11;i++){
           let h=i*.084,d=.017+.018*u()*(1.03-h),w=(i%2?.128:-.137),val=u()
-          let old=val>.57?0x7e9833:val<.37?0x589242:0xa2ab3c
-          b.patch(4,4,(s,t)=>{
+          let leaf=val>.57?0x73892e:val<.37?0x547835:0x9ea43c
+          b.patch(8,6,(s,t)=>{
              let k=h+t*d*1.635/len
-             let side=(s-.5)*d*sin(PI*t)
+             let side=(s-.5)*d*Math.pow(sin(PI*t),.761)*(1.122+.131*sin(19*t+s*2.3))
              let q=y-k*len+side
              let base=(a+.048*sin(h*11.87+angle))*sign
-             return chestPoint(base+sign*(w*t*(1.-.414*h)+side*3.24),q,.016+.011*sin(PI*t)+.009*abs(s-.5))
-          },moss(old),false)
+             let ridge=.009+.009*t+.011*sin(PI*t)+.006*(1.-abs(2*s-1))
+             return chestPoint(base+sign*(w*t*(1.-.414*h)+side*3.24),q,ridge)
+          },moss(leaf),false)
        }
     }
  })
@@ -486,9 +492,21 @@ export function sentinel(root){
     nu.fromBufferAttribute(normal,i).transformDirection(m)
     c.setRGB(glaze.getX(i),glaze.getY(i),glaze.getZ(i),T.SRGBColorSpace)
     const k=glaze.getW(i),id=surface(i)
-    const strength=k>=1&&k<3?.712+.087*sin(114*p.y+35*p.z)+.056*cos(103*p.x-136*p.y):1
-    c.multiplyScalar(strength)
-    lookup[i]=B.vert(ids[id],p,nu,c.toArray(),[k,p.y-ground])
+    const height=p.y-ground
+    const ox=p.x-x,oz=p.z-z
+    // Bake broad stains once in the bind pose. Texture coordinates travel
+    // with the rig even when a hand or plate turns toward a visitor.
+    const speck=.074*sin(97*height+42*oz)+.047*cos(89*ox-119*height)
+    const lower=1.-T.MathUtils.smoothstep(height,0,.072)
+    if(k>=1&&k<3){
+       const wear=T.MathUtils.smoothstep(nu.y,.41,.911)
+       c.multiplyScalar(.79+speck+.326*wear-.181*lower)
+       c.g*=1.+.085*lower
+    }
+    const group=k<1?-4:k<3?0:4
+    const uv=k>=6?[8.63+23*(ox+.376*oz),19*(height+.381*oz)]:
+       id?[k,height]:[group+8.6*(ox+.754*oz),8.6*(height+.357*oz)]
+    lookup[i]=B.vert(ids[id],p,nu,c.toArray(),uv)
  }
  const index=g.index.array
  // Record the contiguous index ranges while the source still has its

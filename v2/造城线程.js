@@ -1,4 +1,5 @@
 import {nectar} from './花境.js'
+import {gardenWing} from './植被.js'
 import {pigment} from './材质.js'
 import {construct,grow} from './模型.js'
 import {districtsOf} from './分区.js'
@@ -52,7 +53,13 @@ async function distribute(root,ports){
 onmessage=async({data})=>{
  try{
    if(data.task!=='city'){
-      data.pipe.postMessage(...pack(grow(data.task)))
+      const wing=grow(data.task)
+      const plants=wing.userData
+      data.pipe.postMessage(...pack(wing))
+      if(data.task==='canopy'||data.task==='dwellings'){
+         const {job}=await receive(data.pipe)
+         data.pipe.postMessage(...pack(gardenWing(data.task,job,plants)))
+      }
       const pieces=recover(await receive(data.pipe))
       const parcels=finish(pieces)
       const [result,buffers]=pack(pieces)
@@ -64,13 +71,30 @@ onmessage=async({data})=>{
    }
    const feeders=Object.entries(data.feeders)
    const supply=feeders.map(async([key,port])=>[key,recover(await receive(port))])
-   const generator=construct(supply.length>0,true)
+   // While the quay is being finished the street and tree workers
+   // have free time. Plant the window boxes, climbing flowers and
+   // arboretum there. Their results have a separate turn on each pipe.
+   function startGardens(jobs){
+      const orders=Object.entries(jobs).map(async([key,job])=>{
+         const pipe=data.feeders[key]
+         pipe.postMessage({job})
+         // The first delivery on this channel is the architecture.
+         const i=feeders.findIndex(([name])=>name===key)
+         await supply[i]
+         return [key,recover(await receive(pipe))]
+      })
+      return Promise.all(orders).then(sides=>Object.fromEntries(sides))
+   }
+   const parallel=supply.length>0
+   const generator=construct(parallel,true,parallel?startGardens:null)
    let step=generator.next()
    while(!step.done){
-      if(step.value){
+      if(!step.value)step=generator.next(Object.fromEntries(await Promise.all(supply)))
+      else if(step.value.then)step=generator.next(await step.value)
+      else{
          postMessage({progress:step.value})
          step=generator.next()
-      }else step=generator.next(Object.fromEntries(await Promise.all(supply)))
+      }
    }
    postMessage({progress:[81,'铺设石色']})
    const parcels=supply.length?await distribute(step.value,Object.values(data.feeders)):finish(step.value)
@@ -87,7 +111,10 @@ onmessage=async({data})=>{
        result.walk=chart(data.platform==='dock')
        // A descent may cross the high/low boundary in a single replay
        // tick. Prepare the receiving floor on the worker as well.
-       if(!result.walk.berth)result.walk.dock=chart(true)
+       if(!result.walk.berth){
+          postMessage({progress:[86,'接通下城']})
+          result.walk.dock=chart(true)
+       }
    }
    postMessage(result,buffers)
  }catch(e){postMessage({failure:String(e.message)})}

@@ -1,9 +1,60 @@
 import * as T from 'three'
+import {compass,aircraftScale} from './停机坪.js'
+
+// Keep the full stamped surfaces in the export. Only the display copy
+// gets extra index ranges. Merge subpixel samples on the same rigid part,
+// never across a wing hinge, a piston, glass or a different paint finish.
+function reduceFrame(o){
+ const g=o.geometry,{position,color,joint}=g.attributes
+ const indices=g.index.array,p=position.array,c=color.array,N=g.attributes.normal.array
+ const fwd=new T.Vector3(Math.sin(compass.yaw),0,Math.cos(compass.yaw))
+ const remap=new Uint32Array(position.count)
+ const temp=new indices.constructor(o.userData.limit)
+ function reduce(count,pitch){
+    const points=new Map()
+    remap.fill(0)
+    function vertex(i){
+       if(remap[i])return remap[i]-1
+       const j=3*i
+       const x=p[j]-compass.x,y=p[j+1]-compass.y,z=p[j+2]-compass.z
+       // Closely spaced plates at the intake must stay in front of the
+       // cowling. Even at distance keep the ribs deeper than one cell.
+       const cell=x*fwd.x+z*fwd.z>.144*aircraftScale ? .00053 : pitch
+       const a=Math.round(x/cell),b=Math.round(y/cell),d=Math.round(z/cell)
+       const shade=(c[j]>>5)*16+(c[j+1]>>6)*4+(c[j+2]>>6)
+       // Opposite sides of a tube may fit inside the same cell.
+       // Partition by normal octant to retain a continuous cross section.
+       const sector=(N[j]>0?1:0)+(N[j+1]>0?2:0)+(N[j+2]>0?4:0)
+       const key=((((joint.array[i]*128+shade)*8+sector)*2048+a)*2048+b)*2048+d
+       let v=points.get(key)
+       if(v===undefined){points.set(key,i);v=i}
+       remap[i]=v+1
+       return v
+    }
+    let n=0
+    for(let j=0;j<count;j+=3){
+       const a=vertex(indices[j]),b=vertex(indices[j+1]),c=vertex(indices[j+2])
+       if(a===b||b===c||a===c)continue
+       temp[n++]=a;temp[n++]=b;temp[n++]=c
+    }
+    return temp.slice(0,n)
+ }
+ const mid=reduce(o.userData.limit,.00102),far=reduce(o.userData.far,.00267)
+ const all=new indices.constructor(indices.length+mid.length+far.length)
+ all.set(indices)
+ all.set(mid,indices.length)
+ all.set(far,indices.length+mid.length)
+ o.userData.levels=[indices.length,mid.length,far.length]
+ g.setIndex(new T.BufferAttribute(all,1))
+ g.setDrawRange(0,indices.length)
+}
+
 // GPU boundary only. Geometry, contact tests and file export retain
 // their float positions. Normalise the final normals and use a compact UV
 // format only where it preserves sub-texel precision or encodes leaf veins.
 export function forDisplay(root){
  for(const o of root.children){
+    if(o.userData.source==='flapter'&&!o.userData.levels)reduceFrame(o)
     const g=o.geometry,N=g.attributes.normal,uv=g.attributes.uv
     if(N?.array instanceof Float32Array){
        const a=N.array,out=new Int8Array(a.length)
@@ -70,6 +121,7 @@ export function recover({pieces,name,data}){
     g.boundingBox=new T.Box3(new T.Vector3().fromArray(q.box),new T.Vector3().fromArray(q.box,3))
     if(q.sphere)g.boundingSphere=new T.Sphere(new T.Vector3().fromArray(q.sphere),q.sphere[3])
     const o=new T.Mesh(g)
+    if(q.data.levels)g.setDrawRange(0,q.data.levels[0])
     o.name=q.name;o.userData=q.data
     o.receiveShadow=q.receive;o.castShadow=q.cast;o.renderOrder=q.order
     root.add(o)

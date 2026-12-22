@@ -1,4 +1,5 @@
 import {v,polar,PI,D,TAU,cos,sin,min,max,rng} from './造型.js'
+import {waysideWell,scatterWayside} from './巷井.js'
 import {porch} from './檐下.js'
 import {lots} from './地块.js'
 import {streets} from './阶街.js'
@@ -144,6 +145,7 @@ export function relics(W){
        }
     }
  }
+ waysideWell(W)
  return seeds
 }
 
@@ -263,4 +265,5 @@ export function rewild(S,seeds){
        }
     }
  }
+ scatterWayside(S)
 }

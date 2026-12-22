@@ -48,6 +48,34 @@ test('A blocked optional script cannot abort startup, but missing scene code doe
   assert.equal(node.hidden,false)
   assert.match(node.textContent,/下载失败/)
 })
+test('Load progress counts overlapping requests and build milestones exactly once',async()=>{
+  const share=html.match(/<body [^>]*data-download-share="(\d+)"/)?.[1]
+  assert.ok(share>0&&share<50)
+  const src=html.match(/<script [^>]*defer src="([^"]+)"/)[1]
+  const levels=[],decodes=[]
+  const node={style:{setProperty(){}},classList:{toggle(){},remove(){}},querySelector(){return node},
+    dataset:{downloadShare:share},setAttribute(name,v){if(name==='aria-valuenow')levels.push(v)},decode(){}}
+  const elements={world:{src:'world'},manifest:{textContent:JSON.stringify({one:{url:'1',bytes:4},two:{url:'2',bytes:4}})}}
+  const document={currentScript:{src},body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
+  const window={addEventListener(){}},pending={}
+  const fetch=url=>new Promise(resolve=>{pending[url]=()=>resolve(new Response(new Uint8Array(4)))})
+  runInNewContext(load(src).toString(),{window,document,fetch,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  const {load:request,growth}=window.voyage
+  const finish=request(k=>decodes.push(k))
+  growth(20)
+  growth(10)
+  assert.equal(levels.at(-1),Math.floor((99-share)*.2))
+  pending['2']()
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(levels.at(-1),Math.floor(share/2+(99-share)*.2))
+  growth(100)
+  assert.ok(levels.at(-1)<99)
+  pending['1']()
+  await finish
+  assert.deepEqual(decodes,['two','one'])
+  assert.equal(levels.at(-1),99)
+  assert.ok(levels.every((v,i)=>v<=99&&(!i||levels[i-1]<v)))
+})
 test('The two runners share a preloaded transparent eight-frame strip per character',()=>{
   const sprites=Array.from(html.matchAll(/<span class="(?:sheeta|pazu)"><img src="([^"]+)"/g),m=>m[1])
   assert.equal(sprites.length,2)
@@ -130,6 +158,7 @@ function loadV2(){
   const source=buildSync({
     stdin:{contents:`
       export * as T from 'three'
+      export {compass,rest,padShadow,occupiesPad} from './v2/停机坪.js'
       export {navigation} from './v2/航行/领航.js'
       export {pack,recover,forDisplay} from './v2/装箱.js'
       export {airspace} from './v2/航行/空域.js'
@@ -137,6 +166,8 @@ function loadV2(){
       export {westHoist,liftPoint} from './v2/云梯.js'
       export {survey} from './v2/旅人/踏勘.js'
       export {walker} from './v2/旅人/步法.js'
+      export {startGlide} from './v2/旅人/跃步.js'
+      export {skyStone} from './v2/旅人/苍光.js'
       export {player} from './v2/旅人/players.js'
       export {views} from './v2/机位.js'
       export {porch} from './v2/檐下.js'
@@ -149,7 +180,7 @@ function loadV2(){
   new Function('module','exports','require',source)(mod,mod.exports,require)
   return mod.exports
 }
-const {T,navigation,airspace,walker,player,workshop,westHoist,liftPoint,survey,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
+const {T,compass,rest,padShadow,occupiesPad,navigation,airspace,walker,startGlide,skyStone,player,workshop,westHoist,liftPoint,survey,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
 test('The GPU transfer retains collision positions, wall UVs and the folded-leaf sign',()=>{
   const group=new T.Group()
   const front=new T.Vector3(.311,.517,-.603).normalize()
@@ -248,6 +279,30 @@ test('V2 opens the same two-seat craft and returns to the current eye position',
   controller.panorama();assert.equal(controller.mode,'orbit')
   controller.key({code:'KeyW'},s,1920,1080)
   assert.equal(controller.mode,'free')
+})
+test('Pilot boost widens the chase lens gradually and releases without a jump',()=>{
+  const nav=navigation(airspace(new T.Group()))
+  nav.take(true)
+  const frame=()=>nav.frame(views[9],1920,1080)
+  const base=frame().span
+  nav.key({code:'ShiftLeft'})
+  nav.advance(.1)
+  assert.equal(frame().rush,0)
+  nav.key({code:'KeyW'})
+  for(let i=0;i<60;i++){
+    const prev=frame().rush
+    nav.advance(1/60)
+    const {rush,span}=frame()
+    assert.ok(rush>=prev&&rush-prev<.1&&rush<=1)
+    assert.ok(Math.abs(span/base-1-.1*rush)<1e-6)
+  }
+  assert.ok(frame().rush>.98)
+  nav.up({code:'ShiftLeft'})
+  nav.advance(1/60)
+  assert.ok(frame().rush>.8&&frame().rush<.95)
+  for(let i=0;i<100;i++)nav.advance(1/60)
+  assert.equal(frame().rush,0)
+  assert.equal(frame().span,base)
 })
 test('Flight uses a fixed simulation step, regardless of frame rate',()=>{
   const samples=[30,60,120,144].map(rate=>{
@@ -475,10 +530,12 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
   const cover=source=>source.slice(source.indexOf('<main id="start"'),source.indexOf('<nav id="hud"'))
      .replace(/(?:src="[^"]+"|@@PENDANT@@|<svg[\s\S]*?<\/svg>)/g,'').replace(/\s+/g,' ')
   assert.equal(cover(html),cover(classic))
-  const controls=source=>source.slice(source.indexOf('<nav id="hud"'),source.indexOf('<section id="help"'))
-  assert.equal(controls(html),controls(classic))
-  assert.match(html,/<div hidden inert><div class="hud">/)
-  assert.match(html,/按 <kbd>H<\/kbd>/)
+  assert.doesNotMatch(html,/<div hidden inert><div class="hud">/)
+  for(const id of ['minimap','north','qualityPanel','drs','fpsToggle','weather','stick','jump','dash','progressText','travelTo'])
+     assert.ok(html.includes('id="'+id+'"'),id)
+  assert.equal((html.match(/data-preset=/g)||[]).length,4)
+  assert.doesNotMatch(html,/(?:href|src)="https?:/)
+  assert.match(html,/<kbd>H<\/kbd>/)
   assert.match(html,/<kbd>P<\/kbd>/)
   assert.match(html,/<kbd>空格<\/kbd>/)
   assert.doesNotMatch(html,/00_外观图录\.html/)
@@ -487,4 +544,306 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
   for(let id of ['A','B']){
     assert.deepEqual(gunzipSync(load(manifest['ao'+id].url)),readFileSync(join(root,'v2/旅人/'+id+'.ao')))
   }
+})
+
+test('Quality selection, persistence and sustained DRS hysteresis',()=>{
+  const source=buildSync({entryPoints:[join(root,'v2/画质.js')],bundle:true,write:false,format:'cjs'}).outputFiles[0].text
+  const env={module:{exports:{}},navigator:{hardwareConcurrency:8,deviceMemory:8}}
+  runInNewContext(source,env)
+  const {PRESETS,detectQuality,loadQuality,saveQuality,createDRS}=env.module.exports
+  const gpu=name=>({getExtension:()=>({}),getParameter:()=>name})
+  assert.equal(loadQuality().preset,'medium')
+  assert.equal(saveQuality('low'),false)
+  assert.equal(detectQuality(gpu('ANGLE SwiftShader')),'low')
+  assert.equal(detectQuality(gpu('Intel Iris Xe')),'medium')
+  assert.equal(detectQuality(gpu('NVIDIA GeForce RTX 3080')),'high')
+  env.navigator.deviceMemory=4
+  assert.equal(detectQuality(gpu('NVIDIA RTX')),'low')
+  const storage=new Map()
+  env.localStorage={getItem:key=>storage.get(key),setItem:(key,q)=>storage.set(key,q)}
+  for(const preset of ['low','medium','high','ultra']){
+     assert.ok(saveQuality(preset))
+     const q=loadQuality()
+     assert.equal(q.preset,preset)
+     assert.equal(q.drs,PRESETS[preset].defaultDrs)
+  }
+  saveQuality({preset:'medium',drs:false})
+  assert.equal(loadQuality().drs,false)
+  storage.set('laputa_v2_quality_v1','invalid')
+  assert.equal(loadQuality().preset,'low')
+  const drs=createDRS()
+  for(let i=0;i<59;i++)drs.update(25)
+  assert.equal(drs.scale,1)
+  assert.equal(drs.update(25),.94)
+  assert.equal(drs.fps,40)
+  for(let i=0;i<600;i++)drs.update(25)
+  assert.equal(drs.scale,.7)
+  for(let i=0;i<300;i++)drs.update(10)
+  assert.equal(drs.scale,.7)
+  for(let i=0;i<3000;i++)drs.update(10)
+  assert.equal(drs.scale,1)
+  drs.update(25,false)
+  assert.equal(drs.scale,1)
+})
+
+test('The apron pose, contact shadows and return agree at 30, 60 and 120 Hz',()=>{
+  const snaps=[]
+  for(const hz of [30,60,120]){
+    const nav=navigation(airspace(new T.Group())),shadow=new T.Vector4(),dt=1/hz
+    const f=nav.plane,{x,y,z,yaw}=compass
+    nav.take(false,true)
+    assert.ok(f.homebound&&!f.parked&&occupiesPad(f))
+    assert.deepEqual(f.at.toArray(),[x,y,z])
+    assert.deepEqual(f.fold,rest.fold)
+    const atRest=new T.Vector4()
+    padShadow(atRest,true)
+    padShadow(shadow,false,f)
+    assert.ok(shadow.sub(atRest).length()<1e-6)
+    for(let j=0;j<hz*1.5;j++)nav.advance(dt)
+    padShadow(shadow,false,f)
+    assert.ok(shadow.w>.155&&!occupiesPad(f))
+    snaps.push(f.at.clone())
+    nav.releaseToCruise()
+    for(let j=0;j<hz*3&&!f.parked;j++)nav.cruiseOnly(dt)
+    assert.ok(f.parked&&occupiesPad(f))
+    assert.ok(f.at.distanceTo(new T.Vector3(x,y,z))<1e-6)
+    padShadow(shadow,false,f)
+    assert.ok(shadow.sub(new T.Vector4(x,z,yaw,0)).length()<1e-6)
+    assert.ok(Math.cos(f.phase-rest.phase)>.99999)
+    f.fold.forEach((k,i)=>assert.ok(Math.abs(k-rest.fold[i])<.00001))
+  }
+  for(const p of snaps)assert.ok(p.distanceTo(snaps[0])<.0001)
+})
+test('A steering press eases out of the takeoff arc without delaying the rudder',()=>{
+  const air=airspace(new T.Group())
+  for(const rate of [30,60,120])for(const [delay,board,boy] of [[.9,false,false],[.4,true,true],[2.43,true,false],[2.73,true,true]]){
+    const nav=navigation(air)
+    nav.take(false,board,null,board?{boy}:null)
+    let a=nav.status().viewA,b=nav.status().viewB,x=0,y=0
+    for(let i=0;i<rate*4;i++){
+       if(i===Math.floor(delay*rate))nav.key({code:'KeyW'})
+       if(i===Math.floor((delay+.17)*rate))nav.reset()
+       nav.advance(1/rate)
+       const {viewA,viewB}=nav.status(),vx=(viewA-a)*rate,vy=(viewB-b)*rate
+       assert.ok(Math.hypot(vx-x,vy-y)*rate<13,'Camera velocity jumped during handoff')
+       a=viewA;b=viewB;x=vx;y=vy
+    }
+    const result=nav.status()
+    assert.ok(Math.abs(a-result.yaw)<.001)
+    const touch=navigation(air)
+    touch.take()
+    touch.advance(1/rate,{z:1})
+    assert.equal(touch.status().looking,false,'Touch control should start the same recovery')
+    const yaw=touch.status().yaw
+    touch.turn(60,0)
+    assert.ok(touch.status().yaw<yaw-.13,'Manual turn was delayed')
+  }
+})
+
+test('Collecting a shard sends one ripple and lights each chest without taking off',async()=>{
+  const {journal}=await import('../v2/旅人/见闻.js')
+  for(const boy of [false,true]){
+     const book=journal(null),actor=rig(boy)
+     const y=32.042,nav={...ground,land:()=>y,probe:()=>y}
+     const w=walker(nav,actor,new T.Vector3(20.2,y,-13.828),Math.PI)
+     assert.equal(book.touch(w,.11),undefined)
+     assert.equal(book.touch(w,.22,true).id,'star')
+     assert.equal(book.touch(w,.22,true),undefined)
+     assert.equal(w.waterEvents.length,1)
+     const hit=w.waterEvents.shift()
+     assert.ok(hit.y>y&&hit.y<y+.08&&hit.x===20.2&&hit.z===-14)
+     const lamp=actor.uniforms.rising.value
+     let peak=0
+     for(let i=0;i<240;i++){
+        w.step({amount:0,heading:Math.PI},1/120)
+        w.pose()
+        peak=Math.max(peak,lamp.w)
+        assert.ok(!w.leap&&w.at.y===y&&w.stone===0)
+     }
+     assert.ok(peak>.54&&peak<.77&&lamp.w===0)
+     assert.deepEqual([...book.lit],['star'])
+  }
+})
+
+test('The launch camera inherits the approach and yields to manual steering',()=>{
+  const air=airspace(new T.Group()),camera=new T.PerspectiveCamera()
+  const {x,y,z,yaw}=compass
+  for(const offset of [0,-1.4,1.4,Math.PI,-2.5,2.7]){
+    const nav=navigation(air),angle=yaw+Math.PI+offset
+    camera.position.set(x+.66*Math.sin(angle),y+.132,z+.66*Math.cos(angle))
+    nav.take(false,true,camera)
+    let az=nav.status().viewA
+    assert.ok(Math.cos(az-angle)>.999999)
+    for(let i=0;i<147;i++){
+       if(i===22&&offset<0)nav.key({code:'KeyW'})
+       nav.advance(1/60)
+       const {viewA,bearing}=nav.status()
+       assert.ok(Math.abs(viewA-az)<2.76/60,'Sudden swing on takeoff')
+       assert.ok(Math.cos(bearing-yaw-Math.PI)>.99999,'View steered the nose')
+       az=viewA
+    }
+    assert.ok(Math.abs(az-nav.status().yaw)<.724)
+  }
+})
+test('Taking the yoke during a return keeps the airborne plane and its way home',()=>{
+  const air=airspace(new T.Group())
+  for(const delay of [0,6,20,33,41,55,98]){
+    const nav=navigation(air),dt=1/60
+    nav.take(false,true)
+    for(let j=0;j<100;j++)nav.advance(dt)
+    nav.releaseToCruise()
+    for(let j=0;j<delay;j++)nav.cruiseOnly(dt)
+    const pos=nav.plane.at.clone(),rotation=nav.plane.rotation.clone()
+    nav.take(false,true)
+    assert.ok(nav.plane.at.distanceTo(pos)<1e-6)
+    assert.ok(nav.plane.rotation.angleTo(rotation)<1e-6)
+    assert.ok(!nav.status().retracing&&!nav.plane.parked)
+    for(let j=0;j<112;j++)nav.advance(dt)
+    assert.ok(nav.plane.at.y-compass.y>.107)
+    nav.releaseToCruise()
+    for(let j=0;j<180;j++)nav.cruiseOnly(dt)
+    assert.ok(nav.plane.parked)
+  }
+})
+test('Air exit preserves nose direction, component ratios and both ankles',()=>{
+  const nav=navigation(airspace(new T.Group()))
+  nav.take(true)
+  const status=nav.status()
+  assert.equal(status.vel.length,3)
+  assert.ok(Math.abs(Math.hypot(...status.vel)-status.speed)<1e-8)
+  for(const boy of [true,false]){
+    const w=walker({...ground,probe:()=>-Infinity,land:()=>-Infinity},rig(boy),new T.Vector3(12,40,8),status.bearing+Math.PI)
+    startGlide(w,{vx:.3,vy:.1,vz:-.4})
+    const j=w.leap
+    assert.deepEqual([j.speedX,j.velocity,j.speedZ,j.launch],[3,.4,-4,40.5])
+    assert.deepEqual([j.stage,j.sailing,j.open,j.glide,w.stone],['air',true,.42,.85,1])
+    assert.ok(j.base.equals(w.at)&&j.source.length===2&&j.ankles.every(a=>Object.values(a).every(Number.isFinite)))
+    assert.ok(w.actor.nodes.every(n=>n.matrixWorld.elements.every(Number.isFinite)))
+  }
+})
+test('Ankle-deep steps trigger in 4 cm of water and keep the last 16 ripples',()=>{
+  const y=32.071,nav={...ground,land:()=>y,probe:()=>y}
+  const w=walker(nav,rig(false),new T.Vector3(20.2,y,-14),0)
+  assert.ok(w.inWater>.08&&w.inWater<.15)
+  for(let i=0;i<120&&!w.touch;i++)w.step({amount:1,heading:0},1/120)
+  assert.equal(w.impact.kind,'water')
+  const q=w.waterEvents
+  for(let i=0;i<20;i++)q.push({x:i,z:0},32.075,.2,0)
+  assert.equal(q.length,16)
+  for(let i=4;i<20;i++)assert.equal(q.shift().x,i)
+  assert.equal(q.length,0)
+})
+test('Glide light follows the jewel through a turn, a dive, touchdown and teleport',()=>{
+  const scene=new T.Scene(),shine=skyStone(scene),jewel=new T.Vector3(3,4,2)
+  const trail=scene.getObjectByName('飞行石流光'),ring=scene.getObjectByName('滑翔落点')
+  const g=trail.geometry,attr=g.attributes,pt=i=>new T.Vector3().fromBufferAttribute(attr.position,i)
+  const w={at:jewel,clock:0,heading:0,leap:{stage:'air',sailing:true},
+    actor:{uniforms:{rising:{value:{w:1}}}},nav:{probe:()=>2}}
+  const frame=(x,y,z,bank=0,boost=false)=>{
+     w.clock+=1/60
+     jewel.x+=x/600;jewel.y+=y/600;jewel.z+=z/600
+     shine(w,jewel,1/60,x,y,z,bank,boost)
+     for(const a of Object.values(attr))assert.ok(a.array.every(Number.isFinite))
+     assert.ok(Math.abs(pt(0).y-jewel.y+.032)<1e-5&&Math.abs(pt(56).y-jewel.y+.032)<1e-5)
+     assert.ok(Math.abs(pt(0).distanceTo(pt(56))-.056)<1e-5,'Wake starts on opposite sides of the waist')
+     assert.ok(pt(112).distanceTo(jewel)<1e-5,'Only the star sits on the pendant')
+     for(let i=0;i<112;i+=2)assert.ok(pt(i).y<jewel.y+.006&&pt(i).y>=jewel.y-.1)
+  }
+  shine.setQuality(.35)
+  assert.equal(g.drawRange.count,6*(54+4+13))
+  frame(0,-2,0)
+  assert.equal(trail.material.uniforms.pulse.value,0)
+  for(let i=1;i<30;i++)frame(0,-2,0)
+  assert.equal(trail.material.uniforms.pulse.value,1)
+  assert.ok(ring.visible&&Math.abs(ring.position.y-2.004)<1e-8)
+  assert.ok(pt(24).y<jewel.y-.07&&pt(48).y>pt(24).y&&pt(24).distanceTo(pt(80))>.16)
+  for(let i=112;i<128;i++)assert.ok(pt(i).distanceTo(jewel)<1e-5,'All light layers follow the actual gem')
+  assert.ok(attr.style.getY(22)<.02&&attr.style.getY(112)>.4,'Hover must read from the pendant')
+  assert.ok(trail.material.depthTest&&!trail.material.depthWrite,'Stone must respect the torso silhouette')
+  const hover=pt(24).sub(jewel)
+  for(let i=0;i<20;i++)frame(0,-2,0)
+  assert.ok(hover.distanceTo(pt(24).sub(jewel))>.05,'Hover should circulate under the waist')
+  shine.setQuality(1)
+  for(let i=0;i<30;i++)frame(0,-2,6)
+  assert.ok(pt(48).z<jewel.z-.2)
+  for(let i=0;i<14;i++)frame(6,-2,0,.8)
+  const tail=pt(50).sub(jewel),middle=pt(22).sub(jewel)
+  assert.ok(Math.abs(tail.x*middle.z-tail.z*middle.x)>.01,'Turn should retain the earlier heading')
+  assert.ok(attr.style.getX(22)>attr.style.getX(78)&&attr.style.getY(22)>attr.style.getY(78))
+  assert.ok(pt(22).y<pt(78).y,'Outside wing banks down')
+  for(let i=0;i<30;i++)frame(8,-8,0,0,true)
+  assert.ok(pt(48).x<jewel.x-.39&&pt(48).y<jewel.y-.032)
+  for(let i=0;i<112;i+=2)assert.ok(pt(i).y>=jewel.y-.06001,'Dive stays in the waist band')
+  const stamp=Array.from(attr.position.array)
+  shine(w,jewel,1/60,8,-8,0,0,true)
+  assert.deepEqual(Array.from(attr.position.array),stamp,'Rerendering a frame must not advance particles')
+  w.boy=true
+  w.actor={uniforms:{rising:{value:{w:1}}}}
+  const loose=scene.getObjectByName('浮空飞行石')
+  assert(!loose.visible)
+  frame(0,-1,0)
+  assert.ok(loose.visible&&loose.position.equals(jewel),'Pilot gem must move with its source')
+  const gain=ring.material.uniforms.gain.value
+  w.leap={stage:'land'}
+  w.actor.uniforms.rising.value.w=.5
+  shine(w,jewel,0)
+  assert.ok(ring.visible&&Math.abs(ring.material.uniforms.gain.value-.5*gain)<1e-7,
+    'The light reflected off the floor must fade with the pendant on touchdown')
+  w.actor.uniforms.rising.value.w=1
+  jewel.x+=10;w.nav.probe=()=>-Infinity
+  frame(0,-1,0)
+  assert.ok(!ring.visible)
+  for(let i=0;i<attr.position.count;i++)assert.ok(pt(i).distanceTo(jewel)<.2)
+  w.actor.uniforms.rising.value.w=0;w.leap=null
+  shine(w,jewel,1/60)
+  assert.ok(!trail.visible&&!ring.visible&&!loose.visible)
+  assert.doesNotThrow(()=>shine(null))
+})
+
+test('Exploration only records nearby discoveries and tolerates unavailable storage',async()=>{
+  const {journal,landmarks,crystals}=await import('../v2/旅人/见闻.js')
+  assert.equal(landmarks.length,20)
+  assert.equal(landmarks.filter(p=>p.fastTravel).length,8)
+  assert.equal(crystals.length,10)
+  const saved=new Map()
+  const store={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)}
+  const hangar=landmarks.find(p=>p.id==='hangar')
+  const approach={...compass,x:compass.x+hangar.radius+.001}
+  const visit=journal(null)
+  assert.equal(visit.discover(approach),undefined)
+  approach.x-=.002
+  assert.equal(visit.discover(approach),hangar)
+  const silent=journal(store)
+  for(const p of crystals)assert.equal(silent.resonate(p,.22,true),p)
+  assert.equal(silent.claimMilestone(),undefined)
+  assert.equal(journal(store).claimMilestone(),undefined)
+  assert.equal(journal(store).lit.size,crystals.length)
+  saved.clear()
+  const book=journal(store)
+  assert.equal(book.discover({...landmarks[0],y:60}),undefined)
+  for(const p of landmarks)assert.equal(book.discover(p),p)
+  assert.equal(book.discover(landmarks[0]),undefined)
+  for(const p of crystals){
+    const hand={...p,x:p.x+.18}
+    assert.equal(book.resonate(hand,.11),undefined)
+    assert.equal(book.resonate(hand),p)
+    assert.equal(book.resonate(p),undefined)
+  }
+  assert.equal(book.claimMilestone().milestone,'views')
+  const again=journal(store)
+  assert.equal(again.claimMilestone().milestone,'stones')
+  assert.equal(again.claimMilestone(),undefined)
+  assert.equal(journal(store).claimMilestone(),undefined)
+  assert.equal(journal(store).seen.size,20)
+  assert.equal(journal(store).lit.size,10)
+  saved.set('laputa_v2_journal_v1',JSON.stringify({seen:['meadow'],lit:crystals.map(p=>p.id)}))
+  const legacy=journal(store)
+  assert.ok(legacy.seen.has('meadow')&&!legacy.milestones.size)
+  assert.equal(legacy.claimMilestone().milestone,'stones')
+  assert.equal(journal(store).claimMilestone(),undefined)
+  saved.set('laputa_v2_journal_v1','{')
+  assert.equal(journal(store).seen.size,0)
+  const blocked=journal({getItem(){throw Error()},setItem(){throw Error()}})
+  assert.equal(blocked.discover(landmarks[0]),landmarks[0])
+  assert.equal(blocked.resonate(crystals[0]),crystals[0])
 })

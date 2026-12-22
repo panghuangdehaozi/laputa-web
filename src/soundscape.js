@@ -128,9 +128,14 @@ function room(ctx,out,splashes){
  }
 
 
+ // Two soles meet the metal tread, followed by the cockpit latch.
+ // Use the physical contact clock. A faster takeoff must not leave
+ // a delayed footstep playing over the first flap.
+ const boardingCues=[[4.338,.93,187],[3.565,.68,218],[1.657,.43,472]]
+ let tread=null
  const keep=[]
  let nextTime=0,call=.7,drip=.549,flap=-1,previousMode=null,last=null,distance=0,previousSpeed=0
- function paint({dt,t,mode,cam,craft,keepers,basins,falls}){
+ function paint({dt,t,mode,cam,craft,keepers,basins,falls,boarding}){
     if(ctx.state!=='running')return
     const now=ctx.currentTime,p=cam.position
     let {x,y,z}=p
@@ -139,6 +144,18 @@ function room(ctx,out,splashes){
     if(!last)last=p.clone()
     distance+=min(length,11.)
     previousMode=mode;last.copy(p)
+    if(boarding&&tread&&boarding.boy===tread.boy){
+       const range=p.distanceTo(craft.root.position)
+       for(const [at,weight,hz] of boardingCues){
+          if(tread.phase<=at||boarding.phase>at)continue
+          const pan=boarding.boy?.132:-.232,k=weight*fade(max(0,range-6),7)
+          puff(now+.002,pan,.182*k,487,.63,.004,.146,'lowpass')
+          pitch(now+.005,pan,.031*k,hz,hz*.87,.003,.159)
+          puff(now+.017,pan,.056*k,2473,1.27,.003,.077)
+          pitch(now+.022,pan,.009*k,hz*4.73,hz*4.69,.002,.202)
+       }
+    }
+    tread=boarding
     if(now<nextTime)return
     let interval=max(.011,now-nextTime+.028)
     let speed=min(78,distance/interval)
@@ -205,7 +222,7 @@ function room(ctx,out,splashes){
        call=now+rng(4.5,11.3)
 
     }
-    const engine=flight?fade(max(0,range-10),16)*(.709+.291*limit(flight.speed/26))*(flight.seat?.742:1):0
+    const engine=flight&&!boarding?fade(max(0,range-10),16)*(.709+.291*limit(flight.speed/26))*(flight.seat?.742:1):0
     if(engine>.0002){
        const ratio=.77+.33*limit(flight.speed/32.)+.037*sin(flight.phase)
        move(piston.hz,71*ratio,.077);move(hum.hz,142.61*ratio,.052);move(reed.hz,212.84*ratio,.073)
@@ -260,7 +277,7 @@ export async function soundtrack(bytes){
 export function orchestra(track){
  const water=splashes()
  const control=document.getElementById('audio')
- let ctx,engine,mix,playing=true
+ let ctx,engine,mix,music,ambience,duck,playing=true
  function reflect(){
     control.setAttribute('aria-pressed',String(playing))
     control.setAttribute('aria-label',playing?'静音':'开启声音')
@@ -278,7 +295,7 @@ export function orchestra(track){
        mix=ctx.createGain()
        mix.gain.value=0
        mix.connect(limiter).connect(ctx.destination)
-       const music=ctx.createGain()
+       music=ctx.createGain()
        music.gain.value=.44
        music.connect(mix)
        const player=ctx.createBufferSource()
@@ -287,7 +304,9 @@ export function orchestra(track){
        player.connect(music)
        player.start()
        mix.gain.setTargetAtTime(.81,ctx.currentTime,.038)
-       engine=room(ctx,mix,water)
+       duck=ctx.createGain();duck.connect(mix)
+       ambience=ctx.createGain();ambience.connect(duck)
+       engine=room(ctx,ambience,water)
     }catch(error){
        console.warn(error)
        playing=false
@@ -308,5 +327,9 @@ export function orchestra(track){
    else if(playing)ctx.resume().catch(()=>{playing=false;reflect()})
  })
  document.addEventListener('voyage-end',()=>ctx?.close(),{once:true})
- return {start,toggle,tick(data){if(playing)engine?.paint(data)}}
+ return {start,toggle,get playing(){return playing},
+    setMusic(on){music?.gain.setTargetAtTime(on?.44:0,ctx.currentTime,.06)},
+    setAmbience(on){ambience?.gain.setTargetAtTime(on?1:0,ctx.currentTime,.06)},
+    setAmbienceScale(v){duck?.gain.setTargetAtTime(Math.max(0,Math.min(1,v)),ctx.currentTime,.18)},
+    tick(data){if(playing)engine?.paint(data)}}
 }

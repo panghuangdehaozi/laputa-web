@@ -45,7 +45,7 @@ async function build() {
   const legacy=process.argv.includes('--classic')
   const {media,template,engine,css}=legacy?classic():await require('./pages.cjs')(emit)
   const slots = {
-    COVER: emit(fs.readFileSync('media/cover.webp'), 'webp'),
+    COVER: emit(fs.readFileSync(legacy?'media/cover.webp':'media/laputa-cover.webp'), 'webp'),
     BOOT: bundle('ui/boot.js'),
     ENGINE: engine,
     CSS: css,

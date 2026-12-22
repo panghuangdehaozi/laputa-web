@@ -5,17 +5,18 @@ import {polar,TAU,rng} from './造型.js'
 // the projected sun flecks on the masonry in 绘制.js. A beam can only add
 // light in front of the actual visible surface at the current pixel.
 export const groveLight=`
+uniform int uGroveSteps;
 uniform vec3 groveEye,groveSun;
 uniform vec2 groveCone;
 uniform mat4 groveWorld,groveShadow;
 uniform sampler2D groveDepth;
 uniform float groveTime,groveGain;
-vec3 throughLeaves(vec3 col,vec2 ndc,float z,float jitter){
-  if(groveGain<.001)return col;
+vec3 throughLeaves(vec2 ndc,float z,float jitter){
+  if(uGroveSteps==0||groveGain<.001)return vec3(0.);
   vec3 ray=mat3(groveWorld)*vec3(ndc*groveCone,-1.);
   float distanceToView=length(ray);
   float t=min(z*distanceToView,31.);
-  if(t<.18)return col;
+  if(t<.18)return vec3(0.);
   vec3 dir=ray/distanceToView;
   vec2 slope=groveSun.xz/max(.35,groveSun.y);
   vec2 origin=groveEye.xz-(groveEye.y-48.2)*slope;
@@ -24,11 +25,9 @@ vec3 throughLeaves(vec3 col,vec2 ndc,float z,float jitter){
   vec3 delta=mat3(groveShadow)*dir;
   float rays=0.,cool=0.;
   float facing=pow(.5+.5*clamp(dot(dir,groveSun),-1.,1.),3.3);
-  float samples=quick>.5?10.:DEPTH_STEPS.;
-  float ds=t/samples;
+  float ds=t/float(uGroveSteps);
   float first=.53+.81*jitter;
-  for(int j=0;j<DEPTH_STEPS;j++){
-     if(float(j)>=samples)break;
+  for(int j=0;j<uGroveSteps;j++){
      float along=(float(j)+first)*ds;
      vec3 q=groveEye+dir*along;
      float mask=smoothstep(31.42,33.089,q.y)*(1.-smoothstep(45.17,53.,q.y));
@@ -55,10 +54,7 @@ vec3 throughLeaves(vec3 col,vec2 ndc,float z,float jitter){
   }
   float strength=1.-exp(-ds*rays*groveGain*(.037+.109*facing));
   float mist=1.-exp(-ds*cool*.0041*groveGain);
-  vec3 bounce=mix(vec3(.304,.65,.758),vec3(.658,.794,.689),facing);
-  col=mix(col,bounce,mist);
-  vec3 gold=mix(vec3(1.127,1.035,.761),vec3(1.143,.717,.359),current.x);
-  return col+(gold-col*.79)*min(.313,strength)*(1.-smoothstep(.63,.973,col.g)*.814);
+  return vec3(strength,mist,facing);
 }
 `.replaceAll('texture2DLodEXT','textureLod')
 
@@ -102,5 +98,6 @@ export function seeds(scene,env){
  }`})
  const points=new T.Points(g,m)
  points.name='树隙浮尘';points.renderOrder=8;scene.add(points)
+ points.setQuality=scale=>g.setDrawRange(0,Math.round(4793*scale))
  return points
 }

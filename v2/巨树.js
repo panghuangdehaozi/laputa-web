@@ -190,22 +190,22 @@ export function oldTree(W){
  // over the roofs, and end below the skirt with a few bare tips.
  const outer=rng(99482)
  for(const [yaw,d,height,drift,span,droop] of [
-    [-107,23.75,44.31,.193,2.237,.894],
+    [-107,23.75,43.94,.193,2.526,1.823],
     [-74,23.434,45.61,-.193,3.28,1.163],
-    [-51,19.77,45.172,.203,2.248,1.906],
-    [-5,17.369,46.962,-.329,2.25,1.764],
-    [24,18.334,47.986,.26,1.927,1.293],
+    [-51,19.77,47.053,.203,2.248,1.449],
+    [-5,17.369,45.329,-.329,2.25,1.946],
+    [24,18.334,49.434,.26,1.927,1.102],
     [64,22.544,45.913,.149,1.863,.818],
-    [91,23.308,45.581,-.147,2.43,1.093],
-    [136,17.719,45.338,.153,2.12,.763],
-    [171,16.418,46.479,-.17,1.981,.897],
+    [91,23.308,47.452,-.147,2.43,1.023],
+    [136,17.719,43.293,.153,3.14,1.482],
+    [171,16.418,44.797,-.17,2.61,1.238],
     // The fore and aft leaders reach past the lower roofline. A shorter
     // branch steps into the light just below the main bank.
     [16,21.192,48.039,.105,3.587,1.14],
     [-26,20.684,50.649,-.331,2.496,.921],
     [-176,21.644,49.632,.316,3.458,1.561],
-    [154,20.583,47.112,-.09,2.399,1.02],
-    [-152,21.874,46.844,.177,2.013,1.84]]){
+    [154,21.63,45.217,-.09,2.904,1.716],
+    [-152,21.874,48.621,.177,2.013,1.19]]){
     const angle=yaw*D
     const at=(u,turn,h)=>polar(d*u,angle+turn,h,-2.65,-5.3)
     const stem=at(.267,drift*.7,45.),knuckle=at(.543,-drift*.68,44.296)
@@ -237,18 +237,20 @@ export function oldTree(W){
  // Shallow forks extend into daylight below the dense banks. A few carry
  // mostly bare wood up to the last bend. Each tip supports its own sprays,
  // leaving a slit of sky between the low shelf and the taller mass.
+ const crooks=new Map()
  for(const [bearing,radius,height,amount,lean] of [
-   [-122,24.09,44.45,1.57,.122],[-95,28.31,44.75,2.109,-.11],
-   [-63,24.25,44.22,1.493,.16],[-35,22.84,44.062,1.31,-.182],
-   [3,21.52,44.37,1.392,-.227],[37,23.354,45.171,1.751,.179],
-   [72,27.65,44.481,1.433,-.238],[100,27.18,45.002,1.146,.173],
-   [127,23.58,43.867,1.896,-.112],[158,22.16,44.176,1.708,.107],
-   [192,20.62,45.22,1.158,.162]]){
+   [-122,24.09,45.92,1.57,.122],[-95,28.5,42.16,2.354,-.11],
+   [-63,25.27,46.856,1.493,.16],[-35,22.84,44.412,1.31,-.182],
+   [3,21.33,46.861,1.392,-.227],[37,23.354,45.711,1.751,.179],
+   [72,27.65,44.481,1.433,-.238],[100,27.01,47.781,1.29,.173],
+   [127,23.58,44.695,1.442,-.112],[158,22.728,42.185,2.42,.107],
+   [192,22.724,46.684,1.45,.162]]){
     const a=bearing*D
     const at=(t,y,q)=>polar(t*radius,a+q,y,-2.65,-5.3)
     const c=at(.26,44.21,lean*1.5),h=at(.531,43.916,lean)
     const j=at(.698,height+.713,-.031),m=at(.816,height+.104,-lean*.38)
     const v0=at(.911,height-.139,-.031),end=at(1,height+.37,.026)
+    crooks.set(bearing,[j,m,v0])
     sweep([c,h,j,m,v0,end],[.739,.464,.256,.17,.108,.032],10,24,.147)
     for(const f of [-1,0,1]){
        const size=amount*(f?outer(.561,.873):1)
@@ -265,6 +267,38 @@ export function oldTree(W){
           sweep([start,joint,out],[.063,.041,.011],6,9,.118)
           fans.push([out,w*.71,turn,true])
        }
+    }
+ }
+ // Split under the oldest shoulders. A limb starts on the exposed
+ // elbow before reaching around the white domes. The ends over the
+ // garden turn down more deeply than those facing the wind.
+ const hanging=rng(74821)
+ for(const [bearing,reach,arc,level,width] of [
+    [-35,22.64,-7.7,42.019,2.68],
+    [-35,20.31,12.39,43.608,2.376],
+    [3,21.253,-8.33,42.717,2.63],
+    [37,22.57,-8.69,41.964,2.506],
+    [72,24.375,-2.67,44.104,2.424],
+    [127,23.32,9.893,42.579,2.63],
+    [192,20.144,-6.52,43.068,2.791],
+    [-122,22.359,-11.35,42.49,2.506]
+ ]){
+    const [split,elbow,spur]=crooks.get(bearing)
+    const a=D*(bearing+arc)
+    const tip=polar(reach,a,level,-2.65,-5.3)
+    const offset=Math.sign(arc)
+    const shoulder=elbow.clone().lerp(spur,.62).add(polar(.736*offset,a+1.54,-.442))
+    const curve=shoulder.clone().lerp(tip,.59).add(polar(.529*offset,a+1.845,.291))
+    sweep([split,elbow,shoulder,curve,tip],[.184,.165,.143,.106,.052],8,18,.139)
+    fans.push([curve,width*.91,a,false],[tip,width,a,false])
+    for(let j=0;j<5;j++){
+       const start=j<2?curve:tip,turn=a+offset*(j*1.916-.576)
+       const L=hanging(.541,1.026)*width
+       const bud=start.clone().add(polar(L,turn,hanging(-.546,.292)*width))
+       const bend=start.clone().lerp(bud,.561).add(polar(.189*L,turn+1.63,.186*L))
+       const stem=j<2?shoulder:curve
+       sweep([stem,start,bend,bud],[.067,.056,.033,.011],6,11,.119)
+       fans.push([bud,hanging(.369,.746)*width,turn,true])
     }
  }
  group('crown','树冠')

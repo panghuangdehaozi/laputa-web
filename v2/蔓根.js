@@ -41,12 +41,32 @@ export function tendrils(W){
    [.275,[14.774,-7.679],[14.591,-8.33],[15.596,-10.26],[16.58,-12.047],[17.33,-12.618],[17.368,-14.198],[18.28,-15.491]],
    [.29,[12.884,-14.179],[14.411,-14.31],[14.486,-15.524],[13.551,-16.594],[13.793,-17.551],[14.668,-17.867],[15.416,-19.02]],
    [.186,[9.811,-15.363],[9.831,-16.751],[10.118,-17.927],[9.933,-19.831],[10.684,-21.578],[10.442,-22.881],[9.698,-24.027]],
+   // Spread out from the concealed back of the sanctuary. The broad
+   // sections curl across the meadow and reappear beyond the stone walk.
+   [.53,[1.627,-22.141],[2.041,-23.522],[3.128,-24.313],[4.731,-24.103],[6.577,-24.885],[7.614,-24.642],[8.517,-23.378],[9.741,-23.201],[10.764,-23.577]],
+   [.306,[3.798,-24.227],[5.167,-23.684],[6.012,-22.793],[7.926,-22.364],[8.422,-21.744],[8.376,-20.322]],
+   [.312,[6.579,-24.852],[7.544,-25.106],[8.271,-25.907],[9.71,-25.868],[10.05,-25.172],[11.285,-24.269]],
+   [.412,[.723,-22.201],[-.342,-22.32],[-1.258,-23.421],[-2.079,-24.209],[-3.732,-24.06],[-4.771,-24.953],[-4.367,-25.879]],
+   [.424,[-2.107,-31.917],[-1.558,-31.446],[-2.656,-30.486],[-4.418,-30.817],[-5.916,-30.392],[-6.61,-29.427],[-7.534,-29.328],[-9.701,-30.291]],
+   [.374,[-16.056,-17.739],[-16.772,-19.174],[-16.71,-20.531],[-15.942,-21.384],[-15.982,-22.517],[-14.706,-22.285],[-13.553,-22.823]],
+   [.226,[-6.412,-21.78],[-7.608,-22.312],[-7.241,-23.014],[-6.557,-23.598],[-6.872,-24.203],[-7.826,-24.871]],
+   // On the north return the broad ends meet at a saddle under a stand
+   // of laurel. Vary the route from one wall root to the next. The stone
+   // walk still has a clear strip above the parts buried in the soil.
+   [.385,[5.992,-31.11],[5.372,-30.823],[4.895,-30.257],[3.834,-30.449],[3.434,-31.12],[2.569,-31.323],[1.148,-30.731],[-.313,-30.865],[-1.791,-31.471]],
+   [.247,[-1.617,-31.544],[-1.125,-30.968],[-.138,-30.196],[.869,-30.529],[1.895,-31.168],[2.584,-31.124],[3.105,-31.596]],
+   [.319,[-10.697,-28.069],[-9.73,-28.926],[-9.178,-29.633],[-8.057,-29.239],[-6.923,-29.461],[-6.318,-29.273],[-5.937,-29.071]],
+   [.281,[7.69,-24.723],[7.271,-25.676],[6.375,-25.943],[5.979,-26.942],[5.192,-27.371],[4.716,-28.251]],
+   // The east limb skirts the pool and curls back into the projecting
+   // pier. The second strand meets it from the other side of the pond.
+   [.367,[29.923,-7.041],[30.211,-6.152],[30.692,-5.354],[30.414,-4.373],[30.761,-3.573],[31.105,-2.213],[30.913,-1.017],[30.128,-.101]],
+   [.265,[29.768,2.143],[29.769,1.216],[30.849,.241],[30.519,-1.003],[30.989,-1.858],[30.112,-3.593],[30.428,-4.511]]
  ]
  function soften(p,r){
     let margin=min(33.328-Math.hypot(p.x,p.z),kerb(p.x,p.z))
     for(const [x,z] of pillars)margin=min(margin,Math.hypot(x-p.x,z-p.z)-1.094)
     const h=smooth((margin-.018-.8*r)/.696)
-    p.y=lerp(31.817-r,32.+relief(p.x,p.z)+p.y,h)
+    p.y=lerp(31.817-r,32.+relief(p.x,p.z)+min(p.y,.25*r+.003),h)
     return r*(.66+.34*h)
  }
  for(let [r,...raw] of paths){
@@ -54,7 +74,24 @@ export function tendrils(W){
     const n=raw.length,pts=raw.map(([x,z],j)=>v(x,j===0?r<.25?-.073:.028:j===n-1?-.132:r*(.093+.227*sin(j*2.7+seed)),z))
     const thickness=pts.map((p,i)=>r*(1.-i/(n-1))**.813*(.937+.116*cos(i*2.27+seed))+.004)
     const curve=new T.CatmullRomCurve3(pts)
-    W.sweep(pts,thickness,r>.254?11:8,n*6,.164,soften)
+    // Continue the broad end into the ground. Keep the measured knots
+    // and the starting points of the lateral roots on the original path.
+    const base=pts[0],next=pts[1],back=Math.atan2(base.x-next.x,base.z-next.z)
+    const swing=.42*sin(base.x*2.31+base.z*1.71)
+    const reach=.318+2.38*r
+    const heel=(t,a,h)=>polar(reach*t,back+a,h,base.x,base.z)
+    const tail=[heel(1.,swing,-.296),heel(.651,swing*.73,-.151-r*.286),
+       heel(.281,swing*.37,base.y-.076-r*.068)]
+    const start=[r*.098,r*.503,r*.813]
+    W.sweep([...tail,...pts],[...start,...thickness],r>.254?20:14,(n+3)*8,.147,soften,true)
+    if(r>.25){
+       const elbow=curve.getPoint(.281/(n-1))
+       const side=swing<0?-1:1
+       const wing=[elbow,heel(.112,side*1.12,base.y+.107*r),
+          heel(.544,side*.88,base.y-.057),heel(.917,side*.731,-.106),
+          heel(1.384,side*.866,-.247)]
+       W.sweep(wing,[.57*r,.43*r,.358*r,.146*r,.009],9,26,.13,soften,true)
+    }
     for(let i=0;i<n-2;i++){
        const dir=pts[i+1].clone().sub(pts[i])
        const heading=Math.atan2(dir.x,dir.z)
@@ -64,17 +101,47 @@ export function tendrils(W){
           const turn=u(.37,1.457),reach=u(1.13,2.821),shift=u(.08,.97)
           const point=curve.getPoint((i+shift)/(n-1))
           const limb=[],width=[]
-          for(let t of [0,.188,.364,.547,.806,1]){
-            const h=lerp(point.y,-.097,t*t)+.043*sin(8.51*t)
-            limb.push(polar(reach*t,heading+hand*(turn+.217*sin(7.13*t+seed)),h,point.x,point.z))
-            width.push(r0*(1.-t*.934))
+          // The young root shares a strip of grain with its parent
+          // before rolling over the shoulder and heading into the lawn.
+          const tangent=curve.getTangent((i+shift)/(n-1))
+          const az=heading+Math.atan2(tangent.x*cos(heading)-tangent.z*sin(heading),tangent.z*cos(heading)+tangent.x*sin(heading))
+          for(let t of [0,.133,.285,.482,.733,.872,1]){
+            const flare=1.-smooth(t/.38),diverge=smooth((t+.136)/.654)
+            const h=lerp(point.y,-.112,t*t)+.038*sin(8.51*t)+.328*r0*sin(PI*t/.43)*flare
+            const a=lerp(az,heading,smooth(t/.643))+hand*(turn+.224*sin(7.13*t+seed))*(.53+.47*diverge)
+            limb.push(polar(reach*t,a,h,point.x,point.z))
+            width.push(r0*(1.-t*.952)*(1.+.46*flare))
           }
-          W.sweep(limb,width,6,15,.137,soften)
+          W.sweep(limb,width,r0>.095?12:8,21,.133,soften,true)
           if(r0>.108&&u()>.46){
              const pos=limb[2],s=heading+hand*(turn+1.284)
-             W.sweep([pos,polar(.57,s,.013,pos.x,pos.z),polar(.91,s-.184,-.021,pos.x,pos.z),polar(1.49,s+.018,-.098,pos.x,pos.z)],[r0*.482,r0*.346,r0*.218,.005],5,9,.13,soften)
+             W.sweep([pos,polar(.57,s,.013,pos.x,pos.z),polar(.91,s-.184,-.021,pos.x,pos.z),polar(1.49,s+.018,-.098,pos.x,pos.z)],[r0*.482,r0*.346,r0*.218,.005],5,9,.13,soften,true)
           }
        }
     }
  }
+ // Smaller sunward ribs buttress the steep shoulder of the east root.
+ // They share the same walkable bark as the old limbs. Start inside the
+ // heartwood and vary their grade and length before entering the turf.
+ const rib=nodes=>{
+    const pts=nodes.map(([x,z,h])=>v(x,32+h,z))
+    const radii=nodes.map(row=>row[3])
+    W.sweep(pts,radii,14,nodes.length*7,.092,(_,r)=>r)
+ }
+ rib([[31.058,5.213,.216,.187],[31.124,5.396,.249,.178],
+      [31.113,5.557,.194,.174],[31.084,5.716,.129,.153],
+      [31.031,5.881,.081,.124],[30.867,6.044,.04,.085],[30.46,6.137,-.113,.006]])
+ rib([[30.35,4.817,.081,.102],[30.405,4.974,.145,.154],
+      [30.468,5.113,.174,.163],
+      [30.518,5.241,.143,.157],[30.536,5.386,.098,.141],
+      [30.56,5.56,.035,.114],[30.61,5.738,-.027,.072],[30.47,5.866,-.122,.008]])
+ rib([[28.255,3.194,.152,.155],[28.134,3.006,.202,.178],
+      [28.115,2.887,.169,.151],[28.153,2.766,.122,.132],
+      [28.166,2.579,.086,.126],[28.217,2.405,.062,.097],
+      [28.475,2.168,.02,.072],[28.494,1.911,-.114,.006]])
+ rib([[28.191,2.713,.079,.097],[28.036,2.585,.093,.084],
+      [27.812,2.51,.108,.054],[27.529,2.591,-.086,.012]])
+ rib([[25.996,2.799,.171,.106],[25.929,2.905,.214,.111],
+      [25.894,3.013,.184,.119],[25.833,3.143,.139,.09],
+      [25.679,3.33,.068,.062],[25.508,3.376,-.032,.017]])
 }

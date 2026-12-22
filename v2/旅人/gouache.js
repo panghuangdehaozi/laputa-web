@@ -219,6 +219,9 @@ void main(){
  }
  vec3 a=shadeInk.rgb;
  float m=floor(shadeInk.a*2.+.5)*.5;
+ // Hands and neck share the fine skin wash. Identify the hands in
+ // the bind pose, even when a cuff reaches the neckline in flight.
+ bool palmInk=m==1.5&&rest.y<337.;
  float key=dot(n,light);
  vec3 receiver=p+light*.055;
  float k=clamp(castShadow(receiver),0.,1.);
@@ -254,14 +257,15 @@ void main(){
    c=mix(a*vec3(.935,.777,.73),a*vec3(1.04,1.039,1.018),.65*lit+.35*smoothstep(-.96,.56,key));
    c+=vec3(.054,.031,.019)*max(0.,n.y)+.015*(paper-.5);
    c*=mix(vec3(1.),vec3(.75,.542,.496),occ*(m==1.5?.429:.83));
-   if(m==1.&&jewel.w>.54){
+   if((m==1.||palmInk)&&jewel.w>.54){
      // Blue light reaches the edges of the hand as it wraps around
      // the pendant. The brightest edge follows the moving stone.
      vec3 dir=jewel.xyz-p;
      float d2=dot(dir,dir);
      float lift=smoothstep(.591,1.788,jewel.w);
      float facing=smoothstep(-.45,.713,dot(n,dir/max(.001,length(dir))));
-     float radiance=exp(-d2*362.)*lift*(.42+.58*facing);
+     float slope=mix(362.,103.,smoothstep(.56,.97,rising.w));
+     float radiance=exp(-d2*slope)*lift*(.42+.58*facing);
      c=mix(c,vec3(.341,.846,1.),.91*radiance);
      c+=vec3(.065,.142,.32)*radiance+vec3(.007,.031,.11)*lift*exp(-d2*94.);
    }
@@ -417,15 +421,86 @@ void main(){
  if(rising.w>.001){
    vec3 delta=p-jewel.xyz;
    float d2=dot(delta,delta);
-   float core=exp(-d2*51.);
-   float mist=exp(-d2*7.26);
-   float edge=pow(1.-min(1.,abs(dot(viewDir,n))),1.57);
-   // A cool bounce under the jaw and the lit outline of both shoulders
-   // remain visible in chase view, without showing a gem through the body.
-   float light=rising.w*(.674*core+1.142*mist*edge);
-   c=mix(c,vec3(.22,.837,.994),light*.693);
-   c+=vec3(.047,.269,.381)*light;
-   if(m==10.)c=mix(c,vec3(.664,1.,1.),.617*rising.w);
+   // The pendant is in actor space, in metres. Light the front of the
+   // jacket, underside of the jaw and the edges of the moving sleeves.
+   float towards=dot(n,-delta)*inversesqrt(max(.00001,d2));
+   float facing=smoothstep(-.27,.88,towards);
+   float grazing=1.-clamp(dot(viewDir,n),0.,1.);
+   float wrap=smoothstep(-.82,.32,towards);
+   float soft=exp(-4.85*d2);
+   float lit=exp(-15.*d2)*(.057+.943*facing)+.24*wrap*soft;
+   float rim=soft*grazing*grazing*(.64+.57*wrap);
+   // A shallow band of transmitted light catches the inner sleeve,
+   // braids and collar. Keep the back panel in the shadow of the torso.
+   float through=smoothstep(-.35,.88,dot(viewDir,delta)*inversesqrt(max(.00001,d2)));
+   float fold=smoothstep(.009,.27,abs(delta.x)+.36*max(0.,delta.y));
+   float sideLit=smoothstep(-.62,.39,towards);
+   float bounce=through*fold*exp(-6.2*d2-6.*delta.y*delta.y);
+   float fringe=bounce*(.243+.67*sideLit+.88*smoothstep(.29,.78,grazing));
+   float whiteCloth=fabric*smoothstep(.44,.86,c.b);
+   bool faceInk=(m==1.5&&!palmInk)||m>10.5;
+   fringe*=((m<2.||faceInk)?.31:.92)*(1.-.32*whiteCloth);
+   // The gem is just ahead of the collar. Only a narrow strip of hair or
+   // cloth can transmit its light. Use the distance to the sight line to
+   // retain the blue on the visible edge as the player banks or looks up.
+   float depth=max(0.,dot(viewDir,delta));
+   float rayD2=max(0.,d2-depth*depth);
+   float backLit=through*exp(-18.*rayD2-2.81*depth*depth);
+   float collar=smoothstep(-.164,.162,delta.y);
+   float trim=smoothstep(.032,.227,abs(delta.x)+max(0.,delta.y)*.29);
+   float seam=smoothstep(.024,.59,grazing+.29*sideLit);
+   float shoulder=mix(.15,.89,collar)+.56*seam;
+   float edgeLight=.24*sideLit+.51*smoothstep(.119,.723,grazing);
+   float scatter=backLit*trim*(.24+edgeLight)*((m<2.||faceInk)?.19:mix(1.,shoulder,fabric));
+   fringe+=scatter*.935;
+   rim+=fringe+.445*scatter;
+   // Wrap light under the chin. Smooth it over the modelling rings
+   // around the mouth so their changing normals don't paint a stripe.
+   float lower=1.;
+   if(faceInk){
+      float jaw=m>10.5?1.-smoothstep(-.064,.046,localPt.y):.23;
+      lower=.132+.439*jaw+.118*smoothstep(-.4,.78,-n.y);
+      lit=mix(lit,soft*(.336+.543*jaw),.78);
+      rim*=.34+.51*lower;
+   }
+   if(palmInk){
+      // Light passes through the tips when the hand opens below the
+      // stone. Preserve the warm creases and the back of the wrist.
+      float palm=exp(-81.*d2)*smoothstep(.006,.054,-delta.y);
+      float clear=.357+.454*wrap+.243*smoothstep(.47,.881,grazing);
+      lit+=palm*clear;
+      c=mix(c,vec3(.245,.826,1.16),.564*clear*palm*rising.w);
+   }
+   float shine=rising.w*(.47*lit*lower+1.1*rim);
+   // On the sun-facing shirt, reserve the brightest value for the gem.
+   float spill=(.7*lit*lower+.65*rim)*rising.w;
+   float tone=smoothstep(.34,.81,dot(c,vec3(.29,.57,.14)));
+   c*=1.-min(.34,spill*.47)*tone;
+   // Cool the sunlit collar and cuffs where the pendant shines through.
+   // Keep a coloured edge even when both sleeve and cloud are near white.
+   c-=vec3(.226,.081,.006)*whiteCloth*min(1.,1.73*fringe*rising.w);
+   c=mix(c,vec3(.107,.722,1.),min(.82,.634*shine));
+   c+=vec3(.038,.25,.482)*shine+vec3(.136,.237,.253)*rim*rising.w;
+   c+=vec3(.132,.201,.183)*fringe*rising.w;
+   c=mix(c,vec3(.115,.88,1.21),min(.53,1.371*scatter*rising.w));
+   // Roll the cloth highlights off into blue, preserving weave and
+   // the edge of the clasp under both high sun and shaded descent.
+   if(m==10.){
+      // Let a small white heart travel with the actual drop. The facets
+      // above it and the thin cobalt contour keep the silhouette readable.
+      float face=clamp(abs(dot(viewDir,n)),0.,1.);
+      vec2 local=localPt.xy*400.+vec2(.32,15.1);
+      vec2 cut=local*vec2(.283,.242);
+      float knot=exp(-dot(cut,cut));
+      vec3 core=mix(vec3(.006,.137,.52),vec3(.014,.846,1.22),smoothstep(.22,.961,face));
+      core+=vec3(.772,.73,.53)*knot+vec3(.69,.736,.588)*pow(gleam,18.);
+      c=mix(c,core+.14*c,smoothstep(.06,.79,rising.w));
+   }
+   else{
+      float relief=fabric*smoothstep(.04,.61,spill);
+      vec3 hi=max(vec3(0.),c-vec3(.39,.49,.71));
+      c-=relief*hi*hi/(hi+vec3(.28,.32,.44));
+   }
  }
  gl_FragColor=vec4(air(c,p),1.);
 }`

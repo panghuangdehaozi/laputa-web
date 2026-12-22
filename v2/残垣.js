@@ -41,18 +41,19 @@ export function fracture(W,r,a,b,y,h,t,which){
       k=next
     }
  }
- // A low unbroken ring remains under both losses. Only the inset half of
- // the east bay has lost a parapet, while the western arch has nearly gone.
- const footing=west?2.38:6.24
+ // The east bay keeps its ring. At the western bridge the foundation
+ // has fallen through in the same place as the terrace and the arch.
+ const footing=west?0:6.24
  if(!west){
    put(facade(W,r,A-a,0,h,t,'single'),v(0,y,0),(A+a)*.5)
    arc(r,t+.22,a,A,y+h-.36,y+h+.052,10)
  }
- arc(r,t,A,b,y,y+footing,Math.ceil(L*2))
+ if(!west)arc(r,t,A,b,y,y+footing,Math.ceil(L*2))
  // Each triplet is height, left fracture boundary, right boundary. The west
  // end is the spring of a broken vaulted gateway, the east a sheared corner.
  const strata=[
-    [2.38,8.48,8.77],[2.89,7.76,9.52],[3.24,5.43,9.42],
+    [0,3.582,11.921],[.541,3.977,11.644],[.83,4.003,11.571],[1.419,4.487,11.004],
+    [1.735,4.289,11.212],[2.38,4.826,11.118],[2.89,4.713,10.811],[3.24,5.43,10.521],
     [3.89,4.27,10.17],[4.71,4.01,11.58],[5.16,3.98,11.53],
     [5.84,3.89,12.73],[6.51,3.94,13.86],[7.18,3.95,13.354],
     [7.91,4.17,13.78],[8.54,4.57,14.11],[9.17,5.13,14.38],
@@ -131,7 +132,8 @@ export function fracture(W,r,a,b,y,h,t,which){
     shear(NEfracture,false,false)
     shear(NWfracture,true,false)
  }else{
-    shear([[8.48,2.38],[9.78,2.847],[10.19,2.988],[9.916,3.412],[10.983,3.516],[11.386,3.824],
+    shear([[11.923,0],[11.617,.289],[11.729,.587],[11.136,.749],[11.309,1.174],[11.039,1.74],
+       [11.196,2.177],[10.817,2.516],[10.703,2.847],[10.19,2.988],[9.916,3.412],[10.983,3.516],[11.386,3.824],
        [11.533,4.365],[12.406,4.819],[12.821,4.824],[12.718,5.514],[13.368,5.751],
        [13.045,5.936],[13.47,6.737],[13.449,7.625],[14.161,8.036],[14.191,8.546],
        [14.677,8.884],[14.457,9.496],[14.907,9.694],[14.667,10.669],[14.314,10.821],
@@ -301,22 +303,53 @@ export function fracture(W,r,a,b,y,h,t,which){
        tint(i===0?'pier':i===2?'flint':'slab')
        ashlar([[3.344,lo],[x,lo],[x-.011,hi],[3.353,hi]],-.511,-1.529,.044,.034,splitStone)
     }
-    // A dog cramp survives under the broken outer row. Its heels reach
-    // into separate stones. The second has pulled out and turned down.
-    for(const [a,d,twist] of [[.613,-.938,0],[1.144,-.156,.182],[1.418,.722,.412]]){
-       const p=(angle,dr,z)=>face(...arcPoint(angle,-dr),d+z)
-       tint('patina')
-       const path=[p(a-.085,.037,0),p(a-.075,.452,0),p(a+.022,.509,.015),p(a+.066,.471+twist*.65,.026),p(a+.107,.096+twist*1.48,.037)]
-       for(let k=1;k<path.length;k++)beam(path[k-1],path[k],.04,.044,7)
-       tint('bronze')
-       for(let j=1;j<=3;j++)oval(path[j],.063,.059,.066,0,1)
-       if(twist>.341){
-          const pin=path.at(-1),elbow=pin.clone().add(v(-.047,-.109,-.077))
-          beam(pin,elbow,.043,.036,9)
-          beam(elbow,elbow.clone().add(v(-.118,-.098,.165)),.047,.024,10)
-          oval(pin,.059,.067,.057,0,1)
+    // Flat iron dogs follow the vault. Broad, peened ends pin adjacent
+    // stones. One shoe has been pulled clear and hangs from its other end.
+    function cramp(center,d,span,rise,twist){
+       const pt=(u,dr,l)=>face(...arcPoint(center+span*u,-dr),d+l)
+       const band=(stations,w,h)=>{
+          const ring=([u,dr,l,scale=1,roll=0])=>{
+             const s=sin(roll),c=cos(roll)
+             return [[-.79,-1],[.79,-1],[1,-.53],[1,.53],[.79,1],[-.79,1],[-1,.53],[-1,-.53]]
+                .map(([x,z])=>pt(u,dr+z*h*c+x*w*scale*s,l+x*w*scale*c-z*h*s))
+          }
+          rock(stations.map(ring))
+       }
+       const shoe=(end,height,l)=>{
+          tint('ropeIron')
+          band([[end-.342,height-.046,l,.71],[end-.237,height-.044,l],
+             [end+.236,height-.044,l],[end+.341,height-.06,l,.768]],.148,.072)
+          const pin=(dr,h,r,top,n=10)=>beam(pt(end,dr,l),pt(end,dr+h,l),r,top,n)
+          tint('patina');pin(.028,height+.057-.028,.069,.081)
+          tint('ropeIron');pin(height+.049,.024,.068,.084,12)
+          tint('bronze');pin(height+.071,.027,.071,.06,8)
+          tint('patina');pin(height+.096,.012,.039,.024,8)
+       }
+       shoe(-.76,rise,0)
+       if(twist<.2)shoe(.815,rise+twist,.052)
+       const path=[[-1.028,rise-.076,-.011,.71],[-.938,rise+.018,0,1.29],
+          [-.701,rise+.032,.002,1.303],[-.431,rise+.039,.012,.886],
+          [-.203,rise+.043,.014,.887],[.172,rise+.047,.022,.934]]
+       if(twist<.2)path.push([.527,rise+.032+.61*twist,.038,.924],
+          [.786,rise+.03+twist,.052,1.293],[.987,rise+.019+twist,.064,1.213],
+          [1.111,rise-.061+twist,.074,.78])
+       else path.push([.529,rise+.086,.049,.931,.16],[.792,rise+.147,.106,.851,.286],
+          [1.013,rise+.244,.208,1.08,.388],[1.237,rise+.261,.267,1.18,.678],
+          [1.328,rise+.247,.298,.851,.731])
+       tint('patina');band(path,.083,.031)
+       tint('ropeIron')
+       band(path.slice(1,-1).map(([u,r,l,,turn])=>[u,r+.03,l,.97,turn]),.018,.009)
+       if(twist>=.2){
+          const tail=pt(1.157,rise+.26,.245)
+          tint('bronze')
+          beam(tail,pt(1.157,rise+.324,.246),.068,.047,9)
+          tint('ropeIron')
+          beam(tail,pt(1.221,rise+.079,.227),.038,.033,8)
        }
     }
+    cramp(.614,-.938,.098,.323,.027)
+    cramp(1.144,-.156,.116,.391,.054)
+    cramp(1.418,.722,.106,.299,.386)
     tint('stone')
     run(.055,7.39,11.963,12.18,depth+.103,-.339)
     run(.09,6.561,12.192,12.569,depth+.241,-.181)
@@ -377,6 +410,34 @@ export function fracture(W,r,a,b,y,h,t,which){
     splinter('stone',[[10.969,12.23,-.597],[11.341,12.398,-.292],[12.16,12.49,-.697],[11.932,12.448,-1.204],[11.673,12.42,-1.367],[11.23,12.308,-1.127]],.334,.171,.118)
     splinter('flint',[[10.301,11.702,.763],[10.493,11.83,.904],[10.791,11.942,.887],[10.643,11.814,.417],[10.416,11.707,.326]],.291,.208,-.162)
     splinter('flint',[[9.863,11.629,-.397],[10.261,11.79,-.013],[10.556,11.896,-.217],[10.402,11.919,-.516],[10.106,11.752,-.722]],.193,.102,.037)
+    // The exposed core is laid across the dressed stone. Fragments of
+    // bedding, broad courses and thin shale break on different planes.
+    // Each shoulder remains embedded in the masonry above.
+    splinter('slab',[[7.622,10.426,-.982],[8.128,10.644,-1.11],[8.277,10.659,-.981],
+       [8.38,10.732,-.636],[8.253,10.646,-.502],[7.911,10.468,-.568],[7.62,10.38,-.683]],.371,.092,.026)
+    splinter('flint',[[7.896,10.38,-.781],[8.214,10.556,-.876],[8.381,10.536,-.753],
+       [8.279,10.538,-.477],[8.107,10.401,-.287],[7.912,10.317,-.39]],.31,.021,-.057)
+    splinter('pier',[[7.875,10.493,-.416],[8.376,10.642,-.528],[8.473,10.674,-.411],
+       [8.339,10.622,-.246],[8.117,10.486,.083],[7.937,10.461,.037]],.319,.087,.049)
+    splinter('umber',[[7.941,10.266,-.306],[8.106,10.331,-.42],[8.266,10.457,-.33],
+       [8.197,10.268,-.107],[7.907,10.273,-.117]],.204,-.027,.026)
+    splinter('kelpStone',[[7.791,10.38,.108],[8.15,10.624,-.143],[8.343,10.681,-.011],
+       [8.304,10.563,.106],[8.063,10.446,.33],[7.899,10.344,.281]],.293,-.059,.012)
+    splinter('flint',[[7.969,10.537,.244],[8.257,10.676,.142],[8.458,10.772,.497],
+       [8.32,10.756,.724],[7.973,10.619,.702]],.453,.018,-.051)
+    splinter('stone',[[8.067,10.504,.413],[8.279,10.46,.384],[8.387,10.493,.509],
+       [8.258,10.456,.681],[8.174,10.461,.657]],.289,.048,-.092)
+    // Half of the old bearing is still visible on the opposite face.
+    splinter('flint',[[10.006,10.23,-.707],[10.053,10.36,-.897],[10.35,10.428,-.829],
+       [10.396,10.292,-.541],[10.206,10.142,-.529]],.231,-.045,-.019)
+    splinter('umber',[[9.979,10.245,-.572],[10.18,10.256,-.59],[10.353,10.242,-.333],
+       [10.326,10.197,-.224],[10.056,10.208,-.326]],.233,.035,-.052)
+    splinter('slab',[[10.106,10.116,-.405],[10.269,10.057,-.507],[10.588,10.078,-.424],
+       [10.432,9.994,-.112],[10.279,10.033,-.076],[10.094,10.206,-.161]],.293,.094,-.044)
+    splinter('flint',[[10.366,9.863,-.486],[10.634,9.861,-.618],[10.925,9.794,-.305],
+       [10.786,9.839,-.223],[10.515,9.921,-.126]],.171,.029,.061)
+    splinter('stone',[[10.356,10.146,.532],[10.55,10.467,.252],[10.762,10.341,.531],
+       [10.751,10.282,.644],[10.565,10.253,.721]],.293,-.041,.035)
     // A fallen keystone is caught in the shear plane. Its dovetail is
     // still driven into the lintel. Taper the return along the lower joint.
     for(let [p,q,w] of [
@@ -554,9 +615,9 @@ export function fracture(W,r,a,b,y,h,t,which){
     colony(6.734,11.876,-3.701,.394,5)
     for(let i=0;i<39;i++){
        const w=R(.079,.437)
-       debris(R(8.397,9.128),2.385+w*.318,R(-.61,.985),w,.58*w,w*1.29)
+       debris(R(3.831,4.221),2.385+w*.318,R(-.61,.985),w,.58*w,w*1.29)
     }
-    for(const [x,q,d,s] of [[6.8,3.245,.26,.44],[5.31,3.266,.19,.713],[10.18,3.99,.572,.367],[5.196,12.32,.29,.529],[11.78,5.157,.877,.467]]){
+    for(const [x,q,d,s] of [[4.154,3.277,.26,.44],[4.821,3.266,.19,.512],[10.18,3.99,.572,.367],[5.196,12.32,.29,.529],[11.78,5.157,.877,.467]]){
        for(let k=0;k<7;k++)debris(x+R(-s*.69,s*.69),q,d+R(-.39,.281),s*R(.35,1.045),s*R(.22,.65),s*.81)
        colony(x,q,d,.434,7)
     }
@@ -566,9 +627,14 @@ export function fracture(W,r,a,b,y,h,t,which){
        if(u>3.842&&u<11.216&&d> -6.977&&d< -1.751)continue
        const w=R(.048,.582)**1.46*(i<15?1.43:1.)
        const k=R(.39,.73)
-       debris(u,1.264+k*w*.42,d,w,k*w,w*R(.77,1.68),R(0,PI))
+       // The loose stones follow the remaining edge of the floor.
+       let z=d
+       if(u>3.22&&u<13.57&&z> -7.681&&z< -1.526)z=z< -4.21?min(-7.608,-7.59-.74*w):-1.539+.327*w
+       if(u>12.919)z=min(z,-7.76-.705*w)
+       if(u>3.432&&u<11.817&&z>-7.681)z=-7.863-.77*w
+       debris(u,1.264+k*w*.42,z,w,k*w,w*R(.77,1.68),R(0,PI))
     }
-    for(let [u,q,d,h,w] of [[7.75,1.29,-7.879,.43,.926],[3.676,1.27,-3.29,.439,.704],[11.606,1.277,-3.43,.493,.935],[13.49,1.25,-5.39,.53,.894]]){
+    for(let [u,q,d,h,w] of [[7.75,1.29,-7.879,.43,.926],[2.491,1.27,-3.29,.439,.704],[15.537,1.277,-7.046,.493,.645],[17.346,1.25,-7.18,.53,.478]]){
        for(let i=0;i<11;i++)debris(u+R(-w,w),q+R(0,h*.407),d+R(-.67,.67),w*R(.22,.66),h*R(.38,.89),w*R(.19,.73),R(0,PI))
        colony(u,q,d,.658,7)
     }
@@ -579,7 +645,7 @@ export function fracture(W,r,a,b,y,h,t,which){
     colony(6.527,12.193,-.248,.776,12)
     colony(1.54,12.394,.53,1.49,15)
     colony(5.61,12.446,-4.938,.767,12)
-    colony(8.54,2.397,.583,.57,6)
+    colony(3.942,2.397,.583,.57,6)
     rope([[1.21,12.38,-1.03],[1.66,12.62,.15],[2.39,12.56,1.16],[2.47,12.194,1.63],[2.23,11.46,1.466],[2.84,10.58,1.412],[3.61,10.21,1.389],[3.91,9.18,1.44],[3.46,8.41,1.596],[3.67,7.14,1.69],[4.41,6.29,1.688],[4.25,4.77,1.343],[4.76,3.505,1.16]], [.31,.317,.304,.287,.268,.234,.211,.168,.151,.127,.111,.06,.008],5)
     colony(2.78,11.734,1.18,.815,9)
     colony(3.65,10.46,1.21,.612,7)
@@ -630,7 +696,7 @@ export function fracture(W,r,a,b,y,h,t,which){
           const a=-53.13+i*1.189+j*.336
           if(a<-48&&R()<.59||R()<.138)continue
           tint(R()>.23?'dockSlate':'dockStone')
-          arc(34.877+(j-1)*.749,.733,a*D,(a+1.16)*D,1.197,R(1.267,1.283),2)
+          arc(34.877+(j-1)*.749,.733,a*D,(a+1.16)*D,1.197,R(1.264,1.273),2)
        }
     }
     drum(severed(37.56,-37.09),29.771,2.879,.53,true)
@@ -641,7 +707,7 @@ export function fracture(W,r,a,b,y,h,t,which){
     // intermittent cushions of wild growth catching the skylight.
     const debrisLine=[[37.638,-39.49,.866],[40.27,-43.74,1.439],[37.98,-33.203,.903],[38.147,-45.27,.649],
        [37.28,-47.46,1.12],[39.68,-36.136,1.208],[35.78,-41.61,.477],[36.43,-32.54,.797],
-       [41.907,-39.149,.924],[42.871,-50.969,.821],[37.446,-42.43,.736],[36.557,-38.262,.68]]
+       [40.792,-39.552,.708],[42.871,-50.969,.821],[37.446,-42.43,.736],[36.557,-38.262,.68]]
     for(let [rad,a,s] of debrisLine){
        const u=(a*D-A)*r,d=rad-r
        tint('lawn')
@@ -690,6 +756,91 @@ export function fracture(W,r,a,b,y,h,t,which){
           [39.431,-42.63,2.133],[39.318,-43.821,.561],[38.543,-43.87,.383],[37.686,-42.261,.177],[36.87,-41.91,.054]]
        sweep(points.map(([radius,az,q],i)=>severed(radius+.201*j*cos(i),az+sin(i*1.18)*.418*j,q)),
           [.203,.187,.157,.148,.115,.113,.094,.056,.011].map(w=>w*(1.-j*.27)),9,30,.115)
+    }
+    // A narrow winding watercourse hangs one storey below the stair.
+    // Its blind end returns into the wall. The last coping and the belly
+    // of the channel broke in different places, exposing both soffits.
+    const grain=rng(139189)
+    for(const [foot,s,d,top] of [[2.117,1,-2.775,7.091],[13.356,-1,-2.311,6.938]]){
+       const east=s<0,skew=east?-.031:-.046
+       const stone=(color,pts,w,bevel=.019,j=.016,h=0)=>{
+          const row=pts.map(([u,q])=>[foot+s*u,top+q+skew*u])
+          if(east)row.reverse()
+          tint(color)
+          ashlar(row,d+w+h,d-w+h,bevel,j,grain)
+       }
+       const course=(c,x,b,y,t,w,bevel=.019,h=0)=>stone(c,[[x,y],[b,y],[b,t],[x,t]],w,bevel,.014,h)
+       // Keep a throughway behind the landing. The corbels widen into
+       // the remaining wall and converge under the base of the conduit.
+       const base=face(foot,0,d)
+       tint('pier')
+       const heel=east?[[0,2.85],[.18,2.92],[.254,3.092],[.464,3.287],[.5,3.54]]:
+          [[0,1.193],[.773,1.193],[.719,1.467],[.553,1.62],[.52,2.09]]
+       lathe(base,[...heel,
+         [.497,top-3.156],[.625,top-3.079],[.63,top-2.817],[.741,top-2.746],
+         [.745,top-2.507],[.689,top-2.409],[.648,top-.521],[0,top-.43]],19)
+       tint('stone')
+       if(!east)lathe(base,[[.649,1.527],[.639,1.584],[.562,1.637],[.543,1.737],[.471,1.769]],19)
+       for(let j=0;j<5;j++){
+          const y=-3.519+.474*j
+          course(j%3?'wall':'slab',-.383-j*.091,.393+j*.083,y,y+.488,.381+j*.169,.026,.191+j*.088)
+       }
+       course('wall',-.806,.725,-1.404,-.091,1.091,.031,.786)
+       course('stone',-.987,.928,-.241,-.006,1.164,.022,.746)
+       const H=east?2.061:2.551,reach=east?2.622:4.874
+       const point=(a,m)=>[H+.547-(H+m)*cos(a),-2.691+(1.949+m)*sin(a)]
+       const t=east?.974:1.981,N=east?6:12
+       for(let j=0;j<N;j++){
+          const a=t*j/N,b=t*(j+1)/N-.006
+          const e=point(a,.012),f=point(b,.018)
+          stone('wall',[e,f,[f[0],-.234],[e[0]-.036,-.218]],.334,.014)
+          for(const k of [-1,1]){
+            stone(j%4===1?'slab':'stone',[point(a,.259),point(a,-.062),point(b,-.06),point(b,.243)],
+               .156,.012,.021,k*.287)
+          }
+       }
+       const tip=point(t,0)[0]
+       stone('pier',[[tip-.224,-.628],[tip+.119,-.826],[tip+.627,-.627],
+          [tip+.421,-.512],[reach+.053,-.334],[reach-.229,-.198],[tip-.286,-.237]],.349,.037,.079)
+       const M=east?7:11
+       for(let j=0;j<M;j++){
+          const x=lerp(-.968,reach,j/M),y=lerp(-.968,reach,(j+1)/M)
+          const sun=grain()
+          if(j<M-1){
+             course(sun<.315?'slab':'pier',x,y,-.36,-.023,.466)
+             course(sun>.618?'limeFlag':'silverFlag',x+.002,y,-.082,.017,.499,.012)
+          }else{
+             stone('brine',[[x,-.342],[y-.091,-.326],[y+.042,-.129],[y-.101,.011],[x,.014]],.487,.024,.084)
+          }
+          for(const k of [-1,1]){
+             if(j>=M-(k===1?3:2)||k<0&&j===3)continue
+             const u=grain(.115,.198)
+             course(j===1?'wall':'slab',x+.004,y-.003,-.071,u,.089,.014,k*.417)
+             if(j<M-4)course('stone',x+.006,y-.003,u-.021,u+.058,.099,.008,k*.417)
+          }
+       }
+       const edge=foot+s*(reach-.84),q=top+(reach-.84)*skew
+       colony(foot+.31,top+.037,d+.24,.672,11)
+       if(!east){
+          colony(edge,q+.047,d-.313,.489,9)
+          grow([[edge-.862,q-.018,d+.133,.047],[edge-.388,q+.056,d+.316,.094],
+             [edge-.076,q+.105,d+.592,.082],[edge+.092,q-.373,d+.525,.075],
+             [edge+.272,q-.869,d+.457,.069],[edge+.064,q-1.506,d+.541,.041],
+             [edge-.043,q-1.959,d+.61,.03],[edge-.141,q-2.629,d+.491,.006]])
+       }
+    }
+    // Offset scars below the two broken foundations expose the wedge
+    // blocks of the corner. Keep the centre completely open to the sky.
+    for(const [u,s,Y] of [[3.148,1,0],[12.427,-1,.096]]){
+       for(let k=0;k<5;k++){
+          const a=grain(-.104,.141),y=Y+k*.327
+          const x=u+(a+.337*k)*s
+          const row=[[x-1.223*s,y],[x+grain(.21,.647)*s,y+.039],
+             [x+.741*s,y+.208],[x+.592*s,y+.317],[x-.846*s,y+.39]]
+          if(s<0)row.reverse()
+          tint(k===3?'flint':k%2?'wall':'slab')
+          ashlar(row,1.429,-1.469,.047,.079,grain)
+       }
     }
     tint()
  }else{
@@ -935,6 +1086,118 @@ export function fracture(W,r,a,b,y,h,t,which){
        [4.363,9.218,-.644,.035],[4.311,8.829,-.581,.027],[4.518,8.459,-.723,.007]])
     colony(4.892,10.441,-.573,.263,7)
     colony(3.089,7.982,-.777,.237,6)
+    // The open wind gallery lost its lintel in the same direction as
+    // the facing. The left stone still carries two short return blocks.
+    // Broken ends expose small bedding stones and old copper cramps.
+    function bed(u,v,b,e,d,g,tilt=0,stone='slab'){
+       tint(stone)
+       ashlar([[u,b],[v,b+tilt],[v,e+tilt],[u,e]],d,g,.023,.022)
+    }
+    bed(-1.342,-.131,12.368,12.692,1.477,.236,.052)
+    bed(-.117,1.011,12.397,12.766,1.401,.141,-.068,'stone')
+    bed(-.897,.39,12.619,12.898,1.529,.313,.027,'wall')
+    bed(-.811,.309,12.927,13.283,1.401,.406,.021)
+    bed(-.802,.238,13.272,13.799,1.415,.383,-.036,'stone')
+    bed(-.964,.461,13.788,13.978,1.533,.296,-.053,'flint')
+    bed(-1.21,.66,13.976,14.12,1.571,.263,-.07)
+    bed(-1.342,.181,14.107,14.435,1.618,.177,-.075,'pier')
+    tint('slab')
+    ashlar([[.204,14.031],[1.948,13.923],[2.12,14.065],[1.897,14.107],
+       [2.183,14.249],[1.753,14.337],[.194,14.365]],1.603,.241,.042,.048)
+    tint('brine')
+    ashlar([[.497,14.214],[1.771,14.129],[1.953,14.239],[2.416,14.359],[2.171,14.53],
+       [1.137,14.491],[.271,14.563]],.814,.198,.029,.041)
+    bed(-1.408,-.584,14.454,14.65,1.586,.221,-.043,'brine')
+    bed(-.572,.681,14.408,14.599,1.553,.206,-.056)
+    for(let i=0;i<6;i++){
+       const u=.462+i*.229,q=14.072-.023*i
+       if(i===3||i===5)continue
+       bed(u,u+.168,q-(i===2?.084:.186),q,1.45,1.046,.012,'stone')
+    }
+    tint('harbour')
+    beam(face(.126,14.249,1.541),face(.271,14.19,1.674),.102,.088)
+    W.box(face(.351,14.175,1.651),.417,.121,.043,A+.351/r)
+    tint('moorRail')
+    for(const u of [.209,.486])beam(face(u,14.18,1.67),face(u,14.18,1.695),.036,.032)
+    tint('bronze')
+    sweep([[1.594,14.084,.831],[2.078,14.056,.788],[2.289,14.023,.868],
+       [2.46,13.931,.984],[2.573,13.673,.946]].map(e=>face(...e)),[.043,.037,.03,.027,.018],6,13)
+    bed(4.72,5.918,12.266,12.685,1.518,.207,.046,'wall')
+    bed(4.646,5.712,12.663,12.84,1.624,.119,.07,'stone')
+    bed(4.873,5.782,12.833,13.204,1.478,.19,.078)
+    tint('brine')
+    ashlar([[4.793,13.194],[5.746,13.284],[5.838,13.894],[5.671,13.913],
+       [5.428,13.727],[5.092,13.683],[4.965,13.461],[4.724,13.417]],1.45,.372,.058,.052)
+    // A second skin and the steeply dropped corner just under the lip.
+    for(let j=0;j<3;j++){
+       const x=4.74-j*.173,y=12.137-.183*j
+       bed(x,x+.781,y,y+.174,1.039-.164*j,-.143,-.044,'umber')
+    }
+    tint('flint')
+    ashlar([[4.3,11.854],[4.511,11.546],[4.816,11.693],[5.712,11.834],
+       [5.5,12.249],[5.141,12.336],[4.888,12.119]],1.442,.797,.053,.035)
+    grow([[-.519,12.481,1.345,.089],[-.037,12.784,1.561,.082],[.233,13.211,1.426,.072],
+       [.369,13.694,1.37,.054],[.534,13.817,1.572,.046],[.895,14.014,1.675,.046],
+       [1.18,14.267,1.639,.028],[1.457,14.276,1.564,.007]])
+    grow([[.687,13.92,1.613,.028],[.924,13.657,1.661,.021],[.916,13.275,1.612,.013],
+       [1.093,13.062,1.598,.004]])
+    colony(-.597,14.549,.747,.881,11)
+    colony(.966,14.291,1.118,.57,7)
+    colony(5.223,13.653,.898,.447,9)
+    colony(.202,12.731,1.328,.445,7)
+    // The wind rose belonged to a narrow gallery above the easterly
+    // gate. Two unequal bays remain on the seaward side of the parapet.
+    // One has lost all but the crown stones at the far spring.
+    const channel=rng(82951)
+    const gallery=(x,t,u,f)=>{
+       const r=(t-x)*.5
+       const point=(q,w)=>[x+r-(r+w)*cos(q),13.142+(u+w)*sin(q)]
+       for(let j=0;j<13;j++){
+          const q=PI*j/13,e=PI*(j+1)/13
+          if(f&&j>8&&j<11)continue
+          tint(j===6?'slab':'wall')
+          const stone=j===6?.282:.171
+          const row=[point(q+.003,stone),point(q+.004,-.051),point(e-.004,-.048),point(e-.004,stone)]
+          ashlar(row,channel(1.591,1.689),.837,.021,.016,channel)
+          const [l,k]=point(q,.137),[p,h]=point(e,.135)
+          if(!f||j<7||j>=11){
+             tint('stone')
+             ashlar([[l,k],[p,h],[p,14.173],[l,14.177]],1.519,.86,.019,.009,channel)
+          }
+          if(!f||j<7){
+             tint(j%3?'brine':'slab')
+             ashlar([point(q+.006,.21),point(q+.004,.092),point(e-.002,.093),point(e-.003,.213)],
+                 .944,.728,.013,.01,channel)
+          }
+       }
+       for(let j=0;j<9;j++){
+          const lo=lerp(x,t,j/9),hi=lerp(x,t,(j+1)/9)
+          if(f&&j===6)continue
+          const q=f&&j===5?-.056:.007
+          bed(lo,hi,14.135,14.413,1.566,.833,q,'stone')
+          if(f&&j>=4&&j<=6)continue
+          bed(lo+.006,hi-.003,14.379,14.523,1.673,.754,q*.724,'slab')
+          if(j%4!==0&&j!==7)bed(lo+.003,hi-.014,14.491,14.636,1.571,1.343,.008,'brine')
+       }
+    }
+    for(const [u,w] of [[-6.916,.429],[-3.313,.303],[-.396,.356]]){
+       const p=face(u,12.233,1.254)
+       tint('pier')
+       lathe(p,[[0,-.531],[.324,-.418],[.786,-.163],[1.324,.204],[1.329,.433],
+          [1.117,.496],[.782,.554],[.706,.846],[1.092,.915],[1.188,1.081],[0,1.093]]
+          .map(([x,h])=>[x*w,h]),15)
+       bed(u-w*1.19,u+w*1.19,12.363,12.585,1.634,.54,.006,'stone')
+       bed(u-w,u+w,12.469,12.705,1.68,.65,.025,'slab')
+       bed(u-w*1.23,u+w*1.23,13.139,13.313,1.623,.703,.007,'brine')
+    }
+    gallery(-6.916,-3.313,.712,true)
+    gallery(-3.313,-.396,.806,false)
+    grow([[-5.482,14.509,1.497,.064],[-5.116,14.584,1.678,.079],[-4.921,14.327,1.683,.062],
+       [-4.838,13.914,1.702,.052],[-4.667,13.667,1.617,.041],[-4.821,13.238,1.611,.027],
+       [-4.742,12.932,1.661,.021],[-4.557,12.388,1.581,.006]])
+    colony(-5.612,14.482,1.031,.669,8)
+    colony(-6.927,14.574,.94,.771,11)
+    colony(-1.254,14.513,.857,.38,6)
  }
  tint()
 }

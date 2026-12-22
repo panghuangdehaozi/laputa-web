@@ -15,6 +15,40 @@ function reachable(n,s,pt){
    return pt
 }
 
+// During a quiet glide the open palm comes up under the light. Solve
+// relative to the actual stone after strap sway and shoulder banking.
+// Never attach the hand to a fixed point in front of the camera.
+export function feelLight(p,j,orb,t){
+ const n=p.link,s=-1,upper=n['arm-1'],wrist=n['hand-1'],elbow=n['elbow-1']
+ const h=j.cradle*j.glide*(1.-smooth(.016,.74,j.braceLeft||0))
+ if(h<.0001)return
+ const start=[],body=ori(n.waist)
+ upper.traverse(node=>start.push([node,node.quaternion.clone()]))
+ const arc=sin(PI*h),soft=.5+.5*sin(4.73*t+.43)
+ const palm=V(-.089-.058*arc,-.077-.058*arc+.008*soft,.006+.041*arc)
+ if(p.m.boy)palm.x-=.013
+ const target=palm.applyQuaternion(body).add(orb)
+ const pole=V(-.64-.29*arc,-1.,-.119-.24*arc).applyQuaternion(body)
+ const up=V(-.784,-.212-.13*soft,-.501).normalize()
+ const normal=project(V(.073,.891,-.473),up).normalize()
+ const side=normal.clone().cross(up)
+ const pose=quat().setFromRotationMatrix(new T.Matrix4().makeBasis(normal,up,side)).premultiply(body)
+ arm(p,s,reachable(n,s,target),pose,.09,pole)
+ // Share pronation with the forearm. The wrist keeps its world rotation.
+ const roll=quat().slerp(quat().set(0,wrist.quaternion.y,0,wrist.quaternion.w).normalize(),.79)
+ elbow.quaternion.multiply(roll)
+ wrist.quaternion.premultiply(roll.invert())
+ for(let i=0;i<4;i++){
+    const key='finger-1_'+i,curve=.032+.028*i+.073*sin(t*3.53-.437*i)
+    n[key].rotation.x=(i-1.5)*.115+.021*soft
+    n[key].rotation.z=.052+.73*curve
+    n[key+'b'].rotation.z=.09+curve
+    n[key+'c'].rotation.z=.062+.48*curve
+ }
+ n['thumb-1'].quaternion.slerp(euler(-.419,.076,.082),.8)
+ for(const [node,rest] of start)node.quaternion.slerp(rest,1.-h)
+}
+
 // Lay the moving section of strap first. Its geometric tangent
 // fixes the axis of the grip in character space. Never run a stateful
 // spring here, because exposures are sampled out of order.

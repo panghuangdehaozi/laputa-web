@@ -1,7 +1,6 @@
-import {overWater,skim,rim} from './掠水.js'
 import {smooth,lerp} from './pattern.js'
 
-const {min,max,sqrt,exp,cos,sin}=Math
+const {min,max,sqrt,exp,cos,sin,abs}=Math
 const G=16.8
 const ease=(a,b,k,dt)=>b+(a-b)*exp(-k*dt)
 
@@ -12,14 +11,13 @@ export function descend(w,input,dt){
    const prior=at.y
    if(!w.heldJump)j.cut=true
    const before=j.velocity
-   // Allow short hops down a step to finish normally. Once the stone
-   // wakes, keep it active until the feet actually meet a platform.
-   if(before<0&&!j.sailing&&prior<j.launch-.019&&nav.probe(p.x,p.z,prior,0,.06)===-Infinity)j.sailing=true
-   // A branch can hang directly above a pool. Brake before touching
-   // the water. Hover only while over it, with no extra upward impulse.
-   if(before<0&&prior>rim&&prior<skim+.43){
-      j.pool=overWater(p.x,p.z,j.pool?.102:0)
-      if(j.pool)j.sailing=true
+   // Read the next footfall as well as the point below the hips. A
+   // narrow trough between roots used to ignite the stone for two frames.
+   // Never hold up a fall on account of a shelf outside the actual path.
+   if(before<0&&!j.sailing&&prior<j.launch-.019&&nav.probe(p.x,p.z,prior,.001,.096)===-Infinity){
+      const lead=.0064
+      const clear=nav.probe(p.x+j.speedX*lead,p.z+j.speedZ*lead,prior,.007,.092)===-Infinity
+      if(clear||prior<j.launch-.071)j.sailing=true
    }
    if(j.sailing){
       const drop=(j.launch-prior)*10
@@ -28,14 +26,35 @@ export function descend(w,input,dt){
       const fast=4.26+5.24*dive
       // Read the landing zone early enough to shed dive speed. Ease the
       // long fall into the same soft step even when boost stays held.
-      const distance=prior-nav.probe(p.x,p.z,prior,.00065,.65)
+      // Preserve a slow, steerable glide beside the walls and over
+      // terraces. In empty air outside the rim (or high over the roof)
+      // a released stick can otherwise leave a minute of blank sky.
+      // Below the last walkable pier, carry on to the real finial before
+      // choosing a safe platform. Do not teleport from a nominal floor.
+      j.coast=input.amount>.042?0:(j.coast||0)+dt
+      // A last strip of floor is still reachable below the gallery.
+      // When stationary over a real gap carry the current through it.
+      const gap=nav.berth&&j.coast>2.53&&prior>.87&&prior<=12.1&&
+         nav.probe(p.x,p.z,prior,.00065,prior+.32)===-Infinity
+      const remote=gap?1:max(smooth(51.4,53.1,Math.hypot(p.x,p.z)),smooth(13.13,17.83,prior))
+      const clear=remote*smooth(2.53,6.12,j.coast)
+      const distance=prior-nav.probe(p.x,p.z,prior,.00065,clear?2.91:.65)
       const near=smooth(.062,.624,distance)
+      // Pick up the feet before the landing. A bridge can interrupt
+      // the long probe for a single sample. Only commit progressively,
+      // with a little lead in a fast descent and a slower release.
+      const arrival=10*distance/max(1.81,-j.velocity)
+      const opening=smooth(.62,1.19,j.open)
+      const ready=opening*(1.-smooth(.285,.843,arrival))
+      j.flare=ease(j.flare||0,ready,ready>(j.flare||0)?9.7:5.29,dt)
+      const stream=clear*smooth(1.18,2.88,distance)
+      const below=smooth(0,3.68,.87-prior)*smooth(.48,2.63,j.coast)
+      const target=lerp(lerp(input.run?fast:slow,input.run?20.3:16.9,stream),29.4,below)
       // Float into the air stream before settling into a steady glide.
       // This is drag, not a second jump. Downward speed stays negative.
       const lift=smooth(0,.155,j.open)*(1.-smooth(.169,.693,j.open))
-      const terminal=lerp(1.81,lerp(input.run?fast:slow,.477,lift),near)
+      const terminal=lerp(1.81,lerp(target,.477,lift),near)
       j.velocity=ease(before,-terminal,5.49,dt)
-      if(j.pool)j.velocity=max(j.velocity,-max(.014,(prior-skim)*51))
       j.open+=dt
    }else{
       // Short presses add downward acceleration while rising. Releasing
@@ -44,7 +63,6 @@ export function descend(w,input,dt){
       j.velocity=before-g*dt
    }
    let y=prior+.05*(before+j.velocity)*dt
-   if(j.pool)y=max(y,min(prior,skim))
    if(j.velocity>0&&nav.contact?.(p.x,y,p.z,.028)){
       y=prior;j.velocity=0;j.cut=true
    }
@@ -69,7 +87,6 @@ export function descend(w,input,dt){
       p.x=lerp(at.x,p.x,lo);p.z=lerp(at.z,p.z,lo)
       floor=nav.probe(p.x,p.z,prior,margin,.277)
    }
-   if(j.pool&&floor<rim+.001)floor=-Infinity
    if(down&&nav.separate){
       const x=p.x,z=p.z
       const slide=nav.separate(p,max(y,floor),at,.96*dt)
@@ -83,12 +100,12 @@ export function descend(w,input,dt){
    }
    const land=down&&y<=floor+.000001
    const height=max(0,floor===-Infinity?3.:(y-floor)*10)
-   const remaining=!down?1:j.sailing?height/max(.01,-j.velocity):
+   const remaining=!down||floor===-Infinity?1:j.sailing?height/max(.01,-j.velocity):
       (sqrt(j.velocity*j.velocity+2*G*height)+j.velocity)/G
    p.y=floor===-Infinity?y-.283:floor
    y=land?floor:y
    j.glide=smooth(0,.412,j.open)*smooth(0,.319,remaining)
-   w.stone=ease(w.stone||0,j.sailing?1:0,8.13,dt)
+   w.stone=ease(w.stone||0,j.sailing?smooth(0,.062,j.open):0,8.13,dt)
    return {land,y,remaining}
 }
 
@@ -98,25 +115,69 @@ export function floating(w,dt){
    const j=w.leap,g=j.glide
    if(!g)return
    const t=w.clock
-   const glideSpeed=smooth(.313,7.19,w.speed)
-   j.bank=lerp(j.bank,.073*sin(t*1.91)+.207*w.twist,g)
-   j.lead=lerp(j.lead,.087*cos(t*1.91+.58),g)
-   j.loft=lerp(j.loft,.786+.14*sin(3.34*t),g)
-   j.fall=lerp(j.fall,.593,g)
-   j.reach=lerp(j.reach,.59+.178*sin(t*2.27),g)
+   const speed=max(smooth(.37,8.37,w.speed),.63*smooth(5.6,21.,-j.velocity))
+   const opening=j.open
+   // The stone takes the weight at the chest. Air pressure catches the
+   // palms first; ankles and baggage trail behind changes in direction.
+   const flow=j.airflow=ease(j.airflow??speed,speed,5.32,dt)
+   const lift=j.catchLift=smooth(.04,.278,opening)*(1-smooth(.335,1.171,opening))
+   const settle=j.sway=.63*sin(1.42*t+.31)+.37*sin(2.263*t-.5)
+   // Eyes find the stone before the hand rises. Release the pose
+   // as soon as the pilot steers, without snapping the wrist.
+   const still=(1.-smooth(.13,.81,flow))*(1.-smooth(.04,.67,abs(w.twist)))
+   const look=smooth(1.06,1.87,opening)*(1.-smooth(2.57,3.49,opening))
+   const reach=smooth(1.37,2.24,opening)*(1.-smooth(2.71,3.89,opening))
+   j.peek=ease(j.peek||0,look*still,9.36,dt)
+   j.cradle=ease(j.cradle||0,reach*still,7.41,dt)
+   // One arm rides an updraft while the other trails. Phase the
+   // transfer by the duration of this glide, independent of frame rate.
+   const crossing=sin(opening*1.174-.447+.312*cos(opening*.707))
+   const lull=smooth(3.19,4.74,opening)*(1.-.79*abs(w.twist))
+   j.drift=lull*crossing*(.47+.48*sin(.816*opening)**2)
+   j.scan=lull*(.53*sin(.957*opening+.191)+.28*cos(1.314*opening))
+   // The pendant carries the upper chest. The forearms meet a gust
+   // first, then the torso rolls and finally the trailing feet swing
+   // across. Keep the full sweep out of narrow passages.
+   const corridor=max(j.braceLeft||0,j.braceRight||0)
+   const room=j.room=ease(j.room??1,1.-.834*corridor,13.84,dt)
+   const flare=j.flare||0,stream=smooth(4.12,12.87,-j.velocity)
+   const gust=.61*sin(1.047*opening+.575)+.39*sin(2.061*opening-1.318)
+   const balance=j.balanceAir=ease(j.balanceAir||0,.143*settle+.479*w.twist+.237*j.drift+.116*gust,6.826,dt)
+   const bank=room*balance*(1.-.787*flare)
+   j.airRoll=bank
+   j.tail=ease(j.tail||0,bank,4.716,dt)
+   j.bow=ease(j.bow||0,room*(.209*flow+.221*stream+.121*gust-.11*lift-.233*flare),7.2,dt)
+   j.pressWind=ease(j.pressWind||0,stream,4.62,dt)
+   j.bank=lerp(j.bank,.069*settle+.261*w.twist+.098*j.drift+.227*bank,g)
+   j.lead=lerp(j.lead,.087*cos(t*1.391+.58)+.31*w.twist-.095*j.drift,g)
+   j.loft=lerp(j.loft,.743+.137*lift+.072*sin(2.31*t),g)
+   j.fall=lerp(j.fall,.593-.168*lift,g)
+   j.reach=lerp(j.reach,.591+.174*lift+.123*settle,g)
+   // On a long descent, release the original takeoff knee. Let the
+   // other one catch the air, with a still interval between changes.
+   const u=max(0,opening-.87)
+   const shift=smooth(-.82,.88,cos(.807*u+.24*sin(1.64*u)))
+   const lead=j.side*lerp(1.,2*shift-1,(1.-.82*flow))
    const easeOut=exp(-dt*6.8*g)
    w.bias*=easeOut;w.slope*=easeOut;w.ramp*=easeOut;w.grade*=easeOut
    w.riser*=easeOut;w.pendulum=ease(w.pendulum,w.twist,7.8,dt)
    for(let f of w.feet){
       const {s}=f,phase=2.39*t+s*.8
-      const behind=.194+.148*glideSpeed+(s===j.side?-.072:.059)+.052*cos(phase)
-      const width=s*(.094+.014*sin(phase))-.044*w.twist
+      const ankle=s*lead
+      const trailing=sin(1.641*t-.71+s*.832)
+      const drive=room*(.671*flow+.329*j.pressWind)
+      const tuck=room*(.043+.089*drive+.063*lift+.043*max(0,-ankle))
+      const reach=s===j.landing
+      const floatBack=.171+.218*flow-.084*ankle+.041*trailing+.046*lift+.068*max(0.,s*j.drift)
+      const behind=lerp(min(.473,floatBack+.059*drive),reach?-.128:.154,flare)
+      const width=s*(.092+.012*sin(phase)+.013*flow)-.071*w.pendulum-.044*j.drift-.209*j.tail
       const dx=width*cos(w.heading)-behind*sin(w.heading)
       const dz=-width*sin(w.heading)-behind*cos(w.heading)
       f.mark.x=lerp(f.mark.x,w.at.x+.1*dx,g)
       f.mark.z=lerp(f.mark.z,w.at.z+.1*dz,g)
-      f.mark.y=lerp(f.mark.y,w.at.y+.0061+.005*glideSpeed-.0057*s*j.side+.0032*sin(phase),g)
-      f.rock=lerp(f.rock,.607+.225*glideSpeed-.128*s*j.side+.108*sin(phase),g)
+      f.mark.y=lerp(f.mark.y,w.at.y+.0068+.0064*flow-.0074*ankle+.0031*trailing+.0024*lift+.0056*max(0.,s*j.drift),g)
+      f.mark.y+=.1*g*(tuck*(1.-.733*flare)+(reach?.006:.077)*flare)
+      f.rock=lerp(f.rock,lerp(.501+.369*flow-.147*ankle+.085*sin(phase)+.089*lift,reach?.067:.681,flare),g)
       f.roll=lerp(f.roll,.066*s+.103*w.twist,g)
       f.yaw=lerp(f.yaw,w.heading+.155*s-.262*w.twist,g)
       f.strike=f.rock

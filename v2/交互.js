@@ -1,3 +1,8 @@
+import {compass} from './旅人/小图.js'
+import {site} from './园丁.js'
+import {atPad} from './停机坪.js'
+import {chime} from './旧渡.js'
+import {createDRS} from './画质.js'
 import {navigation} from './航行/领航.js'
 import {fromLift} from './云梯.js'
 import {riverAngle} from './旧渡.js'
@@ -12,7 +17,8 @@ import {views,order,sections,evenings} from './机位.js'
 const web=typeof PAGES!=='undefined'&&PAGES?window.voyage:null
 const $=id=>document.getElementById(id)
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
-const bright=()=>Math.min(2.2,window.devicePixelRatio||1)
+const drs=createDRS()
+let measuredQuality
 const mobile=()=>window.matchMedia('(pointer:coarse)').matches
 const lighting=['sun','dusk','plain']
 const icon=(button,key)=>button.querySelector('use').setAttribute('href','#i-'+key)
@@ -32,21 +38,39 @@ const inSky=()=>nav&&nav.mode!=='orbit'
 function resetMotion(){controls.reset();nav?.reset();gesture.clear()}
 function showMode(){
  const pilot=nav?.mode==='pilot'
- const label=pilot?'交回巡航':'接管鼓翼机'
+ const label=pilot?'下机漫游':'接管鼓翼机'
  $('helm').title=label+'  G'
  $('helm').setAttribute('aria-label',label+'，按 G')
  $('helm').setAttribute('aria-pressed',String(pilot))
  document.body.dataset.camera=hiking?'walk':nav?.mode||'orbit'
+ hush()
+ $('compass').hidden=!(hiking||pilot)
+ if(!pilot&&!hiking)unlock()
+ if(web){
+    $('helmLabel').textContent=pilot?'下机漫游':'驾驶小蜜蜂'
+    $('return').hidden=!(hiking||inSky())
+    $('walk').hidden=hiking||pilot
+    if(!hiking){
+       $('wandering').hidden=!pilot
+       controls.activate(pilot)
+    }
+    $('jump').querySelector('span').textContent=pilot?'上升':'跳跃'
+    $('dash').querySelector('span').textContent=pilot?'加速':'跑步'
+    $('jump').setAttribute('aria-label',pilot?'按住上升':'跳跃，长按跳高')
+    $('dash').setAttribute('aria-label',pilot?'切换加速':'切换走路和跑步')
+ }
  if(!inSky()||hiking)return
  $('viewIndex').textContent=pilot?'G':'W A S D'
  $('section').textContent=pilot?'巴鲁 · 希达':'自由视角'
  $('caption').textContent=pilot?'双人鼓翼机':'云上漫游'
- $('note').textContent=pilot?'左键转向　右键环顾　按 G 交回巡航':'Q 下降　E 上升　Shift 加速　R 回到全景'
+ $('note').textContent=pilot?'左键转向　右键环顾　按 G 或 P 下机漫游':'Q 下降　E 上升　Shift 加速　R 回到全景'
  stage.setAttribute('aria-label',$('caption').textContent+'。'+$('note').textContent)
  if(!web)document.title=$('caption').textContent+' · 拉普达'
 }
 function dissolve(){
  if(reduce.matches)return
+ // The WebGL buffer is discarded after presentation. Copy a fresh frame.
+ draw(0)
  const screen=$('dissolve')
  screen.getAnimations().forEach(a=>a.cancel())
  clearTimeout(shimmer)
@@ -58,18 +82,19 @@ function dissolve(){
 }
 function takeControl(){
  if(!nav||backup||headingOut)return
- const wasOnFoot=hiking
- if(hiking)leave()
+ if(!hiking&&nav.mode==='pilot')return join()
  if(!fitted){notice('鼓翼机正在准备，请稍后再试');return}
- const handingBack=nav.mode==='pilot'&&!wasOnFoot
- if(!handingBack)dissolve()
+ const walker=hiking&&model.travel.hero
+ const boarding=walker?!walker.leap&&!walker.rest&&atPad(walker.at):!inSky()&&(index===36||index===37)
+ dissolve()
+ if(hiking)leave()
  resetMotion()
- if(!wasOnFoot||nav.mode!=='pilot')nav.take(reduce.matches)
+ nav.take(reduce.matches,boarding,model.camera,walker||null)
  layers(false)
  $('hint').classList.remove('active')
  stage.focus({preventScroll:true})
  showMode();winds(true)
- notice(handingBack?'已交回巡航，当前为自由视角':'已接管鼓翼机　·　按 G 交回巡航')
+ if(!boarding)notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
 }
 function moveInAir(e){
  if(!nav||hiking||headingOut||backup)return false
@@ -83,7 +108,7 @@ function moveInAir(e){
 }
 function shiftInAir(dt){
  if(!nav)return
- nav.advance(dt)
+ nav.advance(dt,web&&nav.mode==='pilot'?controls.flight:null)
  if(!inSky()&&mobile()&&index===9&&!reduce.matches&&!gesture.size&&elapsed-orientTime>3){
     state.az+=dt*2.69*clamp((elapsed-orientTime-3)*.5,0,1)
  }
@@ -92,22 +117,110 @@ function shiftInAir(dt){
 // Keep the album camera, light, layers and free framing intact while roaming.
 let onFoot=false,hiking=false,headingOut=false,boy=false,changeToken=0,party=0,oldWind=false
 const identity=b=>b?'巴鲁':'希达'
-let framingChanged=false
+let framingChanged=false,fromCraft=false
 const controls=motionInput({resume(){if(!running)winds(true)},swap,ride,center:recenter})
-const map=atlas()
+const map=atlas(()=>model.book,travelTo)
+let minimap,showFPS=false,ambient=true,score=true,restSince=0,quiet=false
+let nextBanner=0
+const banners=[]
+const craftHero={at:null,nav:{berth:false},heading:0,distance:0}
+function currentHero(){
+ if(hiking)return model.travel.hero
+ const {at,rotation:q}=nav.plane
+ craftHero.at=at;craftHero.nav.berth=at.y<10
+ craftHero.heading=Math.atan2(2*(q.x*q.z+q.w*q.y),1-2*(q.x*q.x+q.y*q.y))
+ return craftHero
+}
+function openMap(center=false){
+ if(!model||backup||headingOut||map.dialog.open)return
+ unlock();resetMotion();closeCards()
+ const hero=currentHero()
+ map.show({hero,ground:hero.nav},hiking?identity(boy):'小蜜蜂',hiking?lastPlace:'天空',center)
+}
+function cloudReturn(){
+ if(!reduce.matches){
+    dissolve()
+    $('rescueVeil').animate([{opacity:0},{opacity:.94,offset:.42},{opacity:0}],{duration:450,easing:'ease-in-out'})
+ }
+ ears.cue('rescue')
+ notice('微风将你送回了安全石台')
+}
+async function travelTo(p){
+ if(headingOut||!model.book.seen.has(p.id))return
+ resetMotion()
+ await join(p)
+}
+function wakeHUD(){
+ restSince=0
+ if(quiet){quiet=false;document.body.classList.remove('quiet')}
+}
+function findStone(radius,quiet=false){
+ const p=model.book.touch(model.travel.hero,radius,quiet)
+ if(!p)return false
+ ears.cue('resonate')
+ return true
+}
+function explore(){
+ const w=currentHero(),now=performance.now()
+ const discovery=model.book.discover(w.at)
+ if(discovery)banners.push(discovery)
+ if(hiking){
+    findStone(.11)
+    if(w.rest?.wait>0&&!w.rest.rising){
+       restSince||=now
+       if(!quiet&&now-restSince>3000){quiet=true;document.body.classList.add('quiet')}
+    }else wakeHUD()
+ }
+ if(now>=nextBanner&&!quiet&&!isClean()&&!map.dialog.open&&(!web||guide.hidden)){
+    const p=banners.shift()||model.book.claimMilestone()
+    if(!p)return
+    const el=$('discovery'),duration=p.milestone?4200:1840
+    nextBanner=now+duration+100;el.hidden=false
+    el.dataset.medal=p.milestone||''
+    el.querySelector('strong').textContent=p.milestone?p.name:'发现 · '+p.name
+    // A location title may coincide with T at the keeper or the bell.
+    // Leave space for the gesture, and keep the longer text on the map.
+    el.querySelector('span').textContent=p.milestone?p.subtitle:''
+    el.animate([{opacity:0},{opacity:1,offset:.16},{opacity:1,offset:.83},{opacity:0}],duration).onfinish=()=>el.hidden=true
+    ears.cue(p.milestone?'milestone':'discover')
+ }
+}
+function readout(){
+ if(showFPS){
+    const value=Math.round(drs.fps)+' FPS'
+    if($('fps').textContent!==value)$('fps').textContent=value
+ }
+ if($('compass').hidden||isClean())return
+ const hero=currentHero()
+ minimap(hero,model.camera,!hiking,map.trail)
+ const layer=hero.nav.berth||hero.at.y<10?'北港下城':hero.at.y<25?'中城街巷':'上层庭院'
+ const location=(hiking?lastPlace:'小蜜蜂')+' · '+layer
+ if($('location').textContent!==location)$('location').textContent=location
+}
 const ears=listening()
 function hush(){
- if(ears.active)ears.pause(!hiking||!running||document.hidden||gallery.open||guide.open||map.dialog.open)
+ if(!ears.active)return
+ const silent=web?(!ambient||!web.sound?.playing||!guide.hidden||(!hiking&&nav?.mode!=='pilot')):!hiking
+ ears.pause(silent||!running||document.hidden||gallery.open||guide.open||map.dialog.open,!hiking)
 }
 function speaker(){
- const active=ears.active
+ const active=web?ambient:ears.active
  const action=(active?'关闭':'开启')+'环境声'
  $('listen').title=action+'  B'
  $('listen').setAttribute('aria-label',action)
  $('listen').setAttribute('aria-pressed',String(active))
- icon($('listen'),active?'hear':'mute')
+ if(!web)icon($('listen'),active?'hear':'mute')
 }
 let lastPlace='',lastCall=''
+const actionLabels={stone:'共鸣',wave:'挥手',bell:'敲钟'}
+function interaction(w){
+ if(w.leap||w.visit)return ''
+ if(model.book.nearby(w.at))return 'stone'
+ const {x,y,z}=w.at
+ if(Math.abs(y-32.05)<.2&&Math.hypot(x-site.x,z-site.z)<.79)return 'wave'
+ if(Math.abs(y-12.544)<.13&&Math.hypot(x-chime.x,z-chime.z)<.25)return 'bell'
+ return ''
+}
 function area(){
  const {x,y,z}=model.travel.hero.at,r=Math.hypot(x,z)
  const a=Math.atan2(x,z),deg=a*180/Math.PI
@@ -117,16 +230,15 @@ function area(){
  const near=along> -2.8&&along<.76&&Math.abs(offset)<.864
  const button=$('ride')
  const bench=model.travel.seat,rest=model.travel.hero.rest
- const active=!!(shuttle.wait||shuttle.ride||rest?.rising)
+ const active=!!(shuttle.wait||shuttle.ride||rest?.rising||model.travel.hero.leap)
  const call=bench?(rest?.rising?'起身中':rest?(rest.stage<2?'取消落座':'起身'):'坐下歇歇'):shuttle.wait?'稍等片刻':shuttle.ride?(shuttle.ride<0?'正在下行':'正在上行'):
-    model.travel.aboard?(shuttle.height>10?'下到港口':'升至西街'):''
+    model.travel.aboard?(shuttle.height>10?'乘云梯下港':'升至西街'):(actionLabels[interaction(model.travel.hero)]||'')
  if(lastCall!==call){
     lastCall=call
     button.hidden=!call
     button.disabled=active
     button.classList.toggle('down',!bench&&(shuttle.ride<0||!shuttle.ride&&shuttle.height>10))
     button.querySelector('path').setAttribute('d',bench?'M3 13h18M6 13v7M18 13v7M5 5h14v5H5zM8 10v3M16 10v3':'m5 12 7-7 7 7M5 18l7-7 7 7')
-    button.title=call+'  T'
     $('rideLabel').textContent=call
     button.setAttribute('aria-label',call+(active?'':'，按 T'))
  }
@@ -135,7 +247,7 @@ function area(){
  else if(near)name='西门云梯'
  else if(r>43.5&&deg> -88&&deg< -75)name=y>10?'西街':'西门外廊'
  else if(y<3&&(r>35.87&&r<36.93&&deg> -146&&deg< -78||Math.abs(offset)<.624&&along> -14.38&&along< -3.61))name='引灯道'
- else if(y<6)name=z<-29.4?'北港泊岸':'下城拱廊'
+ else if(y<6||y<10&&model.travel.hero.nav.berth)name=z<-29.4?'北港泊岸':'下城拱廊'
  else if(r>41.1&&y<14.9&&Math.abs(a-riverAngle(r))<.023)name='断桥旧渡'
  else if(y<14.96&&r>42.72&&r<44.08&&deg>=-54.18&&deg< -39.21)name='西南长阶'
  else if(r>43.2&&deg>50.54&&deg<57.41)name='钟楼小院'
@@ -152,8 +264,9 @@ function area(){
  else if(Math.hypot(x-prospect.x,z-prospect.z)<prospect.r)name='观星台'
  else if(r<13.5)name='树下草甸'
  else if(r>29)name='高台远眺'
- else if(Math.hypot(x-17.96,z-10.93)<3.7)name='鼓翼机坪'
- else if(Math.hypot(x-8.47,z-18.06)<2.51)name='园丁的庭院'
+ else if(atPad(model.travel.hero.at))name='鼓翼机坪'
+ else if(Math.hypot(x-8.47,z-18.06)<1.20)name='园丁的庭院'
+ else if(Math.hypot(x-8.949,z-19.62)<1.08)name='树下草甸'
  else if(Math.abs(x-20.2)<3.047&&Math.abs(z+14)<4.182)name='照星池'
  else if(x>10.6&&z>10.72||x>16.47&&z<5.26)name='莲池小径'
  else if(x< -13.6)name='西庭垂根'
@@ -199,15 +312,19 @@ function readyShoes(){
  // Tailoring is off-thread. Avoid speculation on a low-memory device.
  if(typeof Worker!=='undefined')model.travel.prepare(boy,index).catch(()=>{})
 }
-async function join(){
- if(!model||backup||headingOut||hiking)return
+async function join(destination=null,departing=false){
+ if(!model||backup||headingOut||hiking&&!destination)return
+ if(!hiking)oldWind=running
  const run=++party
  headingOut=true;nav?.reset()
  if(web)$('notice').style.opacity=0
  $('hint').classList.remove('active')
- const ready=model.travel.ready(boy,index)
- if(ready||web)dissolve()
- else settingOut()
+ const pilot=nav?.mode==='pilot'
+ const ready=destination||pilot||model.travel.ready(boy,index)
+ if(!departing){
+    if(ready||web)dissolve()
+    else settingOut()
+ }
  $('walk').disabled=true
  $('walk').querySelector('span').textContent='准备中…'
  layers(false)
@@ -215,8 +332,18 @@ async function join(){
  if(party!==run)return
  try{
     const camera=inSky()?nav.status():null
-    const actor=await model.travel.enter(boy,index,elapsed,null,state.scaleStudy,camera)
+    const actor=destination?await model.travel.teleportTo(destination,boy,elapsed,state.scaleStudy):await model.travel.enter(boy,index,elapsed,null,state.scaleStudy,camera)
     if(run!==party||backup||!actor)return
+    // Touch-only devices defer the airframe until the first walk.
+    if(!fitted)model.outfit().then(()=>{fitted=true;request()}).catch(()=>{})
+    fromCraft=pilot&&!destination
+    if(destination){
+       nav.panorama();framingChanged=true;wakeHUD()
+       $('rescueVeil').animate([{opacity:.72},{opacity:0}],450)
+    }else if(pilot){
+       nav.releaseToCruise()
+       clearArrival()
+    }
     headingOut=false;hiking=true;showMode()
     $('wandering').hidden=false
     document.body.classList.add('walking')
@@ -224,8 +351,15 @@ async function join(){
     controls.activate(true)
     stage.focus({preventScroll:true})
     gesture.clear()
-    oldWind=running
-    map.begin(actor);inform();winds(true)
+    map.begin(actor);inform()
+    if(departing){
+       // Paint the meadow under the departing mist, before the first tick.
+       framingChanged=true;draw()
+    }else{
+       winds(true)
+       if(fromCraft&&actor.leap?.sailing)ears.cue('glide')
+       explore()
+    }
     if(!ready&&!web)arrive(run)
     // The second passenger can be tailored while the first is exploring.
     const travel=model.travel
@@ -244,9 +378,10 @@ function leave(){
  $('walk').querySelector('span').textContent='入城漫游'
  $('swap').disabled=false
  headingOut=false
- map.finish();model?.travel.exit();ears.close();speaker()
+ unlock();wakeHUD();map.finish();model?.travel.exit();if(!web)ears.close();speaker()
  if(!hiking)return
- hiking=false;framingChanged=false
+ hiking=false;framingChanged=false;fromCraft=false
+ hush()
  $('wandering').hidden=true
  controls.activate(false)
  document.body.classList.remove('walking')
@@ -269,10 +404,16 @@ async function swap(){
 async function ride(){
  if(!hiking||backup||model.travel.hero.ferry.ride)return
  if(!model.travel.aboard&&!model.travel.seat){
-    const {greeting,at}=model.travel.hero
-    if(greeting?.weight>.163||at.y>31.89&&Math.hypot(at.x-8.468,at.z-18.058)<.991)
-       notice('面向园丁停下脚步，就会和他打招呼')
-    else notice('走近长椅或登上西门云梯，再按 T')
+    const w=model.travel.hero
+    if(w.leap)return
+    // Let the gesture, chime or light carry the reply. Pressing T
+    // out of reach is a no-op, including on touch and gamepads.
+    const action=interaction(w)
+    if(action==='stone')findStone(.22,true)
+    else if(action==='wave'||action==='bell'){
+       if(!running)winds(true)
+       model.travel.respond(action,!reduce.matches,()=>ears.cue('bell'))
+    }
     return
  }
  const run=party
@@ -282,7 +423,7 @@ async function ride(){
     if(run!==party||!hiking)return
     area()
     stage.focus({preventScroll:true})
- }catch{if(run===party)notice('云梯暂时无法出发，请稍后重试')}
+ }catch(error){if(run===party)console.warn('云梯暂时无法出发',error)}
 }
 function recenter(){
  if(!hiking){select(index);return}
@@ -295,18 +436,19 @@ function orbitWhileWalking(dx,dy){
  if(!running){framingChanged=true;request()}
 }
 
-function webGuide(show){
+function webGuide(show,keys=false){
  const open=show??guide.hidden
  guide.hidden=!open
  $('guide').setAttribute('aria-expanded',String(open))
  if(open){
-    resetMotion()
+    unlock();closeCards();resetMotion()
+    guide.classList.toggle('keys',keys)
     guide.scrollTop=0
     $('notice').style.opacity=0
  }
 }
 function help(){
- if(web)webGuide()
+ if(web)webGuide(undefined,true)
  else $('help').click()
 }
 function notice(label,delay=2200){
@@ -326,7 +468,7 @@ function layers(on){
 function toggleClean(next){
  document.body.classList.toggle('hidden',next)
  if(web)$('hud').inert=next
- else document.querySelector('.hud').inert=next
+ document.querySelector('.hud').inert=next
  layers(false)
  if(next)notice('轻点画面或按 I 恢复界面',1600)
  else $('notice').hidden=true
@@ -350,13 +492,18 @@ function tick(now){
  if(!headingOut&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!$('photo').disabled){
     const step=then?now-then:0
     if(!then||step>0){
+       const quality=model.getQuality()
+       if(quality!==measuredQuality){drs.reset();measuredQuality=quality}
+       if(step>0&&step<120)drs.update(step,quality.drs)
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
-       if(!hiking)shiftInAir(dt)
+       if(hiking)nav.cruiseOnly(dt)
+       else shiftInAir(dt)
        if(hiking){controls.poll(model.travel,dt,web&&!guide.hidden);ears.advance(model.travel);map.record(model.travel.hero);area()}
+       if(hiking||nav.mode==='pilot')explore()
        then=now
        draw(dt,null)
-       if(web)web.tick(dt,elapsed,hiking,model.camera,nav)
+       if(web)web.tick(dt,elapsed,hiking,model.camera,nav,model.travel.hero)
     }
  }else then=0
  if(!backup&&running)raf=requestAnimationFrame(tick)
@@ -374,19 +521,20 @@ function winds(enable){
 function draw(dTime=0,size=null){
  if(!model||backup||!state)return
  const W=Math.max(2,innerWidth),H=Math.max(2,innerHeight)
- // Movement changes the camera, never the backing store or shader quality.
- // Budget in physical pixels, so a wide window keeps its horizontal detail.
- const ratio=size||Math.min(bright(),Math.sqrt((mobile()?1843200:3840000)/(W*H)))
+ const quality=model.getQuality()
+ const drsScale=quality===measuredQuality&&quality.drs?drs.scale:1
+ const ratio=size||Math.min(window.devicePixelRatio||1,quality.maxDpr,Math.sqrt(quality.pixelBudget*drsScale/(W*H)))
  const w=Math.max(2,Math.round(W*ratio)),h=Math.max(2,Math.round(H*ratio))
  try{
    if(hiking){
      const view=model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged)
      framingChanged=false
-     model.draw({...view,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
+     model.draw({...view,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
    }else{
      const view=nav&&(fitted||inSky())?nav.frame(state,w,h):state
-     model.draw({...view,time:elapsed,live:running&&!size},w,h,false)
+     model.draw({...view,reduceMotion:reduce.matches,dt:dTime,time:elapsed,live:running&&!size},w,h,false)
    }
+   if(!size&&minimap)readout()
  }catch(e){
    console.error(e)
    failover()
@@ -400,7 +548,7 @@ function request(){
  ticket=requestAnimationFrame(()=>{ticket=0;draw()})
 }
 function fill(number,text){
- if(web){web.progress(54+45*number/100,text);return}
+ if(web){web.growth(number,text);return}
  $('percent').textContent=Math.round(number)+'%'
  $('step').textContent=text
  $('line').style.width=number+'%'
@@ -459,7 +607,7 @@ function update(){
  $('crown').setAttribute('aria-checked',String(!state.hideCrown))
  $('scale').setAttribute('aria-checked',String(showScale))
  for(const id of lighting)$(id).setAttribute('aria-pressed',String(light===id))
- for(const b of $('contents').querySelectorAll('button[data-index]'))b.setAttribute('aria-current',String(+b.dataset.index===index))
+ for(const b of $('contents').querySelectorAll('button[data-serial]'))b.setAttribute('aria-current',String(b.dataset.serial===(sunset||v).serial))
  document.body.classList.toggle('flat',state.plain)
  showMode()
 }
@@ -539,10 +687,12 @@ function attachMotion(){
    return Math.max(2,Math.hypot(a.x-b.x,a.y-b.y))
  }
  stage.oncontextmenu=e=>e.preventDefault()
+ stage.addEventListener('touchmove',e=>e.preventDefault(),{passive:false})
  stage.addEventListener('pointerdown',e=>{
    if(e.button>2)return
    if(web&&!guide.hidden)webGuide(false)
    layers(false);$('hint').classList.remove('active')
+   if(document.pointerLockElement===stage)return
    stage.setPointerCapture(e.pointerId)
    orientTime=elapsed
    if(inSky()&&e.button===0)nav.releaseLook()
@@ -551,6 +701,11 @@ function attachMotion(){
    else hasMoved=true
  })
  stage.addEventListener('pointermove',e=>{
+   if(document.pointerLockElement===stage){
+      if(hiking)orbitWhileWalking(e.movementX,e.movementY)
+      else if(nav.mode==='pilot')nav.turn(e.movementX,e.movementY,!!(e.buttons&2))
+      return
+   }
    const a=gesture.get(e.pointerId)
    if(!a)return
    const before=separation(),dx=e.clientX-a.x,dy=e.clientY-a.y
@@ -618,7 +773,8 @@ function arrange(){
    groups.scrollTop=block.offsetTop-groups.offsetTop-12
    mark(i)
  }
- if(!web)for(const [j,[label,ids]] of sections.entries()){
+ const album=[...sections,['黄昏',evenings.map(v=>v.i)]]
+ if(!web)for(const [j,[label,ids]] of album.entries()){
     const button=document.createElement('button')
     button.setAttribute('aria-label',label)
     const short=['云海','环城','巨树','花园','街巷','船坞','比例','云梯','泉池']
@@ -632,17 +788,24 @@ function arrange(){
     const group=document.createElement('div');group.className='plates'
     for(let i of ids){
        const b=document.createElement('button')
-       b.type='button';b.dataset.index=i
+       const dusk=j===sections.length,plate=dusk?evenings.find(v=>v.i===i):views[i]
+       b.type='button';b.dataset.serial=plate.serial
+       if(dusk)b.dataset.evening=i
+       else b.dataset.index=i
        const image=document.createElement('img')
-       if(BOOK[i])image.src=BOOK[i]
+       const art=BOOK[dusk?'dusk'+i:i]
+       if(art)image.src=art
        image.alt=''
        const nm=document.createElement('span'),num=document.createElement('small')
-       const dusk=evenings.find(o=>o.i===i)
-       num.textContent=views[i].serial+(dusk?' / '+dusk.serial:'')
-       if(dusk)b.title='黄昏视图 '+dusk.serial+' · '+dusk.title
-       nm.append(num,views[i].title)
+       num.textContent=plate.serial
+       nm.append(num,plate.title)
        b.append(image,nm);group.appendChild(b)
-       b.onclick=()=>{gallery.close();select(i)}
+       b.onclick=()=>{
+          gallery.close()
+          if(dusk)light='dusk'
+          else if(light==='dusk'&&evening[i])light='sun'
+          select(i)
+       }
     }
     part.append(title,group)
     groups.appendChild(part)
@@ -663,18 +826,19 @@ function arrange(){
  }
  outside(map.dialog)
  if(web){
-    $('guide').onclick=()=>webGuide()
+    $('guide').onclick=e=>webGuide(undefined,e.pointerType==='mouse'||e.detail===0)
     $('close').onclick=()=>webGuide(false)
     return
  }
  outside(gallery);outside(guide)
  $('book').onclick=()=>{
    layers(false);resetMotion();gallery.showModal()
-   scrollTo(views[index].part)
+   const part=light==='dusk'&&evening[index]?sections.length:views[index].part
+   scrollTo(part)
    requestAnimationFrame(()=>{
      const current=groups.querySelector('[aria-current=true]')
      current?.scrollIntoView({block:'nearest',inline:'nearest'})
-     cat.children[views[index].part]?.scrollIntoView({block:'nearest',inline:'nearest'})
+     cat.children[part]?.scrollIntoView({block:'nearest',inline:'nearest'})
    })
  }
  $('closeBook').onclick=()=>gallery.close()
@@ -690,9 +854,10 @@ function save(){
  const copy=document.createElement('canvas')
  // Use a separate canvas so that the downloaded file contains only the scene.
  try{
+   copy.width=Math.max(2,Math.round(W*ratio));copy.height=Math.max(2,Math.round(H*ratio))
+   const ctx=copy.getContext('2d')
    draw(0,ratio)
-   copy.width=stage.width;copy.height=stage.height
-   copy.getContext('2d').drawImage(stage,0,0)
+   ctx.drawImage(stage,0,0)
    const title='拉普达_'+(hiking?identity(boy)+'_'+lastPlace:views[index].title)+'_'+$(light).title+'.png'
    copy.toBlob(file=>{
       if(!file){notice('浏览器无法生成图片');return}
@@ -706,7 +871,7 @@ function save(){
 }
 let theme
 function music(){
- if(web){web.sound.toggle();return}
+ if(web){score=!score;web.sound.setMusic(score);$('music').setAttribute('aria-pressed',String(score));return}
  if(typeof MUSIC==='undefined'||!MUSIC)return
  if(!theme){
     theme=new Audio(MUSIC)
@@ -719,16 +884,97 @@ function music(){
  if(theme.paused)theme.play().then(()=>notice('《伴随着你》 · 钢琴与弦乐改编')).catch(()=>notice('当前浏览器无法播放音乐'))
  else{theme.pause();notice('音乐已关闭')}
 }
-function keys(){
- $('map').onclick=()=>{
-    if(!hiking||backup)return
-    controls.reset();map.show(model.travel,identity(boy),lastPlace)
+async function enableEars(){
+ try{if(!ears.active)await ears.toggle()}
+ catch{notice('当前浏览器没有可用的声音输出')}
+ ambient=ears.active;speaker();hush()
+}
+let locked=false,unlockTime=-Infinity
+function unlock(){
+ if(document.pointerLockElement===stage)document.exitPointerLock()
+}
+async function lock(){
+ if(document.pointerLockElement)return unlock()
+ try{await stage.requestPointerLock()}
+ catch{notice('当前浏览器未允许锁定鼠标，仍可拖动环顾')}
+}
+function syncQuality(){
+ const q=model.getQuality()
+ for(const b of $('presets').children)b.setAttribute('aria-pressed',String(q.preset===b.dataset.preset))
+ $('drs').setAttribute('aria-checked',String(q.drs))
+ $('fpsToggle').setAttribute('aria-checked',String(showFPS))
+ $('fps').hidden=!showFPS
+}
+function closeCards(){
+ const closed=$('qualityPanel').hidden&&(!web||$('soundPanel').hidden)
+ $('qualityPanel').hidden=true;$('quality').setAttribute('aria-expanded','false')
+ if(web){$('soundPanel').hidden=true;$('mixButton').setAttribute('aria-expanded','false')}
+ return closed
+}
+function setupHud(){
+ function card(id,panel){
+    $(id).onclick=()=>{
+       const show=$(panel).hidden
+       closeCards()
+       if(web)webGuide(false)
+       $(panel).hidden=!show
+       $(id).setAttribute('aria-expanded',String(show))
+    }
  }
+ card('quality','qualityPanel')
+ for(const b of $('presets').children)b.onclick=()=>{model.setQuality(b.dataset.preset);syncQuality();request()}
+ $('drs').onclick=()=>{model.setQuality({drs:!model.getQuality().drs});syncQuality();request()}
+ $('fpsToggle').onclick=()=>{showFPS=!showFPS;syncQuality();request()}
+ $('lock').onclick=lock
+ document.addEventListener('pointerlockchange',()=>{
+    gesture.clear()
+    const next=document.pointerLockElement===stage
+    if(locked&&!next)unlockTime=performance.now()
+    locked=next
+    $('lock').setAttribute('aria-pressed',String(locked))
+ })
+ document.addEventListener('pointerdown',e=>{
+    wakeHUD()
+    if(!e.target.closest('#hud,#instruments'))closeCards()
+ })
+ document.addEventListener('pointermove',wakeHUD)
+ document.addEventListener('keydown',wakeHUD)
+ if(!web)return
+ $('hud').append($('quality'),$('qualityPanel'),$('photo'))
+ $('instruments').hidden=true
+ $('soundPanel').append($('listen'))
+ $('listen').innerHTML='环境声 <kbd>B</kbd>'
+ $('music').onclick=music
+ // The master button's click handler belongs to the orchestra. Observe
+ // the resulting state so registration order cannot invert the footstep mix.
+ new MutationObserver(()=>{
+    hush()
+    if(web.sound.playing&&ambient&&!ears.active)enableEars()
+ }).observe($('audio'),{attributes:true,attributeFilter:['aria-pressed']})
+ card('mixButton','soundPanel')
+ $('weather').onclick=()=>{
+    changeLight(light==='sun'?'dusk':'sun')
+    icon($('weather'),light)
+    $('weather').querySelector('span').textContent=light==='sun'?'晴日':'黄昏'
+ }
+ const bar=$('returnBar')
+ document.querySelector('.hud').append(bar)
+ $('helm').insertAdjacentHTML('beforeend','<span id="helmLabel">驾驶小蜜蜂</span><kbd>G</kbd>')
+ $('swap').innerHTML='<svg class="icon"><use href="#i-change"/></svg>换人 <span id="other" hidden></span><kbd>C</kbd>'
+ $('map').querySelector('span').textContent='全图'
+ $('return').querySelector('span').textContent='全景'
+ $('return').title='回到全景'
+ bar.append($('helm'),$('swap'),$('map'),$('return'),$('walk'))
+ speaker()
+}
+function keys(){
+ setupHud()
+ $('map').onclick=()=>openMap()
  $('cancelEntry').onclick=leave
  $('helm').onclick=takeControl
- $('walk').onclick=join
+ $('walk').onclick=()=>join()
  $('walk').onpointerenter=$('walk').onfocus=readyShoes
- $('return').onclick=leave
+ $('return').onclick=web?()=>select(9):leave
  $('swap').onclick=swap
  $('ride').onclick=ride
  $('prev').onclick=()=>advance(-1);$('next').onclick=()=>advance(1)
@@ -744,6 +990,12 @@ function keys(){
  $('retryModel').onclick=()=>{const url=new URL(location.href);url.searchParams.set('view',index);url.searchParams.set('light',light);if(url.href===location.href)location.reload();else location.replace(url.href)}
  $('photo').onclick=save
  $('listen').onclick=async()=>{
+    if(web){
+       ambient=!ambient
+       web.sound.setAmbience(ambient)
+       if(ambient&&!ears.active)await enableEars()
+       speaker();hush();return
+    }
     if(!hiking||backup)return
     const before=ears.active
     try{
@@ -754,7 +1006,7 @@ function keys(){
     speaker();hush()
  }
  const observeAudio=new MutationObserver(hush)
- for(let d of [gallery,guide,map.dialog])observeAudio.observe(d,{attributes:true,attributeFilter:['open']})
+ for(let d of [gallery,guide,map.dialog])observeAudio.observe(d,{attributes:true,attributeFilter:['open','hidden']})
  window.addEventListener('pagehide',()=>{ears.close();speaker()})
  $('wind').onclick=()=>{resetMotion();winds(!running)}
  signal()
@@ -778,6 +1030,10 @@ function keys(){
  window.addEventListener('keydown',e=>{
    if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.body.classList.contains('boot'))return
    const k=e.key.toLowerCase()
+   if(k==='escape'&&(document.pointerLockElement||performance.now()-unlockTime<250)){
+      unlock();unlockTime=-Infinity
+      return
+   }
    if(map.dialog.open)return
     if(web&&!guide.hidden){
       if(k==='h'&&!e.repeat||k==='escape')webGuide(false)
@@ -790,16 +1046,23 @@ function keys(){
       return
     }
    if(k==='escape'){
+      if(!closeCards())return
       if(!panel.hidden)layers(false)
       else if(isClean())toggleClean(false)
       else if(hiking||headingOut)leave()
       return
    }
-   if(k==='m'&&!e.repeat)music()
+   if(k==='tab'&&(hiking||nav.mode==='pilot')){if(!e.repeat)lock()}
+   else if(k==='k'&&!e.repeat)save()
+   else if(k==='m'&&!e.repeat)music()
    else if(k==='g'&&!backup&&!e.repeat)takeControl()
-   else if(k==='p'&&!backup&&!e.repeat){if(hiking||headingOut)leave();else join()}
-   else if(hiking&&k==='l'&&!e.repeat)$('map').click()
-   else if(hiking&&k==='b'&&!e.repeat)$('listen').click()
+   else if(k==='p'&&!backup&&!e.repeat){
+      if(hiking&&fromCraft)takeControl()
+      else if(hiking||headingOut)leave()
+      else join()
+   }
+   else if(k==='l'&&!e.repeat)openMap()
+   else if((hiking||web)&&k==='b'&&!e.repeat)$('listen').click()
    else if(hiking&&k==='t'){if(!e.repeat)ride()}
    else if(hiking&&controls.down(e)){}
    else if(k==='r'&&!e.repeat)select(9)
@@ -838,7 +1101,7 @@ export function start(p){
 async function prepareModes(){
  // Run both close cameras behind the loading page on capable desktops.
  // Uploading near geometry on a key-down would stall the first turn.
- if(!fitted||!running||mobile()||(navigator.deviceMemory??8)<6||navigator.hardwareConcurrency<6)return
+ if(!fitted||!web&&(!running||mobile()||(navigator.deviceMemory??8)<6||navigator.hardwareConcurrency<6))return
  fill(97,'铺开近景')
  await step()
  if(backup)return
@@ -860,8 +1123,16 @@ async function prepareModes(){
 }
 export async function reveal(studio){
  model=studio
+ model.travel.onRescue=cloudReturn
+ minimap=compass(model.book,()=>openMap(true),request)
+ syncQuality()
+ if(web){
+    web.getQuality=model.getQuality
+    web.setQuality=cfg=>{const q=model.setQuality(cfg);syncQuality();request();return q}
+    web.frameStats=()=>({fps:drs.fps,emaMs:drs.emaMs,scale:drs.scale})
+ }
  nav=navigation(model.air())
- if(!mobile()||matchMedia('(any-pointer:fine)').matches){
+ if(web||!mobile()||matchMedia('(any-pointer:fine)').matches){
     fill(96,'准备双人鼓翼机')
     try{await model.outfit();fitted=true}
     catch(e){if(web)throw e;console.warn('座舱装配失败',e)}
@@ -876,15 +1147,25 @@ export async function reveal(studio){
  fill(100,'云海就绪')
  await step()
  if(web){
-    await new Promise(resolve=>web.ready(web.sound.start,resolve))
+    let landing
+    await new Promise(resolve=>web.ready(()=>{
+       web.sound.start()
+       if(web.sound.playing)enableEars()
+       landing=join(null,true)
+    },resolve))
+    await landing
     if(backup)return
  }
  attachMotion()
  document.body.classList.remove('boot')
+ if(web){
+    nextBanner=performance.now()+1400
+    winds(true)
+    return
+ }
  winds(running)
  if(onFoot){onFoot=false;await join();return}
  if(!mobile()&&(navigator.deviceMemory??8)>=6)setTimeout(readyShoes,1276)
- if(web&&!web.mobile)notice('拖动环顾　·　按 G 接管鼓翼机',4200)
  if(!web&&!mobile()&&innerWidth>1080&&index===9&&document.body.dataset.camera==='orbit'){
    $('hint').classList.add('active')
    setTimeout(()=>$('hint').classList.remove('active'),4200)

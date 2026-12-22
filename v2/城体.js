@@ -1,12 +1,14 @@
 import {quayFoot,jambFoot} from './潮痕.js'
 import {bayDesign,stonePlan,carving} from './壁龛.js'
+import {wallRooms} from './深廊.js'
+import {laterWorks} from './棱堡.js'
 import {armature} from './穹壳.js'
 import {crenel,capStyle,patchBay,reinforce} from './望楼.js'
 import {fracture} from './残垣.js'
 import {finishBay} from './砌筑.js'
 import {v,polar,lerp,rng,sin,cos,PI,TAU,D,facade,dims,max,min} from './造型.js'
 
-export function fortress(W){
+export function* fortress(W){
  const {group,put,box,cyl,lathe,skin,arc,beam,oval,sweep}=W
  const dice=rng(47739346)
  const at=(r,a,y,w,h,d)=>box(polar(r,a,y),w,h,d,a)
@@ -20,6 +22,7 @@ export function fortress(W){
  lathe(v(0,0,0),profile,176)
  W.tint()
  armature(W,R)
+ yield [13,'托起穹壳']
  lathe(v(),[[0,-28.309],[1.29,-28.292],[2.98,-28.29],[3.26,-28.07],[3.29,-27.94],[0,-27.84]],64)
  lathe(v(0,0,0),[[28.25,-2.1],[28.57,-2.04],[28.61,-1.91],[28.5,-1.75],[28.52,-.6],[29.5,-.54],[29.74,.2],[30.2,.62],[30.3,1.06],[27,1.11]],162)
  W.tint('bronze')
@@ -36,6 +39,7 @@ export function fortress(W){
  lathe(v(),[[0,31.306],[32.73,31.306],[33.21,31.32],[33.21,31.73],[0,31.73]],192)
  arc(31.99,4.45,0,TAU,22.61,23.47,196)
  const step=TAU/30
+ yield [16,'雕刻门洞']
  const threshold=facade(W,30.72,step,.66,10.52,1.28,[[0,.19,3.72,7.38,1,.13]])
  const window=facade(W,30.72,step,.66,10.52,1.28,'arcade')
  for(let j=0;j<30;j++){
@@ -73,6 +77,7 @@ export function fortress(W){
    pts.push([last,h-.381],[1.016,h-.316],[1.042,h-.236],[1.042,h+.029],[.971,h+.121],[.859,h+.135])
    W.tint("pier")
    lathe(p,pts.map(([r,y])=>[r*R,y]),26)
+   if(laterWorks(W,p,R,h,n,j))return
    crenel(W,p,R,h,style,n,j)
    reinforce(W,p,R,h,style,n,j)
    W.tint()
@@ -106,10 +111,12 @@ export function fortress(W){
        // Set the inside reveals back at the two corners of the docking well.
        // The outer skin continues on the exact same circle.
        const reveal=outer&&(j===8||j===-9)?.49:0
-       put(facade(W,r+reveal/2,span,0,h,t-reveal,arches(style,r*span,h)),v(0,y,0),center)
-       finishBay(W,r,center,span,y,h,t,style,arches(style,r*span,h),j,n)
+       const plan=arches(style,r*span,h)
+       if(plan.panels)wallRooms(plan.panels,n,j)
+       put(facade(W,r+reveal/2,span,0,h,t-reveal,plan),v(0,y,0),center)
+       finishBay(W,r,center,span,y,h,t,style,plan,j,n)
        patchBay(W,r,center,span,y,h,t,style,j,n)
-       carving(W,r,center,span,y,h,t,style,j,n,arches(style,r*span,h))
+       carving(W,r,center,span,y,h,t,style,j,n,plan)
        if(style==='terraceDoor'){
          const q=t=>polar(r+twall,center+1.68*cos(t)/r,y+4.02+1.94*sin(t))
          const twall=t/2+.057
@@ -142,7 +149,12 @@ export function fortress(W){
        drum(base,watch?p*1.105:p,h+cap,top,n,j)
      }
      // The harbour pair already ends in two projecting round plinths.
-     if(style!=='harbour')for(const sign of [-1,1]){
+     if(style==='scar'){
+       for(const d of [1.424,13.101]){
+         at(r,a+d/r,y-.26,2.804,.522,t*.86)
+         at(r,a+d/r,y-.661,1.831,.29,t*.688)
+       }
+     }else if(style!=='harbour')for(const sign of [-1,1]){
        at(r,center+sign*span*.209,y-.33,3.04,.63,t*.9)
        at(r,center+sign*span*.209,y-.73,2.36,.19,t*.78)
      }
@@ -151,15 +163,22 @@ export function fortress(W){
      const start=from*step+offset+(outer&&from===-10?step:0)
      const end=to*step+offset+(outer&&to===10?step:0)
      // Coping below the unbuilt landings.
-     arc(r,t+u,start,end,y+z,y+z+H,Math.round((end-start)*68))
+     if(key==='outerWest'){
+       arc(r,t+u,start,-49.641*D,y+z,y+z+H,138)
+       arc(r,t+u,-39.845*D,end,y+z,y+z+H,48)
+     }else arc(r,t+u,start,end,y+z,y+z+H,Math.round((end-start)*68))
    }
  }
+ yield [20,'筑起内城']
  belt('citadel','花园外墙',33.05,17,22.33,9.17,2.25,1.31,.104,
    {'-8':'cloister','-7':'single','-3':'terraceDoor','-1':'twins',1:'cloister',4:'single',5:'terraceDoor',6:'cloister',8:'single'})
+ yield [26,'砌起拱廊']
  belt('middle','第二层环墙',40.32,18,10.81,12.69,2.53,1.54,-.032,
    {'-9':'eye','-8':'single','-6':'gate','-5':'twins','-3':'cloister',0:'loggia',1:'single',3:'gate',5:'cloister',6:'single',8:'doves'})
+ yield [32,'建造东墙']
  belt('outerEast','下城外墙 · 东段',48.3,20,0,12.5,2.48,1.57,0,
    {1:'twins',2:'gate',3:'chip',5:'sockets',6:'drains',8:'infill',9:'harbour'})
+ yield [36,'修筑西垒']
  belt('outerWest','下城外墙 · 西段',48.3,20,0,12.5,2.48,1.57,0,
    {'-9':'highPair','-7':'cloister','-5':'gate','-4':'loggia','-3':'scar','-1':'store'})
 }

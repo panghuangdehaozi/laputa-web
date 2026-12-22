@@ -1,61 +1,37 @@
 import {ponds} from '../庭院.js'
 import {cistern} from '../汲水庭.js'
-import {clamp} from './pattern.js'
+import {laneDepth,reaches} from '../水渠.js'
 
-const {sin,cos,abs,atan2,hypot,sqrt,min,max}=Math
-
-// The curbs guide a walker only at foot level. The air, archways
-// and overhanging timber above all three pools stay traversable.
+const {abs,max}=Math
+export const rippleSlots=16
 export const rim=cistern.level+.068
-export const skim=cistern.level+.123
-export const pools=ponds.map(([x,z,r])=>({x,z,r:r-.075}))
-const basin={x:cistern.x,z:cistern.z,a:cistern.a+.034,b:cistern.b+.034}
+export const pools=ponds.map(([x,z,r])=>({x,z,r:r-.40}))
+const basin={x:cistern.x,z:cistern.z,a:cistern.a-.20,b:cistern.b-.20}
 export function overWater(x,z,extra=0){
    if(abs(x-basin.x)<basin.a+extra&&abs(z-basin.z)<basin.b+extra)return basin
-   for(const p of pools){
+   for(let i=0;i<pools.length;i++){
+      const p=pools[i]
       if((x-p.x)**2+(z-p.z)**2<(p.r+extra)**2)return p
    }
    return null
 }
 
-// With no input after a long drop, glide towards a real section of
-// paving. A nearby column or the fountain spout can hide the closest
-// section. A stick or keyboard input always overrides this course.
-function bank(w,pool){
-   const {x,z}=pool,u=w.at.x-x,v=w.at.z-z
-   const usable=(a,b)=>{
-      const ground=w.nav,h=ground.probe(a,b,rim,.008,.072)
-      if(!Number.isFinite(h)||ground.contact(a,h,b,.062))return false
-      const dx=a-w.at.x,dz=b-w.at.z,d=hypot(dx,dz)
-      for(let k=.058;k<min(d,.61);k+=.058){
-         if(ground.contact(a-dx*k/d,skim,b-dz*k/d,.066))return false
-      }
-      return true
+// Limit each column to the exposed water between the tread and surface.
+// A small tolerance covers Float32 vertices on the bed.
+export function waterLevelAt(x,y,z){
+   if(y>=32.0349&&y<=cistern.level){
+      const p=overWater(x,z)
+      if(p&&(p!==basin||y>=32.0419))return cistern.level
    }
-   if(pool.r){
-      const r=pool.r+.153,a=hypot(u,v)>.002?atan2(u,v):w.heading
-      for(let j=0;j<=32;j++){
-         const q=a+(j%2?j+1:-j)*.024
-         const px=x+r*sin(q),pz=z+r*cos(q)
-         if(usable(px,pz))return {x:px,z:pz}
-      }
-      return {x:x+r*sin(a),z:z+r*cos(a)}
+   for(let i=0;i<reaches.length;i++){
+      const {s,c,start,end,w,H}=reaches[i]
+      if(y>H||y<H-laneDepth-.0001)continue
+      const along=x*s+z*c
+      // Include the exposed lip of the water block at each stair opening.
+      if(along>=start-.0065&&along<=end+.0065&&abs(x*c-z*s)<=w*.5+.0145)return H
    }
-   const {a,b}=pool,s=u>=0?1:-1,t=v>=0?1:-1
-   for(let i=0;i<=12;i++){
-      const offset=(i%2?i+1:-i)*.077
-      const edgeX={x:x+s*(a+.134),z:z+clamp(v+offset,.12-b,b-.12)}
-      const edgeZ={x:x+clamp(u+offset,.12-a,a-.12),z:z+t*(b+.134)}
-      const first=a-abs(u)<b-abs(v)?edgeX:edgeZ
-      if(usable(first.x,first.z))return first
-   }
-   return {x:x+s*(a+.134),z:z+clamp(v,.12-b,b-.12)}
+   return -Infinity
 }
-
-export function coasting(w,input){
-   const j=w.leap
-   if(!j.pool||input.amount||w.at.y>skim+.29){j.bankGoal=null;return null}
-   const target=j.bankGoal??=bank(w,j.pool)
-   const dx=target.x-w.at.x,dz=target.z-w.at.z
-   return {heading:atan2(dx,dz),speed:min(4.71,sqrt(92.*max(.024,hypot(dx,dz)-.103)))}
+export function waterDepthAt(x,y,z){
+   return max(0,waterLevelAt(x,y,z)-y)
 }

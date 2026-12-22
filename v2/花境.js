@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {colored} from './彩绘.js'
 import {v,polar} from './造型.js'
-import {soilAt} from './草坡.js'
+import {soilAt,corbeilles} from './草坡.js'
 import {kerb,inGarden} from './庭院.js'
 
 // The first garden's cosmos, daisies, buttercups and flax, rebuilt as
@@ -24,12 +24,12 @@ class Pattern{
  face(a,b,c,d){this.f.push(a,b,c);if(d!=null)this.f.push(a,c,d)}
  // Flower stems keep a rounder silhouette in the nearest planters.
  stem(start,end,lo,hi,steps=4,part=0){
-  const sides=this.fine?7:3
+  const sides=this.fine?11:4
   for(let j=0;j<=steps;j++){
    let t=j/steps
    for(let i=0;i<sides;i++){
     let k=this.put(frame(i*TAU/sides)(0,0,lo+(hi-lo)*t),part,start+(end-start)*t,.55+.36*t,i*.18)
-    if(j){let h=k+(i===sides-1?1-sides:1);this.face(k-sides,k,h,h-sides)}
+    if(j){let h=k+(i===sides-1?1-sides:1);this.face(k-sides,h-sides,h,k)}
    }
   }
  }
@@ -131,7 +131,7 @@ function inflorescence(kind,fine=false){
  const g=new Pattern(),u=rand(87431+kind)
  g.type=kind;g.fine=fine;g.rays=[]
  const [petals,width,lift,center]=[[8,.327,.174,.224],[12,.162,.127,.266],[5,.457,.43,.216],[5,.481,.184,.156]][kind]
- g.stem(0.,1.,.0087,.0053,fine?9:4)
+ g.stem(0.,1.,.0081,.0049,fine?15:5)
  for(let i=0;i<petals;i++){
    let a=TAU*(i+.12)/petals+u(-.036,.036),w=width*u(.86,1.064),size=u(.927,1.09)
    let rise=lift+u(-.13,.14),h=u(.02,.144),crimp=u(-.087,.081)
@@ -242,12 +242,7 @@ const tint=[
  [0xffc030,0xffad36,0xffdf53],
  [0x87c2ff,0x858bf3,0x8f90ff,0xb6afff]]
 const mixways=[[0,0,0,1,1,2],[1,1,1,2,1,1,3],[2,1,3,3,1,3,3],[0,1,1,2,2,1]]
-export const corbeilles=[
- [9.686,18.43,.244,0],[7.624,17.394,.192,1],[1.726,20.107,.251,2],
- [10.859,26.314,.258,0],[13.431,13.525,.197,3],
- [-7.985,20.746,.24,1],[-13.116,16.276,.19,2],[18.613,12.672,.25,0],
- [15.002,-24.038,.21,2],[16.91,-4.622,.22,1],[-22.046,5.406,.19,0]
-].filter(([x,z,r])=>kerb(x,z)>r*.9&&inGarden(x,z,r))
+export {corbeilles}
 const schemes=[0,1,2,3].map(k=>inflorescence(k)),close=[0,1,2,3].map(k=>inflorescence(k,true))
 export function florets(B,u){
  const p=v(),N=v(),C=new T.Color()
@@ -268,6 +263,11 @@ export function florets(B,u){
     const spread=(bud?.817:.582)*curl+.112*cos(spin)-.086
     const head=1.-.231*curl+.079*cos(3.33*spin)
     const disc=1.-.326*curl+.11*cos(spin-1.608)
+    // Stems in the pattern have no height until the plant is placed.
+    // Keep the circles perpendicular to the new curve. Transport their
+    // normals and keep every leaf base on the very same centre line.
+    const nod=g.fine?.041*cos(spin):0,hook=g.fine?.032*sin(spin+angle):0
+    const height=1.-.456*bend*bend
     let ray=0,sx=0,cz=1,roll=0,foldCos=1,foldSin=0,asymmetry=0
     for(let i=0;i<=end;i++){
        const part=g.form[i*4],t=g.form[i*4+1],val=g.form[i*4+2],fold=g.form[i*4+3]
@@ -301,18 +301,28 @@ export function florets(B,u){
           Y+=curl*(X*X+Z*Z)
        }
        const greens=part<1.5
+       if(part===0){
+          const a=nod*(2*t-3*t*t)
+          const b=2*bend*t+hook*(1.-6*t+6*t*t)
+          const inv=1./sqrt(a*a+b*b+height*height)
+          const dx=a*inv,dy=height*inv,dz=b*inv
+          const dot=dx*X+dz*Z,f=dot/(1.+dy)
+          const radius=sqrt(X*X+Z*Z)
+          X-=dx*f;Y=-dot;Z-=dz*f
+          xu=X/radius;yu=Y/radius;zu=Z/radius
+       }
        const k=greens?h:r
        const theta=part===1?turns*t:0
-       const px=(X*cos(theta)-Z*sin(theta))*k,py=(greens?Y:Y*phi-Z*psi)*k
-       const pz=(greens?Z*cos(theta)+X*sin(theta):Z*phi+Y*psi)*k+bend*h*t*t
-       p.set(x+angleC*px+angleS*pz, y+py+h*t*(1.-.456*bend*bend), z-angleS*px+angleC*pz)
+       const px=(X*cos(theta)-Z*sin(theta))*k+h*nod*t*t*(1.-t),py=(greens?Y:Y*phi-Z*psi)*k
+       const pz=(greens?Z*cos(theta)+X*sin(theta):Z*phi+Y*psi)*k+h*(bend*t*t+hook*t*(1.-t)*(1.-2.*t))
+       p.set(x+angleC*px+angleS*pz, y+py+h*t*height, z-angleS*px+angleC*pz)
        const nx=xu*cos(theta)-zu*sin(theta),ny=greens?yu:yu*phi-zu*psi,nz=greens?zu*cos(theta)+xu*sin(theta):zu*phi+yu*psi
        N.set(angleC*nx+angleS*nz,ny,angleC*nz-angleS*nx)
        if(part===1||part===2){
           // Direction of the petal cup or the leaf blade, with a little
           // sky fill. Avoid changing normals abruptly along the fold.
           N.y+=greens?.61:.31
-       }else if(part===0)N.y+=.39
+       }else if(part===0)N.y+=.23
        if(part===2){
           C.setHex(petal).multiplyScalar(.748*val+.219*fold+.09)
           const soul=.592*max(0,1.-2.84*fold)
@@ -394,7 +404,7 @@ export function gardens(root){
  function field(X,Z,R,mode,n,bed=false){
     let y0=floor(X,Z)
     if(bed){
-       planter(B,X,Z,R,y0+.096)
+       planter(B,X,Z,R,y0+.067)
        for(let j=0;j<64;j++)u()
     }
     const drift=u(0,TAU)
@@ -403,7 +413,7 @@ export function gardens(root){
        const scale=u(.69,1.192)*(1.-d*d*.292)
        const x=X+sin(a)*R*d*.904,z=Z+cos(a)*R*d*.904
        if(!bed&&(kerb(x,z)<-.039||!inGarden(x,z,-.11)))continue
-       const y=bed?y0+.069:floor(x,z)-.006
+       const y=bed?y0+.04:floor(x,z)-.006
        const kind=pick(mixways[mode]),h=(bed?.106:.0692)*scale*[1.15,.97,.819,.921][kind]
        const r=[.0118,.0087,.0075,.0082][kind]*u(.812,1.283)
        const alpha=a+u(-1.392,1.392),bend=u(.094,.498)

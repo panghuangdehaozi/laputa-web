@@ -2,6 +2,53 @@ import {pipework} from './管阀.js'
 import {v,rng,polar,PI,TAU,D,sin,cos,lerp} from './造型.js'
 import {berth} from './下城.js'
 
+// One mark per metre on a turned metal strip. The inboard edge of
+// every strip is outside the clear opening. No mark crosses open air.
+function keelScale(W,dir,end=false){
+ const {box,tint,cyl,lathe}=W
+ const long=!end,half=long?berth.length*.5:berth.width*.5
+ const z=dir<0?berth.zOuter:berth.zInner
+ const at=(m,d,h)=>long?v(m,h,z+dir*d):v(dir*(berth.length*.5+d),h,berth.cz+m)
+ function plate(color,m,d,h,w,depth,t){
+    tint(color)
+    box(at(m,d,h),long?w:depth,t,long?depth:w)
+ }
+ plate('harbour',0,.343,-.388,2*half,.649,.263)
+ plate('patina',0,.33,-.522,2*half,.603,.082)
+ plate('oldGold',0,.051,-.566,2*half,.047,.057)
+ plate('bronze',0,.618,-.548,2*half,.046,.064)
+ plate('harbour',0,.258,-.564,2*half,.343,.032)
+ const steps=Math.floor(half*10)
+ for(let j=-steps;j<=steps;j++){
+    const m=j/10,major=j%10===0,mid=j%5===0
+    const depth=major?.266:mid?.169:.079
+    plate(major?'safetyPaint':mid?'bronze':'oldGold',m,.098+depth*.5,-.586,major?.061:mid?.05:.028,depth,.02)
+    if(!major)continue
+    plate('oldGold',m,.427,-.573,.628,.041,.04)
+    for(let k of [-1,1]){
+       tint('ropeIron')
+       cyl(at(m+k*.411,.493,-.585),.039,.039,.051,8)
+    }
+    // Small glass bull's eyes flank the ship at fifty-metre intervals.
+    // These are built into the casing, down below the stone overhang.
+    if(j%50===0 || (long&&Math.abs(j)===160)){
+       const q=at(m,.448,-.599)
+       tint('harbour')
+       lathe(q,[[.179,.047],[.189,-.003],[.159,-.077],[.113,-.084]],12)
+       tint('oldGold')
+       lathe(q,[[.177,-.051],[.167,-.088],[.117,-.092]],12)
+       tint('deckLamp')
+       lathe(q,[[.119,-.082],[.112,-.11],[.09,-.131],[0,-.153]],12)
+    }
+ }
+ // Short enamel chevrons catch the eye at the four ends of the gauge.
+ for(let side of [-1,1])for(let i=0;i<(long?5:3);i++){
+    const a=side*(half-.093-.16*i)
+    if(!i)plate('oldGold',a,.306,-.592,.074,.544,.035)
+    else plate('safetyPaint',a,.313,-.591,.081,.403,.033)
+ }
+}
+
 // Exterior only. All four ledges remain outside the docking envelope.
 // The long gauges, copper stops and bosses are recessed into the outer edges.
 export function dockLine(W){
@@ -21,11 +68,9 @@ export function dockLine(W){
        cyl(bottom.clone().add(v(0,-.054,0)),.101,.113,.039,12)
        tint('patina')
     }
+    keelScale(W,dir)
+    keelScale(W,dir,true)
     tint('bronze')
-    for(let i=-62;i<=62;i++){
-       const size=i%16===0?.51:i%4===0?.342:.181
-       box(v(i*.273,-.221,z+dir*(.035+.5*size)),.042,.059,size)
-    }
     for(let end of [-1,1]){
        const x=end*17.257
        box(v(x+end*.294,-.279,z+dir*.312),.568,.336,.56)

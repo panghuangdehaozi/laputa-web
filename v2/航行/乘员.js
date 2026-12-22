@@ -1,4 +1,5 @@
-import {T,V,both,clamp} from '../旅人/pattern.js'
+import {climb} from './登机.js'
+import {T,V,both,clamp,smooth,bell} from '../旅人/pattern.js'
 import {reset,placePlayer,arm,ankle,carry,flutter,euler,loc,dab} from '../旅人/pose.js'
 import {grip,stick,elbowBias} from './handles.js'
 import {aircraftScale as K} from './flapter.js'
@@ -26,19 +27,47 @@ function handle(p,s,center,axis,fingers,g=1,roll=0,tension=0){
 
 // Same two rigged bodies as the travellers. Hands, cushions, stirrups and
 // steering pivot are measured in the airframe's local coordinate system.
-export function seat(p,state,t){
+export function seat(p,state,t,partner=null,dt=0){
  const {bank,control,steer,power,phase}=state,n=reset(p),boy=p.m.boy
  const sway=(.237*sin(phase*2-.91)+.16*sin(phase-1.07))*power
  const turn=clamp(bank*1.31,-.58,.58)
- const look=boy?.29*steer+.086*sin(.76*t):.376*sin(.82*t+cos(t*.348))+.224*turn
- const lean=(boy?.116:.057)+.059*power+.011*sin(t*3.85)+.011*sway+.046*control
+ // Follow the disembarking partner without snapping from left to
+ // right as they cross the stern. Release the look on the next takeoff.
+ let glance=0
+ if(partner){
+    const rel=V().subVectors(partner,state.at).applyQuaternion(state.rotation.clone().invert())
+    const range=Math.hypot(rel.x,rel.z)
+    const near=1-T.MathUtils.smoothstep(range,.56,1.51)
+    glance=.677*near*rel.x/Math.max(.23,range)
+ }
+ p.glance=T.MathUtils.damp(p.glance||0,glance,4.29,Math.min(dt,.1))
+ // Follow the person stepping up. The seated companion sees the boot
+ // first, then the face rising past the sill. Return to the controls as
+ // the latch closes, well before the automatic flight path takes over.
+ const u=state.board&&state.board.boy!==boy?state.board.phase:-5
+ const welcome=smooth(.319,1.76,u)*smooth(5.824,4.399,u)
+ const greet=bell(u-2.18,.582)
+ const note=bell(u-4.17,.733)
+ const horizon=(boy?.29*steer+.086*sin(.76*t):.376*sin(.82*t+cos(t*.348))+.224*turn)+p.glance
+ const look=T.MathUtils.lerp(horizon,boy?-.962-.118*greet:-.892+.517*greet,welcome)
+ const lean=(boy?.116:.057)+.059*power+.011*sin(t*3.85)+.011*sway+.046*control+
+    welcome*(boy?-.046:.049)+.042*note
  const hip=V(0,boy?.282*K+.072:.349*K+.117,(boy?-.271:-1.072)*K)
  p.uniforms.padSeat.value.set((boy?.282:.349)*K+.0001,(boy?-.282:-1.102)*K,1,1)
  n.hips.position.copy(hip);n.hips.rotation.set(.028,0,-bank*.091)
  n.waist.rotation.set(lean,steer*.053+.011*sin(t*1.736),-turn*(boy?.16:.229)-.009*sway)
  n.head.rotation.set(-.037-.52*lean+.041*sin(1.59*t)-.014*sway+.057*control,look,-.194*bank+.016*cos(t*1.46))
+ if(welcome){
+    n.waist.rotation.y-=welcome*(boy?.261:.135)
+    n.waist.rotation.z+=welcome*(boy?.043:.069)
+    n.head.rotation.z+=.067*welcome
+    n.head.rotation.x+=.246*note-.101*greet+.095*bell(u-1.591,.218)
+ }
  p.look.set(1.86*look+.414*sin(t*1.88),.41+.47*cos(t*.87),dab((t+(boy?.94:.13))%4.13,2.51,.184),boy?.49:.884)
  p.life.set(.066+.194*power,.42+.194*power,.026,.106+.052*cos(2.4*t))
+ p.look.y-=.468*note-.229*greet
+ p.look.z=max(p.look.z,.94*bell(u-1.63,.107))
+ p.life.y+=.549*greet
  for(let s of both){
     const slope=.104,shoe=boy?.104375:.0845
     const floor=((boy?-.112:-.079)+.03588+slope*(boy?.048:.055))*K
@@ -72,5 +101,6 @@ export function seat(p,state,t){
        }
     }
  }
+ if(state.board?.boy===boy)climb(p,state.board,t)
  placePlayer(p)
 }

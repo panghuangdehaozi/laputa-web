@@ -111,19 +111,23 @@ export function veil(gl,env,TEX,hi){
  const plane=new T.Mesh(new T.PlaneGeometry(2,2),material)
  plane.frustumCulled=false;scene.add(plane)
  const translation=new T.Matrix4()
- let last='',stamp=-10
+ const view=new T.Matrix4()
+ let stamp=-10,lastW,lastH,lastAz,lastY,lastQuick,lastSun,lastDusk,lastSpan,lastX,lastMoveY
  return {
-   texture:texture.texture,
+   texture:texture.texture,compile:()=>gl.compile(scene,cam),
    draw(eye,state,w,h,quick){
      if(!eye.isOrthographicCamera||state.mistAz==null||state.plain||state.isolate)return 0
      const span=eye.top-eye.bottom
      const opacity=T.MathUtils.smoothstep(state.span,64,95)*(1-T.MathUtils.smoothstep(Math.abs(state.el+13),7,24))
      if(opacity<.001)return 0
      const time=state.time??0
-     const id=[w,h,state.az,state.el,state.mistAz,state.mistHeight,...state.focus,state.span,state.sun,+state.dusk,state.moveX,state.moveY,+quick].join()
-     if(last===id&&Math.abs(time-stamp)<.066)return opacity
-     last=id;stamp=time
      eye.updateMatrixWorld()
+     if(w===lastW&&h===lastH&&lastAz===state.mistAz&&lastY===state.mistHeight&&lastQuick===quick&&
+        lastSun===state.sun&&lastDusk===state.dusk&&lastSpan===span&&lastX===state.moveX&&lastMoveY===state.moveY&&
+        view.equals(eye.matrixWorld)&&Math.abs(time-stamp)<.066)return opacity
+     view.copy(eye.matrixWorld)
+     lastW=w;lastH=h;lastAz=state.mistAz;lastY=state.mistHeight;lastQuick=quick;lastSpan=span
+     lastSun=state.sun;lastDusk=state.dusk;lastX=state.moveX;lastMoveY=state.moveY;stamp=time
      rotation.makeRotationY(-state.mistAz*D)
      mat.multiplyMatrices(rotation,eye.matrixWorld)
      mat.multiply(translation.makeTranslation(state.moveX,state.moveY,0))
@@ -132,7 +136,8 @@ export function veil(gl,env,TEX,hi){
      U.extent.value.set(eye.right-eye.left,span)
      U.time.value=time;U.level.value=state.mistHeight??0
      const q=Math.min(1,Math.sqrt((quick?225600:hi?2454000:560000)/(w*h)))
-     texture.setSize(Math.max(2,Math.round(w*q)),Math.max(2,Math.round(h*q)))
+     const tw=Math.max(2,Math.round(w*q)),th=Math.max(2,Math.round(h*q))
+     if(texture.width!==tw||texture.height!==th)texture.setSize(tw,th)
      gl.setRenderTarget(texture);gl.render(scene,cam)
      return opacity
    }

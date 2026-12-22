@@ -8,8 +8,8 @@ const {min,max,floor,abs,sqrt}=Math
 const skip=new Set(['carp','pool','fallen','cascade','filaments','spume','veil','flapLight','membrane','windscreen'])
 function parcel(o){
  const g=o.geometry,p=g.attributes.position.array,indices=g.index.array
- if(movingHoist(o.userData.source)||skip.has(o.userData.surface)||o.material.transparent||!o.matrixWorld.equals(identity)||
-    o.userData.source==='sentinel'||o.userData.source==='millWheel'||o.userData.source==='calendar'||o.userData.source?.startsWith('vane')||g.groups.length||indices.length<3900)return
+ if(o.userData.source==='flapter'||movingHoist(o.userData.source)||skip.has(o.userData.surface)||o.material.transparent||!o.matrixWorld.equals(identity)||
+    o.userData.source==='sentinel'||o.userData.source==='millWheel'||o.userData.source==='calendar'||o.userData.source?.startsWith('vane')||o.userData.source?.startsWith('windRose')||g.groups.length||indices.length<3900)return
  const b=g.boundingBox,n=indices.length/3
  const longest=max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z)
  const leaf=o.userData.foliage

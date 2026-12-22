@@ -14,7 +14,7 @@ export function waterMeshes(root){
     const stream=level===2
     for(let k=-1;k<(stream?24:19);k++){
        const core=k<0,thin=k>0,id=thin?'filaments':'cascade'
-       const mid=thin?R(-.507,.507):0,rad=thin?R(.009,.029):core?.863:1
+       const mid=thin?R(-.507,.507):0,rad=thin?R(.011,.036):core?.863:1
        const phase=R(0,TAU),speed=core?.799:k===0?1:R(.731,1.293)
        const wheel=ci===0&&level===1
        const m=thin?3:76,count=wheel?57:stream?58:48
@@ -23,8 +23,8 @@ export function waterMeshes(root){
           const t=(wheel&&j>=35?(35+(j-35)*3/22)/38:j/count)*tip
           // Draw in towards the spine as the sheet leaves the stone spout.
           // The exposed threads carry on outwards past the torn edges.
-          const taper=thin?1+.086*t*t:
-             1.-(stream?.198:.151)*(1.-Math.exp(-t*5.4))+.086*t*t+.016*t*sin(phase+t*8.4)
+          const taper=thin?1+.176*t*t:
+             1.-(stream?.227:.209)*(1.-Math.exp(-t*5.4))+.142*t*t+.024*t*sin(phase+t*8.4)
           for(let s=0;s<=m;s++){
              const q=s/m,u=(q-.5)*rad
              const stripe=(mid+u)*w
@@ -35,7 +35,7 @@ export function waterMeshes(root){
              const p=base.clone().addScaledVector(out,t*reach*speed-.005-(core?.047:0)+.074*t*t*sin(9.*stripe+1.824*t)+.068*t*sin(8.51*stripe+phase+.721*t))
              const wave=sin(3.88*stripe+phase+t*3.6)+.167*sin(stripe*8.3+.17+phase+t*9.21)
              p.addScaledVector(side,dx+stripe*taper+d*(.29*wave+.51*sin(3.16*stripe+phase)))
-             p.addScaledVector(out,d*wave*.754+(thin?.23*u+.137*t*sin(13*mid+phase+5.24*t)+.048*t*t*sin(23.*t+phase):0))
+             p.addScaledVector(out,d*wave*.754+(thin?.23*u+.176*t*sin(13*mid+phase+5.24*t)+.062*t*t*sin(23.*t+phase):0))
              // The sheets separate as they accelerate. A crosswind moves
              // the spray further than the dense trunk of the fall.
              if(stream){
@@ -77,7 +77,7 @@ export function waterMeshes(root){
 // This keeps the paint moving with the acceleration of the stream.
 const flowing=`
  varying vec3 pos,waterNormal;
- varying vec2 uv0;
+ varying vec2 uv0,course;
  uniform sampler2D uField;
  uniform vec3 uSun;
  uniform float uHour,tm,threads,uNoPaint;
@@ -86,11 +86,11 @@ const flowing=`
  }
  void main(){
     float index=floor(.5*uv0.y),t=uv0.y-2.*index;
-    float abyss=1.-step(.38,abs(index-2.)*abs(index-6.)*abs(index-7.)*abs(index-9.));
+    float abyss=course.y;
     float seed=12.711*sin(1.231*index+.817);
     float back=step(1.5,uv0.x);
     float u=uv0.x-2.*back;
-    float flight=t*mix(4.459,8.619,abyss);
+    float flight=t*course.x;
     float lip=1.-smoothstep(.018,.432,flight);
     float detail=1.-smoothstep(25.,96.,distance(cameraPosition,pos));
     float foam=(1.-abyss)*smoothstep(.857,1.011,t);
@@ -109,15 +109,19 @@ const flowing=`
        float axial=abs(u*2.-1.+.783*(trace.g-.5)+.325*(torn.g-.48));
        float pressure=.43*trace.g+.23*trace.r+.28*torn.g+.14*torn.b;
        float tube=1.-smoothstep(.012,.376+.324*trace.g,axial);
-       alpha=tube*(1.-lip)*smoothstep(.399,.756,pressure)*.568;
-       alpha*=(.253+.67*smoothstep(.427,.734,trace.b+.134*torn.r))*smoothstep(.211,.572,.53*torn.b+.47*trace.g);
+       alpha=tube*(1.-lip)*smoothstep(.312,.651,pressure)*.853;
+       alpha*=(.442+.57*smoothstep(.406,.711,trace.b+.134*torn.r))*smoothstep(.156,.546,.53*torn.b+.47*trace.g);
+       // The wind peels drops from the threads. Break their highlights
+       // along the fall rather than outlining an unbroken wire.
+       float beads=sin(14.4*f+lane*6.62+3.82*trace.r)+.54*cos(23.*f+lane*15.);
+       alpha*=.174+.77*smoothstep(-.97,.54,beads+.54*(pressure-.5));
        c=mix(cyan,white,.44+.448*torn.r+.136*foam);
     }else{
        float f=flight-tm*(1.+.048*back);
        // Low-frequency lanes live at the spillway. The high frequency
        // paint, on the other hand, travels from crest to plunge pool.
        vec3 stream=wash(u*6.34+seed,1.317*f+1.18*back);
-       float centre=u+.027*sin(3.86*u+seed+2.35*flight+.65*tm)+.036*(stream.r-.497);
+       float centre=u+.029*sin(3.86*u+seed+2.35*f)+.036*(stream.r-.497);
        vec3 bend=wash(centre*13.091+seed+2.36*back,f*1.532+.67*stream.b);
        float drift=(.046+.031*t)*(bend.r-.43)+.024*(bend.g-.523);
        vec3 curl=wash(centre*8.53+seed+drift,3.71*f+stream.r*.79);
@@ -150,6 +154,29 @@ const flowing=`
        // ropes. At grazing angles even the core breaks into visible folds.
        float film=mix(.153,.638,breakage)+.237*dense+.183*silk+.123*froth;
        film*=mix(.234,1.,gap)*mix(1.,.546,back);
+       // Leave openings between the faster ropes of water. A band of
+       // air caught at the lip lengthens in world space during the drop.
+       float current=flight-1.013*tm;
+       float bendLane=x+.041*t*sin(2.38*current+seed+5.11*x);
+       float finger=.356*cos(18.16*bendLane+seed)+.204*sin(37.1*bendLane-seed*.65)
+          +.178*cos(67.1*bendLane+.873*current)+.267*(stream.g-.5);
+       float bulge=.479*curl.g+.282*rib.r+.239*grain-.465;
+       float spray=smoothstep(.316,.87,t);
+       float ragged=abs(2.*bendLane-1.);
+       float breakup=smoothstep(.196,.725,.42*ragged+.346*spray-.623*finger-.87*bulge);
+       float flutter=mix(1.,.139+.36*back,breakup*smoothstep(.057,.68,t));
+       float frosty=smoothstep(.067,.541,finger+1.19*bulge+.19*silk);
+       float spindrift=smoothstep(.56,.763,air+.156*crest)*(.41+.52*bulge)*spray;
+       c=mix(c,white,min(.889,(.26+.315*spray)*frosty+.43*spindrift)*(1.-.46*back));
+       c*=1.-.117*breakup*(1.-.81*spray);
+       float eddy=sin(current*6.33+seed+4.31*x+1.582*bend.b)
+          +.76*cos(9.14*current-12.7*x+.62*seed+1.28*folds.g);
+       float pocket=smoothstep(.016,1.36,eddy+1.381*bulge);
+       float ventilated=smoothstep(.086,.687,t);
+       float aerated=smoothstep(.442,1.392,-eddy+.39*silk);
+       c=mix(c,white,ventilated*aerated*.312);
+       film=film*flutter+.141*frosty+.367*spindrift;
+       film*=1.+ventilated*(.138*aerated-.62*pocket);
        alpha=mix(film,.87,lip)*mix(1.,edge,1.-lip);
        alpha*=1.-smoothstep(.942,1.027,abs(2.*u-1.))*(1.-lip);
        alpha*=mix(.146,.992,smoothstep(.036,.466,incidence));
@@ -169,11 +196,13 @@ const flowing=`
     gl_FragColor=vec4(c,clamp(alpha,0.,1.));
  }`
 const flowingVertex=`
- varying vec2 uv0;
+ varying vec2 uv0,course;
  varying vec3 pos,waterNormal;
  uniform float tm,threads;
+ uniform vec2 flightData[FALL_COUNT];
  void main(){
     uv0=uv;
+    course=flightData[int(.5*uv.y+.05)];
     float t=mod(uv.y,2.);
     vec2 localUV=vec2(uv0.x-2.*step(1.5,uv0.x),uv0.y);
     pos=position;
@@ -183,28 +212,42 @@ const flowingVertex=`
     float k=sin(5.442*t+6.721*x-2.137*tm)+.38*cos(21.*x-3.65*tm+11.7*t);
     k+=.376*sin(15.19*t+11.126*x-3.41*tm);
     float swell=.56*sin(6.73*t+4.44*x-2.137*tm)+.35*cos(6.94*x-2.25*tm+4.37*t);
-    pos.xz+=outwards*(.038*swell+.021*k)*t+(.007*k+.019*sin(tm+x*4.87))*t*vec2(outwards.y,-outwards.x);
+    // A gust that reaches the crest travels down the sheet. The light
+    // threads fan out beyond the main fall then gather back at the pool.
+    vec2 crosswind=vec2(outwards.y,-outwards.x);
+    float gust=t*course.x-tm+1.73*floor(uv.y*.5);
+    float drift=sin(2.08*gust)+.49*sin(3.57*gust-.87)+.23*cos(6.42*gust);
+    float widen=.117*sin(1.81*gust+.376)+.048*cos(3.02*gust);
+    float split=t*(1.-.65*smoothstep(.837,1.,t));
+    float free=threads*split;
+    pos.xz+=crosswind*(split*(.089*drift+widen*(x-.5)*(1.-threads))+.131*free*k);
+    pos.xz+=outwards*(.038*swell+.021*k)*t+(.007*k+.019*sin(tm+x*4.87))*t*crosswind;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
  }`
 export function streamPaint(scene,object,TEX,env){
  surfPaint(object,env,TEX)
+ // The map uses 10 m per scene unit. Transport the ripples, lobes and
+ // foam down each fall with the travel time for its own head of water.
+ const flightData=falls.map(({level,y,lo})=>new T.Vector2(Math.sqrt(2*(y-lo)/.981),level===2?1:0))
  for(const o of object.children){
     if(o.userData.source!=='rivers')continue
     const thread=o.userData.surface==='filaments'
     const newMat=new T.ShaderMaterial({
+       defines:{FALL_COUNT:falls.length},
        vertexShader:flowingVertex,fragmentShader:flowing,uniforms:{tm:env.uTime,uField:{value:TEX.field},
+       flightData:{value:flightData},
        uSun:env.uSun,uHour:env.uHour,uNoPaint:env.uNoPaint,threads:{value:thread?1:0}},
        // Spray and the second stream must stay visible through the clearer lanes.
        transparent:true,forceSinglePass:true,side:T.DoubleSide,depthWrite:false})
-    o.material.dispose();o.material=newMat;o.renderOrder=thread?6:4;o.castShadow=false
+    o.material.dispose();o.material=newMat;o.renderOrder=thread?12:11;o.castShadow=false
  }
- const pos=[],data=[],vel=[]
+ const pos=[],data=[],vel=[],perFall=684
  const R=rng(913881)
  for(const {ci,angle:a,y,lo,w,level,r,reach,dx} of falls){
     const dist=y-lo
     const at=(u,h,z)=>polar(z,a,h).add(polar(u+dx,a+PI/2,0))
     // Mist veils, pearls along the drop and a crown of spray at the foot.
-    for(let i=0;i<684;i++){
+    for(let i=0;i<perFall;i++){
        let x=R(-.494,.494)*w,foot=level!==2&&i<541
        let t=R(.021,1),h=foot?lo+.061:y-t*t*dist
        let z=foot?r+reach+R(-.262,.168):r+(reach+R(-.32,.32))*t
@@ -233,27 +276,48 @@ export function streamPaint(scene,object,TEX,env){
  g.setAttribute('position',new T.Float32BufferAttribute(pos,3))
  g.setAttribute('spray',new T.Float32BufferAttribute(data,4))
  g.setAttribute('velocity',new T.Float32BufferAttribute(vel,3))
+ // Interleave the falls so a reduced draw range retains spray at every level.
+ const indices=[]
+ for(let i=0;i<perFall;i++)for(let j=0;j<falls.length;j++)indices.push(j*perFall+i)
+ g.setIndex(indices)
  const mat=new T.ShaderMaterial({uniforms:{tm:env.uTime,pixels:env.uPx,tex:{value:TEX.field},hour:env.uHour},
  vertexShader:`
     attribute vec4 spray;
     attribute vec3 velocity;
     uniform float tm,pixels;
     varying vec4 puff;
+    varying vec2 splash;
     void main(){
        float t=fract(spray.y+tm*spray.w);
        float mist=step(.119,spray.x),cloud=step(1.5,spray.z);
        vec3 p=position+velocity*t;
        if(spray.z<.5)p.y-=t*(1.8+spray.w);
-       else if(spray.z<1.5)p.y-=1.214*t*t;
+       else if(spray.z<1.5){
+          // A bead inherits the outward current, rises and falls back
+          // onto the surface. Slow mist keeps drifting above that arc.
+          float peak=.055+.206*velocity.y*velocity.y;
+          float time=sqrt(8.*peak/.981);
+          float drop=fract(spray.y+tm/time);
+          float age=mix(drop,t,mist);
+          p=position+velocity*(.691*age);
+          float rise=4.*peak*drop*(1.-drop)-.094+.041*drop;
+          p.y=position.y+mix(rise,velocity.y*t-1.214*t*t,mist);
+          t=age;
+       }
        else p+=vec3(.42*t,.3*t,.18*t);
        vec4 h=projectionMatrix*modelViewMatrix*vec4(p,1.);
        float size=pixels*spray.x*projectionMatrix[1][1]/h.w;
-       gl_PointSize=clamp(size,.67,321.);
+       float bead=(1.-mist)*step(.5,spray.z);
+       float speed=abs(1.-2.*t);
+       splash=vec2(bead,speed);
+       float scale=mix(1.,.783+.427*speed,bead);
+       gl_PointSize=clamp(size*scale,.67,321.);
        gl_Position=h;
        puff=vec4(spray.y,mist,cloud,sin(3.14159*t)*smoothstep(.0,1.12,size));
     }`,
  fragmentShader:`
     varying vec4 puff;
+    varying vec2 splash;
     uniform sampler2D tex;
     uniform float hour;
     void main(){
@@ -261,11 +325,19 @@ export function streamPaint(scene,object,TEX,env){
        float r=length(p);
        vec3 paint=texture2D(tex,p*.169+puff.x).rgb;
        float cover=1.-smoothstep(.019,.49,r+.226*(paint.g-.5)+.051*(paint.r-.5));
+       if(splash.x>.5){
+          // Blue glass and a short sky glint. Only the small droplets
+          // stretch with vertical speed, never the background vapour.
+          vec2 q=p*vec2(1.+.73*splash.y,1.);
+          float glint=1.-smoothstep(.03,.241,length(q+vec2(.079,.087)));
+          float pearl=1.-smoothstep(.144,.384,length(q));
+          cover=.183*cover+.509*pearl+.398*glint;
+       }
        float alpha=puff.w*mix(.997,.092,puff.y)*mix(1.,.714,puff.z)*cover;
        if(alpha<.001)discard;
        vec3 cool=mix(vec3(.773,.932,.989),vec3(.973,.991,.934),paint.g);
        gl_FragColor=vec4(mix(cool,vec3(.939,.807,.792),hour),alpha);
     }`,depthWrite:false,transparent:true})
- const mist=new T.Points(g,mat);mist.renderOrder=8;scene.add(mist)
+ const mist=new T.Points(g,mat);mist.renderOrder=14;scene.add(mist)
  return mist
 }

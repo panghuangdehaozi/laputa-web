@@ -1,5 +1,6 @@
 import {Vector3,MathUtils} from 'three'
 import {cruiser,angle,blend} from './巡航.js'
+import {boardPose} from './登机.js'
 import {framing,reframe} from '../取景.js'
 
 const {sin,cos,PI,max,min}=Math,{clamp,lerp,smoothstep}=MathUtils
@@ -15,11 +16,11 @@ export function navigation(air){
  const eye=V(),boom=V(),anchor=V(),aim=V(),forward=V(),shift=V(),v=V(),last=V(),lead=V(),sweep=V(),probe=V()
  let mode='orbit',yaw=0,pitch=0,viewA=0,viewB=0,lens=1.17,glass=null
  let looking=false,lookA=0,lookB=0,aside=0,arm=.82,distance=.82,wanted=.82
- let accumulator=0
+ let accumulator=0,rush=0
  // The automatic route is tangent to the city. After flying along that
  // tangent, let the eye come to rest looking back across the island. Keep
  // the exact pilot eye point and cede control on the first manual input.
- let guide=null
+ let guide=null,launchView=null,recenter=null,entry=null
  function seekCity(){
     const r=Math.hypot(eye.x,eye.z)
     if(r<51.5||eye.distanceTo(centre)<56)return
@@ -33,9 +34,21 @@ export function navigation(air){
  function reset(){
     guide=null;held.clear();v.setScalar(0);accumulator=0
  }
- function panorama(){
-    if(mode==='pilot')craft.handBack()
-    mode='orbit';reset();glass=null
+ function releaseToCruise(){
+    if(mode==='pilot'){
+       entry=craft.plane.board=null
+       craft.handBack()
+    }
+    launchView=recenter=null
+    mode='orbit';rush=0;reset();glass=null
+ }
+ function cruiseOnly(dt){
+    const step=1/120
+    accumulator+=min(dt,.135)
+    while(accumulator>=step-1e-10){
+       craft.cruise(step)
+       accumulator-=step
+    }
  }
  function freeCamera(original,w,h){
     if(mode!=='orbit')return
@@ -56,8 +69,10 @@ export function navigation(air){
     viewA=yaw;viewB=pitch
     mode='free';v.setScalar(0)
  }
- function take(reduced=false){
-    reset();glass=null
+ function take(reduced=false,boarding=false,previous=null,walker=null){
+    entry=craft.plane.board=null
+    launchView=recenter=null
+    reset();glass=null;rush=0
     if(mode==='pilot'){
        craft.handBack()
        yaw=viewA;pitch=viewB
@@ -66,20 +81,62 @@ export function navigation(air){
        mode='free'
        return
     }
+    const mount=boarding&&walker!=null&&!reduced&&(craft.plane.parked||!craft.plane.homebound)
+    craft.takeOver(boarding)
+    if(mount){
+       entry={boy:walker.boy,phase:5.833,rate:1}
+       craft.plane.board=boardPose(entry.boy,entry.phase)
+    }
     mode='pilot';yaw=craft.bearing;pitch=clamp(craft.climb,-.41,.41)
     // Lead in with the island and both seats visible. The first control
     // input settles behind the pilot, without steering the plane sideways.
     looking=!reduced
     lookA=looking?.978:0;lookB=looking?-.052:0;aside=looking?1:0
     arm=distance=wanted
+    // Start over the same shoulder as the approach on foot. The camera
+    // can arc toward the tail as the wings open, without changing yaw.
+    if(mount){
+       // The gate and boarding rail are on the left. Keep that shoulder
+       // visible while the outer boot is still on the tread.
+       lookA=entry.boy?1.347:1.222
+       lookB=-.078
+       arm=distance=.492
+       launchView={a:lookA,b:lookB,d:arm,target:.461,t:0,span:1.28,start:lookA}
+    }else if(boarding&&looking&&previous?.isPerspectiveCamera){
+       const at=craft.plane.at,offset=boom.subVectors(previous.position,at)
+       offset.y-=.029
+       const flat=Math.hypot(offset.x,offset.z)
+       if(flat>.13){
+          lookA=angle(yaw,Math.atan2(offset.x,offset.z))
+          lookB=.14-clamp(Math.atan2(offset.y,flat),.067,.568)
+          arm=distance=clamp(offset.length(),.49,1.23)
+          const target=clamp(lookA,-.723,.723)
+          launchView={a:lookA,b:lookB,d:arm,target,t:0,span:Math.max(1.08,Math.abs(target-lookA)*.816)}
+       }
+    }
     last.setScalar(0);chase(0)
  }
- function releaseLook(){looking=false}
+ function releaseLook(){
+    if(!looking||mode!=='pilot')return
+    // Only the camera offset eases. Aircraft steering, thrust and pitch
+    // respond on the first physics step. Carry the derivative of the
+    // boarding arc through a key press, including when it is partway out.
+    const q=launchView
+    const u=q?clamp((q.t-.116)/q.span,0,1):0
+    const slope=q?6*u*(1-u)/q.span:0
+    const span=.286+.526*Math.hypot(lookA,.76*lookB)
+    // A nudge before the boot clears the tread releases the look while
+    // the boarding arc is still moving. At that point q.t is still zero.
+    // Carry its measured angular velocity into the same Hermite return.
+    recenter={a:lookA,b:lookB,d:distance,t:0,span,side:aside,
+       va:q?.va??(q?(q.target-q.a)*slope:0),vb:q?.vb??(q?(-.052-q.b)*slope:0),vd:q?(wanted-q.d)*slope:0}
+    looking=false;launchView=null
+ }
  function turn(dx,dy,side=false){
     if(dx||dy)guide=null
     const scale=.00452*clamp(lens*.5,.217,.819)
     if(mode==='pilot'&&side){
-       looking=true;lookA=angle(0,lookA-dx*scale)
+       launchView=recenter=null;looking=true;lookA=angle(0,lookA-dx*scale)
        lookB=clamp(lookB-dy*scale,-1.292,1.307)
        return
     }
@@ -91,7 +148,11 @@ export function navigation(air){
  }
  function wheel(factor){
     guide=null
-    if(mode==='pilot'){wanted=clamp(wanted*factor,.486,1.672);return}
+    if(mode==='pilot'){
+       launchView=null
+       if(recenter)recenter.zoom=true
+       wanted=clamp(wanted*factor,.486,1.672);return
+    }
     const step=clamp(Math.log(factor),-.273,.273)*clamp(eye.distanceTo(centre)*.086,.195,14)
     const axisMove=axis(shift,yaw,pitch)
     const gap=air.dist(eye)
@@ -106,7 +167,7 @@ export function navigation(air){
     if(!movement.has(k))return false
     guide=null
     if(mode==='orbit')freeCamera(s,w,h)
-    held.add(k);if(mode==='pilot')releaseLook()
+    held.add(k);if(mode==='pilot'&&(!entry||!launchView))releaseLook()
     return true
  }
  function refocus(){
@@ -137,17 +198,43 @@ export function navigation(air){
     }
     viewA=yaw;viewB=pitch
  }
- function chase(dt){
-    if(!looking){
-       lookA=blend(lookA,0,4.11,dt);lookB=blend(lookB,0,6.47,dt)
+ function chase(dt,boost=false){
+    let takeoff=null
+    if(launchView){
+       const q=launchView
+       if(!entry){q.t+=dt;q.va=q.vb=undefined}
+       else if(q.start!=null){
+          const across=1.-smoothstep(entry.phase,.478,4.296)
+          q.a=lerp(q.start,entry.boy?1.714:1.473,across)
+          q.b=-.078-.058*Math.sin(PI*across)
+          if(dt>0){q.va=(q.a-lookA)/dt;q.vb=(q.b-lookB)/dt}
+       }
+       const f=smoothstep(q.t,.116,q.span+.116)
+       lookA=lerp(q.a,q.target,f)
+       lookB=lerp(q.b,-.052,f)
+       takeoff=lerp(q.d,wanted,f)
+       if(f===1)launchView=null
+    }else if(recenter){
+       const c=recenter
+       c.t+=dt
+       const u=min(1,c.t/c.span),k=1-smoothstep(u,0,1),h=c.span*u*(1-u)**2
+       lookA=c.a*k+c.va*h
+       lookB=c.b*k+c.vb*h
+       const t=min(1,c.t/min(c.span,.653))
+       aside=c.side*(1-smoothstep(t,0,1))
+       if(!c.zoom){
+          const span=min(c.span,.812),z=min(1,c.t/span)
+          takeoff=lerp(c.d,wanted,smoothstep(z,0,1))+c.vd*span*z*(1-z)**2
+       }
+       if(u===1)recenter=null
     }
-    aside=blend(aside,looking?1:0,7.8,dt)
+    if(!recenter)aside=blend(aside,looking?1:0,7.8,dt)
     const a=yaw+lookA,b=clamp(pitch+lookB,-1.502,1.488)
     const pull=clamp(b-.302+.162*aside,-1.543,1.449)
     axis(boom,a,pull)
     const {at,rotation}=craft.plane
     anchor.copy(at);anchor.y+=.029
-    distance=blend(distance,wanted,6.81,dt)
+    distance=takeoff??blend(distance,wanted,6.81,dt)
     // Sweep the camera arm through the next fraction of a second. Retract
     // before an off-axis pillar would obstruct the line of sight.
     let safe=air.beam(anchor,boom,distance,.046)
@@ -181,33 +268,59 @@ export function navigation(air){
     }
     viewA=a
     viewB=lerp(clamp(pull+.189*smoothstep(arm,.321,.746)*(1-.909*aside),-1.555,1.45),b-.071,inside)
-    lens=lerp(1.19-.216*(1-smoothstep(distance,.486,.7)),1.55,inside)
+    // Keep the normal field of view when braking or close to a wall.
+    rush=blend(rush,boost?smoothstep(craft.vel.length(),2.88,5.9):0,6.2,dt)
+    if(rush<.0001)rush=0
+    lens=lerp(1.19-.216*(1-smoothstep(distance,.486,.7)),1.55,inside)*(1+.10*rush)
  }
  const down=k=>Number(held.has(k))
- function advance(dt){
-    const x=down('KeyD')-down('KeyA'),y=down('KeyE')-down('KeyQ'),z=down('KeyW')-down('KeyS')
-    const boost=down('ShiftLeft')||down('ShiftRight')
+ function advance(dt,stick=null){
+    if(mode==='orbit')return cruiseOnly(dt)
+    const x=down('KeyD')-down('KeyA')+(stick?.x||0)
+    const y=down('KeyE')-down('KeyQ')+(stick?.climb||0)
+    const z=down('KeyW')-down('KeyS')+(stick?.z||0)
+    if(mode==='pilot'&&!entry&&(x||y||z))releaseLook()
+    const boost=down('ShiftLeft')||down('ShiftRight')||!!stick?.boost
     const step=1/120
     accumulator+=min(dt,.135)
     while(accumulator>=step-1e-10){
-       if(mode==='pilot')craft.move(step,yaw,pitch,x,y,z,boost)
+       if(entry){
+          // The same boot/rail contacts are traversed if the player
+          // asks to leave early. No input ever skips a planted foot.
+          // Spend more time in the loaded steps and in the quarter
+          // turn. Ease through these beats on a fixed physical clock.
+          entry.rate=blend(entry.rate,x||y||z||boost?1.47:1,8,step)
+          const u=entry.phase
+          const plant=smoothstep(u,3.733,4.098)*(1-smoothstep(u,4.902,5.36))
+          const sit=smoothstep(u,.784,1.405)*(1-smoothstep(u,3.146,3.781))
+          const lever=smoothstep(u,2.472,2.782)*(1.-smoothstep(u,4.078,4.46))
+          const gather=smoothstep(u,4.851,5.517)
+          const rate=3.06-1.016*plant-.973*sit-.726*lever-.657*gather
+          const phase=entry.phase-=step*entry.rate*rate
+          // A brief nudge while the boot is on the tread asks for the
+          // chase view once seated, without latching any thrust.
+          if(x||y||z)entry.rear=true
+          if(launchView&&phase<1.73&&entry.rear)releaseLook()
+          if(phase<=(entry.boy?0:-.625))entry=craft.plane.board=null
+          else craft.plane.board=boardPose(entry.boy,phase)
+       }else if(mode==='pilot')craft.move(step,yaw,pitch,x,y,z,boost)
        else{
           craft.cruise(step)
           if(mode==='free')cruiseCamera(step,x,y,z,boost)
        }
        accumulator-=step
     }
-    if(mode==='pilot')chase(dt)
+    if(mode==='pilot')chase(dt,boost)
  }
  function frame(s,w,h){
-    if(mode==='orbit')return s.i===36?s:{...s,plane:craft.plane}
+    if(mode==='orbit')return (s.i===36||s.i===37)?s:{...s,plane:craft.plane}
     const d=mode==='pilot'?max(.24,arm):clamp((eye.distanceTo(centre)-48)*.916,1.72,29)
     const focus=axis(aim,viewA,viewB).multiplyScalar(-d).add(eye)
     return {...s,i:null,az:viewA/deg,el:-viewB/deg,moveX:0,moveY:0,focus:focus.toArray(),
        hero:false,bearing:undefined,mistAz:undefined,mistHeight:undefined,distance:d,
-       span:d*lens*clamp(1.24*h/w,1,1.58),airborne:true,plane:craft.plane}
+       span:d*lens*clamp(1.24*h/w,1,1.58),airborne:true,freeFlight:mode==='free',rush,plane:craft.plane}
  }
- return {take,panorama,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
+ return {take,panorama:releaseToCruise,releaseToCruise,cruiseOnly,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
     get mode(){return mode},get plane(){return craft.plane},get speed(){return craft.vel.length()},
-    status:()=>({...craft.status(),mode,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,looking})}
+    status:()=>({...craft.status(),mode,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
 }

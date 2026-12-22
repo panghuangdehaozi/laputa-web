@@ -1,3 +1,4 @@
+import {landmarks,crystals} from './见闻.js'
 import {lookout,walkLine} from '../看云台.js'
 import {portWay} from '../引灯.js'
 import {benches} from '../木椅.js'
@@ -45,7 +46,7 @@ function drawing(c){
  return {brush,line,circle,rectangle}
 }
 const moss=['#aac383','#afc17a','#8eb378','#819d6a','#8ea45e','#bdc779']
-function plan(port,ship,dimension){
+export function plan(port,ship,dimension){
  const canvas=document.createElement('canvas')
  canvas.width=canvas.height=dimension
  const c=canvas.getContext('2d'),R=rng(3739325)
@@ -350,7 +351,7 @@ function mariner(c,W,H,X,Y,unit){
  c.restore()
 }
 const westGate=['西门云梯',...radial(lift.r,lift.angle),1]
-const principal=[westGate,
+export const principal=[westGate,
  ...benches.map(s=>[s.title,s.p.x,s.p.z,2]),
  ['观星台',prospect.x,prospect.z,1],['南水桥',6.66,38.35,2],
  ['大树',-2.79,-5.6,1],['园丁',8.469,18.062,1],['鼓翼机',17.96,10.93,1],
@@ -361,19 +362,26 @@ const principal=[westGate,
  ['水磨坊',6.952,42.833,2],['钟楼小院',...radial(46.04,53.512*D),2],['藏图廊',...radial(44.526,183.171*D),2],['上城钟廊',...radial(37.139,112.938*D),2],
  ['看云台',lookout.x,lookout.z,2],['山城红瓦',-1.492,44.77,2],['长街树影',39.24,-20.77,2],['西北望台',-45.02,-10.86,2]
 ]
-const harbour=[westGate,['引灯道',...radial(36.37,-111*D),1],
+export const harbour=[westGate,['引灯道',...radial(36.37,-111*D),1],
  ['北港泊岸',0,-38.44,1],['下城拱廊',-39.33,5.74,1],['东门',34.154,34.154,1],
  ['西南断口',-32.23,32.26,1],['西门',-47.705,7.56,2],['三联港门',0,-30.72,1],
  ['临云长廊',0,43.36,1],['东侧残垣',43.682,18.013,2]
 ]
-function annotate(c,W,H,points,port,route,hero,zoom){
- const {brush,circle,line}=drawing(c)
- const [X,Y]=points(hero.at.x,hero.at.z)
+// Some engraved labels use a shorter name than the journal.
+const labels=new Map(landmarks.map(p=>[p.name,p.id]))
+labels.set('园丁','keeper');labels.set('鼓翼机','hangar')
+function annotate(c,W,H,points,port,zoom,book,placed,areas){
+ const {circle}=drawing(c)
  c.lineCap=c.lineJoin='round';c.textAlign='center';c.textBaseline='middle'
  const density=clamp(min(W,H)/611,.751,1.086)
  const font=round(clamp(13.76*density*Math.pow(zoom,.133),11,17))
  const serif=' "Noto Serif SC",SimSun,"Songti SC",serif'
- const occupied=[[X-23,Y-24,X+23,Y+24],[W-77*density,0,W,91*density],[0,H-47,W*.222,H],[W-59,H-158,W,H]]
+ const occupied=[[W-77*density,0,W,91*density],[0,H-47,W*.222,H],...areas]
+ const markers=new Map()
+ for(const [x,y,r,id] of placed){
+    occupied.push([x-r-3,y-r-3,x+r+3,y+r+3])
+    if(id)markers.set(id,[x,y,r])
+ }
  const canPlace=(x,y,l,h)=>{
     if(x-l<3||y-h<6||x+l>W-3||y+h>H-4)return false
     if(occupied.some(([u,v,w,z])=>x+l>u&&y+h>v&&x-l<w&&y-h<z))return false
@@ -381,16 +389,23 @@ function annotate(c,W,H,points,port,route,hero,zoom){
     return true
  }
  for(let [name,x,z,p] of port?harbour:principal){
-    const [u,v]=points(x,z)
+    const id=labels.get(name)
+    if(id&&!book.seen.has(id))continue
+    const mark=markers.get(id)
+    const [u,v,r=4]=mark||points(x,z)
     if(p===2&&zoom<1.692||u<0||u>W||v<0||v>H)continue
     const size=p===2?font-1:font
     c.font='600 '+size+'px'+serif
     const l=c.measureText(name).width*.5+3,h=size*.619
-    let offs=name==='大树'||name==='北港泊岸'?[[0,0]]:[]
-    offs.push([0,-size*1.27],[0,size*1.279],[l+7,0],[-l-7,0])
+    const ax=l+r+6,ay=h+r+6,sgn=u<.5*W?-1:1
+    const offs=name==='大树'||name==='北港泊岸'?[[0,0]]:[]
+    offs.push([0,-ay],[0,ay],[sgn*ax,0],[-sgn*ax,0])
+    for(let side of [sgn,-sgn])for(let t of [-1,1]){
+       offs.push([side*(ax-6),t*ay],[side*(ax+3),t*ay*.59])
+    }
     for(let [dx,dy] of offs){
        if(!canPlace(u+dx,v+dy,l,h))continue
-       if(dx||dy){
+       if(!mark&&(dx||dy)){
           circle(u,v,3.418,cream,chestnut,1.076)
           circle(u,v,1.789,ochre)
        }
@@ -398,6 +413,12 @@ function annotate(c,W,H,points,port,route,hero,zoom){
        c.strokeText(name,u+dx,v+dy);c.fillText(name,u+dx,v+dy);break
     }
  }
+}
+// Draw trails below stars, names and the heading arrow.
+function footprint(c,points,route,hero){
+ const {circle,line}=drawing(c)
+ const [X,Y]=points(hero.at.x,hero.at.z)
+ c.lineCap=c.lineJoin='round'
  if(route.length>1){
     // A return from below the city or a change of level starts a new
     // stroke. Never draw a path through an unexplored courtyard.
@@ -415,6 +436,11 @@ function annotate(c,W,H,points,port,route,hero,zoom){
     pts.push([X,Y])
     stroke()
  }
+}
+// Keep the heading above route lines and site leaders at every zoom.
+function compassNeedle(c,hero,points,density){
+ const {circle,line}=drawing(c)
+ const [X,Y]=points(hero.at.x,hero.at.z)
  c.save()
  c.translate(X,Y);c.scale(density,density);c.rotate(-hero.heading)
  c.shadowColor='#401b1d57';c.shadowBlur=6;c.shadowOffsetY=2
@@ -425,7 +451,44 @@ function annotate(c,W,H,points,port,route,hero,zoom){
  line([[0,17.39],[0,-3.87],[7.429,-6.837]],'#90311c',.36,'#963119')
  c.restore()
 }
-export function atlas(){
+// Put the travel card in the margin with the most room. It can
+// share the chart with a long recorded path on widescreen or portrait.
+function positionTrip(card,W,H,tools,placed,focus,route,points){
+   if(card.hidden)return null
+   const w=card.offsetWidth,h=card.offsetHeight
+   const edge=min(17,max(4,(W-w)*.5),max(4,(H-h)*.5))
+   const farX=W-w-edge,farY=H-h-edge
+   let best=Infinity,box
+   for(let x of [edge,farX,(W-w)*.5])for(let y of [edge,farY,(H-h)*.5]){
+      if(x===(W-w)*.5&&y===(H-h)*.5)continue
+      const at=(u,v,r)=>u>x-r&&v>y-r&&u<x+w+r&&v<y+h+r
+      const [l,t,r,b]=tools
+      let score=x+w>l&&x<r&&y+h>t&&y<b?1e6:0
+      if(at(W-44,46,39))score+=350
+      if(at(36,H-26,34))score+=80
+      for(const q of placed){
+         if(at(q[0],q[1],q[2]+3))score+=q[3]===focus||q[3]==='here'?1e5:q[3]?1100:55
+      }
+      if(route){
+         const stride=max(1,Math.floor(route.length/180))
+         for(let i=0;i<route.length;i+=stride){
+            if(at(...points(route[i][0],route[i][1]),9))score+=6
+         }
+      }
+      // Prefer corners to the middle of a path. Keep the card stable
+      // during small drags until it would cover the current position.
+      if(x===(W-w)*.5||y===(H-h)*.5)score+=7
+      if(x===Math.round(card.offsetLeft)&&y===Math.round(card.offsetTop))score-=12
+      if(score<best){
+         box=[round(x),round(y),round(x+w),round(y+h)]
+         best=score
+      }
+   }
+   card.style.left=box[0]+'px'
+   card.style.top=box[1]+'px'
+   return box
+}
+export function atlas(getBook,onTeleport){
  const dialog=$('atlas'),sheet=$('chart')
  const c=sheet.getContext('2d',{alpha:false})
  const pressed=new Map()
@@ -446,6 +509,41 @@ export function atlas(){
        route.push([w.at.x,w.at.z,start])
     }
  }
+ let book
+ const card=$('trip'),marks=$('mapMarks')
+ function pins(){
+    marks.replaceChildren()
+    card.hidden=true
+    delete card.dataset.stop
+    for(const p of landmarks){
+       if(!p.fastTravel||!book.seen.has(p.id)||port!==(p.layer==='dock'))continue
+       const b=document.createElement('button')
+       b.className='windMark';b.dataset.landmark=p.id
+       b.title=p.name;b.setAttribute('aria-label',p.name+' · 乘风传送')
+       b.textContent='✧'
+       b.onclick=()=>{
+          $('tripName').textContent=p.name
+          $('tripNote').textContent=p.subtitle
+          card.hidden=false
+          card.dataset.stop=p.id
+          request()
+          $('travelTo').onclick=()=>{dialog.close();onTeleport(p)}
+       }
+       b.point=p;marks.append(b)
+    }
+ }
+ $('closeTrip').onclick=()=>{
+    card.hidden=true
+    marks.querySelector('[data-landmark="'+card.dataset.stop+'"]')?.focus({preventScroll:true})
+    request()
+ }
+ function layer(){
+    $('mapTitle').textContent=port?'北港与下城':'拉普达漫游图'
+    $('mapLayer').textContent=port?'上城':'北港'
+    art=plan(port,hero.dockScale,matchMedia('(pointer:coarse)').matches?1792:2688)
+    pins()
+ }
+ $('mapLayer').onclick=()=>{port=!port;layer();home()}
  function paint(){
     ticket=0
     if(!dialog.open||!art)return
@@ -465,7 +563,82 @@ export function atlas(){
     c.imageSmoothingEnabled=true
     c.imageSmoothingQuality='high'
     c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
-    annotate(c,W,H,points,port,route,hero,zoom)
+    const here=port===hero.nav.berth
+    if(here)footprint(c,points,tracks[+port],hero)
+    const ctl=$('mapTools'),left=ctl.offsetLeft,top=ctl.offsetTop
+    const tools=[left-5,top-5,left+ctl.offsetWidth+5,top+ctl.offsetHeight+5]
+    // The meadow and the garden are less than one marker apart at
+    // overview scale. Give both a hit area and lead back to the exact site.
+    const density=clamp(min(W,H)/611,.751,1.086)
+    const placed=here?[[...points(hero.at.x,hero.at.z),21*density,'here']]:[]
+    // Try the exact site first, then small radial steps. Two travel
+    // buttons can be at the same screen pixel as a newly teleported
+    // traveller. Reserve the compass and the full hit area of each star.
+    function place(x,y,r,id=null){
+       const [l,t,right,bottom]=tools
+       const inside=(u,v)=>u>=r&&u<=W-r&&v>=r&&v<=H-r&&
+          (u+r<l||u-r>right||v+r<t||v-r>bottom)&&
+          !placed.some(([a,b,s])=>(u-a)**2+(v-b)**2<(r+s+1)**2)
+       const keep=(u,v)=>{placed.push([u,v,r,id]);return [u,v]}
+       const px=clamp(x,r,W-r),py=clamp(y,r,H-r)
+       if(inside(px,py))return keep(px,py)
+       const a=here?Math.atan2(y-placed[0][1],x-placed[0][0]):0
+       for(let d=8;d<=96;d+=4)for(let k=0;k<16;k++){
+          const angle=a+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8
+          const u=px+Math.cos(angle)*d,v=py+Math.sin(angle)*d
+          if(inside(u,v))return keep(u,v)
+       }
+       return keep(px,py)
+    }
+    for(const b of marks.children){
+       const [x,y]=points(b.point.x,b.point.z)
+       b.hidden=x<0||x>W||y<0||y>H
+       if(b.hidden)continue
+       const [u,v]=place(x,y,14,b.point.id)
+       if(u!==x||v!==y){
+          c.beginPath();c.moveTo(x,y);c.lineTo(u,v)
+          c.strokeStyle='#166751';c.lineWidth=1.6;c.stroke()
+       }
+       b.style.left=u+'px';b.style.top=v+'px'
+    }
+    for(const p of landmarks){
+       if(port!==(p.layer==='dock'))continue
+       const known=book.seen.has(p.id)
+       if(known&&p.fastTravel)continue
+       const [x,y]=points(p.x,p.z)
+       // At overview scale the garden hint would otherwise hide under
+       // the meadow's travel button. Keep the leader on the true position.
+       if(x<0||x>W||y<0||y>H)continue
+       const [u,v]=place(x,y,9,known?p.id:null)
+       c.save()
+       if(u!==x||v!==y){
+          c.beginPath();c.moveTo(x,y);c.lineTo(u,v)
+          c.strokeStyle='#78552e66';c.lineWidth=1;c.stroke()
+       }
+       c.translate(u,v)
+       if(known){
+          c.rotate(Math.PI/4)
+          c.fillStyle='#14795f';c.strokeStyle='#f6d693';c.lineWidth=1.5
+          c.fillRect(-6,-6,12,12);c.strokeRect(-6,-6,12,12)
+       }else{
+          c.beginPath();c.arc(0,0,7,0,Math.PI*2)
+          c.setLineDash([2.6,3]);c.strokeStyle='#78552e99';c.lineWidth=1.6;c.stroke()
+       }
+       c.restore()
+    }
+    for(const p of crystals){
+       const lit=book.lit.has(p.id)
+       if(port!==(p.layer==='dock')||!lit&&Math.hypot(p.x-hero.at.x,p.y-hero.at.y,p.z-hero.at.z)>3)continue
+       const [x,y]=points(p.x,p.z)
+       if(x<0||x>W||y<0||y>H)continue
+       const [u,v]=place(x,y,7)
+       c.save();c.translate(u,v);c.rotate(Math.PI/4)
+       c.fillStyle=lit?'#ffc650':'#63f3ff';c.strokeStyle='#126562';c.lineWidth=2
+       c.fillRect(-4,-4,8,8);c.strokeRect(-4,-4,8,8);c.restore()
+    }
+    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[+port]:null,points)
+    annotate(c,W,H,points,port,zoom,book,placed,note?[tools,note]:[tools])
+    if(here)compassNeedle(c,hero,points,density)
     $('chartPlus').disabled=zoom>5.99
     $('chartMinus').disabled=zoom<1.01
  }
@@ -481,30 +654,41 @@ export function atlas(){
     if(x!==null){
        du+=(x-u)*(1-before/zoom)/space
        dv+=(y-v)*(1-before/zoom)/space
-    }else if(before===1&&hero){du=hero.at.x;dv=hero.at.z}
+    }else if(before===1&&hero&&hero.nav.berth===port){du=hero.at.x;dv=hero.at.z}
     request()
  }
  function home(){zoom=1;du=dv=0;request()}
  function locate(){
     if(!hero)return
+    if(port!==hero.nav.berth){port=hero.nav.berth;layer()}
     du=hero.at.x;dv=hero.at.z;zoom=max(2.86,zoom);request()
  }
- function show(R,who,place){
+ function show(R,who,place,center=false){
     if(!R?.hero||dialog.open)return
+    book=getBook()
     hero=R.hero;port=R.ground.berth
-    const small=matchMedia('(pointer:coarse)').matches
+    const progress=$('progressText')
+    progress.textContent='已寻访 '+book.seen.size+' / 20 处风景　飞行石共鸣 '+book.lit.size+' / 10'
+    const views=book.seen.size===landmarks.length,stones=book.lit.size===crystals.length
+    if(views||stones){
+       const badge=document.createElement('b')
+       badge.textContent=views&&stones?'✦ 旅记圆满':views?'✦ 全境已览':'✦ 共鸣圆满'
+       progress.append(badge)
+    }
     $('mapArea').textContent=who+' · '+place
-    $('mapDistance').textContent='走过 '+round(hero.distance).toLocaleString('zh-CN')+' 米'
+    $('mapDistance').textContent='本段走过 '+round(hero.distance).toLocaleString('zh-CN')+' 米'
     $('mapTitle').textContent=port?'北港与下城':'拉普达漫游图'
     sheet.setAttribute('aria-label',who+'正位于'+place+'。拖动查看路线，滚轮或双指缩放。')
     dialog.showModal()
-    art=plan(port,hero.dockScale,small?1792:2688)
+    layer()
     du=dv=0;zoom=1
+    if(center)locate()
     paint()
  }
  const clear=()=>{
     pressed.clear();sheet.classList.remove('drag')
     cancelAnimationFrame(ticket);ticket=0
+    marks.replaceChildren();card.hidden=true
     if(art){art.width=art.height=1;art=null}
     sheet.width=sheet.height=1;hero=null
  }
@@ -520,6 +704,7 @@ export function atlas(){
     expand(Math.exp(clamp(-e.deltaY*(e.deltaMode?.037:.0016),-.58,.58)),e.offsetX,e.offsetY)
  }
  sheet.ondblclick=e=>zoom<4?expand(1.816,e.offsetX,e.offsetY):home()
+ sheet.addEventListener('touchmove',e=>e.preventDefault(),{passive:false})
  sheet.onpointerdown=e=>{
     if(e.button!==0)return
     sheet.setPointerCapture(e.pointerId)
@@ -543,8 +728,10 @@ export function atlas(){
     pressed.delete(e.pointerId)
     if(!pressed.size)sheet.classList.remove('drag')
  }
- dialog.addEventListener('keydown',e=>{
-    if(e.ctrlKey||e.altKey||e.metaKey)return
+ // The last zoom click disables its own button, which can return
+ // focus to the document. The map still owns its keys until closed.
+ window.addEventListener('keydown',e=>{
+    if(!dialog.open||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return
     const key=e.key.toLowerCase()
     if(key==='l'){if(!e.repeat)dialog.close()}
     else if(key==='+'||key==='=')expand(1.4)
@@ -559,5 +746,5 @@ export function atlas(){
     }else return
     e.preventDefault()
  })
- return {dialog,record,show,begin,finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[]]}}
+ return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[]]}}
 }

@@ -3,10 +3,11 @@ import {drawStep,coaming,pedestal,stepPan} from './coaming.js'
 import {squab,welt} from './saddlery.js'
 import {mapPocket,compass,journal} from './fixtures.js'
 import {lace} from './wing-web.js'
-import {grip,boardingRail,clutchLink} from './handles.js'
+import {grip,boardingRail,clutchLink,guardTop,pilotGrab} from './handles.js'
 import {V,tau,Workshop,seeded,iron,copper,cloth,hide,skin,glass,wing,lacquer,glow} from '../旧城部件.js'
 const {cos,sin,sqrt,abs,max,min,floor,PI,atan2,hypot,tan}=Math
-export const aircraftScale=.84
+import {aircraftScale} from '../停机坪.js'
+export {aircraftScale}
 const sides=[-1,1],Y=V(0,1,0),r90=PI/2,along=[r90,0,0]
 const {clamp,lerp}=T.MathUtils
 const cu=copper(0xc87c54),amber=copper(0xd68e5c),rim=copper(0xf1b77c),burnt=copper(0x9e502f),underside=copper(0x8e5136)
@@ -529,12 +530,27 @@ function stepRail(b,boy){
     b.rod([column,y-.103,z+.104],[column,y-.083,z+.104],.0226,brass,.0242,17)
  }
 }
+function grabLoop(b){
+ const {outside,inside,y,z}=pilotGrab
+ const site=x=>[x/aircraftScale,y/aircraftScale,z/aircraftScale]
+ const a=site(outside),c=site(inside),e=[-.317,.403,c[2]+.027]
+ b.at('root')
+ b.tube([[-.215,.294,-.446],e,[c[0]-.013,c[1]-.03,c[2]],c],.0171,amber,25,13)
+ b.rod(a,c,.0195,leather,.0195,21)
+ b.tube([a,[a[0]-.02,a[1]-.017,a[2]],[a[0]-.009,a[1]-.05,a[2]],
+   [-.62,.401,c[2]],[e[0]-.052,e[1]-.072,e[2]],[-.212,.321,-.455]],.0146,amber,44,13)
+ for(let i=0;i<=14;i++){
+   const point=site(lerp(outside,inside,i/14)),end=i===0||i===14
+   b.ring(point,.0196,.0196,end?.004:.00087,end?brass:cut,[0,r90,0],19,6)
+ }
+ b.bead(e,.023,brass,19,9)
+}
 function cabin(b){
+ grabLoop(b)
  for(let boy of [true,false])stepRail(b,boy)
  for(let s of sides){
     const pipe=[[.444*s,-.006,-.733],[.445*s,.063,-.733],[.447*s,.254,-.755],[.426*s,.485,-.827],
-      [.428*s,.617,-.884],[.414*s,.665,-.927],[.397*s,.709,-1.075],[.388*s,.743,-1.296],
-      [.39*s,.732,-1.357],[.39*s,.701,-1.383],[s*.39,.628,-1.383],[.39*s,.321,-1.369],
+      ...guardTop.map(([x,y,z])=>[x*s,y,z]),[.39*s,.701,-1.383],[s*.39,.628,-1.383],[.39*s,.321,-1.369],
       [s*.39,-.142,-1.357]]
     b.node('guard'+s,'root',s*.39,-.142,-1.357)
     b.place([-s*.39,.142,1.357],null,()=>{
@@ -894,8 +910,34 @@ function flappers(b){
  // independently posed bodies that can leave the cabin.
 function build(){
  const b=new Workshop()
- base(b);hull(b);skids(b);cabin(b);dashboard(b);flappers(b)
- return b.finish()
+ base(b)
+ // Short pieces in the suspension, inlet and lamp housings form the
+ // outline together. Keep the assembly connected at every distance.
+ const shell=b.parts.length
+ hull(b);skids(b)
+ const cabinStart=b.parts.length
+ cabin(b);dashboard(b)
+ const wingStart=b.parts.length
+ flappers(b)
+ // Keep complete fittings together. A distant draw uses a prefix of
+ // the same index buffer, never a second copy of the vehicle.
+ const medium=[0,0]
+ for(const [index,part] of b.parts.entries()){
+    const g=part.g
+    g.computeBoundingBox()
+    const {min:a,max:z}=g.boundingBox
+    const size=max(z.x-a.x,z.y-a.y,z.z-a.z)
+    const structural=index>=shell&&index<cabinStart||index>=wingStart||part.ink[1]===7||part.ink[1]===10
+    part.detail=part.detail||!structural&&size<.148?2:!structural&&size<.489?1:0
+    if(part.detail!==2){
+       const clear=part.ink[1]===7||part.ink[1]===8
+       medium[+clear]+=g.index?.count??g.attributes.position.count
+    }
+ }
+ // Workshop sorts by detail and keeps the first interval as 'simple'.
+ const model=b.finish()
+ model.body.medium=medium[0];model.translucent.medium=medium[1]
+ return model
 }
 export const sillTravel=.14
 export {build as aircraftModel,wingsAt as wingPose}

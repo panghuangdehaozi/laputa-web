@@ -35,12 +35,14 @@ export function cutCloth(boy){
 }
 const v=()=>new T.Vector3(),m=()=>new T.Matrix4()
 export function shadowKit(){
- return {uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
+ return {uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uPendant:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
 }
 // Both puppets use the same light atlas. The fast local pass contains only
 // the active character. The large city maps stay cached while the feet move.
 export function companions(scene,env,gl,rim,hi){
- const shine=skyStone(scene)
+ const shine=skyStone(scene),jewelWorld=v()
+ // A seated companion must not sample the walking actor's local shadow.
+ const unshadowed=m().makeScale(0,0,0).setPosition(0,0,-1)
  const atlas=new T.WebGLRenderTarget(512,512,{
    depthTexture:new T.DepthTexture(512,512,T.UnsignedIntType),
    minFilter:T.NearestFilter,magFilter:T.NearestFilter
@@ -68,8 +70,8 @@ export function companions(scene,env,gl,rim,hi){
        key.setX(i,classes[j]);sel.setXY(i,pt.x,pt.y)
     }
     g.setAttribute('fitPart',key);g.setAttribute('selvage',sel)
-    const uniforms={...extra,...common,gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
-       paletteTex:{value:tex},district:{value:null},cityShade:{value:m()}}
+    const uniforms={...extra,...common,ownShade:{value:common.ownShade.value},gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
+       paletteTex:{value:tex},district:{value:null},cityShade:{value:m()},wetness:{value:new T.Vector2()}}
     const root=new T.Group();root.scale.setScalar(.1);root.visible=false
     scene.add(root)
     const mesh=(parent,fragmentShader,options={})=>{
@@ -86,7 +88,8 @@ export function companions(scene,env,gl,rim,hi){
     mask.visible=false
     surface.onBeforeRender=()=>{
        uniforms.district.value=rim.shadow.map?.texture??null
-       uniforms.cityShade.value.multiplyMatrices(rim.shadow.matrix,root.matrixWorld)
+       if(rim.castShadow)uniforms.cityShade.value.multiplyMatrices(rim.shadow.matrix,root.matrixWorld)
+       else uniforms.cityShade.value.makeScale(0,0,0) // Outside townLight's shadow bounds.
     }
     return {link,nodes,root,mask,uniforms,surface,line,
        footprints:[new T.Vector4(),new T.Vector4()],
@@ -119,7 +122,14 @@ export function companions(scene,env,gl,rim,hi){
     }).finally(()=>pending.delete(boy)))
     return pending.get(boy)
  }
- let active=null,crew=null
+ let active=null,crew=null,stillActor=null
+ const lastLight=v()
+ function setQuality(size,particleScale){
+    shine.setQuality(particleScale)
+    if(atlas.width===size)return
+    atlas.setSize(size,size)
+    stillActor=null
+ }
  function light(actor){
     actor.root.updateMatrixWorld(true)
     actor.uniforms.gardenPose.value.copy(actor.root.matrixWorld)
@@ -143,39 +153,64 @@ export function companions(scene,env,gl,rim,hi){
     gl.setRenderTarget(null)
     gl.shadowMap.needsUpdate=refresh
  }
- function aboard(actors,plane){
+ function aboard(actors,plane,excludeActor){
     if(actors!==crew){
-       if(crew)for(let p of crew){p.root.visible=false;p.mask.visible=false}
+       if(crew)for(const p of crew){
+          if(p!==active){p.root.visible=false;p.mask.visible=false}
+       }
        crew=actors
     }
     if(!crew)return
-    display(null)
-    for(let p of actors){
-       p.root.visible=true;p.mask.visible=true
+    if(!excludeActor)display(null)
+    // On a character swap the previous walker is now a passenger. Relinquish
+    // that root before display() can hide it, and reserve the atlas for walking.
+    if(active&&active!==excludeActor)active=null
+    for(const p of actors){
+       if(p===excludeActor)continue
+       p.root.visible=true;p.mask.visible=!excludeActor
+       p.uniforms.wetness.value.set(0,0)
+       p.uniforms.ownShade.value=excludeActor?unshadowed:common.ownShade.value
        p.root.position.copy(plane.at)
        p.root.quaternion.copy(plane.rotation)
        light(p)
     }
-    shadows(crew[0],true)
+    if(!excludeActor)shadows(crew[0],true)
  }
- function display(data){
-    shine(data)
+ function display(data,dt){
     const p=data?.actor
     if(active&&active!==p){active.root.visible=false;active.mask.visible=false;active=null}
-    if(!p){env.uWalker.value.w=0;return}
+    if(!p){stillActor=null;env.uWalker.value.w=env.uPendant.value.w=0;shine(null);return}
     active=p
     const {root}=p,at=data.poseAt||data.at
+    p.uniforms.wetness.value.set(data.wetness||0,data.soak??.38)
     root.visible=true;p.mask.visible=true
+    p.uniforms.ownShade.value=common.ownShade.value
     root.position.copy(at)
     root.rotation.set(0,data.heading,0)
     light(p)
     env.uWalker.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
-    env.uGlide.value.set(Math.sin(data.heading),Math.cos(data.heading),data.speed,data.stone||0)
+    const leap=data.leap?.stage==='air'?data.leap:null
+    const vx=leap?.speedX??0,vy=leap?.velocity??0,vz=leap?.speedZ??0
+    const speed=Math.hypot(vx,vz)
+    env.uGlide.value.set(speed>.15?vx/speed:Math.sin(data.heading),
+       speed>.15?vz/speed:Math.cos(data.heading),speed,data.stone||0)
+    root.localToWorld(jewelWorld.copy(p.uniforms.jewel.value))
+    env.uPendant.value.copy(jewelWorld)
+    env.uPendant.value.w=p.uniforms.rising.value.w
+    shine(data,jewelWorld,dt,vx,vy,vz,data.twist||0,!!data.hurry)
     for(let i=0;i<2;i++){
        const mark=p.footprints[i],out=i?env.uRSole:env.uLSole
        out.value.set(mark.x,mark.y,mark.z).applyMatrix4(root.matrixWorld)
     }
+    const still=!data.active&&!data.leap&&!data.rest&&(data.stone||0)<.01
+    if(still&&stillActor===p&&lastLight.equals(p.uniforms.light.value)){
+       // Translation changes the footprint transform but not the local depth map.
+       env.uStepMatrix.value.copy(common.ownShade.value).multiply(p.uniforms.toLocal.value)
+       return
+    }
     shadows(p)
+    stillActor=still?p:null
+    lastLight.copy(p.uniforms.light.value)
  }
- return {load,display,cache,aboard}
+ return {load,display,cache,aboard,setQuality}
 }

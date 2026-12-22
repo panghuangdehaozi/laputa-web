@@ -1,12 +1,82 @@
-/* The cover and HUD come directly from screen.css. These rules apply only
-   to the 3D scene, the walking instructions and the existing L-key map. */
 #stage{position:fixed;inset:0;isolation:isolate;touch-action:none}
 #model{display:block;outline:none}
 #dissolve{pointer-events:none}
-#notice{z-index:2}
-body.hidden #hud,body:not(.walking) .walkingGuide,body.walking #help .desktop:not(.walkingGuide){display:none}
-#atlas{max-width:calc(100vw - 32px);max-height:91dvh;border-radius:22px;overscroll-behavior:contain}
-#atlas::backdrop{background:#0b2d416b}
+#notice{z-index:3;bottom:13%;max-width:90vw;white-space:normal;text-align:center;font-size:13px}
+.hud>:is(header,footer,#rail,#panel,#hint),#statusBar,body:not(.walking) #swap,body.walking #walk,body[data-camera=orbit] #return,.boot #hud,body:is(.boot,.hidden) :is(.hud,#hud),body:not(.walking) #ride{display:none}
+.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#hud,#returnBar,#ride,#stick,#jump,#dash{border:var(--edge);box-shadow:0 3px 16px #142f3730;backdrop-filter:blur(14px);background:var(--glass);color:#fff8df;transition:opacity .55s}
+#hud,#returnBar{display:flex;align-items:center;gap:2px;padding:4px;border-radius:28px;z-index:3}
+#hud{top:var(--topHud);animation:none}
+#hud>button,#returnBar button{display:flex;justify-content:center;align-items:center;gap:6px;min-width:36px;height:36px;padding:0 10px;border-radius:28px;font-size:13px;letter-spacing:.045em;background:none;box-shadow:none;border:none;backdrop-filter:none}
+#hud #audio,#hud #photo{padding:0}
+#hud #mixButton{min-width:22px;padding:0 4px;margin-left:-9px;color:var(--gold)}
+#hud #quality{order:1}
+#hud #weather{order:2}
+#hud #photo{order:3}
+#soundPanel,#qualityPanel,#help{top:54px;left:0;right:auto}
+#soundPanel{width:210px}
+#soundPanel button{width:100%;justify-content:flex-start;padding:0 10px}
+#soundPanel button:after{content:'关';margin-left:auto;opacity:.7}
+#soundPanel button[aria-pressed=true]:after{content:'开';color:var(--gold);opacity:1}
+#returnBar{position:fixed;bottom:max(20px,env(safe-area-inset-bottom));right:max(20px,env(safe-area-inset-right));z-index:2}
+#returnBar button{padding-inline:13px}
+#returnBar kbd,#hud kbd{font:11px system-ui;color:#f9dda7;border-color:#edda9a70}
+#returnBar #helm{color:#ffdfa1}
+#ride,#jump,#dash,#stick{position:fixed;z-index:2}
+#ride{bottom:10%;left:50%;transform:translateX(-50%);height:43px;border-radius:25px;display:flex;align-items:center;gap:9px;padding:0 19px;background:#fff6dfeb;color:#183c3c;white-space:nowrap}
+#ride .icon,#ride:disabled kbd,#stick,#dash,#jump{display:none}
+#ride kbd{order:-1;border-color:#956e33;color:#775326}
+#atlas{max-width:calc(100vw - 24px);border-radius:22px;overscroll-behavior:contain}
+#atlas::backdrop{background:#0b2d4185}
 #atlas h2{margin:0}
 #atlas button{display:inline-grid;place-items:center}
-#atlas .icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+#atlas .icon{width:21px;height:21px}
+@media(hover:hover){
+ #hud button:hover,#returnBar button:hover,.glass button:hover{background-color:#ffedc01f}
+ #ride:hover{background:#fff}
+}
+@media(pointer:coarse),(max-width:740px),(max-height:560px){
+ #hud,#returnBar{left:max(9px,env(safe-area-inset-left));right:auto;gap:0;padding:3px}
+ #hud>button,#returnBar button{font-size:12px;padding:0 6px;gap:3px;min-width:32px}
+ #returnBar{top:calc(var(--topHud) + 49px);bottom:auto;max-width:calc(100vw - 150px)}
+ #returnBar button{height:32px}
+ #returnBar kbd,#guide kbd,#quality .icon,#weather span,#returnBar .icon{display:none}
+ #returnBar #helm{font-size:0}
+ #returnBar #helm:after{font-size:12px;content:'驾驶'}
+ [data-camera=pilot] #returnBar #helm:after{content:'下机'}
+ #ride{bottom:max(150px,24dvh);font-size:13px;height:39px}
+ #notice{bottom:32%}
+ #stick,#jump,#dash{display:grid;place-items:center;touch-action:none;bottom:max(32px,env(safe-area-inset-bottom));border-radius:50%}
+ #stick{left:max(22px,env(safe-area-inset-left));width:108px;height:108px;background:#153f4177}
+ #stick:before{content:'';position:absolute;inset:10px;border:1px dashed #fff3d68a;border-radius:50%}
+ #thumb{width:44px;height:44px;background:#fff8dbdb;box-shadow:0 2px 7px #15454547;border-radius:50%}
+ #jump,#dash{font-size:12px;align-content:center;gap:2px;right:max(19px,env(safe-area-inset-right));width:72px;height:72px}
+ #jump .icon,#dash .icon{width:24px;height:24px}
+ #dash{width:56px;height:56px;right:calc(max(19px,env(safe-area-inset-right)) + 84px)}
+ #dash[aria-pressed=true],#jump.pressed{color:#124041;background:#ffedbe}
+}
+@media(max-width:355px){#hud #mixButton{min-width:16px}#hud>button{padding:0 3px;min-width:29px}#returnBar button{padding:0 4px}#returnBar{max-width:none}}
+@media(max-height:480px){#ride{bottom:14px}#jump,#dash,#stick{bottom:14px}#notice{bottom:19%}}
+@media(min-width:741px) and (max-width:1280px) and (min-height:561px) and (pointer:fine){
+ #returnBar{bottom:14px;right:14px}
+ #returnBar button{padding-inline:8px;gap:5px}
+ #returnBar .icon{display:none}
+ #ride{left:14px;bottom:14px;transform:none}
+}
+@media(min-width:741px) and (max-width:966px) and (pointer:fine){
+ #returnBar button{padding-inline:6px;font-size:12px}
+ #returnBar kbd{display:none}
+}
+@media(max-width:740px),(pointer:coarse){
+ #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}
+ #help{width:min(331px,calc(100vw - 22px));padding:12px 15px 13px;background:#0c3144f5;overscroll-behavior:contain}
+ #help h2{font-size:18px;margin-bottom:8px}
+ #help p{margin:6px 0;line-height:1.58;font-size:13px}
+ #help footer{padding-top:7px;margin-top:10px}
+}
+@media(max-width:740px) and (orientation:portrait){
+ #help{max-height:max(161px,calc(41dvh - var(--topHud) - 63px))}
+}
+@media(max-height:480px) and (orientation:landscape){
+ #help{width:min(39vw,308px);max-height:calc(100dvh - var(--topHud) - 66px)}
+}

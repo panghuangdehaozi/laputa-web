@@ -46,9 +46,14 @@ export function restInput(w,input,dt){
       if(!r.exit&&cos(input.heading-b.a)<-.286&&r.t>1.)r.exit=delta(input.heading-b.a)
    }
    if(r.stage!==2&&r.rising){finish(w);return input}
+   const dx=target.x-w.at.x,dz=target.z-w.at.z,d=hypot(dx,dz)
+   // Look across the shoulder while the last approach step is still
+   // loaded. The sternum follows the eyes and leads the supporting foot.
+   const signal=(1-ease(d,.016,.057))*clamp(turn*.864,-1,1)
+   r.glance=lerp(r.glance||0,signal,1-Math.exp(-7.93*dt))
+   r.shoulders=lerp(r.shoulders||0,r.glance,1-Math.exp(-9.38*dt))
    if(r.stage===0){
-      const dx=target.x-w.at.x,dz=target.z-w.at.z
-      const d=hypot(dx,dz),yaw=atan2(dx,dz)
+      const yaw=atan2(dx,dz)
       // The ordinary motor supplies the braking stride and turn in place.
       // Leave room for its foot to plant before the last backward step.
       if(d>.011&&since<5.3){
@@ -165,7 +170,14 @@ export function seatedFrame(w){
 // hands brace beside the thighs before they relax and watch the courtyard.
 export function seatedUpper(w,p,n){
    const r=w.rest
-   if(!r||r.stage!==2)return
+   if(!r)return
+   const glance=r.glance||0,turn=r.shoulders||0
+   n.head.rotation.y+=.391*glance
+   n.head.rotation.x+=.134*abs(glance)
+   n.waist.rotation.y+=.228*turn
+   n.waist.rotation.z+=.062*turn
+   p.look.x+=.478*glance
+   if(r.stage!==2)return
    const {weight,relax,hinge,tilt,look,tired,back,heel}=r
    const bend=hinge*(r.rising?.506:.403)
    const stretch=(w.boy?.178:.088)*relax+.059*relax*tilt+.14*tired

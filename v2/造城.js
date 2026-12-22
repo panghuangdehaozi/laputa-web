@@ -98,7 +98,8 @@ export function prepare(gl,tex){
  gl.render(scene,eye)
  const g=new T.BoxGeometry(),a=new T.Group()
  scene.add(a)
- const surfaces=['wall','spray','bronze','ivory','bark','bush','lawn','lane','teak']
+ const surfaces=['wall','spray','bronze','ivory','bark','bush','lawn','lane','teak',
+    'pool','corolla','deckLamp','enamel']
  const rig=!matchMedia('(pointer:coarse)').matches
  if(rig)surfaces.push('vessel')
  for(let surface of surfaces){

@@ -15,7 +15,82 @@ const cool=[0x459047,0x6ca447,0x518547,0x638f30,0x578f55]
 const flower=[0xf4e4ae,0xe5c6eb,0xffeb7e]
 const lateral=(a,w,y=0)=>polar(w,a+PI/2,y)
 const owner='terraces'
+// Self-clinging ivy emerging through the open joints on the west
+// crossing. In the light against the sky, every leaf has its own
+// petiole, lobes, folded midrib and a short taper into the growing tip.
+function bridgeIvy(S){
+ const random=rng(531029),bearing=-54*D
+ const point=([u,y,d])=>polar(48.3+d,bearing+u/48.3,y)
+ const leaves=[0x507936,0x507c43,0x46723e,0x6d9143,0x74943e,0x91aa49]
+ function stem(path,yaw,width,order=0){
+    const curve=new T.CatmullRomCurve3(path,false,'centripetal')
+    const L=curve.getLength()
+    const n=Math.ceil(12*L)+4,ph=random(0,TAU)
+    const nodes=Array.from({length:n+1},(_,i)=>curve.getPointAt(i/n))
+    S.tendril(owner,nodes,Math.min(.024,width*.131))
+    const count=Math.min(37,Math.ceil(L/(width*.586)))
+    for(let j=1;j<=count;j++){
+       const t=Math.min(.999,(j+random(-.44,.132))/count)
+       if(t<.086||j%5===2&&random()<.35)continue
+       const p=curve.getPointAt(t)
+       const turn=yaw+.5*sin(t*7.+ph)+.143*cos(j*7.91)
+       const side=j%2?1:-1
+       const angle=turn+side*random(.52,1.63)
+       const len=width*(1.-.549*t)*random(.721,1.329)
+       const q=p.clone().add(polar(len*.481,angle,random(-.142,.362)*len))
+       const elbow=p.clone().lerp(q,.47)
+       elbow.y+=len*.142
+       S.tendril(owner,[p,elbow,q],len*.041)
+       const hue=leaves[Math.min(5,Math.floor(random(0,3.42)+2.66*t))]
+       S.ivy(owner,q,turn+side*.408,side*random(.12,1.23),len*.565,len,hue,random(.816,1.33),true)
+       if(j%3===0)S.ivy(owner,p,angle+1.876,-side*.893,len*.449,len*.861,leaves[j%5],.911,true)
+       if(!order&&j%6===2&&t<.74){
+          const h=len*random(2.15,5.24)
+          const z=angle+random(-.49,.36)
+          const tip=p.clone().add(polar(h*.57,z,-.652*h))
+          stem([p,p.clone().add(polar(h*.282,z,.033*h)),
+             tip.clone().add(polar(.13*h,z-.52,.317*h)),tip],angle,width*.678,1)
+       }
+    }
+ }
+ // Leave an open patch of sky through the missing centre of the vault.
+ for(const [nodes,yaw,gauge] of [
+    [[[8.114,10.664,-.81],[8.299,10.337,-.904],[8.295,10.013,-.794],[8.435,9.753,-.588],
+      [8.409,9.367,-.53],[8.307,9.21,-.551]],91,.148],
+    [[[8.227,10.416,-.52],[8.127,10.169,-.376],[7.934,9.979,-.461],
+      [7.874,9.824,-.268],[7.816,9.546,-.245]],140,.061],
+    [[[10.452,10.266,-.28],[10.083,10.197,-.47],[9.973,10.016,-.532],
+      [10.003,9.696,-.547],[9.892,9.527,-.448],[9.934,9.137,-.451],[9.828,8.873,-.493]],-72,.137],
+    [[[10.748,10.168,.046],[10.511,9.866,.083],[10.563,9.776,.147],
+      [10.649,9.466,.161],[10.661,9.218,.064]],135,.08],
+    [[[7.322,11.783,-1.18],[7.551,11.473,-1.382],[7.637,10.821,-1.443],[7.526,10.16,-1.363],[7.632,9.727,-1.192],[7.53,9.26,-1.286],[7.561,9.022,-1.197]],121,.167],
+    [[[7.271,10.622,-.972],[7.252,10.074,-1.177],[7.543,9.926,-1.36],[7.329,9.583,-1.498],[7.253,9.281,-1.453]],101,.096],
+    [[[4.783,9.234,.791],[4.818,8.746,.835],[4.757,8.373,.764],[4.928,7.954,.879],[4.966,7.446,.824]],-112,.093],
+    [[[11.746,11.433,.514],[11.533,10.976,.381],[11.261,10.751,.342],[11.343,10.272,.304],[11.238,9.893,.337],[11.277,9.666,.256]],157,.127],
+    [[[10.559,11.76,-.37],[10.307,11.447,-.574],[10.137,10.945,-.42],[10.279,10.683,-.566]],98,.072]
+ ])stem(nodes.map(point),yaw*D,gauge)
+ // The shaded springers of the eastern gallery keep their moisture.
+ // A single broken rail lets the ivy hang down over the lower archivolt.
+ const east=([x,y,d])=>polar(49.54+d,81*D+x/48.3,y)
+ for(const [nodes,yaw,gauge] of [
+    [[[-1.682,8.295,.78],[-1.686,8.197,.989],[-1.579,8.127,1.094],
+       [-1.272,8.057,1.132],[-.967,7.742,1.056],[-1.021,7.284,1.082],[-.812,7.039,1.131]],66,.163],
+    [[[-1.519,8.06,.88],[-1.722,8.129,1.2],[-1.935,7.962,1.219],
+       [-2.136,7.143,1.154],[-2.014,6.855,1.191]],127,.091],
+    [[[-2.981,9.253,.627],[-2.861,9.258,.764],[-2.576,9.098,.977],
+       [-2.546,8.899,1.021],[-2.319,8.641,1.077],[-2.249,8.262,1.064]],77,.133],
+    [[[2.866,6.606,.758],[3.174,6.679,.872],[3.354,6.483,.949],
+       [3.282,6.194,1.133],[3.337,6.028,1.169],[3.571,5.681,1.169],[3.577,5.171,1.111],
+       [3.679,4.922,1.108],[3.944,4.562,1.062],[3.851,3.91,1.161]],101,.174],
+    [[[4.765,6.151,.819],[4.611,6.13,1.047],[4.32,6.139,1.162],
+       [4.163,5.951,1.203],[4.361,5.476,1.251],[4.312,5.101,1.289]],66,.125],
+    [[[-4.656,6.062,.882],[-4.533,6.159,1.091],[-4.417,6.023,1.161],
+       [-4.141,5.911,1.141],[-4.105,5.539,1.115]],128,.084]
+ ])stem(nodes.map(east),yaw*D,gauge)
+}
+
 export function curtains(S,runners,doorstep,springs){
+ bridgeIvy(S)
  const V=rng(369363)
  const R=rng(992651),choose=ar=>ar[Math.floor(R()*ar.length)]
  const push=(p,a,d)=>p.addScaledVector(polar(1,a,0),d)

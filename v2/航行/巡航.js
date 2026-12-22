@@ -1,4 +1,5 @@
 import {Vector3,Quaternion,Euler,MathUtils} from 'three'
+import {compass,rest,atPad,foot,aircraftScale} from '../停机坪.js'
 const V=(...x)=>new Vector3(...x)
 const {sin,cos,max,min,abs,hypot,atan2,PI,ceil}=Math
 const {clamp,lerp,smoothstep}=MathUtils
@@ -14,7 +15,7 @@ const shell=[
  [0,.049,-.107,.064],[0,-.019,.115,.066],[0,-.031,.027,.061]
 ]
 for(let s of [-1,1]){
- for(let z of [-.099,-.043,.012,.068,.124])shell.push([.061*s,-.073,z,.046])
+ for(let z of [-.099,-.043,.012,.068,.124])shell.push([.061*s,-.073,z,.046,true])
  shell.push([s*.053,-.029,.061,.045],[s*.045,-.032,-.052,.044])
 }
 function envelope(list,w){
@@ -42,10 +43,19 @@ export function cruiser(air){
  envelope(wings,fold)
  function probe(p,orientation,parts,from=0,to=parts.length){
     let gap=Infinity
+    // The rounded flight probes deliberately extend below each runner.
+    // On the level compass they would leave the machine hovering. Blend
+    // out to them as the supports leave the accurately known landing bed.
+    const blendOut=parts===shell&&atPad(p,.139)&&p.y>=compass.y-.051?
+       smoothstep(hypot(p.x-compass.x,p.z-compass.z),.052,.139):1
     for(let i=from;i<to;i++){
        const v=parts[i]
        test.set(v[0],v[1],v[2]).applyQuaternion(orientation).add(p)
-       const d=air.dist(test)-v[3]
+       let d=air.dist(test)-v[3]
+       if(v[4]&&blendOut<1){
+          test.set(Math.sign(v[0])*foot.half,-foot.drop,v[2]*aircraftScale).applyQuaternion(orientation).add(p)
+          d=lerp(test.y-(compass.y-foot.drop),d,blendOut)
+       }
        if(d<gap){gap=d;nearest.copy(test)}
     }
     return gap
@@ -81,6 +91,16 @@ export function cruiser(air){
     target.copy(dir).multiplyScalar(sz).addScaledVector(right,sx)
     target.y+=sy
     target.normalize().multiplyScalar(speed)
+    // A short assisted rise clears the skids. Vertical input immediately
+    // takes over, and steering remains live throughout.
+    if(rise>0){
+       if(sy!==0||auto)rise=0
+       else{
+          const lift=.584*smoothstep(.84-rise,0,.176)*smoothstep(rise,0,.325)
+          target.y=max(target.y,lift)
+          rise=max(0,rise-dt)
+       }
+    }
     vel.lerp(target,1-Math.exp(-dt*(target.lengthSq()<vel.lengthSq()?7.72:4.83)))
     if(vel.length()<.0017)vel.setScalar(0)
     const fast=clamp(vel.length()/7.61,0,1)
@@ -111,10 +131,11 @@ export function cruiser(air){
           }
           gap=space(next,nextQ)
        }
-       for(let n=0;n<6&&gap<.002;n++){
+       const margin=gap<.002&&atPad(next,.139)?0:.002
+       for(let n=0;n<6&&gap<margin;n++){
           const normal=air.normal(hit)
           if(normal.lengthSq()<.5)break
-          next.addScaledVector(normal,min(.027,.0024-gap))
+          next.addScaledVector(normal,min(.027,margin+.0004-gap))
           const inward=vel.dot(normal)
           if(inward<0)vel.addScaledVector(normal,-inward)
           gap=space(next,nextQ);contact=true
@@ -151,20 +172,51 @@ export function cruiser(air){
  vel.copy(course).multiplyScalar(2.52)
  setRot(q,bearing,climb,bank)
  lowest=space(pos,q);pose(0)
- let retracing=false
+ let retracing=false,rise=0
+ function takeOver(boarding){
+    if(plane.parked||boarding&&!plane.homebound)return launch()
+    // A walker can change their mind during the return. Keep the exact
+    // pose and the path home. The pilot only needs help near the skids.
+    if(plane.homebound&&retracing&&atPad(pos,.139)&&pos.y-compass.y<.12){
+       rise=.84
+       vel.y=max(0,vel.y)
+    }
+    retracing=false
+ }
+ function launch(){
+    path.length=0
+    retracing=false;plane.homebound=true;rise=.84
+    plane.parked=false
+    bearing=compass.yaw+PI
+    climb=bank=0;phase=rest.phase;power=rest.power;contact=false
+    plane.steer=plane.control=0
+    pos.set(compass.x,compass.y,compass.z)
+    vel.setScalar(0)
+    setRot(q,bearing,climb,bank)
+    for(let i=0;i<2;i++)fold[i]=rest.fold[i]
+    envelope(wings,fold)
+    lowest=space(pos,q)
+    pose(0);remember()
+ }
  const open=()=>hypot(pos.x,pos.z)>56.85||pos.y>78
  function remember(){
-    if(open())path.length=0
+    if(open()){path.length=0;plane.homebound=false}
     const last=path[path.length-1]
     if(!last||last.p.distanceToSquared(pos)>.00159||last.q.angleTo(q)>.127){
        path.push({p:pos.clone(),q:q.clone(),a:bearing,b:climb,r:bank,w:fold.slice()})
     }
  }
  function handBack(){
+    rise=0
     retracing=path.length>0&&!open()
  }
  function backtrack(dt){
-    let budget=dt*1.461
+    // Ease the last metre onto the landing gear instead of racing into
+    // the stationary mesh at the normal return speed.
+    const left=plane.homebound?pos.distanceTo(path[0].p):1
+    const settle=smoothstep(left,.024,.473)
+    const sink=lerp(.042,.247,Math.sqrt(min(1,left/.092)))
+    let budget=dt*lerp(sink,1.461,settle)
     previous.copy(pos)
     while(path.length&&budget>0){
        const item=path[path.length-1]
@@ -179,10 +231,20 @@ export function cruiser(air){
     }
     if(dt>0)vel.subVectors(pos,previous).divideScalar(dt)
     envelope(wings,fold);lowest=space(pos,q)
-    power=blend(power,.425,4.32,dt);pose(dt)
+    const arrive=1-smoothstep(left,0,.087)
+    power=lerp(blend(power,.425,4.32,dt),rest.power,arrive)
+    pose(dt*(1-arrive))
+    if(arrive>0){
+       phase+=angle(phase,rest.phase)*arrive
+       pose(0)
+    }
     retracing=path.length>0
+    if(!retracing&&plane.homebound){
+       vel.setScalar(0);plane.parked=true
+    }
  }
  function cruise(dt){
+    if(plane.parked)return
     if(retracing)backtrack(dt)
     else{
        const [yaw,pitch]=courseAt(atan2(pos.x,pos.z))
@@ -195,6 +257,6 @@ export function cruiser(air){
     advance(dt,yaw,pitch,sx,sy,sz,boost,false)
     remember()
  }
- return {plane,vel,cruise,move,handBack,get bearing(){return bearing},get climb(){return climb},
-   status:()=>({pos:pos.toArray(),speed:vel.length(),contact,bearing,climb,bank,phase,gap:lowest,fold:fold.slice(),retracing})}
+ return {plane,vel,cruise,move,handBack,takeOver,launch,get bearing(){return bearing},get climb(){return climb},
+   status:()=>({pos:pos.toArray(),vel:vel.toArray(),speed:vel.length(),contact,bearing,climb,bank,phase,gap:lowest,fold:fold.slice(),retracing})}
 }

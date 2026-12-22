@@ -54,6 +54,10 @@ export function motionInput(actions){
     axisX=u*speed;axisY=-v*speed
     thumb.style.transform='translate('+u*r*Math.min(1,m)+'px,'+v*r*Math.min(1,m)+'px)'
  }
+ // Cancel native flings so Chromium won't consume the next HUD tap.
+ for(const type of ['touchstart','touchmove']){
+    stick.addEventListener?.(type,e=>e.preventDefault(),{passive:false})
+ }
  stick.onpointerdown=e=>{
     if(id!==null||!active)return
     id=e.pointerId;stick.setPointerCapture(id)
@@ -112,5 +116,9 @@ export function motionInput(actions){
     R.step(dt,{x,y,rotate,run,jump:held.has('Space')||pointer!==null||padHeld,jumpTap:tap})
     tap=false
  }
- return {poll,down,reset,activate(v){active=v;reset();enable(false)}}
+ const flight={
+    get x(){return axisX},get z(){return axisY},
+    get climb(){return Number(pointer!==null)},get boost(){return sprinting}
+ }
+ return {poll,down,reset,flight,activate(v){active=v;reset();enable(false)}}
 }

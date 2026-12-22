@@ -80,17 +80,39 @@ export function nearestPlatform(at,dock,city){
    // Face the open side. The straight line away from the fall can end at
    // a bollard, so compare local run-out in twelve directions.
    const away=atan2(spot.x-at.x,spot.z-at.z)
-   let heading=away,score=-Infinity
+   const recovery=at.y<=belowCity
+   let heading=away,score=-Infinity,rest=spot
+   // The closest safe footprint can hug the outside of a guard rail.
+   // Keep the winning platform, then reserve a short strip of that same
+   // floor behind the player for the over-the-shoulder camera. Keep a
+   // fallback on narrow landings even if a full camera strip won't fit.
    for(let i=0;i<12;i++){
       const a=away+i*PI/6
-      let room=.209*cos(a-away)
-      for(let d=.064;d<=.824;d+=.064){
+      let room=.209*cos(a-away),candidate=null
+      const sx=sin(a),sz=cos(a)
+      for(let k=1;k<=(recovery?18:12);k++){
+         const d=k*.064
          const x=spot.x+sin(a)*d,z=spot.z+cos(a)*d
          const h=chart.probe(x,z,spot.y,.032,.04)
          if(!Number.isFinite(h)||chart.contact(x,h,z,.046))break
          room+=.076
+         if(!recovery||candidate||k<8||k>10)continue
+         const end=landing(chart,x,z,winner.y)
+         if(!end)continue
+         // The rail can pass above the central ray but still cut across
+         // the cap. Check the feet, shoulders and head independently.
+         const eye=V(x-.399*sx,h+.181,z-.399*sz)
+         let clear=true
+         for(const y of [.017,.086,.145]){
+            const target=V(x,h+y,z)
+            if(chart.sight(target,eye,.031)<target.distanceTo(eye)-.002){clear=false;break}
+         }
+         if(clear){
+            room+=1.34-.046*(k-8)
+            candidate=end
+         }
       }
-      if(room>score){score=room;heading=a}
+      if(room>score){score=room;heading=a;rest=candidate||spot}
    }
-   return {chart,spot,heading}
+   return {chart,spot:rest,heading}
 }

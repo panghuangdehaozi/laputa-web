@@ -41,7 +41,7 @@ export function listen(w,view){
  const m=w.impact
  const rush=w.running,glide=w.leap?.glide||0
  const quay=y<9,trees=y>31.91
- return {wet,bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,glide,wind:.58+.728*glide+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
+ return {wet,wade:(w.inWater||0)*limit(w.speed/.45),bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,glide,wind:.58+.728*glide+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
     clock:w.clock,touch:w.touch,speed:w.speed,boy:w.boy,turn:w.heading-view,
     // The same state arrives here during a live walk or a fixed-step render.
     keepsake:!!w.keepsake&&w.settle>.515?Number(w.hat):0,
@@ -49,12 +49,80 @@ export function listen(w,view){
 }
 
 function clip(ctx,length,channels=1){return ctx.createBuffer(channels,Math.round(ctx.sampleRate*length),ctx.sampleRate)}
+// Damped, short-lived air pockets. Random panning and a cubic amplitude
+// distribution leave a few distinct droplets above a broad spray bed.
+function bubbles(buf,r,count,start,end,gain,tail=false){
+ const L=buf.getChannelData(0),R=buf.getChannelData(1),rate=buf.sampleRate
+ for(let k=0;k<count;k++){
+    const at=Math.floor(rate*r(start,end)),pan=r(-.81,.81)
+    const decay=r(95,260),bend=r(.04,.18),f=r(380,3400)
+    const size=Math.floor(rate*(tail?r(.005,.010):r(.004,.011)))
+    const amp=gain*r()**3,loss=exp(-decay/rate)
+    let angle=0,env=amp
+    for(let i=0;i<size;i++){
+       const u=i/size,j=(at+i)%L.length
+       angle+=TAU*f/rate*(1.+bend*u)
+       const v=sin(angle)*env*min(1,i*.083,(1-u)*6)
+       L[j]+=v*(1-pan);R[j]+=v*(1+pan)
+       env*=loss
+    }
+ }
+}
+
+// A second-order bandpass with noise excitation. No pitched oscillator
+// sustains the pressure pulse or the sheet of water behind the shoe.
+function splashBand(buf,r,start,duration,from,to,q,level){
+ const L=buf.getChannelData(0),R=buf.getChannelData(1),rate=buf.sampleRate
+ const pan=r(-.46,.46),first=Math.floor(start*rate)
+ let x1=0,x2=0,y1=0,y2=0
+ for(let i=0;i<duration*rate;i++){
+    const u=i/(duration*rate),a=TAU*(to+(from-to)*(1-u)**2)/rate
+    const alpha=sin(a)/(2*q),x=r(-1,1)
+    const y=(alpha*(x-x2)+2*cos(a)*y1-(1-alpha)*y2)/(1+alpha)
+    x2=x1;x1=x;y2=y1;y1=y
+    const sample=y*level*min(1,i*.04)*(1-u)**2
+    L[first+i]+=sample*(1-pan);R[first+i]+=sample*(1+pan)
+ }
+}
+function waterStep(ctx,r){
+ const b=clip(ctx,.40,2)
+ splashBand(b,r,0,.045,260,150,1.8,2.4)
+ bubbles(b,r,Math.floor(r(90,141)),.010,.115,.138)
+ for(let i=0;i<17;i++)splashBand(b,r,r(.007,.154),r(.012,.047),r(3200,5200),r(1800,3600),1.45,.21)
+ splashBand(b,r,.083,.31,1220,471,.91,.155)
+ bubbles(b,r,Math.floor(r(4,7)),.13,.34,.037,true)
+ return b
+}
+function waterPlunge(ctx,r){
+ const b=clip(ctx,.62,2)
+ splashBand(b,r,0,.097,232,107,1.8,2.73)
+ splashBand(b,r,.032,.24,590,215,1.2,1.04)
+ bubbles(b,r,220,.01,.247,.153)
+ for(let i=0;i<29;i++)splashBand(b,r,r(.012,.25),r(.021,.085),r(3400,5200),r(1800,3200),1.31,.241)
+ splashBand(b,r,.17,.445,1480,339,.81,.43)
+ bubbles(b,r,28,.24,.566,.037,true)
+ return b
+}
+function wading(ctx,seed){
+ const b=stream(ctx,3.82,1,seed),r=rng(seed+131)
+ for(let i=0;i<2;i++){
+    const a=b.getChannelData(i)
+    for(let k=0;k<a.length;k++)a[k]*=.41
+ }
+ bubbles(b,r,2700,0,b.duration,.169)
+ return b
+}
 function foot(ctx,surface,variant,boy){
  const r=rng(11371+variant*17267+Number(boy)*81+surface.length*3493)
+ if(surface==='water')return waterStep(ctx,r)
+ if(surface==='plunge')return waterPlunge(ctx,r)
  const grass=surface==='turf',iron=surface==='brass',quay=surface==='quay'
  const rate=ctx.sampleRate,S=clip(ctx,.318),s=S.getChannelData(0)
- const f0=(boy?97:134)*r(.831,1.111),sole=r(.854,1.178)
- const step=r(.025,.05),tone=r(.914,1.133)
+ const f0=(boy?86:118)*r(.82,1.178),sole=r(.63,1.115)
+ const heelDecay=r(37,57)*(boy?.921:1.21),scuff=r(.71,1.24)
+ const toeWeight=r(.448,1.159),drag=r(.045,.093)
+ const rough=r(69,156),shift=r(0,TAU),tread=r(.45,.88)
+ const step=r(.03,.059),tone=r(.914,1.133)
  let a=0,b=0,c=0,d=0,phase=0
  for(let i=0;i<s.length;i++){
     const t=i/rate,hit=max(0,t-step)
@@ -66,22 +134,26 @@ function foot(ctx,surface,variant,boy){
     c+=.053*(b-c)
     d+=.021*(c-d)
     phase+=TAU*f0*(.861+.887*exp(-84*t))/rate
-    const thump=(1.-exp(-1430*t))*exp(-t*(boy?33:41))
-    const toe=(1.-exp(-461*hit))*exp(-hit*38)
-    const rub=max(0,t-.056)
+    const thump=(1.-exp(-722*t))*exp(-t*heelDecay)
+    const toe=(1.-exp(-396*hit))*exp(-hit*(37+5*scuff))*toeWeight
+    const rub=max(0,t-drag)
     const cloth=(1.-exp(-57*rub))*exp(-24*rub)
     const hf=.54*(x-a)+1.42*(a-b)
-    const deep=.79*sin(phase)+.24*sin(phase*1.664)+1.92*(c-d)
+    const deep=.513*sin(phase)+.168*sin(phase*1.664)+2.11*(c-d)
+    // A soft drag on release, with different grit under each step.
+    const grit=(.188*(b-d)+.117*(a-b)+.035*(x-b))*
+       (.665+.291*cos(rub*rough)+.16*sin(rub*316+shift))*scuff
     let q=(.266*deep+.424*(b-c)+hf*.127)*thump
     q+=(.441*(c-d)+.19*(a-b)+.048*hf)*toe
-    q+=(.088*(b-d)+.032*(a-b))*cloth
+    q+=grit*cloth
     if(grass){
        const scatter=.48+.26*sin(233*t)+.16*cos(613*t)
-       q=.512*q+scatter*(.274*(b-c)+.154*hf+.063*(x-b))*(.636*thump+.541*toe+1.83*cloth)
+       q=.398*q+scatter*(.312*(b-c)+.149*hf+.09*(x-b))*(.454*thump+.53*toe+2.38*cloth)
     }else{
-       const click=(1.-exp(-2800*t))*exp(-(boy?183:231)*t)
-       q+=sole*click*(.086*hf+.094*sin(phase*5.678)+.046*sin(phase*9.84))
-       q+=(.334*(b-d)+.046*sin(phase*2.03))*thump
+       const click=(1.-exp(-1620*t))*exp(-(boy?170:246)*t)
+       q+=sole*click*(.068*hf+.048*sin(phase*5.678)+.022*sin(phase*9.84))
+       q+=(.283*(b-d)+.031*sin(phase*2.03))*thump
+       q+=grit*(tread*toe+.394*cloth)
     }
     if(surface==='board'){
        const note=TAU*t*tone
@@ -257,6 +329,8 @@ function brake(ctx,chain=false){
 export function acoustics(ctx,seed=453216){
  const random=rng(seed),main=ctx.createGain()
  main.gain.value=0;main.connect(ctx.destination)
+ const beds=ctx.createGain()
+ beds.connect(main)
  const split=ctx.createGain(),damp=ctx.createBiquadFilter(),echoes=ctx.createGain()
  split.connect(main)
  damp.type='lowpass';damp.frequency.value=2160
@@ -267,9 +341,13 @@ export function acoustics(ctx,seed=453216){
     split.connect(d);d.connect(g);g.connect(p);p.connect(damp)
  }
  const clips=new Map()
- const one=(sound,t,level,pan,rate=1)=>{
+ const one=(sound,t,level,pan,rate=1,slide=false)=>{
     const s=ctx.createBufferSource(),v=ctx.createGain(),p=ctx.createStereoPanner()
     s.buffer=sound;s.playbackRate.value=rate
+    if(slide){
+       s.playbackRate.setValueAtTime(rate*.981,t)
+       s.playbackRate.exponentialRampToValueAtTime(rate,t+.13)
+    }
     v.gain.value=level;p.pan.value=pan
     s.connect(v);v.connect(p);p.connect(split)
     s.onended=()=>{s.disconnect();v.disconnect();p.disconnect()}
@@ -277,17 +355,26 @@ export function acoustics(ctx,seed=453216){
  }
  function layer(kind,time,hz){
     const s=ctx.createBufferSource(),v=ctx.createGain(),f=ctx.createBiquadFilter(),p=ctx.createStereoPanner()
-    s.loop=true;s.buffer=kind===3?bearing(ctx):stream(ctx,time,kind,seed+kind*12717111)
+    s.loop=true;s.buffer=kind===4?wading(ctx,seed+851):kind===3?bearing(ctx):stream(ctx,time,kind,seed+kind*12717111)
     f.type='lowpass';f.frequency.value=hz;f.Q.value=.192
-    s.connect(f);f.connect(v);v.connect(p);p.connect(main);v.gain.value=0;s.start()
+    s.connect(f);f.connect(v);v.connect(p);p.connect(beds);v.gain.value=0;s.start()
     return {v:v.gain,pan:p.pan,frequency:f.frequency,rate:s.playbackRate}
  }
- const wind=layer(0,5.411,556),water=layer(1,4.128,3682),leaves=layer(2,6.137,6810)
+ const wind=layer(0,5.411,556),water=layer(1,4.128,3682),leaves=layer(2,6.137,6810),wade=layer(4,3.82,3100)
  let motor=null,cog=null,bar=0,throttle=-1
- let wasAtLip=null,lastBoot=null,gear=null
+ let wasAtLip=null,lastBoot=null,gear=null,quietUntil=-1
+ const steps=rng(seed+8593),recent=[]
  let aloft=false,clutch=0,step=-1,next=-1,side=1,previous=-10,elapsed=-1,mute=true
  const curve=(node,x,t,b=.13)=>node.setTargetAtTime(x,t,b)
- function hush(on,t=ctx.currentTime){
+ let bedsQuiet=false
+ function hush(on,quietBeds=false){
+    // Offline tours pass an absolute fade time as the second argument.
+    const t=typeof quietBeds==='number'?quietBeds:ctx.currentTime
+    const quiet=quietBeds===true
+    if(quiet!==bedsQuiet){
+       bedsQuiet=quiet
+       curve(beds.gain,quiet?0:1,t,quiet?.026:.113)
+    }
     if(mute===on)return
     mute=on;wasAtLip=lastBoot=gear=null
     curve(main.gain,on?0:.71,t,on?.026:.113)
@@ -297,11 +384,15 @@ export function acoustics(ctx,seed=453216){
     if(!s||mute)return
     if(elapsed<0||t-elapsed>.033){
        const gust=(.5+.232*sin(.712*t)+.163*cos(1.968*t)-.105*sin(5.661*t))
-       curve(wind.v,.032+.092*s.wind,t,.23)
+       const quiet=t<quietUntil
+       curve(wind.v,(.031+.083*s.wind)*(quiet?.49:1),t,quiet?.064:.289)
        curve(wind.pan,.303*sin(.377*t),t)
        curve(wind.frequency,338+245*gust+394*s.rush+366*(s.glide||0),t)
        curve(water.v,.146*s.wet+.009*s.rush+.003,t,.177)
        curve(water.pan,s.pan,t)
+       curve(wade.v,(s.wade||0)*(.269+.108*s.rush),t,.073)
+       curve(wade.frequency,2460+1610*s.rush,t,.118)
+       curve(wade.rate,.86+.28*s.rush,t,.16)
        curve(water.frequency,2578+3417*s.wet+1132*gust,t)
        curve(leaves.v,s.trees?.017+.048*gust+.03*s.rush:.007+.014*gust,t)
        curve(leaves.pan,.416*cos(t*.883),t,.21)
@@ -382,10 +473,22 @@ export function acoustics(ctx,seed=453216){
     if(step!==s.touch){
        const a=s.event
        if(step>=0&&a&&t-previous>.076){
-          const n=Math.floor(random(0,7)),name=a.kind+'_'+Number(s.boy)+'_'+n
-          if(!clips.has(name))clips.set(name,foot(ctx,a.kind,n,s.boy))
-          const level=(.394+.113*s.rush)*(.538+.462*limit(a.speed/1.2))*random(.82,1.084)*(a.gather?.461:1)*(1+.476*(a.landing||0))
-          one(clips.get(name),t+.004,level,-a.side*.101*cos(s.turn),random(.94,1.079)*(a.landing?.847:1))
+          const water=a.kind==='water',plunge=water&&a.landing>.3
+          const kind=plunge?'plunge':a.kind
+          let n=Math.floor(steps(0,10))
+          while(recent.includes(n))n=(n+3)%10
+          recent.push(n)
+          if(recent.length>4)recent.shift()
+          const name=kind+'_'+Number(s.boy)+'_'+n
+          if(!clips.has(name))clips.set(name,foot(ctx,kind,n,s.boy))
+          const strength=water?.418:kind==='turf'?.336:kind==='board'?.261:kind==='quay'?.247:.279
+          const cadence=limit((.31-t+previous)*7)
+          const level=strength*(.47+.53*limit(a.speed/1.23))*steps(.772,1.102)*
+             (a.gather?.453:1)*(a.landing?1+.517*a.landing:1-.167*cadence)*
+             ((a.side>0)===!!s.boy?.963:1.054)
+          const pan=-a.side*.132*cos(s.turn)
+          const pitch=steps(.913,1.068)*(water?1+.09*s.rush:a.landing?.857:1-.059*s.rush)
+          one(clips.get(name),t+.004,level*(plunge?1.13:1),pan,pitch)
           previous=t
        }
        step=s.touch
@@ -397,18 +500,40 @@ export function acoustics(ctx,seed=453216){
        next=t+random(5.31,13.61)
     }
  }
- return {mix,hush}
+ function cue(kind,t=ctx.currentTime){
+    if(kind==='resonate')quietUntil=t+.96
+    if(kind==='bell'){
+       if(!clips.has('toll'))clips.set('toll',toll(ctx))
+       one(clips.get('toll'),t,.56,0)
+       return
+    }
+    if(!clips.has('crystal'))clips.set('crystal',escapement(ctx,true))
+    if(kind==='glide'){
+       // The cabin exit replaces the ordinary airborne pendant strike.
+       aloft=true
+       ;[.75,1.125,1.5].forEach((pitch,i)=>one(clips.get('crystal'),t+.112*i,.16-.026*i,(i-1)*.13,pitch,true))
+       return
+    }
+    if(kind==='milestone'){
+       ;[.667,1,1.26,1.5,2].forEach((pitch,i)=>one(clips.get('crystal'),t+.118*i,.202-.016*i,(i-2)*.1,pitch))
+       return
+    }
+    const notes=kind==='resonate'?[1,1.26,1.5,2]:kind==='rescue'?[.84,1.26,1.68]:[1.5,2]
+    notes.forEach((pitch,i)=>one(clips.get('crystal'),t+.104*i,.25-i*.022,(i-1)*.114,pitch))
+ }
+ return {mix,hush,cue}
 }
 
 // Opt-in only. No audio context or oscillators exist while browsing.
 // Stop output as soon as the user pauses, opens the map or leaves the tab.
 export function listening(){
  let room=null,sound=null,enabled=false,paused=true,timer,version=0
- function pause(next){
-    if(!sound||next===paused)return
+ function pause(next,quietBeds=false){
+    if(!sound)return
+    sound.hush(next,quietBeds)
+    if(next===paused)return
     clearTimeout(timer)
     paused=next
-    sound.hush(next)
     if(next)timer=setTimeout(()=>{if(paused&&room?.state==='running')room.suspend().catch(()=>{})},216)
     else room.resume().catch(()=>{})
  }
@@ -433,7 +558,7 @@ export function listening(){
        return true
     }catch(e){if(key===version)close();throw e}
  }
- return {toggle,close,pause,get active(){return enabled},advance(view){
+ return {toggle,close,pause,cue(kind){if(!paused)sound?.cue(kind)},get active(){return enabled},advance(view){
     if(!enabled||paused||!view.hero)return
     sound.mix(listen(view.hero,view.facing))
  }}

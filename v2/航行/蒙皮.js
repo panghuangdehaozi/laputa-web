@@ -5,11 +5,16 @@ import {aircraftModel} from './flapter.js'
 // in the original bind space. The frame itself is baked only for the GLB.
 const surfaces=['vessel','enamel','flapLight','windscreen','membrane','hide']
 const kind=k=>k===7?3:k===8?4:k===10?5:k>=4&&k<5?2:k>=1&&k<3?0:1
-const srgb=v=>Math.round(255*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4))
+// Workshop stores the original sRGB swatches. The renderer and the GLB
+// both read linear vertex colours, including the dark copper seams.
+const linear=Uint8Array.from({length:256},(_,i)=>{
+  const v=i/255
+  return Math.round(255*(v<=.04045?v/12.92:((v+.055)/1.055)**2.4))
+})
 export function panels(){
  const {body,translucent,joints}=aircraftModel()
  const parts=[]
- for(const {geometry:g,simple} of [body,translucent]){
+ for(const {geometry:g,simple,medium} of [body,translucent]){
    const {position:P,normal:N,glaze:C,links:L}=g.attributes,I=g.index.array
    const lookup=new Uint32Array(P.count)
    for(let m=0;m<surfaces.length;m++){
@@ -31,18 +36,19 @@ export function panels(){
         for(let j=0;j<3;j++){
           a[3*dest+j]=P.array[k*3+j]
           b[3*dest+j]=N.array[k*3+j]
-          color[3*dest+j]=srgb(C.array[k*4+j])
+          color[3*dest+j]=linear[Math.round(255*C.array[k*4+j])]
         }
      }
-     let limit=0
+     let limit=0,far=0
      t=0
      for(let k=0;k<I.length;k+=3)if(kind(C.getW(I[k]))===m){
         index[t++]=lookup[I[k]]
         index[t++]=lookup[I[k+1]]
         index[t++]=lookup[I[k+2]]
-        if(k<simple.drawRange.count)limit=t
+        if(k<simple.drawRange.count)far=t
+         if(k<medium)limit=t
      }
-     parts.push({surface,a,b,color,joint,uv,index,limit})
+     parts.push({surface,a,b,color,joint,uv,index,limit,far})
    }
  }
  return {parts,joints}

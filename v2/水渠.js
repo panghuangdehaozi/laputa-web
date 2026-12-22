@@ -12,6 +12,19 @@ export const channels=[
   {angle:-66.845,b:1.128,top:1,end:-17.82,split:false}
 ]
 const heads=[[34.774,32.403],[42.166,23.879],[50.109,12.923]]
+// Shared by the stonework and the foot-level water test. The reaches
+// overlap in plan at a waterfall but never in height.
+export const laneDepth=.034
+function reach(b,top,j){
+   const [end,H]=heads[j],w=b*(.827+j*.076)
+   const start=j===top?(j?39.67:31.477):heads[j-1][0]-.542
+   return {start,end,H,w}
+}
+export const reaches=channels.flatMap(({angle,b,top})=>{
+   const list=[]
+   for(let j=top;j<3;j++)list.push({...reach(b,top,j),s:sin(angle*D),c:cos(angle*D)})
+   return list
+})
 // Local X across the water, Z points out over the lip of the city.
 // A given bridge has identical dimensions for the masonry, the stair
 // solver, the pedestrian map and the transition into the adjoining lane.
@@ -92,8 +105,8 @@ export function waterways(W){
     const loc=(x,y,r)=>polar(r,A,y).add(polar(x,A+PI/2,0))
     const block=(x,y,r,w,h,d)=>box(loc(x,y,r),w,h,d,A)
     for(let j=top;j<3;j++){
-       const [end,H]=heads[j],w=b*(.827+j*.076)
-       const spring=j===top,start=spring?(j?39.67:31.477):heads[j-1][0]-.542,L=end-start
+       const {start,end,H,w}=reach(b,top,j)
+       const spring=j===top,L=end-start
        const centre=(start+end)/2
        const apron=ci===2?.249:.62,width=w+apron
        let deck=j===0?32:j===1?23.49:12.48
@@ -122,23 +135,46 @@ export function waterways(W){
              beam(loc(x*width*.371,deck-3.791,r+s*(X*.5+.298)),loc(x*width*.371,y0+.132,r),.238,.191,9)
           }
        }
+       // Choose bays over solid paving, clear of the bridge and the weirs.
+       const N=Math.ceil(L/.47),bay=L/N
+       const gate=j===0?(ci?3:2):j===1?(ci===2?4:12):16
+       const lo=start+gate*bay,hi=lo+bay,mid=(lo+hi)/2
+       // Narrow the supporting slabs under this opening so they do not
+       // protrude through the outside stairs.
+       const course=(y,width,height,pad)=>{
+          block(0,y,(start+lo-pad)/2,width,height,lo-start+pad)
+          block(0,y,(end+hi+pad)/2,width,height,end-hi+pad)
+          block(0,y,mid,w+.427,height,bay)
+       }
        tint('pier')
-       block(0,H-.306,centre,width+.42,.429,L+.042)
+       course(H-.306,width+.42,.429,.021)
        tint('lane')
-       block(0,H-.116,centre,width+.372,.115,L+.015)
+       course(H-laneDepth-.0575,width+.372,.115,.0075)
        tint('canal')
        // Top plane and two halves of exposed, translucent-looking water.
        block(0,H-.051,centre,w+.029,.102,L+.013)
        for(let sign of [-1,1]){
           const x=sign*(w*.5+.104)
           tint('slab')
-          block(x,H-.022,centre,.219,.392,L+.052)
-          const N=Math.ceil(L/.47)
+          // Open one bay between piers. Continue the stairs down both
+          // sides of the sill so the sunken channel is also escapable.
+          block(x,H-.022,(start+lo-.026)/2,.219,.392,lo-start+.026)
+          block(x,H-.022,(end+hi+.026)/2,.219,.392,end-hi+.026)
+          block(x,H-.102,mid,.219,.232,bay)
+          block(sign*(w*.5-.047),H-.045,mid,.083,.07,bay)
+          const pavement=[32.03,23.62,12.635][j]
+          const steps=Math.ceil((H+.014-pavement)/.022)
+          const tread=([1.13,.85,1.34][j]-.2135)/steps
+          for(let m=1;m<=steps;m++){
+             const top=lerp(H+.014,pavement,m/steps)
+             block(sign*(w*.5+.2135+(m-.5)*tread),top-.18,mid,tread,.36,bay)
+          }
           for(let k=0;k<N;k++){
              const r=lerp(start,end,(k+.5)/N)
              tint('paver')
-             block(x,H+.215+rand(-.004,.004),r,.291,.091,L/N-.007)
-             if(k%4===2||k===N-1){
+             const cap=H+.215+rand(-.004,.004)
+             if(k!==gate)block(x,cap,r,.291,.091,bay-.007)
+             if(k!==gate&&(k%4===2||k===N-1)){
                 const X=x+sign*.115
                 tint('pier')
                 block(X,H-.093,r,.296,.693,.288)

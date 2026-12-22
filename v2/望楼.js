@@ -10,6 +10,71 @@ const record={
 }
 export function capStyle(n,j){return record[n][(j+n)%n]}
 
+// Two early turrets keep their open-sided lookouts. The copper roof on
+// the east is intact. One of the smaller upper windows has lost its vault.
+function lookout(W,base,R,az,tall){
+ const {tint,box,lathe,beam,arc,put}=W
+ const n=tall?7:9,step=TAU/n,H=tall?1.671:1.196,rad=tall?.668:.764
+ const r=rad*R
+ const at=(a,y,x=r)=>polar(x,a,y+base.y,base.x,base.z)
+ const rows=(color,points,b=28)=>{
+    tint(color)
+    lathe(base,points.map(([x,y])=>[x*R,y]),b)
+ }
+ rows('stone',[[.7,-.113],[1.01,.079],[.948,.253],[.864,.284],[.798,.447],[0,.449]])
+ rows('slab',[[.731,.279],[.884,.351],[.879,.427],[.718,.482]])
+ const window=facade(W,r,step,0,H,.259,[[0,.096,r*step*.673,H-.261,1,.04]])
+ const lit=base.clone()
+ lit.y+=.418
+ for(let j=0;j<n;j++){
+    const a=az+(j+.14)*step,k=a-step*.5
+    if(!tall&&(j===1||j===2)){
+       tint('brine')
+       arc(r,.296,k+.011,k+step*.91,base.y+.376,base.y+(j===1?.691:.554),6,base)
+       for(let q=0;q<(j===1?3:1);q++){
+          tint(q===1?'slab':'stone')
+          box(at(a-.242,.713+q*.141),.227,.151,.253,a-.21)
+       }
+       continue
+    }
+    tint(j%4===3?'slab':'wall')
+    put(window,lit,a)
+    tint('pier')
+    lathe(at(k,.423,r+.103),[[.13,0],[.136,.173],[.088,.237],[.082,H-.251],
+       [.111,H-.196],[.14,H-.16],[.113,H-.066],[.11,H+.022]],10)
+    tint('stone')
+    arc(r,.462,k+.004,k+step-.004,base.y+H+.379,base.y+H+.547,6,base)
+    arc(r,.514,k+.008,k+step-.012,base.y+H+.544,base.y+H+.632,6,base)
+    if(j%3){
+       tint('patina')
+       beam(at(k,H+.334,r+.179),at(k,H+.521,r+.311),.041,.052,7)
+    }
+ }
+ if(tall){
+    const low=H+.611
+    const roof=u=>[.894*(1-u)*(1-.158*sin(PI*u)),low+.081+.983*u+.286*u*u]
+    rows('sash',[[.61,low-.066],[.884,low-.037],[.908,low+.064],[.856,low+.106]],14)
+    const hood=Array.from({length:10},(_,i)=>roof(i/9))
+    rows('patina',hood,14)
+    for(let k=0;k<14;k++){
+       const a=TAU*k/14
+       tint(k%2?'ropeIron':'bronze')
+       for(let j=0;j<9;j++){
+          const p=u=>at(a,hood[u][1]+.013,hood[u][0]*R)
+          beam(p(j),p(j+1),.023,.019,7)
+       }
+    }
+    rows('oldPaving',[[.123,low+1.223],[.149,low+1.292],[.136,low+1.353],[.046,low+1.417],[0,low+1.528]])
+ }else{
+    for(let i=0;i<9;i++){
+       const a=az+.81+i*.184
+       tint(i%4?'bush':'brine')
+       W.oval(at(a,.556,.61+.176*sin(i)),.24,.084,.179,a,1)
+    }
+ }
+ tint()
+}
+
 export function crenel(W,p,R,h,style,n,j){
  const {lathe,beam,box,tint,oval,put}=W
  const rnd=rng(Math.floor(281*p.x-133*p.z))
@@ -19,6 +84,7 @@ export function crenel(W,p,R,h,style,n,j){
  const decorate=rows=>copperHood(W,base,R,az,style,rows,n,j)
  const profile=points=>lathe(base,points.map(([r,y])=>[r*R,y]),26)
  tint('pier')
+ if(n===20&&j===4||n===18&&j===2)return lookout(W,base,R,az,n===20)
  if(style==='bald'||style==='torn'){
     profile([[.96,-.134],[.999,-.042],[.942,.037],[.93,.239],[.83,.313],[0,.304]])
     if(style==='torn'){

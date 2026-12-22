@@ -111,14 +111,40 @@ export function throughView(f){
    if(!f.ride||f.step>=17.7)f.view=null
    return [yaw,height]
 }
-export function embark(w){
+export function embark(w,guide=true){
    if(!w||!onDeck(w,true)||w.ferry.ride)return false
    const f=w.ferry
    f.ride=w.nav.berth?1:-1
    f.step=0
+   const delta=Math.atan2(sin(w.heading-lift.angle),cos(w.heading-lift.angle))
+   // Only cue a passenger walking straight out to the view. Turning
+   // round is a sequence of planted steps, and never carries the camera.
+   f.stance=guide&&abs(delta)<.68?{from:w.heading,offset:delta}:null
    f.count=(f.count||0)+1
    w.nav=carriage(f,true)
    return true
+}
+export function watchPassing(w,input){
+   const {stance,step}=w.ferry
+   if(!stance)return
+   if(input.amount||input.pressed||input.jump){
+      w.ferry.stance=null
+      return
+   }
+   // Turn toward the moving cornice. Pause to look over the rail,
+   // then pivot to the gate when the brake takes the weight.
+   const adapt=(a,b)=>ease(clamp((step-a)/(b-a)))
+   if(step<2.364||step>18.34)return
+   const shoulder=adapt(2.364,3.491)
+   const again=adapt(8.568,9.824)
+   const open=adapt(15.341,17.598)
+   const sweep=.961*shoulder-.587*again+(PI-.374)*open
+   const target=stance.from-stance.offset*shoulder-sweep
+   if(abs(target-w.heading)<.001)return
+   input.heading=target
+   input.amount=1
+   input.pivot=true
+   input.run=false
 }
 // Lift the support marks as one rigid group. Movement relative to the deck
 // is still solved by the walking and turn logic at 120 Hz. It stays usable
@@ -131,6 +157,8 @@ function transport(w,delta){
       if(f.air){
          f.air.from.y+=delta
          if(f.air.target)f.air.target.mark.y+=delta
+         if(f.air.curve)f.air.curve.mark.y+=delta
+         if(f.air.braking)f.air.braking.from.y+=delta
       }
    }
 }

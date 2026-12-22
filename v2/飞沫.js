@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {v,PI,TAU,sin,cos,rng,polar} from './造型.js'
 
-// A stream, its turned-up edge and the spray use three ranges of the
+// The stream, rim, free spray and rivulets use separate ranges of the
 // second coordinate. Keep a complete, plausible pose for static import.
 export function pour(W,trajectory,seed,lip=.021){
  const R=rng(seed),base=trajectory(1),entry=trajectory(0)
@@ -27,17 +27,36 @@ export function pour(W,trajectory,seed,lip=.021){
 
  // Constant discharge. A section shrinks as it accelerates, with two
  // fluted highlights from the grooves in the copper mouth.
- strip(24,42,(u,theta)=>{
+ strip(28,54,(u,theta)=>{
     const t=1.036*u
     const v0=trajectory(t+.001).sub(trajectory(t))
     const r=lip*Math.sqrt(velocity/v0.length())
     const up=v0.normalize().cross(side)
     const a=theta+.312*t+.097*sin(6.21*t+phase)
     const swell=.062*sin(3*theta+phase+6.5*t)+.039*cos(8*theta-2*t)+.033*t*sin(31*t+theta)
-    const width=r*(1+swell+.049*sin(5.*theta+.3)*t)
+    const width=r*(1+swell+.097*sin(5.*theta+.3)*t+.048*t*sin(3.*a+19.*t+phase))*(1.-.131*t)
     const q=trajectory(t).addScaledVector(side,width*cos(a)).addScaledVector(up,width*sin(a))
     return [q,cos(theta)+.177*sin(theta),t]
  })
+
+ // Rivulets separate from the lower surface after leaving the rim.
+ // Their sections contract with speed and follow the same parabola
+ // as the jet, with a slight fan from the flutes of the spout.
+ for(let i=0;i<5;i++){
+    const yaw=phase+i*TAU/5,sideJet=cos(yaw),baseWidth=lip*(.109+.057*sin(17.83*yaw))
+    strip(6,32,(u,theta)=>{
+       const t=.123+u*.884
+       const v0=trajectory(t+.001).sub(trajectory(t))
+       const r=lip*Math.sqrt(velocity/v0.length())
+       const up=v0.normalize().cross(side)
+       const angle=yaw+.47*t+.17*sin(phase+5.73*t+i*4.)
+       const gap=(.636+.38*t+.986*t*t)*r
+       const width=baseWidth*(.793+.21*sin(17.*t+phase)+.11*cos(45.*t+i))*(1.-.33*t)
+       const q=trajectory(t).addScaledVector(side,gap*cos(angle)+width*cos(theta))
+          .addScaledVector(up,gap*sin(angle)+width*sin(theta)-lip*t*t*(.195+.282*sideJet))
+       return [q,i+.21*cos(theta),6+t]
+    })
+ }
 
  // The whole rim rises out of the water. Uneven crests point away from
  // the jet, with separate thin breakers on the downstream side.

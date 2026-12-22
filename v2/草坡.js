@@ -1,4 +1,4 @@
-import {landingEdge,kerb,ponds,pillars,towers} from './庭院.js'
+import {landingEdge,kerb,inGarden,ponds,pillars,towers} from './庭院.js'
 import {polar,sin,cos,TAU,hypot,max,min} from './造型.js'
 const spokes=784,courses=148
 // A level footway under the two drinking basins in the upper meadow.
@@ -37,6 +37,29 @@ export function relief(x,z,knownEdge){
  return curve((d+.069)*1.19)*curve((q-10.86)*.41)*(
     ridge*curve(3.422*(edge+.17)) +curve(.807*(edge+.095))*(.147+.087*swale+.058*verge+detail))
 }
+export const corbeilles=[
+ [9.686,18.43,.244,0],[7.624,17.394,.192,1],[1.726,20.107,.251,2],
+ [10.859,26.314,.258,0],[13.431,13.525,.197,3],
+ [-7.985,20.746,.24,1],[-13.116,16.276,.19,2],[18.613,12.672,.25,0],
+ [15.002,-24.038,.21,2],[16.91,-4.622,.22,1],[-22.046,5.406,.19,0]
+].filter(([x,z,r])=>kerb(x,z)>r*.9&&inGarden(x,z,r))
+// A low retaining wall is bedded onto a level patch of earth. Sample
+// the low side of the slope as well as the centre, then blend the bank
+// back into the meadow before the adjacent path.
+function meadowHeight(x,z,verge=kerb(x,z)){
+   const rise=.032*curve((.267-verge)*3.787)*curve((hypot(x,z)-11)*1.737)
+   const earth=min(relief(x,z,verge),.032+max(0,verge-.102)*.469)
+   return max(rise,earth)
+}
+const terraces=corbeilles.map(([x,z,r])=>{
+   const centre=meadowHeight(x,z)
+   let low=centre
+   for(let i=0;i<20;i++){
+      const t=i*TAU/20
+      low=min(low,meadowHeight(x+(r+.058)*sin(t),z+(r+.058)*cos(t)))
+   }
+   return [x,z,r,low+.24*(centre-low)]
+})
 export function grassland(W){
  const N=spokes,rows=[]
  const heights=[0,3,6,9,10,11]
@@ -48,9 +71,15 @@ export function grassland(W){
        const x=p.x,z=p.z
        // Moss and gravel fill the old ruts to a little below the stones.
        // The shoulder feathers into the meadow instead of ending in a drop.
-       const verge=kerb(x,z),rise=.032*curve((.267-verge)*3.787)*curve((radius-11)*1.737)
-       const earth=min(relief(x,z,verge),.032+max(0,verge-.102)*.469)
-       p.y+=max(rise,earth)*curve((landingEdge(x,z)+.266)*3.728)
+       const verge=kerb(x,z)
+       let height=meadowHeight(x,z,verge)
+       for(const [u,v,r,level] of terraces){
+          if(Math.abs(u-x)>1.03||Math.abs(v-z)>1.03)continue
+          const g=curve((r+.714-hypot(x-u,z-v))/.584)
+          const support=min(level,.032+max(0,verge-.045)*.53)
+          height+=(support-height)*g
+       }
+       p.y+=height*curve((landingEdge(x,z)+.266)*3.728)
        for(const [x,z,R] of ponds){
           // Sink the floor inside the retaining wall for the fish.
           if(hypot(p.x-x,p.z-z)<R+.137)p.y=31.774

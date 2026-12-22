@@ -2,7 +2,7 @@ import {lowDeck,highDeck} from './台地.js'
 import {winch,quayApron} from './泊岸.js'
 import {sill} from './预留.js'
 import * as T from 'three'
-import {v,polar,D,TAU,PI,lerp,sin} from './造型.js'
+import {v,polar,D,TAU,PI,lerp,sin,rng} from './造型.js'
 
 // The docking box is free of permanent structure from below. A 10 m design
 // unit is used for clearance studies, not an assertion of canonical scale.
@@ -14,23 +14,41 @@ export function port(W){
  const {floor,zInner,zOuter,cz}=berth
  group('quay','下城 · 靠泊开口与门前平台')
  const deck=new T.Shape()
- deck.absarc(0,0,47.68,0,TAU,false)
+ // The lost west span reaches the rim. Follow the fracture as part
+ // of the outside contour, so no second strip of deck seals the breach.
+ deck.absarc(0,0,47.68,-130.43*D,220.43*D,false)
+ const torn=[[-49.21,47.08],[-49.486,46.51],[-49.205,45.94],[-49.41,45.162],
+   [-49.28,44.92],[-49.12,43.78],[-49.49,43.45],[-49.184,42.51],
+   [-48.967,41.813],[-48.01,41.78],[-47.25,41.44],[-46.13,41.27],
+   [-45.16,41.631],[-43.88,41.233],[-43.231,41.394],[-41.71,41.42],
+   [-40.56,41.747],[-39.991,42.151],[-39.227,42.251],[-38.749,42.89],
+   [-38.532,43.61],[-38.649,44.26],[-38.25,44.938],[-38.48,45.737],
+   [-39.217,46.261],[-39.761,46.221],[-40.343,46.389],[-40.104,46.851],
+   [-40.667,47.25]]
+ for(const [theta,r] of torn){
+    const p=polar(r,theta*D,0)
+    deck.lineTo(p.x,-p.z)
+ }
+ deck.closePath()
  const hole=new T.Path()
  hole.moveTo(-17.25,-zInner-.118);hole.lineTo(17.25,-zInner-.118);hole.lineTo(17.25,-zOuter+.118);hole.lineTo(-17.25,-zOuter+.118);hole.closePath()
  deck.holes.push(hole)
- // The southwest span has lost a patch of its lower apron too. Keep
- // a wide continuous inside walk and both radial structural beams.
- const breach=new T.Path()
- for(const [i,[theta,r]] of [[-48.49,42.52],[-48.07,43.29],[-48.73,44.92],
-   [-48.17,45.18],[-47.97,46.28],[-46.11,46.45],[-45.38,46.19],[-44.63,46.29],
-   [-43.88,46.02],[-42.57,46.25],[-41.76,46.05],[-41.69,45.44],[-41.24,44.28],
-   [-41.81,43.69],[-41.47,42.37],[-42.17,41.776],[-44.58,41.739],[-45.16,42.179],
-   [-46.13,41.791],[-47.25,41.92]].entries()){
-   const p=polar(r,theta*D,0)
-   breach[i?'lineTo':'moveTo'](p.x,-p.z)
+ // The long radial bridge and its shorter neighbour once crossed
+ // the same well. A strip between the two losses still carries the
+ // surviving rib. The inside walk remains open all the way round.
+ function gap(path){
+    const breach=new T.Path()
+    for(const [i,[theta,r]] of path.entries()){
+       const p=polar(r,theta*D,0)
+       breach[i?'lineTo':'moveTo'](p.x,-p.z)
+    }
+    breach.closePath()
+    deck.holes.push(breach)
  }
- breach.closePath()
- deck.holes.push(breach)
+ gap([[-36.88,43.391],[-37.093,44.37],[-36.971,44.91],[-37.242,45.91],
+   [-35.763,46.203],[-34.793,46.182],[-33.301,46.183],[-33.066,45.868],[-32.481,45.647],
+   [-31.883,45.703],[-31.353,45.449],[-31.622,45.34],[-31.311,43.791],
+   [-32.663,42.637],[-34.532,42.477],[-35.736,42.668]])
  const well=new T.Path()
  well.absarc(0,0,28.86,0,TAU,true);deck.holes.push(well)
  const plate=new T.ExtrudeGeometry(deck,{depth:1.17,bevelEnabled:false,curveSegments:142})
@@ -74,12 +92,23 @@ export function port(W){
  for(const r of [32,35.4,42.12,46.63]){
     const trim=r===32?0:r===46.63?.392:r<36?.59:.452
     if(r===42.12){
-      arc(r,.31,-PI+trim,-48.63*D,-.324,.116,72)
-      arc(r,.31,-41.23*D,PI-trim,-.324,.116,124)
+      arc(r,.31,-PI+trim,-49.16*D,-.324,.116,72)
+      arc(r,.31,-39.69*D,PI-trim,-.324,.116,124)
+    }else if(r===46.63){
+      arc(r,.31,-PI+trim,-49.43*D,-.324,.116,99)
+      arc(r,.31,-40.22*D,PI-trim,-.324,.116,139)
     }else arc(r,.31,-PI+trim,PI-trim,-.324,.116,196)
  }
  for(let i=-15;i<=15;i++){
    const a=i*10*D
+   if(i===-4){
+      // The missing strut ends in two split shoes, each tied into
+      // one side of the opening. No hardware spans the daylight gap.
+      at(36.043,a,-.076,.587,.6,11.693)
+      at(35.771,a,-.41,.347,.16,10.921)
+      at(46.835,a,-.133,.743,.848,1.046)
+      continue
+   }
    at(38.83,a,-.076,.58,.6,17.2)
    at(38.31,a,-.41,.34,.16,14.61)
    at(45.96,a,-.36,.94,.87,2.17)
@@ -109,6 +138,7 @@ export function port(W){
    }
  }
  // Sections of open sky alternate with planted walks above the lower hall.
+ W.tint('walkstone')
  for(let [lo,hi] of lowDeck){
    arc(44.23,7.36,lo,hi,11.92,12.48,45)
    arc(44.2,7.75,lo,hi,11.72,12.02,45)
@@ -131,5 +161,68 @@ export function port(W){
     arc(36.8,5.17,a,b,23.06,23.49,48)
     arc(38.61,.59,a,b,22.88,23.16,48)
     for(let u=a+.055;u<b;u+=.151)at(37.49,u,22.86,.613,.636,4.78)
+ }
+ deckEnds(W)
+}
+
+// The two elevated streets expose several metres of masonry at each open
+// end. Bond it into the slab, leaving the lip at the true walkable height.
+// Each profile has one damaged corner, an inset bed and a rubbed bevel.
+function deckEnds(W){
+ const {raw,put,tint}=W
+ const rand=rng(879446)
+ const panels=[{p:[],i:[]},{p:[],i:[]}]
+ function end(a,side,rows){
+   const u=sin(a),b=Math.cos(a)
+   const point=(x,y,d)=>[u*x+side*d*b,y,b*x-side*d*u]
+   for(const [H,L,lo,hi]of rows){
+      let x=lo
+      const w=H-L
+      while(x<hi-.001){
+         const t=Math.min(hi,x+rand(1.09,2.57)*w)
+         const y=hi-t<=.071?hi:t
+         const gap=rand(.0013,.0028),reach=rand(.0057,.0111)
+         const A=x+gap,B=y-gap,h=H-gap,l=L+gap
+         const m=rand(.002,.007),bevel=rand(.0025,.0052)
+         const chips=[rand(.006,.014),rand(.005,.013),rand(.007,.019),rand(.004,.016)]
+         const worn=Math.floor(rand()*4)
+         chips[worn]=Math.min(.32*Math.min(B-A,h-l),chips[worn]*rand(1.2,2.61))
+         const profile=(c,d)=>{
+            const X=A+c,Y=B-c,v=l+c,z=h-c,[a,b,r,s]=chips
+            return [[X+a,v],[Y-b,v],[Y,v+b],[Y,z-r],[Y-r,z],[X+s,z],[X,z-s],[X,v+a]]
+              .map(([r,y])=>point(r,y,d+.00085*Math.sin(r*16.21+y*8.8)))
+         }
+         const main=panels[rand()<.217?1:0]
+         function polygon(p){
+            if(side>0)p.reverse()
+            const k=main.p.length/3
+            for(let q of p)main.p.push(...q)
+            for(let i=2;i<p.length;i++)main.i.push(k,k+i-1,k+i)
+         }
+         const base=profile(0,-.0016),lip=profile(m*.23,reach-bevel)
+         const cap=profile(m,reach)
+         for(const [back,face] of [[base,lip],[lip,cap]]){
+            for(let i=0;i<8;i++){
+               const j=(i+1)%8
+               polygon([back[i],back[j],face[j],face[i]])
+            }
+         }
+         polygon(cap)
+         x=y
+      }
+   }
+ }
+ for(const [lo,hi]of lowDeck)for(const [a,s]of [[lo,-1],[hi,1]]){
+    if(Math.abs(a)>=PI-.001)continue
+    end(a,s,[[12.48,12.39,40.582,47.868],[12.39,12.256,40.582,47.868],
+       [12.256,12.129,40.582,47.868],[12.129,12.022,40.582,47.868],
+       [12.022,11.871,40.362,48.04],[11.871,11.721,40.362,48.04]])
+ }
+ for(const [lo,hi]of highDeck)for(const [a,s]of [[lo,-1],[hi,1]]){
+    end(a,s,[[23.49,23.401,34.22,39.373],[23.401,23.267,34.22,39.373],
+       [23.267,23.169,34.22,39.373],[23.169,23.063,34.22,39.373]])
+ }
+ for(let [i,{p,i:index}]of panels.entries()){
+    tint(i===0?'facing':'honeyStone');put(raw(p,index))
  }
 }

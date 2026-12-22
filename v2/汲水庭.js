@@ -14,20 +14,20 @@ export function rectangle(W,flag){
  water.rotateX(-PI*.5)
  put(water,v(x,level,z))
  tint('riverbed')
- box(at(0,0,-.188),2*a+.093,.047,2*b+.11)
+ box(at(0,0,.042-.047/2),2*a+.093,.047,2*b+.11)
  // Alternate cream and blue-green tesserae lie under the water, with
  // breaks where a tiny scatter of stones has come to rest on the floor.
  const tess=(A,B,C,D,y)=>{
     const ps=[A,B,C,D].map(([u,t])=>at(u,t,y).toArray()).flat()
     put(W.raw(ps,[0,1,2,0,2,3]))
  }
- for(let [r,d,k,h] of [[.501,.074,48,.154],[.609,.049,53,.154],[1.147,.063,72,.154],[1.294,.039,81,.154]]){
+ for(let [r,d,k] of [[.501,.074,48],[.609,.049,53],[1.147,.063,72],[1.294,.039,81]]){
     for(let j=0;j<k;j++){
        if(R()<.118)continue
        const lo=TAU*(j+.037)/k,hi=TAU*(j+.96)/k
        const point=(f,t)=>[f*sin(t),f*cos(t)]
        tint(j%4===0?'ceramic':j%3===0?'patina':'paver')
-       tess(point(r,lo),point(r+d,lo),point(r+d,hi),point(r,hi),-h+R(0,.002))
+       tess(point(r,lo),point(r+d,lo),point(r+d,hi),point(r,hi),.0425+R(0,.0006))
     }
  }
  for(let j=0;j<16;j++){
@@ -37,42 +37,50 @@ export function rectangle(W,flag){
        tint(s<0?(j%2?'chalk':'bronze'):'patina')
        const tile=[star(.119,.03*s),star(.267,.148*s),star(rad,.003*s),star(.275,.012*s)]
        if(s>0)tile.reverse()
-       tess(...tile,-.138)
+       tess(...tile,.0437)
     }
  }
  // Inlaid bands also turn at the corners rather than stopping mid-edge.
  for(let s of [-1,1]){
    for(let line of [-1,1]){
-     const dz=line>0?.096:.219,k=line>0?43:39
+     const dz=line>0?.317:.418,k=line>0?43:39
      for(let i=0;i<k;i++){
         if(R()<.112)continue
         const h=(b-dz)/k,c=(2*i+1-k)*h
         tint(i%4===1?'paver':line===1?'patina':'ceramic')
-        box(at((a-dz)*s,c,-.159),.082,.012,h*1.86)
+        box(at((a-dz)*s,c,.0375),.082,.012,h*1.86)
      }
      const count=line===1?21:19
      for(let i=0;i<count;i++){
         if(R()<.078)continue
         const h=(a-dz-.063)/count,c=(2*i+1-count)*h
         tint(i%4===1?'paver':line===1?'patina':'ceramic')
-        box(at(c,(b-dz)*s,-.159),h*1.86,.012,.082)
+        box(at(c,(b-dz)*s,.0375),h*1.86,.012,.082)
      }
    }
    for(let j=0;j<5;j++){
      const h=.37+.594*j
      for(let d of [-1,1]){
-        const p=at(d*(a-R(.121,.558)),s*h,-.162)
+        const p=at(d*(a-R(.34,.62)),s*h,.042)
         for(let i=0;i<14;i++){
            tint(i%4===0?'dockSlate':i%3!==0?'riverbed':'paver')
            const w=R(.009,.038)
-           oval(p.clone().add(polar(R(.02,.241),R(0,TAU),R(0,.007))),w,.531*w,w*R(.666,1.53),R(0,PI),0)
+           oval(p.clone().add(polar(R(.02,.241),R(0,TAU),R(0,.002))),w,.264*w,w*R(.666,1.53),R(0,PI),0)
         }
      }
    }
  }
+ // A submerged toe and coping split the .040/.042 rises at the waterline.
+ for(const [lo,hi,y] of [[-.27,-.20,.062],[-.20,0,.082],[0,.064,.103]]){
+   tint(y===.082?'chalk':'paver')
+   for(const s of [-1,1]){
+     box(at(s*(a+(lo+hi)/2),0,y-.028),hi-lo,.056,2*(b+hi))
+     box(at(0,s*(b+(lo+hi)/2),y-.028),2*(a+lo),.056,hi-lo)
+   }
+ }
  // Continuous undercourses support a run of shallow weathered steps.
  // Each course shares the mitre. All four approaches can be climbed.
- const rows=[[0,.139,.124],[.139,.241,.106],[.241,.356,.087],[.356,.451,.067],[.451,.535,.048]]
+ const rows=[[.064,.139,.124],[.139,.241,.106],[.241,.356,.087],[.356,.451,.067],[.451,.535,.048]]
  for(let [index,[lo,hi,y]] of rows.entries()){
    const H=32+y
    for(let s of [-1,1]){

@@ -1,10 +1,15 @@
 import {site} from '../园丁.js'
+import {chime} from '../旧渡.js'
+import {towers} from '../庭院.js'
+import {corbeilles} from '../花境.js'
+import {atPad,compass} from '../停机坪.js'
 import {passMast} from '../看云台.js'
 import {nearby,takeSeat,restInput,cameraRest} from './坐憩.js'
 import {benches} from '../木椅.js'
-import {embark,boardView,throughView,moor,onDeck,railAngle,sail,cabinSight} from './云渡.js'
+import {embark,watchPassing,boardView,throughView,moor,onDeck,railAngle,sail,cabinSight} from './云渡.js'
 import {fromLift,lift,liftPoint} from '../云梯.js'
 import {V,clamp,smooth,lerp} from './pattern.js'
+import {startGlide} from './跃步.js'
 import {walker,follow,wrap} from './步法.js'
 import {alongRail,arcGuide} from './梯距.js'
 import {belowCity,nearestPlatform} from './归岸.js'
@@ -54,14 +59,15 @@ function startNear(i){
    if(i===13)return lane(43.404,-48.158,14.483)
    if(i===21||i===6)return [-25.171,3.762,-143,32.056,9]
    if(i===14)return [-1.486,32.18,178,32.069,11]
-   if(i===15||i===31)return [3.927,18.968,86,32.062,8]
+   if(i===31)return [13.52,12.68,-175,32.20,-12,.57]
+   if(i===15)return [3.927,18.968,86,32.062,8]
    if(i===35)return [9.056,17.377,-43.64,32.063,8]
    if(i===34)return [7.389,18.805,122.16,32.051,6]
    return [8.949,19.62,184.64,32.053,6.2]
 }
 export const firstPlatform=i=>startNear(i)[3]<10?'dock':'garden'
 
-export function routesIn(root,wardrobe){
+export function routesIn(root,wardrobe,mooredShip=null){
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
  let heading=0,framing=0,aligned=false,gazeOffset=0
@@ -130,7 +136,12 @@ export function routesIn(root,wardrobe){
     const reach=chart.berth?10.75:2.28
     const pick=(u,v,shore=false)=>{
        const h=chart.probe(u,v,y,0,reach)
-       if(chart.berth&&(h<1.18||h>1.62||hypot(u,v)<31.38))return null
+       if(chart.berth){
+          if(h<1.18||hypot(u,v)<31.38)return null
+          // Beside the quay, broad open galleries also take a visitor.
+          // Narrow parapets, hoist rails and distant roofs are not floors.
+          if(h>1.62&&(y-h>2.28||!chart.safe(u,v,h,.172)))return null
+       }
        // The copper outriggers under the west elevator have a flat top
        // but no walking surface beside them. Enter on the car or the
        // station. A traveller may still jump onto a beam deliberately.
@@ -222,20 +233,90 @@ export function routesIn(root,wardrobe){
     focus.copy(p);focus.y+=.105
     return w
  }
+ function fromCraft(surface,view){
+    const [x,y,z]=view.pos,az=view.bearing+PI
+    const pitch=clamp(10-(view.pitch??view.climb??0)*.6/D,-10,35)
+    const nearPad=atPad({x,y,z},.49)
+    const check=(a,b)=>{
+       // Do not set a passenger down inside the landing footprint when
+       // the lift from the skids is only a few centimetres in progress.
+       if(nearPad&&atPad({x:a,y,z:b},.222))return null
+       let floor=surface.probe(a,b,y,.08,.28)
+       // A nearby branch above the aircraft cannot serve as a landing.
+       if(floor>y)floor=surface.probe(a,b,y,0,.25)
+       return y-floor<=.25?support(surface,a,b,floor):null
+    }
+    let p=check(x,z)
+    const limit=nearPad?8:3
+    for(let step=1;step<=limit&&!p;step++){
+       for(let i=0;i<12&&!p;i++){
+          const a=az+PI/2+i*PI/6
+          const u=x+.05*step*sin(a),v=z+.05*step*cos(a)
+          p=check(u,v)
+          if(p&&surface.sight(V(x,y+.04,z),V(u,p.y+.12,v),.009)<hypot(u-x,v-z)-.003)p=null
+       }
+    }
+    if(p&&nearPad&&atPad(p,.86)){
+       // A dismount in front of the nose would leave the chase camera
+       // inside the remaining passenger. Put the lens on the open side.
+       const toward=Math.atan2(compass.x-p.x,compass.z-p.z)
+       return {p,az:toward,pitch:max(12,pitch),r:.46}
+    }
+    if(p)return {p,az,pitch,r:.46}
+    // Leave on the clear side of the fuselage. Never push the traveller
+    // through a nearby wall just to gain lateral clearance.
+    p=V(x,y-.06,z)
+    clearance:for(const arm of [.347,.263,.16]){
+       for(const sign of [1,-1]){
+          const u=x+sign*arm*cos(az),v=z-sign*arm*sin(az)
+          if(surface.contact(u,p.y,v,.05)||surface.probe(u,v,y,.1,.25)>-Infinity)continue
+          if(surface.sight(V(x,y,z),V(u,y,v),.02)<arm-.003)continue
+          p.set(u,p.y,v)
+          break clearance
+       }
+    }
+    const radius=hypot(p.x,p.z)
+    if(radius>56){p.x*=56/radius;p.z*=56/radius}
+    p.y=clamp(p.y,-1.2,74)
+    return {p,az,pitch,r:.46,glide:true}
+ }
+ // Select the collision layer before looking for a landing, including
+ // entry from above the deck and a running jump from the high streets.
+ let shipVisible=false
+ function berthLayer(chart,show=shipVisible){
+    if(chart.berth)chart.setShip(show&&mooredShip?mooredShip():null)
+    return chart
+ }
  async function enter(boy=false,i=9,t=0,where=null,ship=null,camera=null){
     const run=++attempt,loading=wardrobe.load(boy)
-    const start=where||startNear(i)
-    const view=camera?.mode==='pilot'?{eye:camera.pos,viewA:camera.bearing}:camera
-    const eye=!where&&view?.eye
+    const onBridge=i>=27&&i<=29
+    const showShip=ship??onBridge
+    const start=where||(showShip&&onBridge?[[-6.53,6.53,0][i-27],-31.248,180,1.262,16,.477]:startNear(i))
+    if(!where&&camera?.mode==='pilot'){
+       const berth=camera.pos[1]<12.034
+       const [actor,surface]=await Promise.all([loading,chart(berth,true)])
+       if(run!==attempt)return null
+       chart(!berth,false).catch(()=>{})
+       nav=berthLayer(surface,showShip)
+       const spot=fromCraft(surface,camera)
+       const who=place(actor,spot,t)
+       who.dockScale=shipVisible=showShip
+       if(spot.glide){
+          const [vx,vy,vz]=camera.vel??[0,0,0]
+          startGlide(who,{vx,vy,vz})
+       }
+       return who
+    }
+    const eye=!where&&camera?.eye
     const near=eye&&eye[1]>=1.18&&eye[1]<=55.8&&hypot(eye[0],eye[2])<52.5
     const [actor,surface]=await Promise.all([loading,chart(near?eye[1]<11.91:start[3]<10,true)])
     if(run!==attempt)return null
-    const spot=near&&underCamera(surface,view)
+    const spot=near&&underCamera(berthLayer(surface,showShip),camera)
     const ground=spot?surface:await chart(start[3]<10,true)
     if(run!==attempt)return null
-    nav=ground
+    nav=berthLayer(ground,showShip)
     const who=place(actor,spot||start,t)
-    who.dockScale=nav.berth&&(ship??[27,28,29].includes(i))
+    who.dockScale=shipVisible=showShip
     return who
  }
  // Build the other band well before reaching the gate. No 3D resources
@@ -258,7 +339,7 @@ export function routesIn(root,wardrobe){
        if(!queue[1])chart(true,true).catch(()=>{})
        if(!cache[1])queue[1].finish()
     }
-    return cache[1]
+    return berthLayer(cache[1])
  }
  function falling(input){
     const j=w.leap
@@ -273,12 +354,15 @@ export function routesIn(root,wardrobe){
     if(w.at.y>=belowCity)return
     const spot=nearestPlatform(w.at,obtainDock(),cache[0])
     if(!spot)throw Error('无法找到可站立的平台')
+    api.onRescue?.()
     nav=spot.chart
     w.returnTo(nav,spot.spot,spot.heading)
     if(input.amount)w.arrival=wrap(input.heading-look)
     else w.arrival=null
     moor(w)
     level=w.level;look=spot.heading
+    distance=clamp(distance,.353,.41)
+    Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
     tilt=attitude=12*D
     heading=look+PI
     drift=slope=slide=side=framing=gazeOffset=0
@@ -295,24 +379,104 @@ export function routesIn(root,wardrobe){
     who.ferry.wait=true
     try{
        if(!cache[+(!nav.berth)])await chart(!nav.berth,true)
-       if(w!==who||!embark(w))return false
+       if(w!==who||!embark(w,guide))return false
        if(guide&&!manual)boardView(w,look,tilt)
        return true
     }finally{who.ferry.wait=false}
  }
- function change(actor){if(w)w.change(actor)}
+ // Use the same foot planting and weight transfer as a manual pivot.
+ // The player can interrupt the staging at any point. Orbit or zoom
+ // releases only the camera, leaving the greeting intact.
+ function respond(kind,guide=true,strike){
+    if(!w||w.leap||w.rest||w.ferry?.ride||w.visit?.kind===kind)return false
+    const bell=kind==='bell',target=bell?chime:site
+    const dx=target.x-w.at.x,dz=target.z-w.at.z
+    if(abs(w.at.y-(bell?12.544:32.05))>(bell?.13:.2)||hypot(dx,dz)>(bell?.25:.79))return false
+    let face=atan2(dx,dz)
+    if(bell&&hypot(dx,dz)<.038)face=w.heading
+    // The gardener offers the flower in one hand. On the near side,
+    // a symmetrical shoulder view places that hand behind the cap.
+    // Turn a little farther round the pair to open a sight line between
+    // them. Choose the closest arc before the greeting starts.
+    const d=hypot(dx,dz)
+    const close=1.-smooth(.216,.632,d)
+    const a=.498+.173*close,b=-.506-.812*close
+    const opposite=abs(wrap(look-face))>2.93
+    const pair=face+(opposite||abs(wrap(look-face-a))<abs(wrap(look-face-b))+.113?a:b)
+    // Sight along the bridge, avoiding the tall stone socket between
+    // the near parapet and the bell rope. Take the shorter of the arcs.
+    const bridge=abs(wrap(look-124*D))<abs(wrap(look+57*D))?124*D:-57*D
+    const direction=bell?bridge:pair
+    const seconds=.51+.321*abs(wrap(direction-look))
+    w.visit={kind,bell,target,face,guide,strike,age:0,amount:0,pan:0,
+       from:look,direction,seconds,held:w.asked>.05}
+    w.settle=0
+    return true
+ }
+ function attend(input,rate){
+    const v=w.visit
+    if(!v)return
+    if(!input.amount)v.held=false
+    if(input.pressed||!v.held&&input.amount||w.leap||w.rest||w.ferry.ride||v.held&&v.age>.38)v.cancel=true
+    if(rate||v.cancel)v.guide=false
+    v.age+=fixed
+    const dx=v.target.x-w.at.x,dz=v.target.z-w.at.z,d=hypot(dx,dz)
+    if(!v.bell||d>.038)v.face=atan2(dx,dz)
+    const delta=wrap(v.face-w.heading)
+    if(!v.cancel&&!v.started){
+       if(w.speed<.17&&abs(delta)<.088&&abs(w.turn)<.68&&w.idle>=.075){
+          // Let the bronze enter the frame before the clapper strikes.
+          // A manually aimed camera never waits for an automatic move.
+          const ready=!v.guide||v.age>=1.66||current>=1.371&&v.pan>.921
+          if(v.bell&&ready){
+             v.started=v.age
+             w.bellTime=w.clock
+             v.strike?.()
+          }else if(!v.bell){
+             v.started=v.age
+             w.waveHello()
+             w.waveTime=w.clock+max(.32,1.26-(w.greeting?.beat||0))
+          }
+       }else{
+          input.amount=1;input.heading=v.face;input.pivot=true;input.run=false
+       }
+    }
+    const since=v.started?v.age-v.started:0
+    v.amount=follow(v.amount,v.cancel?0:smooth(0,.221,v.age)*(1.-smooth(2.28,3.05,since)),12,fixed)
+    v.pan=follow(v.pan,v.guide?smooth(0,v.bell?.882:.68,v.age)*(1.-smooth(1.86,2.94,since)):0,13,fixed)
+    if(v.guide)look=v.from+wrap(v.direction-v.from)*smooth(.03,v.seconds,v.age)
+    if(v.cancel&&v.amount<.004&&v.pan<.004||since>3.74||v.age>6.6)w.visit=null
+ }
+ function change(actor){if(w){if(w.visit)w.visit.cancel=true;w.change(actor)}}
+ function panStep(x){
+    // At rest, discard only the unused part of a drag into solid stone.
+    // A small reverse drag should move at once, without a dead zone.
+    if(x&&aligned&&mount.limit&&!w.active&&!w.leap&&!w.rest&&!w.visit){
+       const {axis,extent}=mount.limit
+       const from=wrap(look+PI-axis)
+       const next=clamp(from+x,-extent,extent)
+       if(abs(from)<=extent+.001)return next-from
+       if(from*x<0)return next-from
+       return 0
+    }
+    return x
+ }
  function orbit(x,y){
+    if(w&&!w.leap&&abs(x)+abs(y)>.00001)w.landingView=false
+    if(w?.visit&&abs(x)+abs(y)>.00001)w.visit.guide=false
     if(abs(x)>.0001)manual=.688
     if(w?.ferry.view&&abs(x)+abs(y)>.00001)w.ferry.view=null
     if(w.rest&&abs(x)+abs(y)>.0001)w.rest.pan=false
-    look+=x
+    look+=panStep(x)
     tilt=clamp(tilt+y,-19*D,68*D)
  }
  function lens(zoom){
+    if(w?.visit&&abs(zoom-1)>.00001)w.visit.guide=false
     if(w?.ferry.view&&abs(zoom-1)>.00001)w.ferry.view=null
     distance=clamp(distance*zoom,.25,.771)
  }
  function center(){
+    if(w?.visit)w.visit.guide=false
     if(w?.ferry.view)w.ferry.view=null
     if(w.rest)w.rest.pan=false
     look+=wrap(w.heading-look)
@@ -332,14 +496,15 @@ export function routesIn(root,wardrobe){
        if(w.ferry.ride){
           level+=sail(w,fixed,cache)
           const atPort=w.ferry.height<(lift.lower+lift.upper)*.5
-          nav=cache[+atPort]||nav
+          const target=cache[+atPort]
+          if(target&&target!==nav)nav=berthLayer(target)
           if(w.ferry.view){
              if(stick>.016||input.rotate||input.jump||input.jumpTap)w.ferry.view=null
              else [look,tilt]=throughView(w.ferry)
           }
        }
        const rate=input.rotate||0
-       look+=rate*2.51*fixed
+       look+=panStep(rate*2.51*fixed)
        manual=max(0,manual-fixed)
        if(rate||abs(dx)>.115)manual=.371
        if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null)look+=arcGuide(w,look,fixed)
@@ -352,6 +517,8 @@ export function routesIn(root,wardrobe){
           motion.amount=0
        }else if(w.arrival!=null)w.arrival=null
        w.jumpBuffer=false
+       if(w.ferry.ride)watchPassing(w,motion)
+       if(w.visit)attend(motion,rate)
        if(w.rest){
           const camera=cameraRest(w,look,tilt,fixed,rate)
           look=camera[0];tilt=camera[1]
@@ -368,11 +535,210 @@ export function routesIn(root,wardrobe){
     }
     w.pose()
  }
+ // Even with a completely clear camera boom a traveller can be
+ // staring at stone from a hand's breadth away. Let the lens follow
+ // the nearest wall tangent and pitch towards the next landing. Keep
+ // this bias out of `look`, the reference used to steer with WASD.
+ const wallView={turn:0,rate:0,lift:0,x:0,z:0,side:0}
+ function passWall(at,dt,adjust){
+    const a=wallView
+    const j=w.leap
+    let turn=0,lift=0,x=0,z=0
+    if(j?.sailing&&j.glide>.03){
+       w.landingView=true
+    }else if(w.landingView&&(!nav.berth||w.rest||w.visit||w.ferry.ride||w.leap&&!w.leap.sailing||manual>.005)){
+       w.landingView=false
+    }
+    if(!j?.sailing&&!w.landingView&&a.lift<.00001&&abs(a.turn)<.00001){
+       a.side=a.lift=a.rate=a.turn=a.x=a.z=0
+       return
+    }
+    if(j?.sailing&&j.glide>.02){
+       const r=.461
+       // The opening below an arch may turn a right angle before
+       // the body clears the lintel. Keep the view along the gallery
+       // rather than swinging the camera back into the masonry.
+       if(cache[1]&&at.y<13.01&&at.y>2.28){
+          if(!(j.previewAt>w.clock)){
+             const reach=2.237
+             const lower=cache[1].contact(at.x,at.y-1.09,at.z,reach)
+             j.previewAt=w.clock+.073
+             j.gallery=lower&&lower.x*lower.x+lower.z*lower.z>.95?
+                {angle:atan2(-lower.x,-lower.z),gap:reach-lower.depth}:null
+          }
+       }else j.gallery=null
+       const ahead=j.gallery
+       const hit=nav.contact(at.x,at.y,at.z,r)
+       const relative=ahead?wrap(ahead.angle-look):PI
+       if(ahead&&abs(relative)<1.445&&ahead.gap<2.168){
+          const alpha=j.glide*(1-smooth(1.943,2.182,ahead.gap))
+          const weight=alpha*(1-smooth(1.12,1.465,abs(relative)))
+          if(!a.side||abs(relative)>.23)a.side=relative>=0?1:-1
+          turn=clamp(relative-a.side*(1.706+.113*smooth(.455,1.354,ahead.gap)),-1.639,1.639)*weight
+          lift=(.244+.21*(1-smooth(.068,1.64,ahead.gap)))*weight
+          if(hit){
+             const k=1-smooth(.041,.368,r-hit.depth)
+             x=hit.x*.139*k;z=hit.z*.139*k
+             lift=max(lift,.383*k)
+          }
+       }else if(hit&&hit.x*hit.x+hit.z*hit.z>.95){
+          const diff=wrap(atan2(-hit.x,-hit.z)-look)
+          const strength=j.glide*(1.-smooth(.062,.423,r-hit.depth))
+          if(!a.side||abs(diff)>.31)a.side=diff>=0?1:-1
+          const k=strength*(1.-smooth(1.317,1.897,abs(diff)))
+          const tangent=diff-a.side*1.692
+          turn=clamp(tangent,-1.654,1.654)*k
+          const bias=(1.-smooth(.039,.417,r-hit.depth))*j.glide
+          x=hit.x*.133*bias;z=hit.z*.133*bias
+          lift=(.263+.121*max(cos(diff),0))*k
+       }
+       // A cross-beam above the port can meet a second wall at a
+       // right angle. Both tangents clear the near plane, but only one
+       // looks out towards the apron. Follow the open side through the
+       // elbow; allow steering away as soon as the lintel is behind.
+       if(ahead&&hit&&hit.x*hit.x+hit.z*hit.z>.95){
+          const along=atan2(-hit.x,-hit.z)
+          const bend=wrap(along-ahead.angle)
+          const clear=smooth(.659,1.187,abs(bend))*(1-smooth(1.932,2.42,abs(bend)))
+          const weight=clear*(1-smooth(.109,.411,r-hit.depth))*smooth(.218,.859,ahead.gap)
+          const outward=wrap(along-look+Math.sign(bend)*1.692)
+          const pass=weight*(1-smooth(2.864,3.138,abs(outward)))
+          // As the pilot clears a lintel, the contact normal disappears
+          // before the lens has cleared the same corner. Lead the reveal
+          // along the wall tangent. Preserve the shoulder offset until
+          // the last hand has actually passed the stone.
+          let yawWeight=pass
+          if(pass>.023){
+             const nx=hit.x,nz=hit.z
+             const dx=.1*j.speedX+(j.windX||0),dz=.1*j.speedZ+(j.windZ||0)
+             const into=min(0,dx*nx+dz*nz)
+             const span=.391
+             const next=nav.contact(at.x+(dx-into*nx)*span,at.y+.1*j.velocity*span,
+                at.z+(dz-into*nz)*span,r)
+             if(!next||next.x*nx+next.z*nz<.827)yawWeight*=.17
+             x=lerp(x,.126*nx,pass);z=lerp(z,.126*nz,pass)
+          }
+          turn=lerp(turn,clamp(outward,-2.788,2.788),yawWeight)
+          lift=max(lift,.335*pass)
+          // The free look can move faster than the follow spring. Keep
+          // part of that motion but never sweep the boom across the post.
+          if(a.last!==undefined&&!adjust){
+             const pan=wrap(look-a.last)
+             if(pan*(turn-a.turn)<0)a.turn-=clamp(pan,-5.44*dt,5.44*dt)*yawWeight*.892
+          }
+       }
+       a.last=look
+    }else if(w.landingView){
+       const r=.356,hit=nav.contact(at.x,at.y,at.z,r)
+       if(hit&&hit.x**2+hit.z**2>.98){
+          const diff=wrap(atan2(-hit.x,-hit.z)-look)
+          const bias=smooth(.012,.244,hit.depth)
+          if(!a.side||abs(diff)>.32)a.side=diff>=0?1:-1
+          const arc=bias*(1.-smooth(1.245,1.851,abs(diff)))
+          turn=clamp(diff-a.side*1.712,-1.63,1.63)*arc
+          x=.117*hit.x*arc;z=.117*hit.z*arc
+          lift=.088*arc
+       }else w.landingView=false
+    }
+    const time=clamp(dt,.001,.063)
+    // Dampen only the aid, never the player's yaw. At the end of a
+    // lintel the preferred direction can turn by a right angle on a
+    // single tick. A speed-limited critical spring carries the eye
+    // out into the opening without an instant kick or a rebound.
+    if(adjust){a.turn=turn;a.rate=0}
+    else{
+       const omega=abs(turn)>abs(a.turn)?14.6:8.91
+       const cap=2*(abs(turn)>abs(a.turn)?1.992:1.49)/omega
+       const error=clamp(a.turn-turn,-cap,cap)
+       const force=(a.rate+omega*error)*time
+       const fall=Math.exp(-omega*time)
+       a.turn+=(error+force)*fall-error
+       a.rate=(a.rate-omega*force)*fall
+    }
+    // Keep a screen margin for both hands at narrow zoom, including
+    // phones whose shortest edge sets the width of the frame.
+    const scale=min(1,.335*min(current,distance)/.139)
+    x*=scale;z*=scale
+    const mix=adjust?1:1-Math.exp(-8.237*time)
+    a.lift+=mix*(lift-a.lift)
+    a.x+=mix*(x-a.x);a.z+=mix*(z-a.z)
+    if(lift===0&&a.lift<.0001)a.side=0
+ }
+ // A second-order follower on the combined view. A drag and the wall
+ // normal can change in opposite directions on the same frame. Limit
+ // their sum, while leaving the heading used for movement unfiltered.
+ const mount={angle:0,rate:0,pitch:0,rateY:0,care:0}
+ function pursue(error,rate,dt,omega,speed){
+    const bound=2*speed/omega
+    const goal=clamp(error,-bound,bound)
+    const change=(rate-omega*goal)*dt
+    const decay=Math.exp(-omega*dt)
+    return [goal+(change-goal)*decay,(rate-omega*change)*decay]
+ }
+ // Seen from the foot of a drum, only one continuous sector is open
+ // to the lens. Bound a horizontal drag by the tangent of the masonry
+ // before casting the sight rays. Do not pitch up to chase an impossible
+ // target on the far side of the tower.
+ function towerSector(at,raw,dt,reset){
+    const m=mount
+    let aim=raw,limit=0
+    m.shoulder=0;m.limit=null
+    if(!nav.berth&&at.y>31.926&&at.y<36.4&&!w.ferry?.ride){
+       const arm=clamp(.874*distance,.262,.496)*max(.694,cos(tilt))
+       for(const [x,z,r,top]of towers){
+          const dx=at.x-x,dz=at.z-z
+          if(at.y>top-.258||abs(dx)>r+arm+.247||abs(dz)>r+arm+.247)continue
+          const d=hypot(dx,dz),gap=d-r
+          if(gap>arm+.189||gap<-.687)continue
+          m.shoulder=max(m.shoulder,.583*(1.-smooth(arm,arm+.168,gap)))
+          const center=atan2(dx,dz),cone=Math.acos(clamp(((r+.129)**2-d*d-arm*arm)/(2*d*arm),-.999,.187))
+          if(gap<arm-.012)m.limit={axis:center,extent:cone}
+          const deviation=wrap(raw-center)
+          const inside=abs(deviation)-cone
+          if(inside<-.18)continue
+          let f=deviation
+          if(!reset&&inside>.103){
+             const side=wrap(m.angle-center)
+             const coast=abs(side)>.271?side:m.rate
+             if(abs(coast)>.211&&coast*f<0)f+=coast>0?2*PI:-2*PI
+          }
+          const over=max(0,.18-abs(abs(f)-cone))
+          const goal=center+Math.sign(f)*(min(abs(f),cone)-over*over/.72)
+          const strength=(1-smooth(arm+.019,arm+.181,gap))*smooth(-.677,-.207,gap)
+          const wanted=reset?raw+wrap(goal-raw):m.angle+wrap(goal-m.angle)
+          aim=raw+(wanted-raw)*strength
+          limit=max(limit,strength)
+       }
+    }
+    if(reset)m.guard=0
+    else if(limit)m.guard=aim-raw
+    else m.guard=follow(wrap(m.guard||0),0,8.16,dt)
+    return limit?aim:raw+m.guard
+ }
+ function bearing(raw,dt,reset){
+    const m=mount
+    if(reset){
+       m.angle=raw;m.rate=m.rateY=0
+       m.pitch=tilt;m.care=m.shoulder
+       return raw
+    }
+    const view=smooth(.044,.23,wallView.lift)
+    const onStone=smooth(.031,.289,abs(slide))
+    const pressure=max(view,onStone,m.shoulder,.41*(w.leap?.glide||0))
+    m.care=follow(m.care,pressure,pressure>m.care?15.4:4.72,dt)
+    const u=m.care
+    const [pan,rate]=pursue(wrap(raw-m.angle),m.rate,min(dt,.087),35-22.79*u,3.236-1.952*u)
+    m.rate=rate
+    return m.angle+=pan
+ }
  function frame(dt=1/60,sun=47,dusk=false,adjust=false){
     if(!w)return null
+    adjust=adjust||!aligned
     w.dusk=dusk
     const at=w.poseAt||w.at
-    const yaw=look+PI
+    passWall(at,dt,adjust||!aligned)
+    const guarded=towerSector(at,look+PI+wallView.turn,dt,adjust)
+    const yaw=bearing(guarded,dt,adjust)
     const move=.005+.005*w.strength+.43*drift
     // Leave both the head and the visitor in the frame as the gardener
     // turns towards them. A deliberate zoom still wins over this dolly.
@@ -382,7 +748,9 @@ export function routesIn(root,wardrobe){
     const together=at.y>31.97&&at.y<32.131?
        (1-smooth(.232,.715,d))*smooth(-.645,.632,toward)*smooth(.277,.386,distance):0
     framing=adjust?together:follow(framing,together,7.34,dt)
-    const ideal=distance+drift+.084*framing
+    const watch=w.visit,pan=watch?.pan||0
+    const toll=watch?.bell?pan:0,greet=pan-toll
+    const ideal=distance+drift+.084*framing+greet*.102+toll*(1.506-distance)
     // Slide the aim over the back rail from either side. React before
     // the line of sight reaches a single thin baluster or finial.
     const rear=w.rest?.focus?smooth(-.164,.635,-cos(w.heading-yaw))*w.rest.focus:0
@@ -391,9 +759,31 @@ export function routesIn(root,wardrobe){
     // the ground visible ahead without pushing the actor below the frame.
     // Keep tracking residual vertical lag while the arms fold for
     // landing. The glow outlasts contact, so both springs can settle.
-    const lag=clamp(level-at.y,0,.092)
-    const floatFocus=-.9*lag*smooth(.04,.83,w.stone||0)-.011*float
-    const wanted=clamp(tilt-.494*slope-.085*framing+.241*float,-16*D,64*D)
+    const lag=clamp(level-at.y,0,.346)
+    const floatFocus=-min(lag,.9*lag+.015*smooth(.092,.217,lag))*smooth(.04,.83,w.stone||0)-.011*float
+    // When the lens is about to cross a raised planter, look just over
+    // its lip. On sloping ground each pot has a different exposed height.
+    let rim=0
+    if(at.y>31.85&&at.y<32.42&&!float){
+       for(const [x,z,r] of corbeilles){
+          const u=x-at.x,v=z-at.z,d=hypot(u,v),gap=d-r-.013
+          if(gap>ideal+.057||gap<-.018)continue
+          const front=(u*sin(yaw)+v*cos(yaw))/max(d,.001)
+          if(front<-.06)continue
+          const h=nav.probe(x,z,at.y,.341,.47)+.02
+          const lift=smooth(.066,.14,h-at.y)
+          rim=max(rim,lift*smooth(-.06,.562,front)*(1.-smooth(.061,.246,gap)))
+       }
+    }
+    const freeTilt=clamp(tilt-.494*slope-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
+    const tiltRequest=lerp(lerp(lerp(freeTilt,max(freeTilt,.573),rim),.109,greet),.249,toll)
+    if(adjust||!aligned)mount.pitch=tiltRequest
+    else{
+       const [up,rate]=pursue(tiltRequest-mount.pitch,mount.rateY,min(dt,.087),27.3-12.64*mount.care,2.237-.946*mount.care)
+       mount.pitch+=up
+       mount.rateY=rate
+    }
+    const wanted=mount.pitch
     const low=lerp(wanted,max(wanted,.172),rear)
     const rails=railAngle(at,yaw,nav.around(at,yaw,low,ideal),ideal,w.ferry.ride)
     // At a low angle raise the point of interest from the shoulders towards
@@ -402,7 +792,15 @@ export function routesIn(root,wardrobe){
     const gaze=.0387*smooth(.053,.276,-rails)*smooth(.233,.43,current)
     gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
-    focus.set(at.x+sin(look)*move,level+floatFocus+.0956-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z+cos(look)*move)
+    focus.set(at.x-sin(yaw)*move+wallView.x,level+floatFocus+.0956+.046*rim-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z-cos(yaw)*move+wallView.z)
+    if(pan){
+       const offset=greet*.284
+       focus.x+=dx*offset;focus.z+=dz*offset
+       // On the way out the boom opens more slowly than the tilt.
+       // Base the lift on the room the lens actually has at this frame.
+       const room=max(0,.718*current*tan((fov+10.41*toll)*D/2)-.101)
+       focus.y+=.042*greet+min(.526*toll,room)
+    }
     // Pavements and the tops of shallow steps are walkable surfaces.
     // They aren't walls, so the normal line-of-sight trace ignores them.
     // Check the camera footprint and both lower corners of the frame too.
@@ -445,15 +843,23 @@ export function routesIn(root,wardrobe){
        return max(phi,Math.asin(clamp((floor-focus.y)/len,-.361,.467)))
     }
     const h=pedestal(rails,yaw,ideal,true)
-    // The centre ray can see over a round limb while the legs and waist
-    // are hidden. Keep the second ray local to the steep upper crown.
-    const limb=at.y>34.26?V(at.x,at.y+.022,at.z):null
-    const cover=(phi,bias=0)=>{
+    // A central ray can clear a root while the trunk hides the whole
+    // body below the shoulders. On the lawn protect the knees, so
+    // a step or a low, walkable root does not pitch the camera up.
+    const lawn=at.y>31.93&&at.y<=34.26&&!w.leap&&!w.rest
+    const limb=at.y>34.26?V(at.x,at.y+.022,at.z):lawn?V(at.x,at.y+.043,at.z):null
+    // The composition leads a fast glide by half a metre. That target
+    // can pass behind a branch or a post while the torso stays clear.
+    // Cast from the wearer, then convert the hit to camera arm length.
+    const chest=V(at.x,at.y+.093,at.z)
+    const cover=(phi,bias=0,feet=true)=>{
        eye.copy(focus).add(polar(ideal*cos(phi),yaw+bias,ideal*sin(phi)))
-       let sight=nav.sight(focus,eye,min(.023,.0037+.0295*cos(phi)))
-       if(limb&&sight>.13){
+       const origin=limb||float>.03?chest:focus
+       const span=eye.distanceTo(origin)
+       let sight=ideal-span+nav.sight(origin,eye,min(.023,.0037+.0295*cos(phi)))
+       if(feet&&limb&&sight>.13){
           const reach=eye.distanceTo(limb)
-          const clear=nav.sight(limb,eye,.016)
+          const clear=nav.sight(limb,eye,lawn?.023:.016)
           if(clear<reach-.003)sight=min(sight,ideal*clear/reach)
        }
        return cabinSight(focus,eye,w.ferry,sight>=ideal-.002?ideal:max(.071,sight-.031))
@@ -463,7 +869,7 @@ export function routesIn(root,wardrobe){
     if(room<near){
        // A waist-high rail only needs a short lift. At a tall wall, slide
        // the eye sideways along the stone instead of flipping overhead.
-       const limit=max((side&&abs(slide)>.022?20:limb?55:43)*D,h)
+       const limit=max((side&&abs(slide)>.022?20:lawn?(mount.shoulder?45:60):limb?51:41)*D,h)
        for(let j=1;j<=8&&angle<limit&&room<near;j++){
           const q=min(limit,h+8.5*D*j),d=cover(q)
           if(d>room+.008){angle=q;room=d}
@@ -500,7 +906,7 @@ export function routesIn(root,wardrobe){
     const gain=angle>attitude?(slow?16.11:12.8):7.8
     const advance=follow(attitude,angle,gain,dt)-attitude
     const seating=w.rest?.focus||0
-    const pitch=adjust?angle:before+clamp(advance,-(3.21-1.87*seating)*dTime,(4.36-2.88*seating)*dTime)
+    const pitch=adjust?angle:before+clamp(advance,-(2.034-.693*seating)*dTime,(lawn?1.978:3.21-1.73*seating)*dTime)
     const wantedAz=yaw+slide*clamp(.932-abs(slide)*.48,.132,.733)
     if(adjust||!aligned){
        aligned=true
@@ -508,11 +914,16 @@ export function routesIn(root,wardrobe){
        framing=together
     }
     const turn=wrap(wantedAz-heading)
-    const cap=(3.381+.752*smooth(.36,.733,before))*dTime
+    const cap=(3.043-1.361*mount.care)*dTime
     const delta=clamp(turn,-cap,cap)
     const span0=min(ideal,.172)
-    const stable=clamp(current-1.38*dTime,span0,ideal)
-    const high=max(46*D,angle,low)
+    // A briefly shorter arm is preferable to alternating between a high
+    // and a low view on successive courses of an arch.
+    const cruise=lerp(.338,.257,float)
+    const stable=clamp(min(cruise,current-1.38*dTime),span0,ideal)
+    // A low root can be cleared from above. Reserve the wider arc for
+    // the open lawn, never for the face of a white tower.
+    const high=max((lawn&&!mount.shoulder?60:46)*D,angle,low)
     const boomRate=2.734-1.144*seating
     let arm=cover(pitch,heading+delta-yaw)
     // Limit the angular change while panning. Going high is useful only
@@ -535,6 +946,7 @@ export function routesIn(root,wardrobe){
           const distance=min(limit,stable)
           return 21.*max(0,span0-distance)+4.1*(stable-distance)
              +.71*abs(turn-arc)*max(.51,cos(el))
+             +(lawn&&abs(el-before)>2.24*dTime?3.96*max(0,abs(arc)-2.243*dTime):0)
              +(1.139+1.476*gap)*abs(el-targetPitch)+.157*abs(pitch-el)
        }
        let best=cost(delta,pitch,arm)
@@ -556,6 +968,9 @@ export function routesIn(root,wardrobe){
     }
     heading+=pivot
     attitude=rise
+    // Let the lower ray steer the pitch around a branch. A momentarily
+    // hidden boot alone must never collapse the full follow distance.
+    if(limb&&arm<ideal)arm=max(arm,cover(rise,heading-yaw,false))
     const reach=min(passMast(focus,heading,attitude,ideal),alongRail(focus,heading,attitude,ideal))
     const open=min(arm,reach,lerp(ideal,min(ideal,.286),smooth(.421,.967,attitude)*smooth(.04,.408,abs(turn))))
     const settle=open>current?6.34:26.36
@@ -565,18 +980,31 @@ export function routesIn(root,wardrobe){
     current=min(current,max(.084,arm+.023))
     attitude=pedestal(attitude,heading,current,false)
     const factor=clamp((.248-current)/.144)
-    const field=(fov+25*factor+3.21*framing)*D
+    const field=(fov+25*factor+3.21*framing+10.41*toll)*D
     const span=current*2*tan(field/2)
     return {
        i:-1,az:heading/D,el:attitude/D,distance:current,span,focus:focus.toArray(),
-       moveX:0,moveY:0,live:true,time,plain:false,hero:false,traveller:w,
+       moveX:0,moveY:0,live:true,time,dt,plain:false,hero:false,traveller:w,
        scaleStudy:w.dockScale,sun,dusk,shafts:.937
     }
  }
  function exit(){attempt++;w=null}
- return {prepare,enter,exit,step,frame,ride,
+ async function teleportTo(landmark,boy=w?.boy??false,t=w?.clock??0,ship=false){
+    const run=++attempt
+    const [actor,surface]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true)])
+    if(run!==attempt)return null
+    const old=nav
+    nav=berthLayer(surface,!!ship)
+    try{
+       const next=place(actor,landmark.spawn,t)
+       next.dockScale=shipVisible=!!ship
+       return next
+    }catch(e){nav=old&&berthLayer(old);throw e}
+ }
+ const api={prepare,enter,exit,step,frame,ride,respond,teleportTo,onRescue:null,
    ready:(boy,i)=>!!cache[+(startNear(i)[3]<10)]&&wardrobe.cache.has(boy),
    get seat(){return w?.leap?null:w?.rest?.b||nearby(w)},
    get aboard(){return !!w&&!w.leap&&onDeck(w,true)},orbit,center,lens,change,load:wardrobe.load,place,
    get hero(){return w},get facing(){return look},get ground(){return nav}}
+ return api
 }

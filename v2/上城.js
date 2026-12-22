@@ -1,5 +1,5 @@
 import {coping} from './泉垣.js'
-import {whiteDoor} from './门道.js'
+import {whiteDoor,galleryDoor} from './门道.js'
 import {casement} from './廊饰.js'
 import {grassland} from './草坡.js'
 import {capitals} from './水庭.js'
@@ -8,7 +8,7 @@ import {cypress} from './庭树.js'
 import {towers,ponds,pillars,paving,inGarden,onRoad} from './庭院.js'
 import {towerDoors} from './预留.js'
 import * as T from 'three'
-import {towerTrim} from './门楣.js'
+import {towerTrim,galleryAt} from './门楣.js'
 import {v,polar,rng,facade,sin,cos,PI,TAU,D,lerp,hypot,min,max} from './造型.js'
 
 export function terrace(W){
@@ -22,11 +22,13 @@ export function terrace(W){
    surface.rotateX(-PI/2)
    put(surface,v(x,32.075,z))
    W.tint('riverbed')
-   cyl(v(x,31.821,z),R-.073,R-.074,.037,128)
+   cyl(v(x,32.035-.037/2,z),R-.073,R-.074,.037,128)
    W.tint()
-   // The near rim is low enough for the two travellers to see the fish.
-   // A submerged footing carries four shallow, continuous stone courses.
-   lathe(v(x,32,z),[[R-.09,-.31],[R-.09,.082],[R-.119,.089],[R-.119,.111],[R+.063,.111],[R+.063,.088],[R+.26,.088],[R+.26,.066],[R+.51,.066],[R+.51,.043],[R+.73,.043],[R+.73,-.078]],156)
+   // Two broad treads and a narrow coping meet the paved lip at +.133.
+   // Every rise stays under the walker's .028 limit.
+   lathe(v(x,32,z),[[R-.62,-.31],[R-.62,.060],[R-.40,.060],[R-.40,.085],
+      [R-.22,.085],[R-.22,.109],[R-.11,.109],[R-.11,.111],[R+.063,.111],
+      [R+.063,.088],[R+.26,.088],[R+.26,.066],[R+.51,.066],[R+.51,.043],[R+.73,.043],[R+.73,-.078]],156)
  }
  W.tint("lawn")
  grassland(W)
@@ -87,6 +89,7 @@ export function terrace(W){
    W.tint()
    const entry=towerDoors.find(([,X,Z])=>X===x&&Z===z)
    const angle=entry?entry[4]:0,step=TAU/N
+   const balcony=galleryAt(slot,angle,N,band)
    const style=[0,2,1,2,1,3,1,2,0,2,1,2,1,3,0,1,2,0,1,1,3,0][slot]
    function visible(a){
       const u=x+r*sin(a),t=z+r*cos(a)
@@ -129,6 +132,10 @@ export function terrace(W){
          const curve=t=>point(.356*cos(t),H-.438+.42*sin(t),.041)
          for(let i=0;i<14;i++)beam(curve(i*PI/14),curve((i+1)*PI/14),.061,.061,7)
          whiteDoor(W,v(x,0,z),a,r,H,slot)
+       }else if(layer===1&&j===balcony?.gate){
+         const y=balcony.level+.017,width=r>3?.561:.471,height=r>3?.946:.862
+         put(facade(W,r-.146,step,0,band,.292,[[0,y-base,width,height,1,.017]]),v(x,base,z),a)
+         galleryDoor(W,x,z,r,a,y,width,height,slot)
        }else {
          if(solid&&(j+slot)%5<2){
             put(solid,v(x,base,z),a)
@@ -149,7 +156,7 @@ export function terrace(W){
        }
      }
    }
-   towerTrim(W,x,z,r,top,style,N,angle,entry,visible,slot)
+   towerTrim(W,x,z,r,top,style,N,angle,entry,visible,slot,balcony)
    dome(W,x,z,r,top,slot)
  }
  // A cluster beside the ancient trunk. Low drums step towards the lawns.

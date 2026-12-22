@@ -219,7 +219,7 @@ export function bellGrass(root,S){
  // receives a carpet of unseen triangles. Fertility follows cracks.
  for(let o of root.children){
     const {source:key,surface}=o.userData
-    if(!['outerWest','ford'].includes(key)||!['wall','pier','stone','slab','flint','silverFlag','limeFlag','goldFlag','oldPaving','kelpStone','bush'].includes(surface))continue
+    if(!['outerWest','ford'].includes(key)||!['wall','pier','stone','walkstone','slab','flint','silverFlag','limeFlag','goldFlag','oldPaving','kelpStone','bush'].includes(surface))continue
     const G=o.geometry,P=G.attributes.position,ind=G.index.array
     const a=v(),b=v(),c=v(),u=v(),w=v(),normal=v()
     for(let j=0;j<ind.length;j+=3){

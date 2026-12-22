@@ -1,5 +1,9 @@
-import {prefabricate,assembleVehicle} from './航行/载具.js'
+import {crystalLight,journal,responses} from './旅人/见闻.js'
+import {loadQuality,resolveQuality,saveQuality} from './画质.js'
+import {assembleVehicle} from './航行/载具.js'
 import {seat} from './航行/乘员.js'
+import {winding} from './潮盘.js'
+import {compass,rest,atPad,padShadow,aircraftRange} from './停机坪.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
@@ -7,9 +11,11 @@ import {hoistRig} from './云梯.js'
 import {keeper} from './凝望.js'
 import {partitions} from './分区.js'
 import {routesIn} from './旅人/随行.js'
+import {waterField} from './水波.js'
 import {companions,shadowKit} from './旅人/同行者.js'
 import {veil} from './近云.js'
 import {groveLight,seeds} from './林光.js'
+import {nearLeaves} from './梢叶.js'
 import {visitors} from './飞羽.js'
 import {atmosphere} from './天风.js'
 import {sward} from './草叶.js'
@@ -20,226 +26,183 @@ import {framing,reframe} from './取景.js'
 import {comparison} from './尺度.js'
 import {painter} from './绘制.js'
 import * as T from 'three'
-import {v,polar,D} from './造型.js'
+import {v,polar,D,rng} from './造型.js'
+
+// Birth positions and velocities change only on foot contact. The GPU
+// integrates each short ballistic arc in city units (10 m per unit).
+function waterSplash(scene,env,field){
+ const count=96,rand=rng(68112)
+ const geometry=new T.BufferGeometry()
+ const position=new T.BufferAttribute(new Float32Array(3*count),3).setUsage(T.DynamicDrawUsage)
+ const launch=new T.BufferAttribute(new Float32Array(4*count),4).setUsage(T.DynamicDrawUsage)
+ geometry.setAttribute('position',position)
+ geometry.setAttribute('launch',launch)
+ const material=new T.ShaderMaterial({
+    uniforms:{uTime:env.uTime,uPx:env.uPx},transparent:true,depthWrite:false,
+    vertexShader:`
+      uniform float uTime,uPx;
+      attribute vec4 launch;
+      varying float fade;
+      void main(){
+         float t=uTime-launch.w;
+         float life=2.04*launch.y;
+         if(t<0.||t>=life){
+            fade=0.;gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;return;
+         }
+         vec3 p=position+t*launch.xyz;
+         p.y-=.49*t*t;
+         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+         fade=(1.-smoothstep(.48,1.,t/life))*smoothstep(.055,.16,gl_Position.w);
+         float size=.00162+.00086*smoothstep(.07,.26,launch.y);
+         gl_PointSize=clamp(size*uPx*projectionMatrix[1][1]/max(.01,gl_Position.w),1.,10.);
+      }`,
+    fragmentShader:`
+      varying float fade;
+      void main(){
+         vec2 p=gl_PointCoord-.5;
+         float r=dot(p,p);
+         float glint=exp(-39.*dot(p+.137,p+.137));
+         float edge=smoothstep(.048,.176,r);
+         vec3 ice=mix(vec3(.33,.74,.95),vec3(.92,.99,1.),edge);
+         gl_FragColor=vec4(ice+.69*glint,fade*(1.-smoothstep(.15,.25,r))*(.43+.51*glint+.31*edge));
+      }`
+ })
+ const points=new T.Points(geometry,material)
+ points.name='涉水飞沫'
+ points.frustumCulled=false;points.visible=false;points.renderOrder=11
+ scene.add(points)
+ let cursor=0,until=-Infinity,owner=null,last=-Infinity
+ function update(w,time,scale){
+    if(owner!==w||time<last){
+       launch.array.fill(0)
+       launch.needsUpdate=true
+       cursor=0;owner=w;until=-Infinity
+    }
+    last=time
+    const queue=w?.waterEvents
+    let dirty=false
+    while(queue?.length){
+       const e=queue.shift()
+       field.hit(e)
+       if(e.strength<.25)continue
+       const n=Math.round((e.landing?30+9*e.landing:6+10*e.strength)*scale)
+       for(let i=0;i<n;i++){
+          const a=rand(0,Math.PI*2),speed=rand(.036,.152)*(.76+e.strength*.48)
+          const dx=Math.sin(a),dz=Math.cos(a),up=rand(.061,.149)*(1+.36*e.strength+.44*e.landing)
+          position.setXYZ(cursor,e.x+.009*dx,e.y+.001,e.z+.009*dz)
+          launch.setXYZW(cursor,speed*dx,up,speed*dz,time)
+          cursor=(cursor+1)%count
+          until=Math.max(until,time+2.04*up)
+          dirty=true
+       }
+    }
+    if(dirty)position.needsUpdate=launch.needsUpdate=true
+    points.visible=time<until
+ }
+ return {points,update}
+}
 
 // Offscreen colour pass, contact shading and a separate sky layer.
-export function renderer(c){
- return new T.WebGLRenderer({canvas:c,antialias:false,alpha:true,preserveDrawingBuffer:true,powerPreference:'high-performance'})
+export function renderer(c,capture=false){
+ return new T.WebGLRenderer({canvas:c,antialias:false,alpha:true,preserveDrawingBuffer:capture,powerPreference:'high-performance'})
 }
 // Fit the actors and start compiling their shaders while the city is
 // still in the workers. These are the final scene lights and uniforms.
 export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
- const env={...shadowKit(),uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
+ const env={...shadowKit(),uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
  const key=new T.DirectionalLight(0xfff7ed,1.72)
  const fill=new T.HemisphereLight(0xf5f8ff,0xebf2ff,1.16)
  const rim=new T.DirectionalLight(0xe1f1ff,1.17)
  key.castShadow=rim.castShadow=true
  scene.add(key,key.target,rim,rim.target,fill)
+ // Both scene passes need the same lighting and shadow shader variants.
+ for(const light of [key,rim,fill])light.layers.enable(1)
  env.leafField={value:TEX.field}
  const wardrobe=companions(scene,env,gl,rim,hi)
  return {key,rim,scene,env,wardrobe}
 }
-export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi)){
- const {scene,env,key,rim,wardrobe}=stage
- const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+function resizeTarget(rt,w,h,samples=rt.samples){
+ const resized=w!==rt.width||h!==rt.height
+ if(samples!==rt.samples){
+    // setSize disposes the old attachments only for an actual size change.
+    if(!resized)rt.dispose()
+    rt.samples=samples
+ }
+ if(resized)rt.setSize(w,h)
+}
+// Compile the actual sky, water and compositing passes while the model
+// is being built. Keep their original textures and uniforms for first use.
+// An offscreen target and the final canvas have different colour spaces.
+export function screens(gl,TEX,stage,hi,warm=false){
+ const {env,key}=stage
  const empty=new T.Texture()
+ env.uBell={value:-100}
  Object.assign(env,{uSkim:{value:Array.from({length:4},()=>new T.Vector4(100,100,0,1))},uMirror:{value:empty},uMirrorView:{value:new T.Matrix4()},uReflect:{value:0}})
- const gust=turnWindGauge(object),dial=clockwork(object)
- const nod=keeper(object)
- const lift=hoistRig(object)
- const mill=object.children.filter(o=>o.userData.source==='millWheel')
- const axle=polar(1,9.858*D+Math.PI/2,0)
- const hub=polar(43.387,9.858*D,13.524).addScaledVector(axle,-.484)
- const turnMill=(t)=>{
-    // Rotate in world coordinates so the baked geometry can stay at t=0.
-    for(const o of mill){
-       o.quaternion.setFromAxisAngle(axle,-.731*t)
-       o.position.copy(hub).applyQuaternion(o.quaternion).negate().add(hub)
-    }
- }
- const water=object.children.filter(o=>o.userData.surface==='pool')
- // Keep the same shader for the reflection and the main pass. A plane
- // below the city never clips an exterior surface.
- const plane=new T.Plane(v(0,1,0),512)
- gl.clippingPlanes=[plane]
- const bounds=new T.Frustum(),eye=new T.Vector3(),up=new T.Vector3(),look=new T.Vector3()
- const pools=[new T.Sphere(v(17.3,32.075,19.65),4.58),new T.Sphere(v(24.35,32.075,-5.24),4.15),new T.Sphere(v(20.2,32.08,-14),3.58)]
- const surfaceBoxes=pools.map(({center,radius:r})=>new T.Box3(v(center.x-r,32.071,center.z-r),v(center.x+r,32.088,center.z+r)))
- const walk=new T.PerspectiveCamera(65,1,.028,210)
- const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
- painter(object,TEX,env)
- const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()
- // A reflected camera renders only the part above the waterline. Reflection
- // is evaluated at the selected vantage point, and skipped while dragging.
- let echo=''
- function poolMirror(cam,state,w,h,quick){
-    env.uReflect.value=0
-    env.uMirror.value=empty
-    if(quick||state.span>79||cam.position.y<=32.096||state.clay)return
-    cam.updateMatrixWorld()
-    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-    // A distant pool seen edge-on may project to less than one pixel,
-    // even though its bounding sphere overlaps the camera. Fade its
-    // reflection at that limit. Close-up and still renders stay complete.
-    let visibility=0
-    for(let i=0;i<pools.length;i++){
-       const pool=pools[i]
-       if(!bounds.intersectsSphere(pool)||!bounds.intersectsBox(surfaceBoxes[i]))continue
-       if(!state.live||cam.isOrthographicCamera){visibility=1;break}
-       const d2=cam.position.distanceToSquared(pool.center)
-       const elevation=Math.abs(cam.position.y-pool.center.y)
-       const pixels=h*cam.projectionMatrix.elements[5]*pool.radius*elevation/Math.max(1,d2-pool.radius*pool.radius)
-       visibility=Math.max(visibility,T.MathUtils.smoothstep(pixels,4.5,15.3))
-    }
-    if(!visibility)return
-    const ref=cam.isPerspectiveCamera?walkRef:orthoRef
-    // Reflected willows and near birds should move with the main scene.
-    // Reuse only between updates, never reuse across high quality captures.
-    const seconds=state.time||0
-    const phase=state.live?Math.floor(seconds*5):seconds
-    const pose=[w,h,phase,+!!state.live,...cam.position.toArray(),...cam.quaternion.toArray(),...cam.projectionMatrix.elements.slice(0,14),+state.hideCrown,state.sun,+state.dusk,+state.hideWall].join()
-    if(pose===echo){
-       env.uMirror.value=reflected.texture;env.uReflect.value=visibility
-       return
-    }
-    echo=pose
-    ref.copy(cam,false)
-    eye.copy(cam.position)
-    up.set(0,1,0).applyQuaternion(cam.quaternion)
-    look.set(0,0,-1).applyQuaternion(cam.quaternion)
-    eye.y=64.15-eye.y;look.y*=-1;up.y*=-1
-    ref.position.copy(eye)
-    ref.up.copy(up);ref.lookAt(look.add(eye))
-    ref.updateMatrixWorld()
-    const ratio=Math.min(.68,(state.traveller&&state.live?648:hi?1580:900)/Math.max(w,h))
-    reflected.setSize(Math.max(4,Math.round(w*ratio)),Math.max(4,Math.round(h*ratio)))
-    for(const mesh of water)mesh.visible=false
-    gl.setRenderTarget(reflected)
-    plane.constant=-32.092
-    pick(ref===walkRef?ref:null)
-    gl.render(scene,ref)
-    plane.constant=512
-    for(const mesh of water)mesh.visible=true
-    env.uMirrorView.value.multiplyMatrices(ref.projectionMatrix,ref.matrixWorldInverse)
-    env.uMirror.value=reflected.texture
-    env.uReflect.value=visibility
- }
- scene.add(object)
- const depthHaze=twilight(scene,env,TEX.field)
- // Kerb and soil lookup tables store offsets into the triangle index.
- // Finish its in-place sorting before creating either lookup.
- const pick=partitions(gl,object,walk,walkRef)
- const blades=sward(scene,object,TEX,env)
- const moveFish=shoal(object)
- const creatures=visitors(scene,env)
- const motes=seeds(scene,env)
- const mist=streamPaint(scene,object,TEX,env)
- gl.shadowMap.enabled=true
- gl.shadowMap.type=T.PCFSoftShadowMap
- gl.shadowMap.autoUpdate=false
- gl.setClearColor(0,0)
- key.target.position.set(0,12,0)
- key.shadow.mapSize.set(hi?4096:2048,hi?4096:2048)
- Object.assign(key.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:45,far:328})
- key.shadow.camera.updateProjectionMatrix()
- key.shadow.normalBias=.031
- key.shadow.bias=-.000083
- // The city's single texel covers a whole paving slab at ground level.
- // A second camera follows close views. Quantised centres keep the local
- // shadow stable through a slow drag, and the large map stays cached.
- pick.shadow(rim.shadow.camera)
- rim.shadow.mapSize.set(hi?2048:1536,hi?2048:1536)
- for(const light of [key,rim])light.shadow.autoUpdate=false
- const detailTarget=v()
- let detailKey=''
- let vehicle=null,travellers=null,hangar
- function outfit(){
-    return hangar??=Promise.all([prefabricate(),wardrobe.load(true),wardrobe.load(false)]).then(([body,pilot,guest])=>{
-       vehicle=assembleVehicle(body,TEX,env)
-       scene.add(vehicle.root)
-       travellers=[pilot,guest]
-       return travellers
-    })
- }
- function showPlane(state,cam){
-    const craft=state.plane
-    if(!vehicle)return false
-    const flying=!!craft&&!state.traveller
-    vehicle.root.visible=flying
-    if(flying){
-       const dist=cam.position.distanceTo(craft.at)
-       vehicle.pose(craft,dist)
-       if(cam.isPerspectiveCamera&&dist<16&&dist>.216){
-          for(const p of travellers)seat(p,craft,state.time||0)
-          wardrobe.aboard(travellers,craft)
-          return true
-       }
-    }
-    wardrobe.aboard(null)
-    return false
- }
- function highShadow(state,cam,changed){
-    const size=state.span,range=state.distance?Math.max(size*.66,state.distance*.354):size*.618
-    const side=range<1.26?1.39:range<2.827?3.421:range<6.91?6.988:range<16?15.714:0
-    if(side){
-       cam.getWorldDirection(detailTarget)
-       detailTarget.multiplyScalar(state.distance||190).add(cam.position)
-       const step=side*.239
-       detailTarget.multiplyScalar(1/step).round().multiplyScalar(step)
-    }else detailTarget.set(178,151,0)
-    const hash=detailTarget.toArray().concat(side).join()
-    if(changed||hash!==detailKey){
-       detailKey=hash
-       const r=side||1.5
-       rim.target.position.copy(detailTarget)
-       rim.position.copy(detailTarget).addScaledVector(env.uSun.value,141.37)
-       Object.assign(rim.shadow.camera,{left:-r,right:r,bottom:-r,top:r,near:51,far:217})
-       rim.shadow.camera.updateProjectionMatrix()
-       rim.shadow.normalBias=.00112*r
-       rim.shadow.bias=-.0000057*r
-       rim.shadow.needsUpdate=true
-       gl.shadowMap.needsUpdate=true
-    }
- }
- const target=new T.WebGLRenderTarget(4,4,{samples:Math.min(4,gl.capabilities.maxSamples),depthBuffer:true,minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+ const field=waterField(gl,env,resizeTarget)
+ const target=new T.WebGLRenderTarget(4,4,{depthBuffer:true,minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  target.depthTexture=new T.DepthTexture(4,4,T.UnsignedIntType)
  const quad=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,0,1)
- const skyVolume=atmosphere(gl,TEX,env,hi)
+ const skyVolume=atmosphere(gl,TEX,env)
  const updraft=veil(gl,env,TEX,hi)
- const u={front:{value:updraft?.texture??TEX.aerial},cloudFront:{value:0},horizon:{value:skyVolume?.texture??TEX.aerial},cloudiness:{value:0},skytex:{value:TEX.aerial},field:{value:TEX.field},info:{value:new T.Vector4()},current:{value:new T.Vector4()},src:{value:target.texture},depthBuf:{value:target.depthTexture},pixel:{value:new T.Vector2()},persp:{value:0},unit:{value:1},style:{value:0},quick:{value:0}}
+ const u={front:{value:updraft?.texture??TEX.aerial},cloudFront:{value:0},horizon:{value:skyVolume?.texture??TEX.aerial},cloudiness:{value:0},skytex:{value:TEX.aerial},field:{value:TEX.field},info:{value:new T.Vector4()},current:{value:new T.Vector4()},src:{value:target.texture},depthBuf:{value:target.depthTexture},pixel:{value:new T.Vector2()},persp:{value:0},unit:{value:1},style:{value:0}}
  Object.assign(u,{groveEye:{value:v()},groveTime:env.uTime,groveSun:env.uSun,groveCone:{value:new T.Vector2()},
    groveWorld:{value:new T.Matrix4()},groveDepth:{value:empty},groveGain:{value:0},groveShadow:{value:key.shadow.matrix}})
- const sh=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:u,
- vertexShader:`varying vec2 uv0;
- void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`,
- fragmentShader:`varying vec2 uv0;
- uniform sampler2D src,depthBuf,skytex,field,horizon;
- uniform sampler2D front;
- uniform float cloudiness,cloudFront;
+ const halfTarget=new T.WebGLRenderTarget(2,2,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
+ Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
+   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false}})
+ const vertexShader=`varying vec2 uv0;
+ void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
+ const shared=`varying vec2 uv0;
+ uniform sampler2D depthBuf,field;
  uniform vec4 info,current;
  uniform vec2 pixel;
- uniform float unit,style,quick,persp;
- ${groveLight.replaceAll("DEPTH_STEPS",hi?"35":"21")}
+ uniform float unit,style,persp;
+ // A half-resolution fragment can straddle two nearest depth texels.
+ vec2 depthCenter(vec2 p){return (floor(p/pixel)+.5)*pixel;}
  float depth(vec2 p){float d=texture2D(depthBuf,p).x;
    if(persp<.5||d>=1.)return d*380.;
    return .028*210./(210.-d*(210.-.028));}
+ `
+ const underwater=new T.WebGLRenderTarget(1,1,{depthBuffer:false,type:field.type,
+    minFilter:T.NearestFilter,magFilter:T.NearestFilter})
+ const copyScene=new T.Scene()
+ const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    uniforms:{...u,uEncoded:env.uEncoded},vertexShader,depthTest:false,depthWrite:false,
+    fragmentShader:`${shared}
+    uniform sampler2D src;
+    uniform float uEncoded;
+    void main(){
+       // The depth test and RGB must refer to the same texel, even at 75%.
+       vec2 q=depthCenter(uv0);
+       float z=depth(q);
+       // Orthographic views focus at 190 (near 5). Store linear depth
+       // relative to that plane so half floats still resolve the shallow bed.
+       float packedZ=uEncoded>.5?log2(1.+z)/9.:z-(persp<.5?185.:0.);
+       gl_FragColor=vec4(texture2D(src,q).rgb,packedZ);
+    }`
+ }))
+ copy.frustumCulled=false;copyScene.add(copy)
+ const halfMaterial=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:u,vertexShader,
+ fragmentShader:`${shared}
+ uniform int uAoTaps;
+ ${groveLight}
  float pickDz(float plus,float minus){return abs(plus)<abs(minus)?plus:-minus;}
- float aoAt(float z){
+ float aoAt(vec2 base,float z){
    vec2 ax=vec2(pixel.x,0.),ay=vec2(0.,pixel.y);
-   float dx=pickDz(depth(uv0+ax)-z,depth(uv0-ax)-z);
-   float dy=pickDz(depth(uv0+ay)-z,depth(uv0-ay)-z);
+   float dx=pickDz(depth(base+ax)-z,depth(base-ax)-z);
+   float dy=pickDz(depth(base+ay)-z,depth(base-ay)-z);
    float px=unit*(persp>.5?max(z,.028):1.);
    float reach=persp>.5?clamp(z*.26,.18,3.8):7.8;
    vec3 n=normalize(vec3(dx,dy,px));
    float ao=0.,count=0.;
    float phase=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.28;
    vec2 d=vec2(cos(phase),sin(phase));
-   for(int i=0;i<${hi?64:32};i++){
-     float fi=(float(i)+.6)/${hi?'64.':'32.'};
+   for(int i=0;i<uAoTaps;i++){
+     float fi=(float(i)+.6)/float(uAoTaps);
      float radius=(1.25+reach*fi*fi/px);
      vec2 a=floor(d*radius+.5);
-     float z2=depth(uv0+pixel*a);
+     float z2=depth(base+pixel*a);
      vec3 r=vec3(a*px,z-z2);
      float dist=length(r);
      float slope=dot(n,r)/max(.0001,dist);
@@ -248,6 +211,44 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
      d=mat2(-.73737,.67549,-.67549,-.73737)*d;
    }
    return clamp(exp(-5.38*ao/count),.21,1.);
+ }
+ void main(){
+   vec2 base=depthCenter(uv0);
+   float z=depth(base);
+   float ao=(uAoTaps>0&&z<379.9)?aoAt(base,z):1.;
+   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+   gl_FragColor=vec4(throughLeaves(2.*base-1.,z,jitter),ao);
+ }`})
+ const halfScene=new T.Scene(),planeGeometry=new T.PlaneGeometry(2,2)
+ const halfMesh=new T.Mesh(planeGeometry,halfMaterial)
+ halfMesh.frustumCulled=false;halfScene.add(halfMesh)
+ const sh=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:u,vertexShader,
+ fragmentShader:`${shared}
+ uniform sampler2D src,skytex,horizon,front,halfTex;
+ uniform float cloudiness,cloudFront;
+ uniform int uCloudMode;
+ uniform float uRush,uFlightTime;
+ uniform bool useHalf;
+ uniform vec2 halfPixel;
+ void tap(vec2 p,float z,float spatial,inout vec4 sum,inout float weights){
+   float dz=abs(depth(depthCenter(p))-z)/max(.015,unit*(persp>.5?z:1.)*3.);
+   float w=spatial/(1.+dz*dz);
+   sum+=w*texture2D(halfTex,p);
+   weights+=w;
+ }
+ vec4 bilateral(float z){
+   vec2 center=(floor(uv0/halfPixel)+.5)*halfPixel;
+   vec2 dx=vec2(halfPixel.x,0.),dy=vec2(0.,halfPixel.y);
+   vec2 offset=(uv0-center)/halfPixel;
+   vec4 sum=vec4(0.);
+   float weights=0.;
+   tap(center,z,1.,sum,weights);
+   tap(center+dx,z,.4+.7*offset.x,sum,weights);
+   tap(center-dx,z,.4-.7*offset.x,sum,weights);
+   tap(center+dy,z,.4+.7*offset.y,sum,weights);
+   tap(center-dy,z,.4-.7*offset.y,sum,weights);
+   if(weights<.01)return vec4(0.,0.,0.,1.);
+   return sum/weights;
  }
  vec3 hazeTone(vec3 c,float diurnal){
     float y=dot(c,vec3(.26,.60,.14));
@@ -262,6 +263,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
    vec2 ndc=uv-.5;
    vec2 tex=ndc*vec2(min(1.04,aspect*.5625),min(1.04,1.77778/aspect));
    tex=tex*(.806+.163*lift)+.5+vec2(.069*sin(a),.045*sin(b+.2));
+   // Keep the far cloud wash inside its painted edges even at steep pitch.
+   if(uCloudMode==0)tex.x=.5+(tex.x-.5)*(.986-.133*lift);
    vec3 c=texture2D(skytex,tex).rgb;
    vec3 variable=texture2D(field,uv*vec2(.373,.314)+.051*vec2(sin(a),cos(a))).rgb;
    float y=clamp(uv.y-.41*lift+.046*(variable.r-.5),0.,1.);
@@ -357,10 +360,13 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
  void main(){
    vec2 r=(uv0-.5)*vec2(1.18,1.);
    vec3 bg=sky(uv0);
-   if(cloudiness>.0){
-      vec3 vapor=texture2D(horizon,uv0).rgb;
+   if(uCloudMode!=0&&cloudiness>.0){
+      // Masked texels have zero alpha. Renormalise interpolated edges so
+      // a skipped cloud pixel cannot cast a black fringe around a leaf.
+      vec4 sampleSky=texture2D(horizon,uv0);
+      vec3 vapor=sampleSky.rgb/max(.001,sampleSky.a);
       vapor=mix(vapor,hazeTone(vapor,1.),current.x*.89);
-      bg=mix(bg,vapor,cloudiness);
+      bg=mix(bg,vapor,cloudiness*smoothstep(.0,.1,sampleSky.a));
    }
    if(current.y>.5&&style<.5){
       // Clear cobalt air above the warm clouds. In the first view the
@@ -375,10 +381,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
    }
    if(style>.5)bg=mix(vec3(.954,.939,.881),vec3(.722,.773,.757),dot(r,r)*.87);
    vec4 c=texture2D(src,uv0);
-   float z=depth(uv0);
+   vec4 indirect=useHalf?bilateral(depth(uv0)):vec4(0.,0.,0.,1.);
    vec3 outColor=bg;
    if(c.a>.0){
-     float occ=(z>379.9||quick>.1)?1.:aoAt(z);
+     float occ=indirect.a;
      vec3 lit=c.rgb/max(.001,c.a);
      // The depth buffer contains the distant wall behind semi-transparent
      // water. Don't project those masonry creases onto the white spray.
@@ -402,22 +408,323 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
       outColor=outColor*(1.-mist.a)+mist.rgb;
    }
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
-   if(persp>.5&&style<.5)outColor=throughLeaves(outColor,2.*uv0-1.,z,grain);
+   // Apply scattering to the resolved colour, including sky in canopy gaps.
+   float strength=indirect.r,mist=indirect.g,facing=indirect.b;
+   if(strength>0.||mist>0.){
+      vec3 bounce=mix(vec3(.304,.65,.758),vec3(.658,.794,.689),facing);
+      outColor=mix(outColor,bounce,mist);
+      vec3 gold=mix(vec3(1.127,1.035,.761),vec3(1.143,.717,.359),current.x);
+      outColor+=(gold-outColor*.79)*min(.313,strength)*(1.-smoothstep(.63,.973,outColor.g)*.814);
+   }
    outColor=outColor*(1.0-.074*dot(r,r))+.014*grain;
+   if(uRush>.01&&dot(uv0-.5,uv0-.5)>.1936){
+      vec2 pos=uv0-.5;
+      float radius=length(pos);
+      float angle=atan(pos.y,pos.x)*22.9183;
+      float seed=fract(sin(floor(angle)*17.77)*1271.43);
+      float strand=abs(fract(angle)-.5);
+      float travel=fract(radius*3.4-uFlightTime*(1.1+seed)+seed*13.);
+      float silk=(1.-smoothstep(.0,.055,strand))*smoothstep(.44,.58,radius);
+      silk*=smoothstep(.18,.47,travel)*(1.-smoothstep(.47,.81,travel));
+      outColor+=vec3(.099,.122,.128)*uRush*silk*(.4+.6*seed);
+   }
    gl_FragColor=vec4(outColor,1.);
  }`})
- const mesh=new T.Mesh(new T.PlaneGeometry(2,2),sh)
+ const mesh=new T.Mesh(planeGeometry,sh)
  mesh.frustumCulled=false;quad.add(mesh)
+ if(warm){
+    const previous=gl.getRenderTarget()
+    try{
+       gl.setRenderTarget(target)
+       field.compile()
+       updraft?.compile()
+       skyVolume?.compile()
+       gl.compile(copyScene,lens)
+       gl.compile(halfScene,lens)
+       gl.setRenderTarget(null)
+       gl.compile(quad,lens)
+    }finally{gl.setRenderTarget(previous)}
+ }
+ return {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene}
+}
+export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,hi),capture=hi){
+ let quality
+ const {scene,env,key,rim,wardrobe}=stage
+ const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+ const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene}=stage.screens??screens(gl,TEX,stage,hi)
+ const gust=turnWindGauge(object),dial=clockwork(object),hands=winding(object)
+ const nod=keeper(object)
+ const lift=hoistRig(object)
+ const mill=object.children.filter(o=>o.userData.source==='millWheel')
+ const axle=polar(1,9.858*D+Math.PI/2,0)
+ const hub=polar(43.387,9.858*D,13.524).addScaledVector(axle,-.484)
+ const turnMill=(t)=>{
+    // Rotate in world coordinates so the baked geometry can stay at t=0.
+    for(const o of mill){
+       o.quaternion.setFromAxisAngle(axle,-.731*t)
+       o.position.copy(hub).applyQuaternion(o.quaternion).negate().add(hub)
+    }
+ }
+ const omit=object.children.filter(o=>o.userData.surface==='corolla')
+ // Draw suspended water on top of the pool, never in the refraction
+ // buffer with the paving. A view can include just a jet or an airborne
+ // cascade: the translucent layer then joins the ordinary colour pass.
+ const sprayLayer=2
+ for(const o of object.children){
+    const {source,surface}=o.userData
+    if(surface==='pool'||surface==='canal')o.layers.set(1)
+    if(surface==='springVein'||surface==='spume'||source==='rivers')o.layers.set(sprayLayer)
+ }
+ // Keep the same shader for the reflection and the main pass. A plane
+ // below the city never clips an exterior surface.
+ const plane=new T.Plane(v(0,1,0),512)
+ gl.clippingPlanes=[plane]
+ const bounds=new T.Frustum(),eye=new T.Vector3(),up=new T.Vector3(),look=new T.Vector3()
+ const pools=[new T.Sphere(v(17.3,32.075,19.65),4.58),new T.Sphere(v(24.35,32.075,-5.24),4.15),new T.Sphere(v(20.2,32.08,-14),3.58)]
+ const surfaceBoxes=pools.map(({center,radius:r})=>new T.Box3(v(center.x-r,32.071,center.z-r),v(center.x+r,32.088,center.z+r)))
+ const walk=new T.PerspectiveCamera(65,1,.028,210)
+ const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
+ painter(object,TEX,env)
+ const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()
+ // Throttle only animation in a stationary view. The image and its projection
+ // must always describe the same camera, light and visible layers.
+ const mirrorWorld=new T.Matrix4(),mirrorProjection=new T.Matrix4()
+ let mirrorTime=-Infinity,mirrorLive=false,mirrorW,mirrorH,mirrorFlags,mirrorSun
+ // Render only the portion that refracted pool samples can reach. Keep
+ // the full texture, its pixel grid and the original UV transform. An
+ // off-axis projection draws the same rays into a smaller viewport.
+ const crop=new T.Matrix4(),extent=new T.Box3()
+ function mirrorWindow(cam,mask,live){
+    const W=reflected.width,H=reflected.height
+    const full=env.uMirrorView.value
+    full.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+    reflected.scissorTest=false
+    reflected.viewport.set(0,0,W,H)
+    if(!live||cam!==walkRef)return
+    let x=1,y=1,X=-1,Y=-1
+    const m=full.elements
+    for(let i=0;i<surfaceBoxes.length;i++){
+       if(!(mask&(1<<i)))continue
+       const b=surfaceBoxes[i],l=b.min,h=b.max
+       // If a pond crosses the eye plane its finite screen bounds are
+       // no longer given by just its corners. Fall back to the full pass.
+       const near=Math.min(m[3]*l.x,m[3]*h.x)+Math.min(m[7]*l.y,m[7]*h.y)+
+          Math.min(m[11]*l.z,m[11]*h.z)+m[15]
+       if(near<=cam.near)return
+       extent.copy(b).applyMatrix4(full)
+       x=Math.min(x,extent.min.x);y=Math.min(y,extent.min.y)
+       X=Math.max(X,extent.max.x);Y=Math.max(Y,extent.max.y)
+    }
+    // Largest possible displacement is (.111 + .23 + .026) * .175.
+    // Include two texels for filtering, subpixel rounding and refraction.
+    const margin=.067
+    const a=Math.max(0,Math.floor((.5*x+.5-margin)*W)-2)
+    const b=Math.max(0,Math.floor((.5*y+.5-margin)*H)-2)
+    const w=Math.min(W,Math.ceil((.5*X+.5+margin)*W)+2)-a
+    const h=Math.min(H,Math.ceil((.5*Y+.5+margin)*H)+2)-b
+    if(w<4||h<4||w*h>.87*W*H)return
+    reflected.viewport.set(a,b,w,h)
+    reflected.scissor.copy(reflected.viewport)
+    reflected.scissorTest=true
+    crop.set(W/w,0,0,(W-2*a-w)/w, 0,H/h,0,(H-2*b-h)/h,
+             0,0,1,0, 0,0,0,1)
+    cam.projectionMatrix.premultiply(crop)
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+ }
+ function poolMirror(cam,state,w,h,quick){
+    env.uReflect.value=0
+    env.uMirror.value=empty
+    if(!quality.mirrorScale||!quality.mirrorHz||quick||state.span>79||cam.position.y<=32.078||state.clay)return
+    cam.updateMatrixWorld()
+    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    // A distant pool seen edge-on may project to less than one pixel,
+    // even though its bounding sphere overlaps the camera. Fade its
+    // reflection at that limit. Close-up and still renders stay complete.
+    let visibility=0,mask=0
+    for(let i=0;i<pools.length;i++){
+       const pool=pools[i]
+       if(!bounds.intersectsSphere(pool)||!bounds.intersectsBox(surfaceBoxes[i]))continue
+       mask|=1<<i
+       if(!state.live||cam.isOrthographicCamera){visibility=1;break}
+       const d2=cam.position.distanceToSquared(pool.center)
+       const elevation=Math.abs(cam.position.y-pool.center.y)
+       const pixels=h*cam.projectionMatrix.elements[5]*pool.radius*elevation/Math.max(1,d2-pool.radius*pool.radius)
+       visibility=Math.max(visibility,T.MathUtils.smoothstep(pixels,4.5,15.3))
+    }
+    if(!visibility)return
+    const ref=cam.isPerspectiveCamera?walkRef:orthoRef
+    const seconds=state.time||0
+    const flags=(state.hideCrown<<0)|(state.hideWall<<1)|(state.dusk<<2)|(state.plain<<3)|(state.isolate<<4)
+    if(state.live&&mirrorLive&&seconds>=mirrorTime&&seconds-mirrorTime<1/quality.mirrorHz&&
+       w===mirrorW&&h===mirrorH&&flags===mirrorFlags&&state.sun===mirrorSun&&
+       mirrorWorld.equals(cam.matrixWorld)&&mirrorProjection.equals(cam.projectionMatrix)){
+       env.uMirror.value=reflected.texture;env.uReflect.value=visibility
+       return
+    }
+    mirrorLive=false
+    ref.layers.enable(sprayLayer)
+    ref.projectionMatrix.copy(cam.projectionMatrix)
+    ref.projectionMatrixInverse.copy(cam.projectionMatrixInverse)
+    eye.copy(cam.position)
+    up.set(0,1,0).applyQuaternion(cam.quaternion)
+    look.set(0,0,-1).applyQuaternion(cam.quaternion)
+    eye.y=64.15-eye.y;look.y*=-1;up.y*=-1
+    ref.position.copy(eye)
+    ref.up.copy(up);ref.lookAt(look.add(eye))
+    ref.updateMatrixWorld()
+    const ratio=quality.mirrorScale
+    resizeTarget(reflected,Math.max(4,Math.round(w*ratio)),Math.max(4,Math.round(h*ratio)))
+    mirrorWindow(ref,mask,state.live)
+    for(let i=0;i<omit.length;i++){
+       visibilityBefore[i]=omit[i].visible
+       omit[i].visible=false
+    }
+    try{
+       gl.setRenderTarget(reflected)
+       plane.constant=-32.092
+       pick(ref===walkRef?ref:null)
+       gl.render(scene,ref)
+    }finally{
+       plane.constant=512
+       for(let i=0;i<omit.length;i++)omit[i].visible=visibilityBefore[i]
+    }
+    mirrorW=w;mirrorH=h;mirrorFlags=flags;mirrorSun=state.sun
+    mirrorWorld.copy(cam.matrixWorld);mirrorProjection.copy(cam.projectionMatrix)
+    mirrorTime=seconds;mirrorLive=!!state.live
+    env.uMirror.value=reflected.texture
+    env.uReflect.value=visibility
+ }
+ scene.add(object)
+ const depthHaze=twilight(scene,env,TEX.field)
+ // Kerb and soil lookup tables store offsets into the triangle index.
+ // Finish its in-place sorting before creating either lookup.
+ const pick=partitions(gl,object,walk,walkRef)
+ const blades=sward(scene,object,TEX,env)
+ const canopyDetail=nearLeaves(scene,object,env)
+ const moveFish=shoal(object)
+ const creatures=visitors(scene,env)
+ const motes=seeds(scene,env)
+ const mist=streamPaint(scene,object,TEX,env)
+ mist.layers.set(sprayLayer)
+ const book=journal(),lights=crystalLight(scene,book,env.uPendant),echo=responses(scene)
+ const splash=waterSplash(scene,env,field)
+ omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower)
+ const visibilityBefore=new Array(omit.length)
+ gl.shadowMap.enabled=true
+ gl.shadowMap.type=T.PCFSoftShadowMap
+ gl.shadowMap.autoUpdate=false
+ gl.setClearColor(0,0)
+ key.target.position.set(0,12,0)
+ Object.assign(key.shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:45,far:328})
+ key.shadow.camera.updateProjectionMatrix()
+ key.shadow.normalBias=.031
+ key.shadow.bias=-.000083
+ // The city's single texel covers a whole paving slab at ground level.
+ // A second camera follows close views. Quantised centres keep the local
+ // shadow stable through a slow drag, and the large map stays cached.
+ pick.shadow(rim.shadow.camera)
+ for(const light of [key,rim])light.shadow.autoUpdate=false
+ const detailTarget=v()
+ let detailSide=-1
+ let vehicle=null,travellers=null,hangar
+ function outfit(){
+    return hangar??=Promise.all([wardrobe.load(true),wardrobe.load(false)]).then(([pilot,guest])=>{
+       vehicle=assembleVehicle(object,TEX,env)
+       scene.add(vehicle.root)
+       travellers=[pilot,guest]
+       return travellers
+    })
+ }
+ const berthPose={...rest,bank:0,at:v(compass.x,compass.y,compass.z),
+    rotation:new T.Quaternion().setFromAxisAngle(v(0,1,0),compass.yaw)}
+ function showPlane(state,cam,craft){
+    if(!vehicle)return false
+    const flying=!!craft
+    vehicle.root.visible=flying
+    if(flying)vehicle.pose(craft,cam.position.distanceTo(craft.at))
+    // At touchdown the static airframe takes over the same transform.
+    // Keep the remaining occupant in the seat while the other walks.
+    // Before a first flight the distant cruise rig may already exist.
+    // Keep the companion aboard the parked craft as the walker arrives.
+    const standby=state.traveller&&!state.plane?.homebound&&cam.position.distanceToSquared(berthPose.at)<144
+    const waiting=standby||state.traveller&&state.plane?.parked
+    const cockpit=standby?berthPose:waiting?state.plane:craft
+    if(cockpit){
+       const dist=cam.position.distanceTo(cockpit.at)
+       if(cam.isPerspectiveCamera&&dist<16&&(waiting||dist>.216)){
+          const traveller=state.traveller?.actor
+          const partner=waiting?state.traveller.at:null
+          for(const p of travellers)if(p!==traveller)seat(p,cockpit,state.time||0,partner,state.dt)
+          wardrobe.aboard(travellers,cockpit,traveller)
+          return !traveller
+       }
+    }
+    wardrobe.aboard(null)
+    return false
+ }
+ function highShadow(state,cam,changed){
+    const size=state.span,range=state.distance?Math.max(size*.66,state.distance*.354):size*.618
+    const side=!quality.rimShadow?0:range<1.26?1.39:range<2.827?3.421:range<6.91?6.988:range<16?15.714:0
+    if(side){
+       cam.getWorldDirection(detailTarget)
+       detailTarget.multiplyScalar(state.distance||190).add(cam.position)
+       const step=side*.239
+       detailTarget.multiplyScalar(1/step).round().multiplyScalar(step)
+    }else detailTarget.set(178,151,0)
+    if(changed||side!==detailSide||!detailTarget.equals(rim.target.position)){
+       detailSide=side
+       const r=side||1.5
+       rim.target.position.copy(detailTarget)
+       rim.position.copy(detailTarget).addScaledVector(env.uSun.value,141.37)
+       const camera=rim.shadow.camera
+       camera.left=camera.bottom=-r;camera.right=camera.top=r
+       camera.near=51;camera.far=217
+       rim.shadow.camera.updateProjectionMatrix()
+       rim.shadow.normalBias=.00112*r
+       rim.shadow.bias=-.0000057*r
+       rim.shadow.needsUpdate=true
+       gl.shadowMap.needsUpdate=true
+    }
+ }
+ function surfacePass(cam,w,h,clay){
+    if(!clay&&quality.preset!=='low'){
+       const scale=quality.preset==='medium'?.75:1
+       resizeTarget(underwater,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)))
+       gl.setRenderTarget(underwater);gl.render(copyScene,lens)
+       env.uUnderwaterOn.value=1
+       env.uUnderwaterTex.value=underwater.texture
+       env.uScreenPixel.value.set(1/w,1/h)
+    }
+    gl.setRenderTarget(target)
+    const clear=gl.autoClear
+    try{
+       gl.autoClear=false;cam.layers.set(1);cam.layers.enable(sprayLayer)
+       gl.render(scene,cam)
+    }finally{
+       cam.layers.set(0);gl.autoClear=clear
+    }
+ }
  const center=v(0,17,0)
  let anchorStudy,skyway
+ function mooredShip(){
+    if(!anchorStudy){
+       anchorStudy=comparison()
+       env.uStudyFeet.value=anchorStudy.footholds
+       painter(anchorStudy,TEX,env)
+       anchorStudy.visible=false
+       scene.add(anchorStudy)
+    }
+    return anchorStudy
+ }
  function air(){return skyway??=airspace(object,pick.parcels)}
  let currentCamera=ortho
- let oldX=-1,oldY=-1,last='-'
+ let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
+ const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
  function draw(state,w,h,quick=false){
    state=reframe(state,w,h)
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
-      oldX=w;oldY=h;gl.setSize(w,h,false);target.setSize(w,h);u.pixel.value.set(1/w,1/h)
+      oldX=w;oldY=h;gl.setSize(w,h,false);resizeTarget(target,w,h);u.pixel.value.set(1/w,1/h)
    }
    const extent=span*framing(state,w,h)
    const width=extent*Math.max(1,w/h),height=extent*Math.max(1,h/w)
@@ -428,21 +735,34 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
       walk.aspect=w/h
    }
    cam.left=-width*.5+moveX;cam.right=width*.5+moveX;cam.top=height*.5+moveY;cam.bottom=-height*.5+moveY
-   u.unit.value=width/w/(state.distance||1);u.style.value=state.isolate?2:+state.plain;u.quick.value=+quick
-   center.set(...focus);cam.position.copy(polar((state.distance||190)*Math.cos(el*D),az*D,(state.distance||190)*Math.sin(el*D))).add(center)
-   if(Math.abs(el)>=89.999)cam.up.copy(polar(-Math.sign(el),az*D,0))
+   u.unit.value=width/w/(state.distance||1);u.style.value=state.isolate?2:+state.plain
+   center.fromArray(focus)
+   const distance=state.distance||190,radial=distance*Math.cos(el*D)
+   cam.position.set(radial*Math.sin(az*D),distance*Math.sin(el*D),radial*Math.cos(az*D)).add(center)
+   if(Math.abs(el)>=89.999)cam.up.set(-Math.sign(el)*Math.sin(az*D),0,-Math.sign(el)*Math.cos(az*D))
    else cam.up.set(0,1,0)
    cam.lookAt(center)
    if(state.distance){cam.translateX(moveX);cam.translateY(moveY)}
    cam.updateProjectionMatrix()
-   const hour=state.dusk?1:0
+   const hour=state.dusk?1:0,sun=state.sun??48
+   const lightChanged=hour!==env.uHour.value||sun!==lastSun
    u.info.value.set(w/h,az*D,el*D,span)
-   u.current.value.set(hour,state.hero?1:0,moveY,(state.sun??48)*D)
+   u.current.value.set(hour,state.hero?1:0,moveY,sun*D)
    env.uHour.value=hour
    env.uTime.value=state.time??0
-   turnMill(env.uTime.value);gust(env.uTime.value);dial(env.uTime.value)
+   const hero=state.traveller
+   if(state.reduceMotion)u.uRush.value=0
+   else if(hero?.leap?.sailing){
+      const aim=hero.hurry?hero.leap.glide:0
+      u.uRush.value+=(aim-u.uRush.value)*(1-Math.exp(-7*(state.dt||0)))
+   }else u.uRush.value=state.rush||0
+   turnMill(env.uTime.value);gust(env.uTime.value);dial(env.uTime.value);hands(env.uTime.value)
    lift(state.traveller)
-   nod(state)
+   const palm=nod(state)
+   env.uBell.value=state.traveller?.bellTime??-100
+   lights.update(state,quality.particleScale)
+   echo.update(state.traveller,palm)
+   splash.update(state.traveller,env.uTime.value,quality.particleScale)
    moveFish(env.uTime.value,env.uSkim.value,state.traveller?.at)
    creatures(env.uTime.value,cam,state)
    env.uPx.value=h
@@ -452,12 +772,24 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
    env.uMist.value=state.plain?.25:1
    env.uNoPaint.value=state.clay?1:0
    env.uFine.value=quick?0:1
+   // Background cruise must never remove the solid craft from the pad
+   // under a walker's feet. Swap it for the loaded rig only during flight.
+   const craft=state.plane
+   object.padFlight=craft
+   const piloting=state.airborne&&!state.freeFlight&&!hero
+   const parked=!vehicle||!craft||craft.parked||(!piloting&&!craft.homebound)
+   padShadow(env.uSkids.value,parked,craft)
+   const flying=parked&&craft&&(craft.parked||atPad(craft.at,.58))?null:craft
    const live=!!state.live||quick
    const close=cam===walk
    const away=close?0:height
    for(let o of object.children){
      let block=o.userData.source
-     o.visible=!(block==='flapter'&&state.plane)&&!(hideCrown&&['crown','boughs','canopy'].includes(block))&&!(hideWall&&['outerEast','outerWest','middle','ties','terraces'].includes(block))
+     if(block==='flapter'&&parked){
+        const dist=live?(away||o.geometry.boundingBox.distanceToPoint(cam.position)):0
+        aircraftRange(o,dist)
+     }
+     o.visible=!(block==='flapter'&&!parked)&&!(hideCrown&&crown.has(block))&&!(hideWall&&wall.has(block))
    }
    if(live){
      for(const o of object.children){
@@ -473,41 +805,49 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
      }
    }
    const withScale=!!state.scaleStudy
-   if(withScale&&!anchorStudy){
-     anchorStudy=comparison()
-     env.uStudyFeet.value=anchorStudy.footholds
-     painter(anchorStudy,TEX,env)
-     scene.add(anchorStudy)
-   }
-   env.uStudyOn.value=withScale&&!state.traveller&&!state.shipY?1:0
+   if(withScale)mooredShip()
+   env.uStudyOn.value=withScale&&!state.shipY?1:0
    if(anchorStudy){
      anchorStudy.visible=withScale
      const dy=state.shipY||0
-     if(env.uStudyOn.value)anchorStudy.tide(env.uTime.value)
      for(const m of anchorStudy.children){
         const ship=m.userData.source==='ship'
-        m.visible=ship||(!state.traveller&&Math.abs(dy)<.0001)
+        m.visible=ship||Math.abs(dy)<.0001
         m.position.y=ship?dy:0
      }
    }
    skyway?.layers(withScale?anchorStudy:null,withScale?(state.shipY||0):0,!!hideCrown)
-   const signature=[+live,+quick,+hideCrown,+hideWall,hour,state.sun??0,+withScale,state.shipY||0,state.traveller?.ferry?.ride?'rise':state.traveller?.ferry?.height>10?'landing':'lower'].join()
-   const changed=signature!==last
+   const ferry=state.traveller?.ferry,ship=state.shipY||0
+   const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(hour<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
+   const changed=flags!==lastFlags||lightChanged||ship!==lastShip
    if(changed){
-      key.position.copy(polar(hour?182:124,(state.sun??48)*D,hour?62:146)).add(key.target.position)
+      const radius=hour?182:124
+      key.position.set(radius*Math.sin(sun*D),hour?62:146,radius*Math.cos(sun*D)).add(key.target.position)
       env.uSun.value.copy(key.position).sub(key.target.position).normalize()
-      last=signature;key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
+      lastFlags=flags;lastSun=sun;lastShip=ship
+      key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
    }
-   highShadow(state,cam,changed||!!state.traveller?.ferry?.ride)
-   if(!showPlane(state,cam))wardrobe.display(state.traveller)
-   u.cloudiness.value=skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
-   u.cloudFront.value=updraft?.draw(cam,state,w,h,quick)??0
+   if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride)
+   if(!showPlane(state,cam,flying))wardrobe.display(state.traveller,state.dt)
+   u.cloudiness.value=quality.cloudMode&&skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
+   u.cloudFront.value=quality.cloudMode?(updraft?.draw(cam,state,w,h,quick)??0):0
    blades(cam,state,quick)
+   if(capture&&state.albumStill)blades.finishStill()
    const bosque=cam===walk&&!state.clay&&!hideCrown&&cam.position.y>29.5&&cam.position.y<50&&Math.hypot(cam.position.x,cam.position.z)<37
    motes.visible=bosque&&!state.plain&&!state.isolate
+   env.uUnderwaterOn.value=0;env.uUnderwaterTex.value=null
+   cam.updateMatrixWorld()
+   bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+   if(env.uStudyOn.value)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds)
+   canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
+   const visibleWater=field.update(cam,state,bounds)
    poolMirror(cam,state,w,h,quick)
    pick(cam===walk?cam:null,live,live&&depthHaze.visible)
-   gl.setRenderTarget(target);gl.render(scene,cam)
+   gl.setRenderTarget(target)
+   if(!visibleWater)cam.layers.enable(sprayLayer)
+   try{gl.render(scene,cam)}
+   finally{cam.layers.disable(sprayLayer)}
+   if(visibleWater)surfacePass(cam,w,h,state.clay)
    pick(null)
    // Resolve the multisample colour before testing coverage. The wing film,
    // thin vegetation and every partially covered edge still need the sky.
@@ -518,7 +858,57 @@ export function studio(c,object,hi,TEX,gl=renderer(c),stage=lighting(gl,TEX,hi))
       u.groveEye.value.copy(cam.position);u.groveWorld.value.copy(cam.matrixWorld)
       u.groveCone.value.set(1/cam.projectionMatrix.elements[0],1/cam.projectionMatrix.elements[5])
    }
+   u.uAoTaps.value=quick?0:quality.ssaoTaps
+   u.uGroveSteps.value=u.groveGain.value>0&&!state.plain&&!state.isolate?quality.groveSteps:0
+   u.useHalf.value=!!(u.uAoTaps.value||u.uGroveSteps.value)
+   if(u.useHalf.value){
+      const hw=Math.ceil(w/2),hh=Math.ceil(h/2)
+      resizeTarget(halfTarget,hw,hh)
+      u.halfPixel.value.set(1/hw,1/hh)
+      gl.setRenderTarget(halfTarget);gl.render(halfScene,lens)
+   }
+   u.halfTex.value=u.useHalf.value?halfTarget.texture:empty
    gl.setRenderTarget(null);gl.render(quad,lens)
  }
- return {draw,gl,wardrobe,object,outfit,air,get camera(){return currentCamera},travel:routesIn(object,wardrobe)}
+ function resizeShadow(light,size){
+    const shadow=light.shadow
+    if(light.castShadow&&shadow.mapSize.x===size)return
+    light.castShadow=true
+    shadow.map?.dispose()
+    shadow.map=null
+    shadow.mapSize.set(size,size)
+    shadow.needsUpdate=true
+    gl.shadowMap.needsUpdate=true
+ }
+ function applyQuality(q){
+    if(quality?.rimShadow!==q.rimShadow)detailSide=-1
+    quality=q
+    field.quality(q)
+    if(q.preset==='low'){env.uUnderwaterTex.value=null;underwater.dispose()}
+    resizeTarget(target,target.width,target.height,Math.min(q.msaa,gl.capabilities.maxSamples))
+    resizeShadow(key,q.keyShadow)
+    // Keep NUM_DIR_LIGHT_SHADOWS constant. Low parks the second frustum
+    // outside the city so its tiny map stays clear across camera moves.
+    resizeShadow(rim,q.rimShadow||4)
+    wardrobe.setQuality(q.actorShadow,q.particleScale)
+    motes.setQuality(q.particleScale)
+    mist.geometry.setDrawRange(0,Math.round(mist.geometry.attributes.position.count*q.particleScale))
+    blades.setQuality(q.grass)
+    skyVolume?.setQuality(q)
+    u.uCloudMode.value=q.cloudMode
+    u.horizon.value=q.cloudMode&&skyVolume?skyVolume.texture:TEX.aerial
+    u.front.value=q.cloudMode&&updraft?updraft.texture:TEX.aerial
+    if(!q.ssaoTaps&&!q.groveSteps)halfTarget.dispose()
+    if(!q.mirrorScale)reflected.dispose()
+    mirrorLive=false
+ }
+ function setQuality(value){
+    if(!capture){
+       applyQuality(resolveQuality(value,quality))
+       saveQuality(quality)
+    }
+    return quality
+ }
+ applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
+ return {draw,gl,field,wardrobe,book,object,outfit,air,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel:routesIn(object,wardrobe,mooredShip)}
 }

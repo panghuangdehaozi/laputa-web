@@ -14,20 +14,20 @@ function between(s,begin,end){
 }
 function screen(){
    const shell=ui('index.html'),gallery=study('界面.html')
-   // Keep model-inspection bindings inert and outside the site's HUD.
-   // The only live controls are the two buttons in the original navigation.
    const stage=between(gallery,'<svg width="0"','<dialog id="guide"')
-      .replace('<div class="hud">','<div hidden inert><div class="hud">')
       .replace(/<button id="help".*?<\/button>/,'')
       .replace(/<div id="notice".*?<\/div>/,'')
-      .replace('<dialog id="atlas"','</div><dialog id="atlas"')
-   return shell.replace('<body>','<body class="boot pages">')
-      .replace('<kbd>G</kbd> 接管鼓翼机 / 交回巡航','<kbd>G</kbd> 接管鼓翼机　<kbd>P</kbd> 漫游')
-      .replace('      <div class="touch">',()=>ui('guide.html')+'      <div class="touch">')
+   return shell.replace('<body>','<body class="boot pages" data-download-share="19">')
+      .replace(/<div class="desktop">[\s\S]*?<footer>/,()=>ui('guide.html')+'<footer>')
+      .replace('<!-- voyage -->',()=>`
+        <button id="mixButton" aria-label="分轨音量" aria-expanded="false">⌄</button>
+        <div id="soundPanel" class="glass" hidden><button id="music" aria-pressed="true">配乐 <kbd>M</kbd></button></div>
+        <button id="weather" title="切换光照"><svg class="icon"><use href="#i-sun"/></svg><span>晴日</span></button>`)
       .replace('  <script id="manifest"',()=>stage+'  <script id="manifest"')
 }
 function style(transform){
-   const map=between(study('观景.css'),'#atlas{','#arrival{')
+   const css=study('观景.css')
+   const map=between(css,'#atlas{','#arrival{')+css.slice(css.indexOf('/* Compass */'))
    return transform(ui('screen.css')+'\n'+map+'\n'+ui('voyage.css'),{loader:'css',minify:true,charset:'utf8'}).code
 }
 module.exports={screen,style,asset,ui}

@@ -70,10 +70,16 @@ function stream(ArrayType,width){
  return {
     get length(){return length},
     push:ArrayType===Uint32Array?indices:width===2?put2:put3,
+    accept(a){
+       if(!a.length)return
+       if(p)segments.push(p.subarray(0,offset))
+       p=null;offset=0
+       segments.push(a);length+=a.length
+    },
     attr(Type=ArrayType,dim=width,norm=false){
        const a=new Type(length)
        let k=0
-       for(const s of segments){a.set(s,k);k+=cap}
+       for(const s of segments){a.set(s,k);k+=s.length}
        if(p)a.set(p.subarray(0,offset),k)
        segments.length=0;p=null
        return new T.BufferAttribute(a,dim,norm)
@@ -96,7 +102,8 @@ function bed(root){
     const w=right.length(),h=up.length(),U=right.clone().normalize(),V=up.clone().normalize(),N=out.clone().normalize()
     const phase=13.371*p.x+7.031*p.z+11.872*p.y
     const pitch=sin(phase*.66),tilt=cos(3.381*phase)
-    const count=closed?(w>.69?10:7):w>1.22?9:w>.64?7:6
+    const curled=closed&&B.owner==='arboretum'&&p.y>30.41&&w>.293
+    const count=curled?(w>.691?14:11):closed?(B.owner==='arboretum'&&B.id!=='spray'?w>.75?10:8:w>.69?10:7):w>1.22?9:w>.64?7:6
     const amp=(.78+.14*tilt)*min(.75*w,bend)
     const offset=(.111+.071*pitch)*amp
     tone.setHex(hue)
@@ -121,18 +128,31 @@ function bed(root){
        const a=TAU*(j+(ring?.38:0))/count+phase*.438
        const f=cos(3*a+phase)+.67*sin(5*a-.281*phase)+.55*sin(a*2.)
        const c=cos(a),s=sin(a)
-       const distortion=.939+.073*f
-       const height=ring?-.078+.084*f+.066*c*tilt:.402+.074*f+.057*s*pitch
+       const distortion=.939+.073*f+(curled&&ring?.098*sin(j*3.17+phase*3.46):0)
+       const height=ring?-.078+.084*f+.066*c*tilt+(curled?.174*cos(4.159*j+phase):0):.402+.074*f+.057*s*pitch
        const spread=ring?.493:.241+.021*tilt
-       const radius=ring?.817:.531
-       point(c*spread*distortion,s*spread*(1.+.068*f),ring,height*amp,radius*c,radius*s,ring?.673:.937,ring?.858+.097*f:1.031+.032*f)
+       const radius=ring?(curled?.956:.817):.531
+       point(c*spread*distortion,s*spread*(1.+.068*f+(curled&&ring?.084*sin(4.202*j-phase):0)),ring,height*amp,radius*c,radius*s,ring?(curled?.41:.673):.937,ring?.858+.097*f:1.031+.032*f)
        const u=mid+j+1,vv=mid+1+(j+1)%count
        if(!ring)B.ii.push(mid,u,vv)
        else B.ii.push(u,u+count,vv,vv,u+count,vv+count)
     }
     // Fold the underside back into a twig. From a street beneath the
     // bough, the lower mantle closes the open arc left by a single cap.
-    if(closed){
+    if(curled){
+       // A soft turn into the shaded face. One fan spanning the entire
+       // back made a single straight ridge against the trunk from below.
+       const lip=mid+count+1,back=lip+count,hub=back+count
+       for(let j=0;j<count;j++){
+          const a=TAU*(j+.765)/count+phase*.438
+          const a0=cos(a),b0=sin(a),f=sin(2.37*j+phase)
+          const d=.291+.063*f
+          point(a0*d,b0*d,1,(-.432+.139*f)*amp,a0*.684,b0*.691,-.594,.732+.065*f)
+          const k=(j+1)%count
+          B.ii.push(lip+j,back+j,lip+k,lip+k,back+j,back+k,hub,back+k,back+j)
+       }
+       point(-.061*pitch,.059*tilt,1,-.603*amp,-.109*pitch,.117*tilt,-.863,.75)
+    }else if(closed){
        const underside=mid+count*2+1
        point(-.081*pitch,.069*tilt,1,-.616*amp,-.123*pitch,.066*tilt,-.335,.754)
        for(let j=0;j<count;j++){
@@ -141,26 +161,51 @@ function bed(root){
        }
     }
  }
- // A single hanging willow leaf. The pale tip turns out from the dark
- // rachis and both tapered edges fold around the central rib.
- function lance(owner,p,az,l,w,lean,roll,hue,level){
+ // A living willow leaf narrows gradually into a recurved point. Fold
+ // each half away from the midrib, then roll the last third in the wind.
+ const ribsLong=[.081,.213,.401,.574,.721,.854,.944]
+ const ribsShort=[.119,.329,.548,.732,.907]
+ function lance(owner,p,az,length,width,lean,roll,hue,level){
     const B=chunk(owner,'frond'),i=B.p.length/3
-    const sinA=sin(az),cosA=cos(az),x=cos(roll)*cosA-sin(roll)*sinA,z=-cos(roll)*sinA-sin(roll)*cosA
+    const sinA=sin(az),cosA=cos(az)
+    const twist=sin(p.x*24.517+p.z*35.71+az*1.233),bow=cos(p.y*51.12+az)
+    const l=length*(.813+.053*bow)
+    const w=min(width*(.644+.106*twist),.121*l)
+    const ribs=l>.086?ribsLong:ribsShort
+    const glow=level*(.967+.105*twist)
     tone.setHex(hue)
-    function add(t,u,h,k){
-       const reach=l*(lean*t*(1.073-.429*t)+h)
-       const turn=w*(u+.38*roll*t*t)
-       const n=N1.set(sinA+.41*u*x,.267+.563*lean-.415*t,cosA+.41*u*z).normalize()
-       B.p.push(p.x+reach*sinA+turn*x,p.y-l*t+.119*turn*roll,p.z+reach*cosA+turn*z)
-       B.n.push(n.x,n.y,n.z)
-       B.c.push(clamp(tone.r*k*level)*255,clamp(tone.g*k*level)*255,clamp(tone.b*k*level)*255)
-       B.uv.push(u*.411,3+t)
+    function row(t,point=false){
+       const base=B.p.length/3
+       const wave=sin(PI*t),tail=t*t*t
+       const swing=az+.658*roll+.631*twist*(t-.361)+.218*wave
+       const dx=cos(swing),dz=-sin(swing)
+       const arc=lean*t*(1.181-.546*t)+wave*(.069+.079*bow)-.087*tail
+       const turn=w*(.47*twist*wave+(.653*roll+.279*bow)*tail)
+       const height=p.y-l*(t+.032*twist*wave)
+       const blade=point?0:wave**.715*(1.252-.581*t)
+       for(let edge=point?0:-1;edge<=(point?0:1);edge++){
+          const u=edge*blade*(1.+.096*edge*bow)
+          const fold=w*(.208-.35*Math.abs(u))*(wave+.367*tail)
+          const n=N1.set(sinA+.469*u*dx,.228+.624*lean-.607*t,cosA+.469*u*dz).normalize()
+          const reach=l*arc+fold,drift=turn+w*u
+          B.p.push(p.x+reach*sinA+drift*dx,height+.182*drift*roll,p.z+reach*cosA+drift*dz)
+          B.n.push(n.x,n.y,n.z)
+          const g=glow*(.61+.443*t+.238*wave+.166*(edge===0)-.079*u)
+          B.c.push(clamp(tone.r*g)*255,clamp(tone.g*g)*255,clamp(tone.b*g)*255)
+          B.uv.push(u*.411,3+t)
+       }
+       return base
     }
-    add(0,0,0,.576)
-    add(.294,-.864,.027,.876);add(.397,0,.097,1.087);add(.273,1.,.021,.794)
-    add(.713,-.672,.047,.923);add(.623,.729,.026,1.015)
-    add(1,0,-.033,1.236)
-    B.ii.push(i,i+1,i+2,i,i+2,i+3,i+1,i+4,i+2,i+3,i+2,i+5,i+2,i+4,i+6,i+2,i+6,i+5)
+    row(0,true)
+    let prev=-1
+    for(const t of ribs){
+       const j=row(t)
+       if(prev<0)B.ii.push(i,j,j+1,i,j+1,j+2)
+       else B.ii.push(prev,j,prev+1,prev+1,j,j+1,prev+1,j+1,prev+2,prev+2,j+1,j+2)
+       prev=j
+    }
+    const end=row(1,true)
+    B.ii.push(prev,end,prev+1,prev+1,end,prev+2)
  }
  function knot(owner,p,u,vv,hue,light,spin){
     const B=chunk(owner,'frond'),offset=B.p.length/3
@@ -190,11 +235,59 @@ function bed(root){
  function tuft(owner,cell,p,right,up,out,w,hue,level,flip){
     tufted(chunk(owner,'spray'),cell,p,right,up,out,w,hue,level,flip,true)
  }
+ // Small orchard boughs used to be rectangular, even where the painted
+ // leaf pattern reaches the edge of its swatch. Keep the leaf colour,
+ // but shape the rim itself and roll each lobe around a different vein.
+ // A small whorl costs about the same as the old two-by-two patch.
+ function lobes(B,cell,p,side,up,normal,w,hue,light,flip){
+    const start=B.p.length/3
+    const seed=p.x*41.321+p.y*17.844+p.z*61.217
+    const phase=sin(seed),tilt=cos(seed*3.843)
+    const crown=w>.219
+    const l=crown?10:w>.131?8:6
+    const x0=.053*phase,y0=.048*tilt
+    const c=cell%2,r=cell>>1,u=.244*(flip?-1:1)
+    const amp=w*(.237+.056*tilt)
+    const inv=1/max(.0001,w),invH=1/max(.0001,up.length())
+    tone.setHex(hue)
+    function petal(x,y,z,n,bright){
+       const q=Q1.copy(p).addScaledVector(side,x).addScaledVector(up,y).addScaledVector(normal,z*amp)
+       const t=N1.copy(normal).multiplyScalar(n).addScaledVector(side,x*inv*1.319).addScaledVector(up,y*invH*1.387)
+       t.y+=.19
+       t.normalize()
+       const a=bright*light*(.896+.114*y+.068*t.y)
+       B.p.push(q.x,q.y,q.z);B.n.push(t.x,t.y,t.z)
+       B.c.push(255*clamp(tone.r*a),255*clamp(tone.g*a),255*clamp(tone.b*a))
+       B.uv.push((c+.5)*.5+u*clamp(x*1.91,-1,1),1.-(r+.5)*.5+.245*clamp(y*1.912,-1,1))
+    }
+    petal(x0,y0,.772,1,1.093)
+    // Larger sprays have a folded underside instead of an open rim.
+    if(crown)petal(-y0,-x0,-.522,-.683,.712)
+    const first=start+1+Number(crown)
+    for(let j=0;j<l;j++){
+       const theta=(j+.173*sin(seed+j*4.146))*TAU/l+phase*1.927
+       const a=sin(theta),b=cos(theta)
+       const shape=.44+.051*cos(3.*theta+seed)+.041*sin(4.*theta+tilt)+.039*(j%2)
+       const bow=.182*sin(theta*2.+seed)+.136*cos(theta*5.-phase)
+       const x=b*shape,y=a*(shape+.031*tilt)
+       petal(x,y,bow-.077+.192*a*phase,.613+.13*bow,.86+.194*bow+.124*phase*b)
+       const i=first+j,next=first+(j+1)%l
+       B.ii.push(start,i,next)
+       if(crown)B.ii.push(start+1,next,i)
+    }
+ }
  function patch(owner,id,cell,p,right,up,out,bend,hue,level,sx=1,sy=1,reverse=false,conform=0,normalMix=.32,origin=[0,0]){
    const B=chunk(owner,id),base=B.p.length/3
+   if(owner==='arboretum'&&(id==='camphor'||id==='sprigs')){
+      const diameter=right.length()
+      if(diameter>(p.y>31?.365:.514))
+         return tufted(B,cell,p,right,up,out,diameter*.434,hue,level,reverse,true)
+      if(p.y>30.4||diameter>.159)
+         return lobes(B,cell,p,right,up,out,diameter,hue,level,reverse)
+   }
    if((id==='camphor'||id==='sprigs')&&owner.startsWith('garden')&&right.length()>.222)
       return tufted(B,cell,p,right,up,out,bend,hue,level,reverse,true)
-   if((owner==='chosenBeds'||owner==='wildBark'||owner==='wayside'&&right.length()>.066||owner==='canopy'||owner==='evergreen'||owner==='hangingGarden'||owner.startsWith('garden'))&&id==='spray')return tufted(B,cell,p,right,up,out,bend,hue,level,reverse,owner.startsWith('garden')&&p.y<34&&right.length()>.12)
+   if((owner==='chosenBeds'||owner==='wildBark'||owner==='wayside'&&right.length()>.066||owner==='canopy'||owner==='evergreen'||owner==='hangingGarden'||owner.startsWith('garden'))&&id==='spray')return tufted(B,cell,p,right,up,out,bend,hue,level,reverse,owner==='evergreen'&&right.length()>.49||owner.startsWith('garden')&&p.y<34&&right.length()>.12)
    const {p:P,n:N,uv:Q,ii:I,c:C}=B
    const U=right.clone().normalize(),V=up.clone().normalize()
    const norm=out.clone().normalize()
@@ -226,9 +319,35 @@ function bed(root){
      }
    }
  }
+ // Keep the order in which the single-threaded nursery would have
+ // emitted leaves. A transferred mesh remains intact until another
+ // bed contributes to its material. Only those shared batches need
+ // rebasing, followed by one linear copy at the end.
+ function insert(list){
+    for(const o of list){
+       if(!o.userData.foliage){root.add(o);continue}
+       const B=chunk(o.userData.source,o.userData.surface)
+       const n=B.p.length/3,g=o.geometry
+       if(!n)B.original=o
+       B.p.accept(g.attributes.position.array)
+       B.n.accept(g.attributes.normal.array)
+       B.c.accept(g.attributes.color.array)
+       B.uv.accept(g.attributes.uv.array)
+       const a=g.index.array
+       if(n){
+          const shifted=new Uint32Array(a.length)
+          for(let j=0;j<a.length;j++)shifted[j]=n+a[j]
+          B.ii.accept(shifted)
+       }else B.ii.accept(a)
+    }
+ }
  function finish(){
    for(const [key,B] of sets){
      if(!B.p.length)continue
+     if(B.original&&B.p.length===B.original.geometry.attributes.position.array.length){
+        root.add(B.original)
+        continue
+     }
      const geo=new T.BufferGeometry()
      geo.setAttribute('position',B.p.attr());geo.setAttribute('normal',B.n.attr())
      geo.setAttribute('uv',B.uv.attr())
@@ -265,12 +384,18 @@ function bed(root){
    B.ii.push(k,k+1,k+3,k,k+3,k+2,k+2,k+3,k+4)
  }
  function tendril(owner,nodes,width){
-   const B=chunk(owner,'twigs'),sides=width<.031?3:5
+   const B=chunk(owner,'twigs'),canopy=owner==='canopy',sides=width<.031?3:5
+   let lastRight
    for(let j=0;j<nodes.length;j++){
      const p=nodes[j],t=j/(nodes.length-1),r=width*(1-.912*t)
      const k=B.p.length/3
      const dir=nodes[Math.min(nodes.length-1,j+1)].clone().sub(nodes[Math.max(j-1,0)]).normalize()
-     const right=v(1,0,0).cross(dir).normalize(),up=dir.clone().cross(right).normalize()
+     const right=lastRight?lastRight.clone().addScaledVector(dir,-dir.dot(lastRight)):
+        v(1,0,0).cross(dir)
+     if(right.lengthSq()<.000001)right.set(0,0,1).cross(dir)
+     right.normalize()
+     if(canopy)lastRight=right
+     const up=dir.clone().cross(right).normalize()
      for(let i=0;i<sides;i++){
        const a=i*TAU/sides,n=right.clone().multiplyScalar(cos(a)).addScaledVector(up,sin(a))
        const u=p.clone().addScaledVector(n,r)
@@ -530,14 +655,14 @@ function bed(root){
  ]
  // A folded, lobate ivy leaf, connected at the stalk. The two faces are
  // lit separately. A small central spine catches grazing light.
- function ivy(owner,p,a,turn,w,L,hue,lum){
+ function ivy(owner,p,a,turn,w,L,hue,lum,folded=false){
     const B=chunk(owner,'frond'),k=B.p.length/3
     tone.setHex(hue)
     const U=polar(1,a+PI/2,0),N=polar(1,a,0)
     const V=U.clone().multiplyScalar(sin(turn)).addScaledVector(UP,-cos(turn)).addScaledVector(N,.31)
     const side=U.multiplyScalar(cos(turn)).addScaledVector(UP,sin(turn))
     const normal=N.clone().addScaledVector(UP,.32)
-    if(owner==='chosenBeds'||owner==='wayside'&&p.x>35.1&&p.z< -9.4||(owner==='wildBark'||owner==='roots')&&p.y<34.9&&w>.012){
+    if(folded||owner==='chosenBeds'||owner==='wayside'&&p.x>35.1&&p.z< -9.4||(owner==='wildBark'||owner==='roots')&&p.y<34.9&&w>.012){
        // A rooted five-lobed blade. The stalk sits in a cleft between its
        // two basal lobes, each rib flaring away from the petiole.
        const skew=.135*cos(34.*p.y+28.*p.z),angle=5.97*turn+18.47*p.x
@@ -597,14 +722,51 @@ function bed(root){
  // A cupped leaf with a folded midrib and a turned lip, for low sills.
  // The two longitudinal creases carry the picked-out light into the GLB.
  const sprig=[[0,0,.0,.57],[.28,-.73,.041,.903],[.34,0,.093,1.01],[.28,.672,.036,.849],[.674,-1.,0,1.12],[.697,0,.066,1.217],[.658,.922,.03,.984],[.942,-.603,-.069,1.29],[1.07,.065,-.094,1.15],[.91,.714,-.115,1.082]]
- function geranium(owner,p,az,L,depth,turn,hue,shade){
+ function geranium(owner,p,az,L,depth,turn,hue,shade,near=false){
     const B=chunk(owner,'frond'),k=B.p.length/3
     const right=polar(1,az+PI/2,0),forward=onAngle(az)
-    const width=L*(.374+.093*sin(az+turn*4.86))
+    const field=owner==='chosenBeds'
+    const width=L*(field?.249+.076*sin(az+turn*5.41):.374+.093*sin(az+turn*4.86))
     const N=forward.clone().multiplyScalar(-sin(turn)).addScaledVector(UP,cos(turn))
     const dir=forward.multiplyScalar(cos(turn)).addScaledVector(UP,sin(turn))
     tone.setHex(hue)
     const roll=.248*sin(az*4.46+turn)
+    // At the spillway the viewer sees both faces of the leaves. Each
+    // edge rolls away from its rib at a slightly different rate.
+    if(near&&(L>.046||owner==='chosenBeds')){
+       const phase=az*4.163+turn*2.314
+       const add=(t,u)=>{
+          const edge=Math.abs(u),arch=sin(PI*t)
+          const flare=Math.pow(Math.max(.0001,arch),.69)*(.69+.539*t)
+          const wave=sin(28*t+u*1.47+phase)
+          const widthAt=flare*(1+(field?.091:.046)*wave+.079*u*sin(t*7.44+phase))
+          const across=widthAt*u,slip=.124*t*sin(2.78*t+az)
+          const curl=.055*edge*wave+.111*roll*across
+          const lift=(.23-.056*edge+.041*cos(phase)+.063*edge*edge+curl)*arch-(depth+.04)*t*t*t
+          const q=Q1.copy(p).addScaledVector(right,(across+slip)*width*.892)
+             .addScaledVector(dir,L*(t+.061*across*roll)).addScaledVector(N,L*lift)
+          const n=N1.copy(N).addScaledVector(dir,-.63*cos(PI*t)+2.41*depth*t*t)
+             .addScaledVector(right,.36*u-.52*u*edge-roll*.56-.331*u*wave).normalize()
+          const light=shade*(.68+.392*arch+.394*t+.061*wave*edge+.183*(1.-edge)*arch)
+          B.p.push(q.x,q.y,q.z);B.n.push(n.x,n.y,n.z)
+          B.uv.push(across*(field?1.41:1),3+t)
+          B.c.push(clamp(tone.r*light)*255,clamp(tone.g*light)*255,clamp(tone.b*light)*255)
+       }
+       const rows=L>.093?10:L>.031?8:6
+       add(0,0)
+       for(let i=1;i<rows;i++){
+          const b=B.p.length/3
+          for(let x=-2;x<=2;x++)add(i/rows,x*.5)
+          for(let j=b;j<b+4;j++){
+             if(i===1)B.ii.push(k,j,j+1)
+             else B.ii.push(j-5,j,j+1,j-5,j+1,j-4)
+          }
+       }
+       const end=B.p.length/3
+       add(1,0)
+       for(let j=end-5;j<end-1;j++)B.ii.push(j,end,j+1)
+       return
+    }
     for(const [t,side,offset,val] of sprig){
        const slide=.112*sin(2.78*t+az)*t
        const dx=(side+slide)*width
@@ -618,7 +780,7 @@ function bed(root){
     B.ii.push(k,k+1,k+2,k,k+2,k+3)
     for(let j=k+1;j<=k+5;j++)if((j-k)%3)B.ii.push(j,j+3,j+1,j+1,j+3,j+4)
  }
- return {patch,knot,lance,tuft,blade,tendril,frond,bloom,ivy,velvet,finish,geranium}
+ return {insert,patch,knot,lance,tuft,blade,tendril,frond,bloom,ivy,velvet,finish,geranium}
 }
 function surface(mesh,density,R,fn){
  const {position:P,normal:N}=mesh.geometry.attributes,idx=mesh.geometry.index.array
@@ -912,7 +1074,56 @@ export function canopyAtDawn(root){
  foliage(root,S,'sky')
  S.finish()
 }
-export function plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,canopy=null){
+// The stone streets and their climbing roses share a few blossom
+// coordinates. Resolve those anchors here, keeping functions and city
+// geometry on their originating thread. Only small planting lists travel.
+export function plantAhead(runners,flowers,dispatch){
+ const buds=[],alley=new T.Group(),S=bed(alley)
+ arbourVines(S,flowers.laneways,{flower:(q,size,a)=>buds.push([q,size,a])})
+ S.finish()
+ const ready=dispatch({
+    dwellings:{buds,rows:runners.slice()},
+    canopy:{scrub:runners.scrub}
+ })
+ return {alley,ready}
+}
+function wallGarden(root,S,runners,trellis){
+ const springs=garlands(root,S)
+ curtains(S,runners,doorstep,springs)
+ trellis(springs)
+ springs.finish()
+}
+function balconies(root,S,windowBoxes){
+ if(!windowBoxes)return
+ casements(S,windowBoxes)
+ espalier(root,S,windowBoxes.sides)
+}
+function roadside(root,S,scrub){
+ verges(root,S,doorstep)
+ riparian(S)
+ orchard(root,S,doorstep,scrub)
+}
+export function gardenWing(key,job,houses){
+ const group=new T.Group(),S=bed(group)
+ const point=p=>v(p.x,p.y,p.z)
+ if(key==='canopy'){
+    for(const b of job.scrub)b.p=point(b.p)
+    roadside(group,S,job.scrub)
+    S.finish()
+ }else if(key==='dwellings'){
+    for(const q of job.rows)q.line=q.line.map(point)
+    wallGarden(group,S,job.rows,springs=>{
+       for(const [p,size,a] of job.buds)springs.flower(point(p),size,a)
+    })
+    S.finish()
+    group.userData.end=group.children.length
+    const second=bed(group)
+    balconies(group,second,houses)
+    second.finish()
+ }else throw Error('Unknown planting list '+key)
+ return group
+}
+export function* plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,canopy=null,beds=null){
  // Limit the volume below each planting bed to the soil depth. The bottom
  // faces of the narrow open-sided walks can be seen from the mooring.
  const m=root.children.find(m=>m.userData.source==='landscape')
@@ -927,25 +1138,35 @@ export function plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,can
  const S=bed(root)
  if(!canopy)bendTree(root)
  foliage(root,S,canopy?'low':'both')
- const springs=garlands(root,S)
- curtains(S,runners,doorstep,springs)
- arbourVines(S,flowers.laneways,springs)
- springs.finish()
- if(windowBoxes){casements(S,windowBoxes);espalier(root,S,windowBoxes.sides)}
+ yield [70,'展开藤架']
+ let garden
+ if(beds){
+    garden=beds.ready?.then?(yield beds.ready):beds.ready
+    const side=garden.dwellings.children.slice(),end=garden.dwellings.userData.end
+    S.insert(side.slice(0,end))
+    S.insert(beds.alley.children.slice())
+    S.insert(side.slice(end))
+ }else{
+    wallGarden(root,S,runners,springs=>arbourVines(S,flowers.laneways,springs))
+    balconies(root,S,windowBoxes)
+ }
+ yield [72,'栽种花架']
  rewild(S,flowers)
  boxgardens(S,flowers.fronts?.urns||[])
  finialMoss(S)
- verges(root,S,doorstep)
- riparian(S)
- orchard(root,S,doorstep,runners.scrub)
+ if(garden)S.insert(garden.canopy.children.slice())
+ else roadside(root,S,runners.scrub)
+ yield [74,'铺开草甸']
  const heightAt=soilAt(root)
  meadow(S,heightAt)
  drifts(S,heightAt)
  onStone(root,S)
  understory(root,S)
+ yield [75,'点缀树根']
  epiphytes(root,S,surface,doorstep)
  edges(S,heightAt)
  windflowers(S,doorstep)
+ yield [76,'种下野花']
  ruins(root,S,surface)
  bellGrass(root,S)
  cliffGardens(S)
@@ -954,6 +1175,7 @@ export function plant(root,runners=[],windowBoxes=null,flowers=[],cliff=null,can
  starVines(S)
  wayside(root,S);headland(S)
  if(cliff)cliffBlooms(S,cliff)
+ yield [78,'收拢枝叶']
  if(canopy)root.add(...canopy)
  S.finish()
  fitCrown(root)
@@ -987,12 +1209,12 @@ function bendTree(root){
  }
 }
 
-// Affine fit, including the tiny leaf tips. A smooth collar anchored inside
-// the trunk joins the volume to the roots and the surrounding architecture.
+// The authored crown is 54 × 46.28, registered to the trunk and towers.
+// Keep its rest bounds fixed. Fitting to procedural leaf tips would move
+// walkable branches and the camera's collision surface on every trim.
 function fitCrown(root){
  const sprigs=root.children.filter(o=>['crown','canopy','boughs'].includes(o.userData.source))
- const box=new T.Box3()
- for(const o of sprigs)if(o.userData.source!=='boughs')box.union(o.geometry.boundingBox)
+ const box=new T.Box3(v(-32.919117,41.646755,-30.013155),v(26.498556,65.465111,18.681602))
  const c=box.getCenter(v()),s=box.getSize(v())
  const X=54/s.x,Y=(62.5-46.146)/(box.max.y-45.),Z=46.28/s.z
  for(const o of sprigs){
@@ -1276,7 +1498,7 @@ function understory(root,S){
 // Broken banks of clover and foxglove hug the stones. Every foreground
 // flower has a stem; a handful of flat petals are shed onto the nearby way.
 function drifts(S,heightAt){
- const R=rng(843232)
+ const R=rng(843232),herb=rng(409466)
  const point=(x,z,y)=>v(x,heightAt(x,z)+y-32,z)
  function spray(x,z,h,yaw,choice,petals=1){
     if(doorstep(v(x,32.2,z),.17)||kerb(x,z)<-.008)return
@@ -1330,6 +1552,55 @@ function drifts(S,heightAt){
        }
     }
  }
+ // Rushes follow the damp soil beyond the coping. Distinct stands
+ // interrupt the circular outline, with bare gaps on the traffic side.
+ // Keep the two stone lips and the access from the path clear.
+ const reed=rng(832411)
+ for(const [which,turn,length,depth,baseHue] of [
+    [0,22,4.31,.44,0xe9db85],[0,67,3.48,.68,0xffdec4],
+    [0,117,4.24,.53,0xc2aafc],[0,155,1.61,.32,0xffda8c],
+    [0,291,1.91,.45,0xffcb9a],[0,320,1.31,.267,0xfdecff],
+    [1,10,1.87,.432,0xf8d171],[1,47,4.85,.482,0xffeac3],
+    [1,97,2.08,.617,0xcdbbfa],[1,143,2.212,.471,0xd7b1f9],
+    [1,207,4.323,.703,0xffddd2],[1,243,1.72,.311,0xfbecd5]
+ ]){
+    const [x,z,r]=ponds[which]
+    for(let j=0;j<length*11;j++){
+       const step=reed(-1.,1.),pool=1.-step*step
+       const az=turn*D+step*length*.5/(r+1.5)
+       const off=reed(.062,.176)+pool*reed(-.01,depth)
+       const b=polar(r+1.349+off,az,32,x,z)
+       if(kerb(b.x,b.z)<.057||!inGarden(b.x,b.z,-1.018)||doorstep(b,.224))continue
+       b.y=heightAt(b.x,b.z)-.003
+       const span=(.47+.536*pool)*reed(.124,.306)
+       const hue=reed()<.39?0x84a936:reed()>.54?0x49813c:0x6f993e
+       const bow=reed(0,TAU)
+       for(let k=0;k<6;k++){
+          const a=bow+2.396*k,L=span*reed(.548,1.144)
+          const pitch=reed(.598,1.262)
+          S.geranium('garden',b,a,L*.97,reed(.143,.327),pitch,hue,reed(.67,1.29))
+          S.blade('garden',b,a+.77,reed(.004,.011),L*reed(.73,1.38),L*.433,hue)
+       }
+       if(reed()<.748){
+          const stem=span*reed(.987,1.37)
+          const tip=polar(.376*stem,bow,stem).add(b)
+          const mid=b.clone().lerp(tip,.51).add(polar(stem*.064,bow+1.68,0))
+          S.tendril('garden',[b,mid,tip],.00233)
+          const tint=reed()<.74?baseHue:0xfffbea
+          S.bloom(tip,bow,reed(.032,.055),tint)
+          if(j%3===1){
+             // A loose panicle with its own stalk for every floret.
+             for(const hand of [-1,1,2]){
+                const dir=bow+hand*2.277
+                const side=tip.clone().add(polar(stem*.116,dir,-stem*reed(.037,.216)))
+                const joint=mid.clone().lerp(tip,reed(.238,.42))
+                S.tendril('garden',[joint,side],.00163)
+                S.bloom(side,dir,reed(.015,.032),hand===2?0xfffce7:tint)
+             }
+          }
+       }
+    }
+ }
  // New growth on the outside bend of the older walks. Moss settles into
  // gaps and turns around slabs, leaving a clean strip down the middle.
  for(const route of roads)for(let i=1;i<route.length;i++){
@@ -1342,15 +1613,29 @@ function drifts(S,heightAt){
        if(distance<-.19||distance>.166||doorstep(v(X,32.093,Z),.34)||!inGarden(X,Z,-.3))continue
        let s=.62*sin(X*1.16+Z*1.59)+.32*sin(X*3.09-Z*3.86)+.26*cos(X*2.33+Z)
        if(s<-.1||s<R(-.12,.55))continue
-       const base=point(X,Z,32.003)
-       base.y=max(base.y,32.015)
-       const l=R(.097,.424)
-       const dr=polar(l*.86,angle+PI/2,.014)
-       const span=polar(l*.69,angle,.052)
-       S.patch('garden','spray',R(0,16)|0,base,dr,span,UP,l*.36,0xdeeb89,1.,2,2)
+       // Find exposed soil on the irregular verge. A broad canopy spray
+       // rooted below a paving flag used to protrude as a cut green plate.
+       // Grow small, curled leaves in threes, at the actual ground level.
+       const base=point(X,Z,31.997)
+       const l=R(.097,.424),seed=R(0,TAU)
+       const hue=s>.63?0x799c33:s>.23?0x609337:0x47854e
+       for(let j=0;j<4;j++){
+          const a=seed+j*2.39996
+          const q=polar(l*herb(.071,.713),a,0,X,Z)
+          const room=kerb(q.x,q.z)
+          if(room<.044||!inGarden(q.x,q.z,0))continue
+          q.y=heightAt(q.x,q.z)-.003
+          const h=min(room*.731,l*herb(.161,.288)+.011)
+          for(let k=0;k<3;k++){
+             const az=a+k*2.11+herb(-.22,.22)
+             S.geranium('garden',q,az,h*herb(.703,1.171),herb(.084,.229),herb(.573,1.235),hue,herb(.975,1.32))
+             S.blade('garden',q,az-.436,h*.092,h*.886,h*.64,hue)
+          }
+       }
        for(let j=0;j<4;j++){
           const r=R(0,TAU),u=R(.046,.157),q=polar(.055,r,-.014).add(base)
-          S.blade('garden',q,r,.011,u,.65*u,0x98ae42)
+          q.y=heightAt(q.x,q.z)-.004
+          S.blade('garden',q,r,.008,u,.53*u,0x98ae42)
        }
        if(s>.36&&R()<.36)spray(X,Z,R(.082,.18),angle,R()<.436?1:0,.76)
     }

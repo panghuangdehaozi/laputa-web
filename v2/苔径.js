@@ -1,15 +1,33 @@
 import * as T from 'three'
 import {v,polar,PI,TAU,rng,sin,cos,min,max} from './造型.js'
-import {corbeilles} from './花境.js'
+import {corbeilles,soilAt} from './草坡.js'
 const Y=v(0,1,0)
 // Broad patches of moss cling to the upper surface. The places where the
 // incised bark turns upward gather small plants rather than lone flat tufts.
 export function epiphytes(root,S,sample,doorstep){
  const R=rng(62683),F=rng(246713),tuft=rng(902854),owner='wildBark'
+ const floor=soilAt(root),bud=rng(405816)
  for(const mesh of root.children){
     if(mesh.userData.surface!=='bark')continue
     const upper=mesh.userData.source==='boughs'
     const part=upper?'boughs':owner
+    // Small tufts rooted to the shaded side of an emerging branch.
+    // Use a separate random stream so the canopy keeps the same buds.
+    if(!upper&&mesh.userData.source==='roots')sample(mesh,4.2,bud,(p,n)=>{
+       if(p.y<32.012||p.y>32.68||n.y<.103||Math.hypot(p.x,p.z)<13.64||doorstep(p,.41))return
+       const h=p.y-floor(p.x,p.z)
+       if(h<.006||h>.531)return
+       const damp=.54*sin(4.12*p.x-1.01*p.z)+.29*sin(5.9*p.z+1.82*p.x)+.32*cos(.67*p.x+p.z)
+       if(damp<.163)return
+       const U=Y.clone().cross(n).normalize(),V=n.clone().cross(U).normalize()
+       const size=bud(.039,.088)*(.82+.34*damp)
+       const hue=bud()<.27?0xa3b84c:bud()<.63?0x769134:0x48834d
+       S.velvet(part,p,n,U,V,size,bud,hue)
+       if(damp>.56){
+          const az=bud(0,TAU)
+          for(let i=0;i<3;i++)S.frond(part,p,n,bud(.044,.113),az+2.38*i,bud(.742,1.3),hue)
+       }
+    })
     sample(mesh,upper?.881:4.129,R,(p,n)=>{
        if(p.y<(upper?43.:32.03)||p.y>(upper?48.8:45.7)||n.y<-.416||doorstep(p,.47))return
        const x=p.x,y=p.y,z=p.z
@@ -83,7 +101,8 @@ export function epiphytes(root,S,sample,doorstep){
  for(let i=0;i<P.count;i++){
     const x=P.getX(i),y=P.getY(i),z=P.getZ(i)
     if(y<=31.9||y>=38.3)continue
-    if(x<-21.69&&z>-3.84&&z<1.7||x>8.8&&x<11.35&&z>6.75&&z<10.91)anchors.push(i)
+    if(x<-21.69&&z>-3.84&&z<1.7||x>8.8&&x<11.35&&z>6.75&&z<10.91||
+       x>11.35&&x<15.83&&z>5.63&&z<11.61&&y<33.28)anchors.push(i)
  }
  function rootAt(p,n){
     let best=8,id=-1
@@ -105,7 +124,13 @@ export function epiphytes(root,S,sample,doorstep){
     [10.49,34.92,9.737,.318,1.244,4,1],[10.37,35.432,9.24,.368,1.417,6,0],
     [10.552,33.41,10.258,.181,1.173,6,2],[10.42,35.43,8.47,.256,1.443,5,1],
     [10.135,35.151,7.56,.268,1.091,7,2],[9.784,34.216,7.579,.299,.611,5,1],
-    [9.603,32.796,7.786,.327,.872,6,0],[10.117,34.653,9.491,.107,2.27,3,0]]){
+    [9.603,32.796,7.786,.327,.872,6,0],[10.117,34.653,9.491,.107,2.27,3,0],
+    [12.941,32.449,7.473,.134,1.522,4,2],[12.931,32.267,7.738,.089,1.372,4,0],
+    [12.965,32.528,8.018,.117,1.787,5,1],[13.219,32.234,8.331,.086,1.433,5,0],
+    [13.383,32.241,9.256,.128,1.313,6,1],[13.507,32.179,9.533,.08,1.617,3,2],
+    [12.274,32.491,7.743,.134,-1.352,4,2],[12.326,32.312,8.09,.113,-1.727,4,1],
+    [14.328,32.505,6.608,.129,.883,6,2],[14.86,32.391,6.936,.101,.672,3,1],
+    [13.587,32.46,6.51,.116,.117,4,0],[13.171,32.466,6.933,.157,1.265,4,1]]){
     const N=polar(1,az,0),base=rootAt(v(x,y,z),N),ram=base.clone().addScaledVector(N,-.038)
     for(let j=0;j<n;j++){
        const a=az+2.414*j,sp=W(.31,1.07),hue=[0x78ab35,0xb8ce38,0x739f27,0x86c34e,0x419358,0x61ad44][W(0,6)|0]
@@ -179,6 +204,19 @@ export function saxifrage(S,p,n,tag,u){
 
 export function edges(S,floor){
  const owner='chosenBeds',R=rng(39802)
+ // Whole rosettes, not foliage cards. The low outer leaves flatten
+ // over the rim, younger ones turn up around the central bud.
+ const rosette=(p,az,height,hue,lum,detail,lean)=>{
+    const m=detail?5:3
+    for(let i=0;i<m;i++){
+       const u=(i+.28)/m,a=az+i*2.39996+.32*sin(7.*az+1.43*i)
+       const wave=sin(73.41*p.z-167*p.x+22.34*p.y+3.19*a)
+       const reach=height*(1.08-.291*u+.133*wave)
+       const turn=.55+.886*u+.137*wave-.24*lean*cos(a-az)
+       S.geranium(owner,p,a,reach,.143+.119*wave,turn,hue,
+          lum*(.634+.281*u+.126*wave),detail)
+    }
+ }
  for(const [x,z,r] of corbeilles){
     const y=floor(x,z)+.096
     const at=(q,R,h)=>polar(R,q,y+h,x,z)
@@ -187,18 +225,18 @@ export function edges(S,floor){
     // heads, from the surface of the compost rather than from the stone.
     const sprout=rng((9.31*x*x+1751*z)|0)
     const shades=[0x4e853e,0x76a43d,0x6c993d,0x599746,0x337644]
-    const near=Math.hypot(x-9.68,z-18.43)<2.5
+    const near=Math.hypot(x-9.68,z-18.43)<2.5||x===18.613
     for(let j=0;j<(near?196:55);j++){
        const b=j*2.4+az,R=(r-.021)*Math.sqrt(sprout())
-       const foot=at(b,R,-.019)
-       const h=sprout(.011,.041),base=foot.clone().add(polar(.25*h,b,h*.42))
+       const foot=at(b,R,-.0446)
+       const h=sprout(.018,.051)
        const u=b+sprout(-2.,2.)
        const N=polar(.746,u,.466).normalize(),hue=shades[sprout(0,5)|0]
-       S.patch(owner,'spray',sprout(0,16)|0,base,polar(h*1.54,u+PI*.5,.004),
-             polar(h*.248,u,h*1.15),N,h*.416,hue,sprout(.784,1.114),2,2,sprout()>.5)
+       const seed=sprout(0,TAU),shade=sprout(.743,1.012),turn=sprout()
+       rosette(foot,u+.32*sin(seed),h,hue,shade,near,turn)
        if(j%3===0||!near)continue
        const light=sprout(.713,1.31)
-       S.frond(owner,foot,N,h*1.47,u,light,hue)
+       S.frond(owner,foot,N,h*1.551,u,light,hue)
        for(let k=1;k<=3;k++){
           const ext=sprout(-1.069,.907)
           S.blade(owner,foot,u+ext,sprout(.00038,.0012),h*sprout(.924,1.43),h*sprout(.42,.841),hue)
@@ -211,7 +249,7 @@ export function edges(S,floor){
        const crest=L(.041,.082)
        for(let m=0;m<7;m++){
           const b=a+L(-.137,.157),side=L(-.121,.107),h=L(.431,.764)*crest
-          const q=at(b,r-L(.021,.044),-.016)
+          const q=at(b,r-L(.021,.044),-.0446)
           const t=at(b+side,r+L(.014,.047),h)
           const fill=L()<.34?0x96c347:0x659640
           const back=at(b+side*.4,r-.008,h*.966)
@@ -225,17 +263,16 @@ export function edges(S,floor){
        const b=az+2.39996*k
        const skew=cos(2*b-.118)+.413*sin(5.81*b)
        const hue=[0x96b944,0x6c9442,0x63944b,0x9bc451][R(0,4)|0]
-       const mat=R(.021,.084)
+       const mat=R(.87,1.137)
        for(let j=0;j<6;j++){
           const a=b+R(-.109,.119)
-          const q=at(a,R(r-.077,r-.016),R(-.013,.038))
-          const size=R(.018,.058)
-          S.patch(owner,'spray',R(0,16)|0,q,polar(.081,a+PI/2,.002),polar(.019,a,size),polar(.927,a,.42),mat*.55,hue,R(.834,1.358),2,2,R()<.5)
-          const side=b+R(-.851,.726)
-          S.frond(owner,at(a,R(r-.067,r-.018),-.016),Y,size*.87,side,1.177,hue)
+          const q=at(a,R(r-.077,r-.021),-.0446)
+          const size=R(.029,.055),side=a+R(-1.237,1.096)
+          rosette(q,side,size,hue,R(.871,1.163)*mat,near,.693)
+          S.frond(owner,at(a,R(r-.067,r-.021),-.0446),Y,size*1.321,side,1.177,hue)
        }
        if(skew<-.18)continue
-       const h=R(.045,.168),path=[at(b,r-.044,-.013),at(b,r-.012,.022),at(b,r+.015,.01)]
+       const h=R(.045,.168),path=[at(b,r-.044,-.0446),at(b,r-.012,.022),at(b,r+.015,.01)]
        const n=Math.ceil(h/.009)
        for(let j=0;j<n;j++){
           const t=j/n,q=b+.1*sin(7*t+az),p=at(q,r+.019+.0165*min(1,max(0,(t*h-.052)*40))+.006*sin(3.14*t),.007-t*h)

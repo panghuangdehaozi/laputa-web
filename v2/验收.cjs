@@ -120,15 +120,15 @@ async function album(browser,issues){
  await p.close()
  console.log('Album: all originals decode, links match camera and light')
 }
-// A normal double-click must show the same start screen and two controls
-// as Pages. Opening the optional album tools is a separate, explicit route.
+// Ordinary desktop and touch entry open on the meadow, just like Pages.
+// Orbit and album navigation are explicit choices after entry.
 async function entry(browser,issues,mobile){
  const viewport=mobile?{width:390,height:844}:{width:1920,height:1080}
  const p=await browser.newPage({viewport,deviceScaleFactor:1,isMobile:mobile,hasTouch:mobile})
  p.setDefaultTimeout(90000)
  pageGuard(p,issues)
  await p.context().setOffline(true)
- const mode=x=>p.waitForFunction(want=>document.body.dataset.camera===want,x)
+ const mode=x=>p.waitForFunction(want=>document.body.dataset.camera===want,x,{timeout:30000})
  const key=k=>p.keyboard.press(k)
  const snap=async name=>{
     if(!proof)return
@@ -143,49 +143,64 @@ async function entry(browser,issues,mobile){
  assert(await p.evaluate(()=>document.getElementById('art').naturalWidth>600))
  await snap('ready')
  await p.locator('#go').click()
- await mode('orbit')
+ await mode('walk')
  await p.waitForFunction(()=>!document.body.classList.contains('boot')&&!document.getElementById('hud').hidden)
- await p.waitForTimeout(640)
- const controls=async()=>{
-    assert.deepEqual(await p.locator('button:visible').evaluateAll(xs=>xs.map(x=>x.id)),['guide','audio'])
+ await p.waitForFunction(()=>document.getElementById('minimap').getContext('2d').getImageData(0,0,110,110).data.some(x=>x))
+ const controls=async(game=true)=>{
+    const ids=['guide','audio','quality','weather','photo']
+    if(game)ids.push('map','helm','minimap')
+    for(const id of ids){
+       const box=await p.locator('#'+id).boundingBox()
+       assert(box&&box.x>=0&&box.y>=0&&box.x+box.width<=viewport.width+1&&box.y+box.height<=viewport.height+1,id+' outside viewport')
+    }
     const a=await p.locator('#guide').boundingBox(),b=await p.locator('#audio').boundingBox()
-    assert(a.x===18&&a.y===18&&a.height===36)
-    assert(b.x===a.x+a.width+8&&b.y===18&&b.height===36&&b.width===36)
+    assert(a.x+a.width<=b.x&&Math.abs(a.y-b.y)<1,'Guide and sound overlap')
+    assert.equal(await p.locator('#guide .touch').isVisible(),mobile)
+    assert.equal(await p.locator('#guide').getAttribute('aria-expanded'),'false')
+    if(game)assert.equal((await p.locator('#minimap').boundingBox()).width,mobile?110:164)
  }
  const dimensions=()=>p.locator('#model').evaluate(c=>[c.width,c.height])
  const size=await dimensions()
  assert(size[0]>=viewport.width&&size[1]>=viewport.height)
  await controls()
- await snap('orbit')
+ await p.waitForTimeout(475)
+ await snap('walk')
  if(!mobile){
-    await key('g');await mode('pilot')
-    await controls()
-    await p.waitForTimeout(260);await snap('pilot')
+    await key('p');await mode('orbit')
+    await controls(false);await p.waitForTimeout(420);await snap('orbit')
+    await key('g');await mode('pilot');await controls()
+    await p.waitForTimeout(457);await snap('pilot')
     await key('p');await mode('walk')
-    await p.keyboard.down('w');await p.keyboard.down('Shift')
-    await p.waitForTimeout(520)
-    await p.keyboard.down('Space');await p.waitForTimeout(353)
-    await snap('leap')
-    await p.keyboard.up('Space');await p.waitForTimeout(520)
-    await p.keyboard.up('w');await p.keyboard.up('Shift')
-    assert.deepEqual(await dimensions(),size)
+    await p.waitForTimeout(407);await snap('leap')
+    await p.waitForFunction(()=>!document.getElementById('helm').hidden)
     await controls()
     await key('h');await p.locator('#help .walkingGuide').waitFor()
     await snap('guide')
-    await key('h');await key('c');await key('p');await mode('pilot')
-    await key('g');await mode('free')
+    await key('h');await key('c')
+    await p.waitForFunction(()=>document.getElementById('playerName').textContent==='巴鲁')
+    await key('p');await mode('pilot')
+    await key('g');await mode('walk')
+    await key('r');await mode('walk')
+    await p.locator('#return').click();await mode('orbit')
+    await p.keyboard.down('w');await mode('free');await p.keyboard.up('w')
     await key('r');await mode('orbit')
  }else{
     await p.locator('#guide').tap()
     await p.locator('#help .touch').waitFor()
     await snap('guide')
     await p.locator('#close').tap()
+    await p.locator('#helm').tap();await mode('pilot')
+    await p.waitForTimeout(380);await snap('pilot')
+    await p.locator('#helm').tap();await mode('walk')
+    await p.locator('#return').tap();await mode('orbit')
+    await p.waitForTimeout(430);await snap('orbit')
  }
- await controls()
- assert.deepEqual(await dimensions(),size)
+ await controls(false)
+ // Only a deliberate adaptive-resolution setting can resize this buffer.
+ if(await p.locator('#drs').getAttribute('aria-checked')!=='true')assert.deepEqual(await dimensions(),size)
  assert.deepEqual(await p.locator('#model').evaluate(c=>{const gl=c.getContext('webgl2');return [gl.getError(),gl.isContextLost()]}),[0,false])
  await p.close()
- console.log('Offline start, original HUD and controls OK',size)
+ console.log('Offline start, meadow, flight, orbit and HUD OK',size)
 }
 
 async function screen(browser,issues,dim,mobile){
@@ -205,7 +220,7 @@ async function screen(browser,issues,dim,mobile){
  await p.waitForFunction(()=>!document.body.classList.contains('boot'))
  assert.equal(await p.locator('#warn').isVisible(),false)
  assert.equal(await label(),views[9].title)
- assert.equal(await p.locator('.plates img').count(),62)
+ assert.equal(await p.locator('.plates img').count(),64)
  assert(await p.evaluate(async()=>{
     const imgs=[...document.querySelectorAll('.plates img')]
     await Promise.all(imgs.map(i=>i.decode()))
@@ -247,9 +262,20 @@ async function screen(browser,issues,dim,mobile){
  await tap('book')
  if(!mobile)await pageSample(3)
  const tabs=p.locator('#categories button')
- assert.equal(await tabs.count(),9)
+ assert.equal(await tabs.count(),10)
  for(const title of await tabs.allTextContents())assert(title.length>=2&&!title.includes('undefined'))
  await tabs.last().click()
+ await p.locator('[data-evening="16"]').click()
+ assert.equal(await p.textContent('#viewIndex'),'64 / 64')
+ assert.equal(await p.textContent('#section'),'黄昏 · 晚照')
+ await tap('book')
+ assert.equal(await p.locator('#contents [aria-current=true]').getAttribute('data-serial'),'64')
+ await tabs.first().click()
+ await p.locator('[data-index="9"]').click()
+ assert.equal(await p.textContent('#viewIndex'),'01 / 64')
+ assert.equal(await p.getAttribute('#sun','aria-pressed'),'true')
+ await tap('book')
+ await tabs.nth(8).click()
  assert(await p.locator('[data-index="61"]').isVisible())
  await tabs.nth(2).click()
  await p.locator('[data-index="22"]').click()
@@ -362,6 +388,21 @@ function passengerCheck(){
  assert(walk>p.length*.12&&wait>p.length*.108&&feeting>1240)
  assert.notDeepEqual(ink,dots)
  port.tide(0)
+ assert.deepEqual(first,p)
+ assert.deepEqual(dots,ink)
+ // An off-centre view should upload only the groups on its side.
+ // Rotate the camera at a frozen time and restore the entire batch.
+ const geometry=mesh.geometry,all=geometry.index.array.slice()
+ const left={intersectsSphere:s=>s.center.x<-5.71}
+ port.tide(.31,null,null,left)
+ let n=geometry.drawRange.count
+ assert(n>0&&n<all.length)
+ for(let i=0;i<n;i+=19)assert(p[3*geometry.index.array[i]]<-5.42)
+ port.tide(.31,null,null,{intersectsSphere:()=>false})
+ assert.equal(geometry.drawRange.count,0)
+ port.tide(0)
+ assert.equal(geometry.drawRange.count,all.length)
+ assert.deepEqual(all,geometry.index.array)
  assert.deepEqual(first,p)
  assert.deepEqual(dots,ink)
  const {streams,passage,travelled}=nodeFile('登岸.js')

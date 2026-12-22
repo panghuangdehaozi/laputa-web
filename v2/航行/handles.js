@@ -18,6 +18,11 @@ export function boardingRail(boy,stroke=0){
   const radius=boy?.01286:.01167
   return {center,axis,radius,travel}
 }
+// A fixed pilot's grab above the seat truss, and the passenger's
+// curved rail. The latter is also the moving edge of the safety gate.
+export const pilotGrab={outside:-.624,inside:-.301,y:.517,z:-.486}
+export const guardTop=[[.428,.617,-.884],[.414,.665,-.927],
+   [.397,.709,-1.075],[.388,.743,-1.296],[.39,.732,-1.357]]
 export function elbowBias(boy,side,bank=0){
   const k=side*bank
   const amount=boy?.537-.319*k:.352-.638*k

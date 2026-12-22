@@ -23,6 +23,52 @@ function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0){
  }
 }
 
+// Paired oak leaves in a recessed stone reveal, with a small fanlight.
+// The upper gallery is an exterior detail, not an extra reserved room.
+export function galleryDoor(W,x,z,r,a,y,width,height,slot){
+ const {tint,box,beam,oval}=W
+ const p=(u,h,d)=>polar(r+d,a,y+h,x,z).add(polar(u,a+PI*.5,0))
+ const frame=(ink,u,h,d,b,H,T)=>{tint(ink);box(p(u,h,d),b,H,T,a)}
+ const half=width*.5,lift=Math.min(.64*width,height*.36),spring=height-lift
+ const reveal=-.105
+ const oak=slot===9||slot===19?'sash':'moor'
+ frame('recess',0,spring*.5,-.163,width+.043,spring+.027,.04)
+ frame('chalk',0,.012,-.006,width+.121,.045,.391)
+ frame('stone',0,.042,-.014,width+.092,.021,.298)
+ for(const s of [-1,1]){
+   frame('chalk',s*(half+.03),spring*.5,.007,.068,spring,.089)
+   frame('ivory',s*(half+.032),.118,.023,.096,.124,.119)
+   frame('inlay',s*(half+.036),spring-.017,.024,.093,.049,.137)
+   frame(oak,s*half*.474,spring*.506,reveal,half*.927,spring-.016,.04)
+   for(let j=0;j<2;j++){
+      const h=(spring-.113)*.249,centre=.081+h+j*(2*h+.02)
+      frame('gloom',s*half*.467,centre,reveal+.022,half*.684,h*1.69,.014)
+      frame(j?(slot%2?'oldpane':'skypane'):oak,s*half*.467,centre,reveal+.031,half*.571,h*1.48,.012)
+      if(j)frame('oldGold',s*half*.467,centre,reveal+.04,.007,h*1.53,.008)
+   }
+   frame('oldGold',s*.038,.294,reveal+.035,.026,.081,.014)
+   oval(p(s*.038,.291,reveal+.056),.014,.014,.023,a,1)
+   for(const h of [.156,spring-.097])frame('bronze',s*half*.762,h,reveal+.04,half*.368,.028,.018)
+ }
+ frame(oak,0,spring,reveal+.024,width-.018,.029,.062)
+ const outline=[p(0,spring,-.128)]
+ const indices=[]
+ for(let i=0;i<=16;i++){
+   const t=i*PI/16
+   outline.push(p(half*cos(t),spring+lift*sin(t),-.128))
+   if(i)indices.push(0,i,i+1)
+ }
+ tint(slot===5?'oldpane':'skypane')
+ W.put(W.raw(outline.flatMap(q=>q.toArray()),indices))
+ tint('bronze')
+ for(let i=1;i<6;i++){
+    const t=i*PI/6
+    beam(p(0,spring,-.099),p(half*cos(t),spring+lift*sin(t),-.099),.006,.008,6)
+ }
+ arch(W,p,spring,half,lift,.065,.014,.09,11,(i,key)=>key?'inlay':i%3?'chalk':'ivory',.022)
+ W.tint()
+}
+
 // Only the exposed wall thickness and the step. The rear of each entrance
 // is kept open, including the keyed depth for a future floor.
 export function whiteDoor(W,center,a,r,H,slot){
@@ -100,6 +146,96 @@ export function whiteDoor(W,center,a,r,H,slot){
 
 // The recessed stone reveal has a bevel at both ends. Draw the ribs
 // and fittings entirely within the wall return. Leave the dock axes free.
+// Open screens live inside the last course of the existing masonry.
+// The volume beyond the balustrade remains clear, including the full
+// 14.2 m by 22 m entry for a later module.
+function berthScreen(W,k,p,at,rail,boss,curve,width){
+ const {tint,lathe,oval}=W
+ const centre=k===0
+ const w=centre?1.172:k<0?1.087:1.019
+ const h=centre?4.862:k<0?4.383:4.729
+ const rise=centre?1.514:k<0?1.173:1.32
+ const back=-1.958
+ const stone=centre?'flint':'vault'
+ const alloy=centre?'oldGold':k<0?'pipe':'moorRail'
+ // Offset a second spring line to cast a stepped silhouette in the mist.
+ arch(W,p,h,w,rise,.241,back,.191,19,(i,keystone)=>keystone?alloy:i%4===0?'slab':stone,.036)
+ arch(W,p,h,w-.029,rise-.04,.074,back+.101,.088,21,'harbour')
+ const archPoint=(u,d,z)=>[(w+d)*cos(u),h+(rise+d)*sin(u),z]
+ const bow=(ink,d,z,r)=>{
+    curve(ink,Array.from({length:22},(_,i)=>archPoint(PI*i/21,d,z)),r,7,32)
+ }
+ bow(alloy,.023,back+.149,.021)
+ bow('harbour',.279,back+.017,.044)
+ for(let s of [-1,1]){
+    // The two suspended leaves rest behind the stone piers. Handles,
+    // roller stops and exposed latch plates catch a rim of light.
+    const x=(w+.182)*s
+    at('harbour',x,(h+1.26)/2,back,.441,h-1.26,.181)
+    for(let j=0;j<5;j++){
+       const step=(h-1.29)/5,y=1.274+step*(j+.5)
+       at(j%2===0?'ropeIron':'harbour',x,y,back+.089,.306,step-.073,.047)
+       at(alloy,x,y+step*.5,back+.108,.416,.026,.044)
+       for(let u of [-1,1])boss('moorRail',x+.151*u,y+step*.5,back+.122,.023,.023,6)
+    }
+    for(const dx of [0,.344]){
+       const u=(w+dx)*s
+       tint(dx?'harbour':alloy)
+       lathe(p(u,1.25,back+.132),[[.068,0],[.083,.083],[.062,.36],[.044,.41],
+          [.037,h-1.534],[.081,h-1.521],[.072,h-1.298],[.091,h-1.21]],10)
+    }
+    const y=centre?1.945:k<0?2.777:2.442
+    const u=s*(w+.039)
+    boss('harbour',u,y,back+.088,.143,.162)
+    boss(alloy,u,y,back+.249,.111,.033)
+    boss('cargoGlass',u,y,back+.277,.096,.038)
+    tint('honeyGlass')
+    oval(p(u,y,back+.309),.068,.077,.043,0,2)
+    tint('harbour')
+    lathe(p(x,h,back),[[0,-.097],[.241,-.097],[.184,-.012],[.184,.014],[.235,.097],[0,.097]],8)
+    for(const e of [h+.081,h-.131])at('moorRail',x,e,back+.118,.486,.057,.066)
+ }
+ const top=centre?7.673:7.489
+ const length=top-h-rise
+ // A daylight transom above the arch belongs to each gate. The large
+ // entrance has a fan, the chain drive a sash, the pipe side a grille.
+ if(centre){
+    const tip=[0,h+.879,back+.027]
+    for(let j=1;j<12;j++){
+       const t=j*PI/12
+       const A=archPoint(t,.277,back+.063)
+       const B=[(width-.093)*cos(t),5.85+1.724*sin(t),back+.169]
+       rail('harbour',A,B,j%3?.026:.048,j%3?.046:.085,7)
+       if(j%2===0)boss('oldGold',A[0],A[1],A[2]-.02,.069,.133,9)
+       if(j>3&&j<9)rail('moorRail',tip,archPoint(t,-.045,back),.03,.016,6)
+    }
+    boss('oldGold',0,tip[1],back-.041,.138,.171,16)
+    boss('honeyGlass',0,tip[1],back+.129,.094,.032,12)
+    const a=h+rise+.228
+    for(let s of [-1,1])curve('pipe',[[s*(w+.212),h+.04,back],[s*.822,a-.317,back],[s*.517,a-.053,back],[0,a+.055,back]],.038)
+ }else{
+    const z=back+.037
+    const l=k<0?9:6
+    for(let j=0;j<=l;j++){
+       const t=.038+(PI-.076)*j/l
+       const A=archPoint(t,.284,z)
+       const end=[A[0]*.919,5.848+1.441*sin(t),z]
+       rail(k<0?'pipe':'harbour',A,end,j%2?.052:.025)
+       if(k>0&&j!==l)rail('moorRail',end,archPoint(t+(PI-.076)/l,.284,z),.024)
+       if(j%2===0)boss('oldGold',A[0],A[1]+.037,z-.046,.046,.105,8)
+    }
+    if(k<0){
+       for(let d of [.36,.544])bow('oldGold',d,back+.102,.021)
+    }else{
+       for(let s of [-1,1]){
+          const x=s*(w-.102)
+          rail('ropeIron',[x,h+.064,z],[x,5.811,z],.035)
+          rail('moorRail',[x,5.762,z],[s*.405,h+rise+length*.185,z],.021)
+       }
+    }
+ }
+}
+
 function deepReveal(W,k,p,at){
  const {tint,lathe,beam,box,cyl,oval,sweep}=W
  const rail=(ink,s,e,w,t=w,n=7)=>{tint(ink);beam(p(...s),p(...e),w,t,n)}
@@ -117,6 +253,7 @@ function deepReveal(W,k,p,at){
  const height=outer?5.188:5.865
  const rise=center?1.82:outer?1.57:1.63
  const width=center?1.424:outer?1.17:1.286
+ if(!outer)berthScreen(W,k,p,at,rail,boss,curve,width)
  arch(W,p,height,width,rise,outer?1.432:.812,-1.687,.392,21,(i,key)=>key?'oldGold':(i+k)%4?'flint':'slab',.038)
  arch(W,p,height,width+.082,rise+.082,.172,-1.382,.318,23,'vault')
  arch(W,p,height,width-.045,rise-.045,.123,-1.559,.275,19,'harbour')

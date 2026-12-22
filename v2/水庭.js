@@ -3,13 +3,82 @@ import * as T from 'three'
 import {v,polar,TAU,D,sin,cos,PI,rng,min,max} from './造型.js'
 import {pillars,ponds} from './庭院.js'
 
+// Three courses, each with its own joints. The cylindrical shaft still
+// bears on the same square footprint. A broken lip reveals the course below.
+function plinth(W,x,z,index,cap){
+ const {tint,put,box,lathe,beam,oval}=W
+ const R=rng(692807+index*9871)
+ const O=v(x,32,z)
+ tint('vault');box(v(x,32.108,z),2.003,.337,2.003)
+ const point=(a,u,h,r)=>polar(r,a,32+h,x+cos(a)*u,z-sin(a)*u)
+ function block(a,lo,hi,base,top,xOut,span,die,ink){
+    const cham=R(.0034,.0082),b=R(.0029,.0071),lift=top-base
+    const left=R(.715,1.532),right=R(.514,1.41)
+    const corner=(h,d,offset,cut=1)=>[
+       point(a,lo+offset,h,d-span),
+       point(a,lo+offset,h,d-b*cut),
+       point(a,lo+offset+b*cut*left,h,d),
+       point(a,hi-offset-b*cut*right,h,d),
+       point(a,hi-offset,h,d-b*cut),
+       point(a,hi-offset,h,d-span)
+    ]
+    const rows=[
+       corner(base,xOut-cham,.0026),
+       corner(base+min(cham,lift*.24),xOut,.0001),
+       corner(top-min(cham*1.1,lift*.226),xOut,.00026),
+       corner(top,xOut-cham,.0032,die?3.42:1.36)]
+    tint(ink)
+    put(W.skin(rows,false,false))
+    // Separate normals keep the top stone hard without flattening its rolled edge.
+    for(const [idx,upper] of [[3,true],[0,false]]){
+       put(W.raw(rows[idx].flatMap(k=>k.toArray()),upper?[0,1,2,0,2,3,0,3,4,0,4,5]:[0,2,1,0,3,2,0,4,3,0,5,4]))
+    }
+ }
+ for(const [layer,h,y,out] of [[0,.024,.087,1.051],[1,.087,.243,1.029],[2,.243,.269,1.038],[3,.27,.33,1.051]]){
+    for(let j=0;j<4;j++){
+       let q=-out
+       const a=j*PI/2
+       const n=layer===1?7:layer===2?4:5
+       for(let k=0;k<n;k++){
+          const t=k===n-1?out:out*(-1+2*(k+1)/n)+R(-.073,.052)
+          const die=R()<(cap?.134:.348)
+          const m=R(-.0026,.0021)-(die?.0042:0)
+          const b=layer===3?.328+R(-.002,.002)-.007*die:y-.0017
+          // Return alternate courses just short of the adjacent face at the corners.
+          const d=j%2===layer%2
+          const span=layer===3?.234:.074
+          const lo=q+.0007+(k===0&&d?span:0),hi=t-.00074-(k===n-1&&d?span:0)
+          block(a,lo,hi,h,b,out+m,span,die,
+             layer===2?'sash':layer===0?'saltGrey':R()<.124?'path':'alabaster')
+          q=t
+       }
+    }
+ }
+ // Concentric scooped moulding. Fine insets sit low in the flutes.
+ tint('alabaster')
+ lathe(O,[[.879,.348],[.906,.368],[.913,.395],[.887,.407],[.874,.436]],52)
+ tint('sash')
+ lathe(O,[[.884,.404],[.894,.417],[.888,.426],[.868,.428]],52)
+ for(let j=0;j<28;j++){
+    if(R()>(cap?.941:.683))continue
+    const a=TAU*j/28
+    const angle=a+.116
+    const A=polar(.896,angle,32.376,x,z),top=polar(.913,angle,32.402,x,z)
+    tint('moorRail');beam(A,top,.018,.011,6)
+    if(j%2===1)continue
+    tint(j%4===0?'oldGold':'patina')
+    oval(polar(.916,angle,32.391,x,z),.015,.012,.007,angle,0)
+ }
+ tint('chalk')
+}
+
 export function capitals(W){
  const {cyl,box,lathe,put,beam,tint}=W
  const R=rng(722007)
  // A few fluted column remnants frame the long view from the pond.
  for(const [i,[x,z,h]] of pillars.entries()){
-   box(v(x,32.13,z),2.1,.4,2.1)
    const cap=h>4,short=h<.82
+   plinth(W,x,z,i,cap)
    const profile=[[.87,0],[.876,.417],[.883,.448],[.864,.531],[.734,.598],[.671,.641],[.661,.765],[.523,.844],[.498,Math.max(.886,h-.068)]]
    if(cap)profile.push([.497,h],[.547,h+.031],[.553,h+.091],[.617,h+.108],[.74,h+.418],[.748,h+.507],[.731,h+.574],[.854,h+.624],[.919,h+.691],[.918,h+.817],[.862,h+.889],[0,h+.889])
    lathe(v(x,32,z),profile,34)

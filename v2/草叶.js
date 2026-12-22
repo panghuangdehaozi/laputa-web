@@ -1,3 +1,4 @@
+import {PRESETS} from './画质.js'
 import {embankments} from './台地细草.js'
 import * as T from 'three'
 import {TAU,v,polar,sin,cos,hypot,rng} from './造型.js'
@@ -27,8 +28,13 @@ function bunch(){
     }
     index.push(k,k+1,k+2,k+1,k+3,k+2,k+2,k+3,k+4,k+3,k+5,k+4,k+4,k+5,k+6)
  }
- return {p,n,index,C,uv}
+ return {
+    position:new T.Float32BufferAttribute(p,3),normal:new T.Float32BufferAttribute(n,3),
+    color:new T.Float32BufferAttribute(C,3),uv:new T.Float32BufferAttribute(uv,2),
+    index:new T.Uint16BufferAttribute(index,1)
+ }
 }
+let sharedBunch
 // Near a chipped kerb there can be a stone, half a flag or a hole. Use
 // the real upper triangles of that cell to keep the blades in the soil.
 function kerbMask(root){
@@ -127,16 +133,28 @@ export function swardMaterial(TEX,env){
 }
 export function sward(scene,root,TEX,env){
  const paved=kerbMask(root)
- const group=new T.Group(),grass=bunch(),floor=soilAt(root),cache=new Map()
+ const group=new T.Group(),floor=soilAt(root),cache=new Map()
+ const grass=sharedBunch??=bunch()
  const {mat,target,reach}=swardMaterial(TEX,env)
  group.name='草坡 · 碎光中细草'
  scene.add(group)
  const cell=1.63
- let banks=null
+ let banks=null,quality=PRESETS.ultra.grass
+ // Scratch arrays are reused by successive cells. Upload only occupied entries.
+ const capacity=4*PRESETS.ultra.grass.closeM**2
+ const ps=new Float32Array(capacity),stock=new Float32Array(capacity)
+ function inFlowers(x,z){
+    for(let i=0;i<corbeilles.length;i++){
+       const bed=corbeilles[i]
+       if((x-bed[0])**2+(z-bed[1])**2<(bed[2]+.014)**2)return true
+    }
+    return false
+ }
  const tile=(i,j,closeCrop=false,level=32)=>{
    const pitch=closeCrop?.802:cell
    const g=new T.InstancedBufferGeometry(),u=rng((i*11197+j*147181+28796+Number(closeCrop)*287367)>>>0)
-   const ps=[],stock=[],m=closeCrop?58:47
+   const m=closeCrop?quality.closeM:quality.midM
+   let used=0
    for(let k=0;k<m*m;k++){
       const a=k%m,b=Math.floor(k/m)
       const x=(i+(a+u())/m)*pitch,z=(j+(b+u())/m)*pitch
@@ -152,7 +170,7 @@ export function sward(scene,root,TEX,env){
          const d=edge=kerb(x,z)
          if(d<(closeCrop?-.177:-.079)||d<.059&&paved(x,z,closeCrop?.0029:.0057))continue
          if(d<.041&&u()>(closeCrop?.816+3.53*d:.533+4.79*d))continue
-         if(corbeilles.some(([X,Z,R])=>(x-X)**2+(z-Z)**2<(R+.014)**2))continue
+         if(inFlowers(x,z))continue
          h=floor(x,z)
       }
       const d=street?.291:edge
@@ -166,14 +184,21 @@ export function sward(scene,root,TEX,env){
       const height=(closeCrop?-Math.max(.009,short):Math.max(.017,coarse))*(street?.378+.768*edge:1.)
       const bank=h-(closeCrop?.0028:.0048)
       if(!street&&(h<31.972||d<-.119&&bank+Math.abs(height)<32.038))continue
-      ps.push(x,bank,z,height)
-      stock.push(u(0,TAU)+.367*lean,(.531+.628*c)*light,(.684+.422*c)*light,(.411+.771*lean)*light)
+      ps[used]=x;ps[used+1]=bank;ps[used+2]=z;ps[used+3]=height
+      stock[used]=u(0,TAU)+.367*lean
+      stock[used+1]=(.531+.628*c)*light
+      stock[used+2]=(.684+.422*c)*light
+      stock[used+3]=(.411+.771*lean)*light
+      used+=4
    }
    g.setIndex(grass.index)
-   for(let [id,p,n] of [['position',grass.p,3],['normal',grass.n,3],['color',grass.C,3],['uv',grass.uv,2]])g.setAttribute(id,new T.Float32BufferAttribute(p,n))
-   g.setAttribute('placement',new T.InstancedBufferAttribute(new Float32Array(ps),4))
-   g.setAttribute('stock',new T.InstancedBufferAttribute(new Float32Array(stock),4))
-   g.instanceCount=ps.length/4
+   g.setAttribute('position',grass.position)
+   g.setAttribute('normal',grass.normal)
+   g.setAttribute('color',grass.color)
+   g.setAttribute('uv',grass.uv)
+   g.setAttribute('placement',new T.InstancedBufferAttribute(ps.slice(0,used),4))
+   g.setAttribute('stock',new T.InstancedBufferAttribute(stock.slice(0,used),4))
+   g.instanceCount=used/4
    const p=v((i+.5)*pitch,level+.159,(j+.5)*pitch)
    g.boundingSphere=new T.Sphere(p,pitch*.762+.108)
    const o=new T.Mesh(g,mat)
@@ -183,8 +208,41 @@ export function sward(scene,root,TEX,env){
  }
 
  const frustum=new T.Frustum(),vp=new T.Matrix4(),sphere=new T.Sphere(v(),cell*.76+.111)
- let last=''
- return (cam,state,quick)=>{
+ const previous=new T.Matrix4(),pending=[]
+ let valid=false,lastQuick,count=0
+ function release(o){
+    group.remove(o)
+    // WebGLGeometries deletes all attached buffers on dispose.
+    const g=o.geometry
+    g.setIndex(null)
+    g.deleteAttribute('position');g.deleteAttribute('normal')
+    g.deleteAttribute('color');g.deleteAttribute('uv')
+    g.dispose()
+ }
+ function setQuality(cfg){
+    if(quality.closeCrop===cfg.closeCrop&&quality.closeM===cfg.closeM&&quality.midM===cfg.midM&&quality.reach===cfg.reach)return
+    quality=cfg
+    for(const o of cache.values())release(o)
+    cache.clear()
+    valid=false;count=0
+ }
+ function build(){
+    // Select just the two nearest outstanding cells without sorting the whole list.
+    for(let n=0;n<2&&count;n++){
+       let k=0
+       for(let i=1;i<count;i++)if(pending[i].distance<pending[k].distance)k=i
+       const job=pending[k]
+       pending[k]=pending[--count];pending[count]=job
+       const o=tile(job.i,job.j,job.fine,job.level)
+       o.visible=o.geometry.instanceCount>0
+       cache.set(job.id,o)
+       if(cache.size>91){
+          const oldest=cache.keys().next().value
+          release(cache.get(oldest));cache.delete(oldest)
+       }
+    }
+ }
+ function update(cam,state,quick){
     const y=cam.position.y,radius=hypot(cam.position.x,cam.position.z)
     const level=y>31.697&&y<39.173&&radius<38.061?32:y>=22.981&&y<27.27&&radius>29.37&&radius<46.831?23.49:y>=12.11&&y<16.33&&radius>35.836&&radius<55.113?12.48:0
     if(state.clay||state.isolate||!state.distance||!level){
@@ -192,34 +250,47 @@ export function sward(scene,root,TEX,env){
     }
     if(level!==32&&!banks)banks=embankments(root)
     group.visible=true
-    const key=[state.span,cam.position.x,cam.position.y,cam.position.z,cam.rotation.x,cam.rotation.y,cam.aspect,+quick].join()
-    if(key===last)return
-    last=key
     cam.updateMatrixWorld()
-    frustum.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
+    if(valid&&lastQuick===quick&&previous.equals(vp)){
+       build()
+       return
+    }
+    valid=true;lastQuick=quick;previous.copy(vp)
+    frustum.setFromProjectionMatrix(vp)
     target.copy(cam.position)
-    reach.value=quick?3.165:5.936
+    count=0
+    reach.value=quick?Math.min(3.165,quality.reach):quality.reach
     for(let o of cache.values())o.visible=false
-    for(const fine of [false,true]){
-    if(fine&&quick)continue
-    const r=fine?1.67:reach.value
-    const pitch=fine?.802:cell
-    sphere.radius=pitch*.76+.111
-    for(let i=Math.floor((target.x-r)/pitch);i<=Math.floor((target.x+r)/pitch);i++){
-       for(let j=Math.floor((target.z-r)/pitch);j<=Math.floor((target.z+r)/pitch);j++){
-          const p=sphere.center.set((i+.5)*pitch,level+.159,(j+.5)*pitch)
-          if(Math.hypot(p.x-target.x,p.z-target.z)>r+pitch*.71||!frustum.intersectsSphere(sphere))continue
-          const id=i*257+j+(fine?39800:0)+(level===32?0:level>18?81281:162562)
-          let o=cache.get(id)
-          if(o)cache.delete(id)
-          else o=tile(i,j,fine,level)
-          cache.set(id,o);o.visible=o.geometry.instanceCount>0
+    for(let layer=0;layer<2;layer++){
+       const fine=layer===1
+       if(fine&&(quick||!quality.closeCrop))continue
+       const r=fine?1.67:reach.value
+       const pitch=fine?.802:cell
+       sphere.radius=pitch*.76+.111
+       for(let i=Math.floor((target.x-r)/pitch);i<=Math.floor((target.x+r)/pitch);i++){
+          for(let j=Math.floor((target.z-r)/pitch);j<=Math.floor((target.z+r)/pitch);j++){
+             const p=sphere.center.set((i+.5)*pitch,level+.159,(j+.5)*pitch)
+             if(Math.hypot(p.x-target.x,p.z-target.z)>r+pitch*.71||!frustum.intersectsSphere(sphere))continue
+             const id=i*257+j+(fine?39800:0)+(level===32?0:level>18?81281:162562)
+             const o=cache.get(id)
+             if(o){
+                cache.delete(id);cache.set(id,o)
+                o.visible=o.geometry.instanceCount>0
+             }else{
+                const job=pending[count]??={}
+                count++
+                job.i=i;job.j=j;job.fine=fine;job.level=level;job.id=id
+                job.distance=p.distanceToSquared(target)
+             }
+          }
        }
     }
-    }
-    while(cache.size>91){
-       const [k,c]=cache.entries().next().value
-       cache.delete(k);group.remove(c);c.geometry.dispose()
-    }
+    build()
  }
+ // Only the offline album precomputes all cells for a one-shot still.
+ update.finishStill=()=>{if(group.visible)while(count)build()}
+ update.setQuality=setQuality
+ update.group=group
+ return update
 }

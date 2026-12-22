@@ -69,7 +69,14 @@ async function ready(start,enable){
 }
 const manifest=JSON.parse(byId('manifest').textContent)
 const total=Object.values(manifest).reduce((s,b)=>s+b.bytes,0)
-let received=0
+// Keep the byte and construction counters independent. V2 builds its city
+// on the visitor's machine, often while the last inputs are still arriving.
+const downloadShare=Number(document.body.dataset?.downloadShare)||54
+let received=0,built=0
+function growth(percent,caption){
+  built=Math.max(built,Math.min(100,percent))
+  progress((total?received/total:1)*downloadShare+(99-downloadShare)*built/100,caption)
+}
 // Keep downloads concurrent with parsing the large 3D bundle. No base64 strings.
 async function read({url,bytes}){
   const response=await fetch(url,{credentials:'omit'})
@@ -83,7 +90,7 @@ async function read({url,bytes}){
     output.set(value,offset)
     offset+=value.byteLength
     received+=value.byteLength
-    progress(received*54/total)
+    growth(0)
   }
   if(offset!==bytes)throw Error('Incomplete resource: '+url)
   return output.buffer
@@ -93,7 +100,7 @@ const downloads=new Map(Object.entries(manifest).map(([key,entry])=>[key,read(en
   fail('云端资源没有载入完整，请检查网络后重试。')
   return null
 })]))
-window.voyage={stage,progress,ready,fail,mobile,lowMotion,load:async decode=>{
+window.voyage={stage,progress,growth,ready,fail,mobile,lowMotion,load:async decode=>{
   const data=Array.from(downloads,async ([key,pending])=>{
     const bytes=await pending
     downloads.delete(key)
