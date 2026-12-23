@@ -1,4 +1,5 @@
 import {ponds} from '../庭院.js'
+import {reservoir} from '../../v3/水系.js'
 import {cistern} from '../汲水庭.js'
 import {laneDepth,reaches} from '../水渠.js'
 
@@ -19,6 +20,7 @@ export function overWater(x,z,extra=0){
 // Limit each column to the exposed water between the tread and surface.
 // A small tolerance covers Float32 vertices on the bed.
 export function waterLevelAt(x,y,z){
+   if(y>=31.962&&y<=cistern.level&&reservoir(x,z))return cistern.level
    if(y>=32.0349&&y<=cistern.level){
       const p=overWater(x,z)
       if(p&&(p!==basin||y>=32.0419))return cistern.level

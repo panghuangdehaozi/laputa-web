@@ -1061,7 +1061,9 @@ function foliage(root,S,zone='both',dispatch){
      if(n.y<-.73||p.y<4&&(owner!=='outerWest'||p.y<1.26))return
      if(owner==='landscape'&&p.y<(p.y<18?12.75:23.79))return
      const garden=owner.startsWith('garden')
-     const w=garden?R(.238,.761):R(.179,.742),h=w*R(.58,.97)
+     // The bridge vines hang from a coping, not from the canopy.
+     // A tree-sized spray here crosses the path at eye level.
+     const w=owner==='span'?R(.047,.144):garden?R(.238,.761):R(.179,.742),h=w*R(.58,.97)
      if(doorstep(p,.57*w))return
      const id=R()>(garden?.832:.79)?'camphor':'spray'
      const cell=id==='spray'?R(0,16)|0:n.y>.25?R()<.48?0:1:R()>.48?2:3

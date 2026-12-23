@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {v,polar,rng,sin,cos,PI,TAU,lerp,min,max,D} from './造型.js'
-import {crowns} from './穹顶.js'
+import {crowns,roofRise} from './穹顶.js'
 import {towers} from './庭院.js'
 
 // Buttress roots. World-space guide points carry a radius. Local secondary
@@ -24,7 +24,7 @@ export function tracery(W,soil){
  function roof(id,theta,t,w){
    const [x,z,r,top]=towers[id],mode=crowns[id]
    const a=t*PI*.5,s=sin(a),c=cos(a)
-   const high=({bell:.604,aged:.468,rib:.561,eave:.534,lantern:.463})[mode]*r
+   const high=roofRise(id)*r
    let radius=c*.995,alt=high*s+.191
    if(mode==='bell')radius=c*(.983-.322*s+.106*s*s)
    if(mode==='eave'){radius=c*(1.039-.101*s);alt=high*(.65*s+.35*t)+.183}

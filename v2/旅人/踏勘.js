@@ -89,7 +89,7 @@ export function* surveyBatches(root,berth=false,cached=null){
  const wide=grid(.5,.33,lower,upper,cached?.wide),levels=[fine,wide]
  const position=[],index=[],names=[],wood=[]
  const section=berth&&!cached&&root.children.some(o=>o.userData.source==='quay')?quaySection():null
- const ignored=new Set('pool canal leaves bush pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
+ const ignored=new Set('pool tarn canal leaves bush pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
  // A moored ship is an optional, independent layer in this chart.
  // Keep triangle IDs stable when the city arrives pre-indexed from the
  // worker. A visit to an empty port does not build any ship geometry.

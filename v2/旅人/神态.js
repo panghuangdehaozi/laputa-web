@@ -1,4 +1,5 @@
 import {leapArms} from './跃步.js'
+import {floatPose} from '../../v3/浮水.js'
 import {vane,lookout} from '../看云台.js'
 import {seatedFrame,seatedUpper,seatedKit} from './坐憩.js'
 import {heartbeat,steadyBag,feelLight} from './随身物.js'
@@ -774,6 +775,7 @@ export function perform(w){
        feelLight(p,w.leap,center,t)
     }
  }
+ floatPose(w,n)
  placePlayer(p)
  w.measure={foot,y:pelvis.position.y-w.balance.ground,ground:w.balance.ground,error:p.error}
 }

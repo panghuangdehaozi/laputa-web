@@ -77,7 +77,7 @@ export function companions(scene,env,gl,rim,hi){
     scene.add(root)
     const mesh=(parent,fragmentShader,options={})=>{
        const mat=new T.ShaderMaterial({vertexShader:shaders.sleeves,fragmentShader,uniforms,
-          side:T.DoubleSide,defines:{PATTERN:1},...options})
+          side:T.DoubleSide,clipping:parent===root,defines:{PATTERN:1},...options})
        const o=new T.Mesh(g,mat);o.frustumCulled=false
        parent.add(o)
        return o
@@ -194,7 +194,7 @@ export function companions(scene,env,gl,rim,hi){
     const vx=leap?.speedX??0,vy=leap?.velocity??0,vz=leap?.speedZ??0
     const speed=Math.hypot(vx,vz)
     env.uGlide.value.set(speed>.15?vx/speed:Math.sin(data.heading),
-       speed>.15?vz/speed:Math.cos(data.heading),speed,data.stone||0)
+       speed>.15?vz/speed:Math.cos(data.heading),leap?speed:data.speed*data.swim||0,data.stone||0)
     root.localToWorld(jewelWorld.copy(p.uniforms.jewel.value))
     env.uPendant.value.copy(jewelWorld)
     env.uPendant.value.w=p.uniforms.rising.value.w
@@ -203,7 +203,7 @@ export function companions(scene,env,gl,rim,hi){
        const mark=p.footprints[i],out=i?env.uRSole:env.uLSole
        out.value.set(mark.x,mark.y,mark.z).applyMatrix4(root.matrixWorld)
     }
-    const still=!data.active&&!data.leap&&!data.rest&&(data.stone||0)<.01
+    const still=!data.active&&!data.leap&&!data.rest&&!(data.swim>.001)&&(data.stone||0)<.01
     if(still&&stillActor===p&&lastLight.equals(p.uniforms.light.value)){
        // Translation changes the footprint transform but not the local depth map.
        env.uStepMatrix.value.copy(common.ownShade.value).multiply(p.uniforms.toLocal.value)

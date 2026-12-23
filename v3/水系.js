@@ -1,0 +1,144 @@
+// The drowned street, the wall of water at the south gate and the old
+// rim conduits share one waterline. Lengths are in the city's 10 m units.
+// Outlines use positive signed area in XZ (+Z down on the plan).
+const {sin,cos,PI,sqrt,min,max,floor}=Math
+export const level=32.075
+export const causeway=-40.4*PI/180
+export const outpost=49.31
+export function hilltop(u=0,r=0){
+ return [u*cos(causeway)+(outpost+r)*sin(causeway),(outpost+r)*cos(causeway)-u*sin(causeway)]
+}
+export const crest=32.526
+export const stairsCut=(u,z)=>max(Math.abs(u-1.286)-.346,Math.abs(z+.887)-1.107)
+export const springCut=(u,z)=>max(Math.abs(u+1.399)-.303,Math.abs(z+.731)-.623)
+export function knoll(u,z){
+ const g=smooth((Math.hypot(u,z)-.368)*.471)
+ return crest+.016*g+.036*g*sin(2.16*u+.504*z)*cos(2.011*z)+.013*sin(u*5.38-z*3.19)
+}
+const [tx,tz]=hilltop(),cs=cos(causeway),sn=sin(causeway)
+export const nearTower=(x,z,r=10)=>(x-tx)**2+(z-tz)**2<r*r
+export const towerAxis=t=>-.155*smooth((t+2.868)/3.102)
+export const missingTile=(i,side)=>side<0?i===4||i===11||i===14:i===6||i===9||i===10
+export function openGrass(u,t,margin=0){
+ if(u*u+t*t>3.042**2||stairsCut(u,t)<.246+margin||springCut(u,t)<.235+margin)return false
+ if(Math.abs(u+.686)<.551+margin&&Math.abs(t-1.66)<.558+margin)return false
+ if(Math.abs(u-towerAxis(t))<.327+margin&&t<1.51+margin){
+    // Low blades reclaim the missing half of a course. The taller
+    // wildflowers stay outside this margin.
+    const i=Math.round((t+2.868)/.282),z=i*.282-2.868,x=u-towerAxis(z)
+    if(margin||!missingTile(i,x)||Math.abs(t-z)>.107||Math.abs(x)<.112)return false
+ }
+ const a=Math.atan2(u,t)
+ return !(a>.13&&a<1.91&&Math.abs(Math.hypot(u,t)-2.813)<.108+margin)
+}
+export function islandTurf(x,z){
+ const a=x-tx,b=z-tz
+ const u=a*cs-b*sn,t=a*sn+b*cs
+ return openGrass(u,t)?knoll(u,t):0
+}
+export const mouth=[
+ [-4.39,20.43],[-2.66,20.43],[-2.66,23.67],[-1.77,23.68],
+ [-1.21,23.41],[2.89,23.41],[3.61,23.88],[3.61,24.96],
+ [4.42,24.96],[4.42,26.63],[4.17,27.13],[3.24,27.13],
+ [2.97,27.79],[2.13,27.79],[2.13,28.28],[-2.31,28.28],
+ [-2.31,28.01],[-3.222,28.01],[-3.53,26.71],[-4.39,26.71],
+ [-4.39,24.86],[-4.01,24.543],[-4.01,23.174],[-4.39,23.174]
+]
+// The water comes up to the round towers. The door itself, including
+// the reserved threshold behind the arch, is clear of the moat.
+const cloister=[
+ [-12.13,14.04],[-10.68,14.04],[-10.68,12.84],[-8.3,12.84],
+ [-8.3,14.93],[-5.77,14.93],[-5.77,14.13],[-1.66,14.13],
+ [-1.66,13.5],[2.28,13.5],[2.28,16.85],[.37,16.85],
+ [.37,17.65],[-10.77,17.65],[-10.77,16.46],[-12.13,16.46]
+]
+function rim(degree,plan){
+ const a=degree*PI/180,c=cos(a),s=sin(a)
+ return plan.map(([u,r])=>[s*r+c*u,c*r-s*u])
+}
+function cut(a,w,r,R){
+ return rim(a,[[-w,r],[w,r],[w,R],[-w,R]])
+}
+const westernWell=Array.from({length:52},(_,i)=>{
+ const a=2*PI*i/52
+ return [-21.37+1.437*cos(a),16.84+1.437*sin(a)]
+})
+// A silted half, a breach and a dog-leg are more legible in flight than
+// repeatedly subtracting the same box. Leave uninterrupted stretches of
+// turf, especially beside the two springs and the western observatory.
+export const traces=[
+ mouth,cloister,westernWell,
+ rim(-47.28,[[-2.31,30.95],[-.89,30.95],[-.89,30.21],[2.49,30.21],[2.49,32.53],[-2.31,32.53]]),
+ cut(-36.37,1.10,31.28,32.44),
+ rim(-28.43,[[-2.61,30.39],[-1.31,30.39],[-1.31,31.21],[2.81,31.21],[2.81,32.57],[-2.61,32.57]]),
+ cut(-18.15,1.72,31.84,32.76),
+ cut(-12.55,.56,31.76,32.65),
+ // Near the east return, an old feeder takes two turns inland.
+ rim(64.3,[[-4.26,30.42],[-1.6,30.42],[-1.6,28.17],[-3.79,28.17],[-3.79,26.16],
+   [-1.01,26.16],[-1.01,30.42],[3.04,30.42],[3.04,32.29],[-4.26,32.29]]),
+ cut(74.94,1.36,31.04,32.62),
+ cut(81.7,1.92,31.48,32.59),
+ cut(107.4,.79,31.11,32.54),
+ cut(117.32,1.76,31.13,32.61),
+ cut(124.0,.82,31.23,32.49),
+ rim(133.44,[[-3.08,30.9],[.83,30.9],[.83,29.67],[2.94,29.67],[2.94,32.42],[-3.08,32.42]]),
+ cut(-168,1.46,30.33,32.32),
+ cut(-101.55,1.39,31.13,32.4)
+]
+function outline(path,id){
+ let x0=Infinity,x1=-Infinity,z0=Infinity,z1=-Infinity
+ const lines=path.map(([x,z],i)=>{
+    x0=min(x,x0);x1=max(x,x1);z0=min(z,z0);z1=max(z,z1)
+    const [u,w]=path[(i+1)%path.length],a=u-x,b=w-z
+    const length=sqrt(a*a+b*b)
+    return {x,z,u,w,a,b,L:length,inv:1/(a*a+b*b),nx:b/length,nz:-a/length}
+ })
+ const x=(x0+x1)/2,z=(z0+z1)/2,r=Math.hypot(x1-x,z1-z)
+ return {x0,x1,z0,z1,x,z,r,id,path,lines}
+}
+export const basins=traces.map(outline)
+const lookup=new Map()
+for(const p of basins){
+ for(let k=floor((p.x0-2)*.5);k<=floor((p.x1+2)*.5);k++){
+    for(let j=floor((p.z0-2)*.5);j<=floor((p.z1+2)*.5);j++){
+       const key=k*64+j
+       if(!lookup.has(key))lookup.set(key,[])
+       lookup.get(key).push(p)
+    }
+ }
+}
+export function edge(p,x,z){
+ let inside=false,d=Infinity
+ for(const e of p.lines){
+    if((e.z>z)!==(e.w>z)&&x<e.x+(z-e.z)*e.a/e.b)inside=!inside
+    const dx=x-e.x,dz=z-e.z,t=min(1,max(0,(dx*e.a+dz*e.b)*e.inv))
+    const u=dx-e.a*t,v=dz-e.b*t
+    d=min(d,u*u+v*v)
+ }
+ return inside?-sqrt(d):sqrt(d)
+}
+// Narrow-band signed distance, shared by terrain, plants and footsteps.
+export function shore(x,z){
+ if(x*x+z*z>36*36)return 2
+ const list=lookup.get(floor(x*.5)*64+floor(z*.5))
+ if(!list)return 2
+ let d=2
+ for(const b of list)d=min(d,edge(b,x,z))
+ return d
+}
+export function reservoir(x,z,pad=0){
+ if(x*x+z*z>36*36)return
+ const list=lookup.get(floor(x*.5)*64+floor(z*.5))
+ if(list)for(const b of list)if(edge(b,x,z)<pad)return b
+}
+export const smooth=t=>t<0?0:t>1?1:t*t*(3-2*t)
+// Near a lip a single coarse meadow triangle can bridge both banks.
+// Lower that part of the radial fan. The fitted collar then forms the
+// actual overhanging turf silhouette over the exposed masonry.
+export function bankHeight(x,z,ground){
+ const d=shore(x,z)
+ if(d>=.86)return ground
+ if(d<.01)return 31.968
+ const y=31.968+.142*smooth((d-.01)/.315)
+ return y+(ground-y)*smooth((d-.325)/.535)
+}

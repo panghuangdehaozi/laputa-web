@@ -136,6 +136,7 @@ vec3 flex(vec3 p){
 }
 `
 const sleeves=flexible+fabric+`
+#include <clipping_planes_pars_vertex>
 uniform float tm;
 attribute vec4 glaze;
 attribute float cavity;
@@ -226,6 +227,9 @@ void main(){
  N=mat3(m)*(glaze.w>13.18&&glaze.w<13.39?normalize(.21*normal+.79*normalize((position-vec3(0.,.146,.006))*vec3(1.07,.88,1.))):normal);
  shadeInk=glaze;
  patina=cavity;localPt=position;rawN=normal;
+ #if NUM_CLIPPING_PLANES > 0
+    vClipPosition=-(modelViewMatrix*vec4(place,1.)).xyz;
+ #endif
 
  #ifdef LINES
    vec4 e=modelViewMatrix*vec4(place,1.);
@@ -298,7 +302,10 @@ vec3 air(vec3 c,vec3 p){
 }
 `
 export const shaders={sleeves,paints,
- edges:`varying vec4 shadeInk;void main(){
+ edges:`
+ #include <clipping_planes_pars_fragment>
+ varying vec4 shadeInk;void main(){
+     #include <clipping_planes_fragment>
      vec3 c=shadeInk.rgb;
      gl_FragColor=vec4(vec3(.079,.041,.046)+c*vec3(.17,.157,.173),1.);
  }`}

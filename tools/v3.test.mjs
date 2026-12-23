@@ -1,0 +1,255 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {Vector3} from 'three'
+import {workshop} from '../v2/造型.js'
+import {terrace} from '../v2/上城.js'
+import {survey} from '../v2/旅人/踏勘.js'
+import {airspace} from '../v2/航行/空域.js'
+import {waterLevelAt} from '../v2/旅人/掠水.js'
+import {navigation} from '../v2/航行/领航.js'
+import {freeLens} from '../v3/潜望.js'
+import {drownedStreet} from '../v3/沉城.js'
+import {silver} from '../v3/银鱼.js'
+import {level,basins,edge,shore,reservoir,hilltop,outpost} from '../v3/水系.js'
+import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
+import {afloat} from '../v3/浮水.js'
+
+const W=workshop()
+terrace(W)
+const surface=W.finish()
+const street=drownedStreet()
+for(const m of surface.children)m.geometry.computeBoundingBox()
+const track=survey(surface)
+const air=airspace(surface)
+air.lens=freeLens(street)
+
+test('The surface, shore lookup, and separate geometry of the submerged street agree',()=>{
+ const water=surface.children.find(o=>o.userData.surface==='tarn').geometry
+ let area=0
+ for(const b of basins){
+    const sum=b.lines.reduce((a,e)=>a+e.x*e.w-e.z*e.u,0)
+    assert(sum>0)
+    area+=sum*.5
+    for(const e of b.lines){
+       const x=e.x+.5*e.a,z=e.z+.5*e.b
+       const inside=[x-.01*e.nx,z-.01*e.nz]
+       assert.equal(reservoir(...inside),b)
+       assert(shore(...inside)<0)
+       assert(edge(b,x+.01*e.nx,z+.01*e.nz)>0)
+       assert.equal(waterLevelAt(inside[0],level-.023,inside[1]),level)
+       assert.notEqual(waterLevelAt(inside[0],12.5,inside[1]),level)
+    }
+ }
+ const pts=water.attributes.position
+ let sum=0
+ for(let j=0;j<water.index.count;j+=3){
+    const [a,b,c]=[0,1,2].map(k=>new Vector3().fromBufferAttribute(pts,water.index.getX(j+k)))
+    assert(Math.abs(a.y-level)<.00001)
+    sum+=b.sub(a).cross(c.sub(a)).y*.5
+ }
+ assert(Math.abs(area-sum)<.001)
+ for(const o of street.children){
+    const g=o.geometry
+    g.computeBoundingBox()
+    const {min,max}=g.boundingBox
+    assert([min.x,min.y,min.z,max.x,max.y,max.z].every(Number.isFinite))
+    assert(max.y<level+1)
+    assert(!surface.children.includes(o))
+ }
+ assert(street.children.some(o=>o.geometry.boundingBox.min.y<level-16))
+})
+
+test('All shoals clear the arch stones and submerged roots across their full orbits',()=>{
+ const wet=airspace(street),fish=silver({})
+ const {orbit,channel}=fish.geometry.attributes
+ assert(orbit.count>100)
+ for(let k=0;k<orbit.count;k++){
+    const length=channel.getW(k)
+    const y=orbit.getY(k)
+    assert(y+.064+length*.19<level)
+    for(let i=0;i<128;i++){
+       const a=i*Math.PI/64
+       const x=orbit.getX(k)+channel.getX(k)*Math.sin(a)
+       const z=orbit.getZ(k)+channel.getY(k)*Math.cos(a)
+       for(const height of [y-.063,y,y+.063]){
+          assert(wet.at(x,height,z)>length*.64,'Fish '+k+' intersects masonry near '+[x,height,z])
+       }
+    }
+ }
+ fish.material.dispose()
+ fish.geometry.dispose()
+})
+
+function travel(stops){
+ let [u,v,y=32.08]=stops[0]
+ const p=new Vector3(u,track.probe(u,v,y,.2,.23),v)
+ for(let i=1;i<stops.length;i++){
+    const [x,z]=stops[i],dx=x-p.x,dz=z-p.z,n=Math.ceil(Math.hypot(dx,dz)/.016)
+    for(let j=0;j<n;j++){
+       const last=p.y
+       const moved=track.move(p,dx/n,dz/n)
+       if(!Number.isFinite(p.y)||moved<.51*Math.hypot(dx,dz)/n||Math.abs(last-p.y)>.029)
+          assert.fail('Unwalkable step at '+p.toArray()+' from '+last+' on '+track.surface())
+    }
+    assert(Math.hypot(p.x-x,p.z-z)<.045,p.toArray()+' failed to reach '+[x,z])
+ }
+ return p
+}
+test('The garden, bridge, tower and gate steps work in both directions',()=>{
+ const at=r=>hilltop(0,r-outpost)
+ for(const route of [
+    [[-15.35,18.1],[-17.86,18.107],[-19.16,19.512],[-19.681,22.318],at(33.28),[...at(49.42),32.54]],
+    [[.75,29.8],[.73,28.32],[.7,25.38],[.63,23.07]],
+    [[0,25.42,31.96],[0,28.46]],
+    [[-7.04,19.36],[-7.04,16.45,32.14]]
+ ]){
+    travel(route)
+    travel(route.reverse())
+ }
+ for(const {spawn:[x,z,,y],id} of visits){
+    const support=track.probe(x,z,y,.12,.12)
+    assert(Math.abs(support-y)<.046)
+    assert.equal(waterSide({x,z,y:support}),id==='cistern')
+ }
+})
+test('The free lens dives only at the submerged street and can resurface at different frame rates',()=>{
+ function swim(hz,x){
+    const nav=navigation(air)
+    function hold(key,t){
+       nav.key({code:key},{focus:[x,32.44,24.68],span:1.681,distance:1.44,az:0,el:0,moveX:0,moveY:0},1460,840)
+       for(let i=0;i<Math.round(t*hz);i++)nav.advance(1/hz)
+       nav.up({code:key})
+       return nav.status()
+    }
+    const down=hold('KeyQ',5.5)
+    assert(down.eye.every(Number.isFinite))
+    const up=hold('KeyE',6.6)
+    assert(!up.diving&&up.eye[1]>level)
+    return down
+ }
+ const dives=[30,60,120].map(fps=>swim(fps,.03))
+ for(const d of dives){
+    assert(d.diving&&d.eye[1]<level-5)
+    assert(Math.abs(d.eye[1]-dives[0].eye[1])<.048)
+ }
+ assert(!swim(60,-6.53).diving)
+})
+test('A visitor at the side canal can look into the street without crossing the column',()=>{
+ const at=new Vector3(-3.314,level-.098,21.29)
+ const w={clock:0,at:at.clone()},cuts=[]
+ const frame={traveller:w,az:103,el:22,span:.5,distance:.4,focus:[-3.24,32.153,21.28]}
+ assert(waterSide(w.at))
+ assert(!waterSide(new Vector3(at.x,23.5,at.z)))
+ gaze(w,false,t=>cuts.push(t))
+ onShore(frame)
+ assert(w.gaze.sample.pos.z>27.5)
+ gaze(w,false,t=>cuts.push(t))
+ assert.equal(onShore(frame),frame)
+ assert(at.equals(w.at))
+ assert.equal(cuts.length,2)
+})
+test('The bank tour keeps the traveller on the ground, returns cleanly and respects reduced motion',()=>{
+ const w={clock:0}
+ const frame={traveller:w,az:179,el:15,span:.63,distance:.55,focus:[.73,32.21,28.46]}
+ const read=t=>{w.clock=t;return onShore(frame)}
+ gaze(w,false)
+ let last
+ for(let i=0;i<=20*60;i++){
+    const shot=read(i/60)
+    assert(shot.diving)
+    const cam=w.gaze.sample.pos
+    if(last)assert(last.distanceTo(cam)<.071)
+    last=cam
+ }
+ assert(last.y<level-11)
+ assert(read(42).el< -72)
+ assert(w.gaze.sample.pos.equals(last))
+ gaze(w,false)
+ assert.equal(read(w.clock+2),frame)
+ assert(!w.gaze)
+ gaze(w,true)
+ const still=read(22.1)
+ assert.deepEqual(read(24).focus,still.focus)
+ gaze(w,true)
+ assert.equal(read(24),frame)
+})
+test('A swimmer eases into the stroke, pushes water with both arms and stands again',()=>{
+ const swimmer={swim:0,paddle:0,stroke:0,speed:2.26,heading:.74,
+    at:new Vector3(.2,31.968,25),waterEvents:{marks:[],push(p,h){this.marks.push({...p,h})}}}
+ for(let j=0;j<180;j++)afloat(swimmer,1/60,.107)
+ assert(swimmer.swim>.999&&swimmer.paddle>.999)
+ const events=swimmer.waterEvents.marks
+ assert(events.length>=4&&events.length%2===0)
+ const [l,r]=events
+ assert.equal(l.h,level)
+ assert(Math.abs(Math.hypot(r.x-l.x,r.z-l.z)-.086)<.0001)
+ swimmer.at.y=level-.03
+ for(let j=0;j<46;j++)afloat(swimmer,1/60,.03)
+ assert.equal(swimmer.swim,0)
+ assert.equal(swimmer.paddle,0)
+})
+test('The free lens can swim home from beneath the vault and cannot exit through the grass',()=>{
+ const p=new Vector3(.03,level+.146,26)
+ let wet=false
+ function move(y,z,n){
+    const step=new Vector3(0,y/n,z/n)
+    for(let i=0;i<n;i++)wet=air.lens.travel(air,p,step,wet)
+ }
+ move(-6.1,0,311)
+ move(0,-5.83,285)
+ assert(wet&&p.z<21&&p.y<level-5)
+ move(6.8,0,318)
+ assert(wet&&p.y<level-.11&&edge(basins[0],p.x,p.z)>1)
+ move(0,6,302)
+ assert(p.z>25&&edge(basins[0],p.x,p.z)<-1)
+ move(1.9,0,99)
+ assert(!wet&&p.y>level+.15)
+})
+test('Q/E, drag and zoom take over the tour without moving the character or resuming the rail',()=>{
+ const w={clock:0,at:new Vector3(.73,32.119,28.46)}
+ const origin=w.at.clone(),frame={traveller:w,az:0,el:21,span:.52,distance:.55,focus:[.73,32.21,28.46]}
+ assert.equal(steerGaze(w,1),false)
+ gaze(w,false)
+ onShore(frame)
+ w.clock=7.46
+ const start=onShore(frame)
+ const eye=w.gaze.sample.pos
+ assert(steerGaze(w,.411,-.37,.79))
+ const pan=onShore(frame)
+ assert(w.gaze.sample.pos.equals(eye)&&pan.span<start.span)
+ assert.notEqual(pan.az,start.az)
+ w.clock+=8
+ assert.deepEqual(onShore(frame).focus,pan.focus)
+ steerGaze(w,0,0,1,4)
+ onShore(frame)
+ assert(w.gaze.sample.pos.y<eye.y-1.5)
+ steerGaze(w,0,0,1,-7)
+ onShore(frame)
+ assert(w.gaze.sample.pos.y>level)
+ gaze(w,false)
+ w.clock+=2
+ assert.equal(onShore(frame),frame)
+ assert(w.at.equals(origin))
+})
+test('P hands every point on the submerged route to the free lens without a cut',()=>{
+ const nav=navigation(air),traveller={clock:0}
+ const frame={traveller,az:0,el:25,span:.74,distance:.63,focus:[.72,32.19,28.4]}
+ gaze(traveller,false)
+ let passed=0
+ for(let i=0;i<360;i++){
+    traveller.clock=i/18
+    const route=onShore(frame),{sample}=traveller.gaze
+    if(sample.pos.y>=level)continue
+    assert(nav.enterStreet(sample,1536,864))
+    const eye=nav.status().eye
+    assert(nav.diving&&nav.mode==='free')
+    assert(new Vector3(...eye).distanceTo(sample.pos)<.00001)
+    const moved=nav.frame({},1536,864)
+    assert(Math.abs(moved.az-route.az)<1e-5&&Math.abs(moved.el-route.el)<1e-5)
+    assert(Math.abs(moved.span/moved.distance-route.span)<1e-5)
+    passed++
+ }
+ assert(passed>200)
+ nav.panorama()
+ assert(!nav.diving)
+})

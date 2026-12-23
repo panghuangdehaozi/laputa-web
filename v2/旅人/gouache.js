@@ -200,7 +200,9 @@ float folds(vec3 p,float khaki,float aa){
   }
   return min(.553,tone+biasFold(p).w*(1.-.41*pressure));
 }
+ #include <clipping_planes_pars_fragment>
 void main(){
+ #include <clipping_planes_fragment>
  vec3 p=place,viewDir=normalize(eye-p);
  vec3 n=normalize(N);
  // Thin ink strokes have two sides. Cloth is a continuous, closed

@@ -1,4 +1,5 @@
 const fs=require('node:fs'),path=require('node:path'),http=require('node:http')
+const {once}=require('node:events')
 const root=path.resolve(__dirname,'../dist')
 const rules=fs.readFileSync(path.join(root,'_headers'),'utf8').trim().split(/\r?\n(?=\/)/).map(block=>{
   const [pattern,...rows]=block.split(/\r?\n/)
@@ -21,4 +22,19 @@ function serve(req,res){
   fs.createReadStream(file).pipe(res)
 }
 module.exports=()=>http.createServer(serve)
+// Some Windows machines allocate low ephemeral ports (including 4045),
+// which Chrome rejects before making a request. Bind a dynamic high port
+// for each test. The regular preview still honours PORT or uses 4173.
+module.exports.forTest=async()=>{
+  const http=module.exports()
+  for(let attempt=0;;attempt++){
+    try{
+      http.listen(49152+Math.floor(Math.random()*16384),'127.0.0.1')
+      await once(http,'listening')
+      return http
+    }catch(e){
+      if(attempt>=7||!['EACCES','EADDRINUSE'].includes(e.code))throw e
+    }
+  }
+}
 if(require.main===module)module.exports().listen(port,'127.0.0.1',()=>console.log('http://127.0.0.1:'+port))

@@ -12,6 +12,9 @@ import {keeper} from './凝望.js'
 import {partitions} from './分区.js'
 import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
+import {basins,level as poolLevel} from '../v3/水系.js'
+import {chamber} from '../v3/深水.js'
+import {valleyMist,vapourGain} from '../v3/桥雾.js'
 import {companions,shadowKit} from './旅人/同行者.js'
 import {veil} from './近云.js'
 import {groveLight,seeds} from './林光.js'
@@ -139,6 +142,7 @@ function resizeTarget(rt,w,h,samples=rt.samples){
 export function screens(gl,TEX,stage,hi,warm=false){
  const {env,key}=stage
  const empty=new T.Texture()
+ env.uDrowned={value:empty};env.uChannel={value:0}
  env.uBell={value:-100}
  Object.assign(env,{uSkim:{value:Array.from({length:4},()=>new T.Vector4(100,100,0,1))},uMirror:{value:empty},uMirrorView:{value:new T.Matrix4()},uReflect:{value:0}})
  const field=waterField(gl,env,resizeTarget)
@@ -152,6 +156,7 @@ export function screens(gl,TEX,stage,hi,warm=false){
    groveWorld:{value:new T.Matrix4()},groveDepth:{value:empty},groveGain:{value:0},groveShadow:{value:key.shadow.matrix}})
  const halfTarget=new T.WebGLRenderTarget(2,2,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
+   meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
    halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false}})
  const vertexShader=`varying vec2 uv0;
  void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -230,8 +235,11 @@ export function screens(gl,TEX,stage,hi,warm=false){
  uniform float cloudiness,cloudFront;
  uniform int uCloudMode;
  uniform float uRush,uFlightTime;
+ uniform float meniscus;
+ uniform sampler2D belowLens;
  uniform bool useHalf;
  uniform vec2 halfPixel;
+ ${valleyMist}
  void tap(vec2 p,float z,float spatial,inout vec4 sum,inout float weights){
    float dz=abs(depth(depthCenter(p))-z)/max(.015,unit*(persp>.5?z:1.)*3.);
    float w=spatial/(1.+dz*dz);
@@ -404,6 +412,7 @@ export function screens(gl,TEX,stage,hi,warm=false){
      }
      outColor=mix(bg,lit,c.a);
    }
+   if(mistGain>0.)outColor=driftAtBridge(outColor);
    if(style<.5)outColor=banks(uv0,outColor);
    if(cloudFront>.001){
       vec4 mist=texture2D(front,uv0)*cloudFront;
@@ -429,6 +438,15 @@ export function screens(gl,TEX,stage,hi,warm=false){
       float silk=(1.-smoothstep(.0,.055,strand))*smoothstep(.44,.58,radius);
       silk*=smoothstep(.18,.47,travel)*(1.-smoothstep(.47,.81,travel));
       outColor+=vec3(.099,.122,.128)*uRush*silk*(.4+.6*seed);
+   }
+   if(meniscus>0.){
+      vec2 q=uv0;
+      float band=.024*sin(q.x*19.2+uFlightTime*3.26)+.011*sin(q.x*49.7-uFlightTime*1.3);
+      float at=meniscus*1.62-.31-q.y-band;
+      float film=1.-smoothstep(.0,.079,abs(at));
+      vec3 wet=texture2D(belowLens,q+vec2(.11*band,.005)*film).rgb;
+      outColor=mix(outColor,wet,smoothstep(-.19,.19,at));
+      outColor+=vec3(.068,.153,.138)*film*film;
    }
    gl_FragColor=vec4(outColor,1.);
  }`})
@@ -474,7 +492,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const sprayLayer=2
  for(const o of object.children){
     const {source,surface}=o.userData
-    if(surface==='pool'||surface==='canal')o.layers.set(1)
+    if(surface==='pool'||surface==='canal'||surface==='tarn')o.layers.set(1)
     if(surface==='springVein'||surface==='spume'||source==='rivers')o.layers.set(sprayLayer)
  }
  // Keep the same shader for the reflection and the main pass. A plane
@@ -484,7 +502,12 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const bounds=new T.Frustum(),eye=new T.Vector3(),up=new T.Vector3(),look=new T.Vector3()
  const pools=[new T.Sphere(v(17.3,32.075,19.65),4.58),new T.Sphere(v(24.35,32.075,-5.24),4.15),new T.Sphere(v(20.2,32.08,-14),3.58)]
  const surfaceBoxes=pools.map(({center,radius:r})=>new T.Box3(v(center.x-r,32.071,center.z-r),v(center.x+r,32.088,center.z+r)))
+ for(const b of basins){
+    pools.push(new T.Sphere(v(b.x,poolLevel,b.z),b.r))
+    surfaceBoxes.push(new T.Box3(v(b.x0,poolLevel-.004,b.z0),v(b.x1,poolLevel+.004,b.z1)))
+ }
  const walk=new T.PerspectiveCamera(65,1,.028,210)
+ const street=chamber(gl,TEX,env,empty,resizeTarget,surfaceBoxes[pools.length-basins.length])
  const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
  painter(object,TEX,env)
  const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()
@@ -583,7 +606,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     }
     try{
        gl.setRenderTarget(reflected)
-       plane.constant=-32.092
+       plane.constant=-32.0755
        pick(ref===walkRef?ref:null)
        gl.render(scene,ref)
     }finally{
@@ -689,13 +712,13 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     }
  }
  function surfacePass(cam,w,h,clay){
+    env.uScreenPixel.value.set(1/w,1/h)
     if(!clay&&quality.preset!=='low'){
        const scale=quality.preset==='medium'?.75:1
        resizeTarget(underwater,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)))
        gl.setRenderTarget(underwater);gl.render(copyScene,lens)
        env.uUnderwaterOn.value=1
        env.uUnderwaterTex.value=underwater.texture
-       env.uScreenPixel.value.set(1/w,1/h)
     }
     gl.setRenderTarget(target)
     const clear=gl.autoClear
@@ -725,6 +748,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  function air(){
     if(!skyway){
        skyway=airspace(object,pick.parcels)
+       skyway.lens=street.lens
        if(service)skyway.layers(anchorStudy)
     }
     return skyway
@@ -757,11 +781,32 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(state.distance){cam.translateX(moveX);cam.translateY(moveY)}
    cam.updateProjectionMatrix()
    const hour=state.dusk?1:0,sun=state.sun??48
-   const lightChanged=hour!==env.uHour.value||sun!==lastSun
+   // The water can be the first frame of an export, and the visitor can
+   // change the hour below the surface. Aim its light before the dry
+   // pass is skipped. lastSun still refers to the baked shadow map.
+   const lightChanged=hour!==env.uHour.value||sun*D!==u.current.value.w
+   if(lightChanged||lastSun===undefined){
+      const radius=hour?182:124
+      key.position.set(radius*Math.sin(sun*D),hour?62:146,radius*Math.cos(sun*D)).add(key.target.position)
+      env.uSun.value.copy(key.position).sub(key.target.position).normalize()
+   }
    u.info.value.set(w/h,az*D,el*D,span)
    u.current.value.set(hour,state.hero?1:0,moveY,sun*D)
    env.uHour.value=hour
    env.uTime.value=state.time??0
+   const realY=cam.position.y
+   const immersion=state.diving&&cam===walk?T.MathUtils.smoothstep(poolLevel-realY,-.101,.106):0
+   u.meniscus.value=immersion
+   u.belowLens.value=empty
+   street.watch(state.traveller)
+   if(immersion===1){
+      cam.updateMatrixWorld()
+      street.under(cam,h)
+      return
+   }
+   // Both near planes must remain on their own side of the water.
+   // Otherwise an oblique lens cuts through the pool to the collision bed.
+   if(immersion>0)cam.position.y=Math.max(realY,poolLevel+.071)
    const hero=state.traveller
    if(state.reduceMotion)u.uRush.value=0
    else if(hero?.leap?.sailing){
@@ -835,11 +880,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    // of ascent. Track motion in the local map and rebake once on docking.
    const ferry=state.traveller?.ferry,ship=service?(service.dz===0?0:-1):state.shipY||0
    const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(hour<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
-   const changed=flags!==lastFlags||lightChanged||ship!==lastShip
+   const changed=flags!==lastFlags||lightChanged||sun!==lastSun||ship!==lastShip
    if(changed){
-      const radius=hour?182:124
-      key.position.set(radius*Math.sin(sun*D),hour?62:146,radius*Math.cos(sun*D)).add(key.target.position)
-      env.uSun.value.copy(key.position).sub(key.target.position).normalize()
       lastFlags=flags;lastSun=sun;lastShip=ship
       key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
    }
@@ -866,6 +908,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
    const visibleWater=field.update(cam,state,bounds)
+   street.through(cam,bounds,w,h,quality,state)
    poolMirror(cam,state,w,h,quick)
    pick(cam===walk?cam:null,live,live&&depthHaze.visible)
    gl.setRenderTarget(target)
@@ -879,7 +922,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick,target.texture)
    u.groveDepth.value=key.shadow.map?.texture??empty
    u.groveGain.value=bosque?(state.shafts??1):0
-   if(bosque){
+   u.mistGain.value=quality.cloudMode?vapourGain(cam,bounds,state):0
+   if(bosque||u.mistGain.value>0){
       u.groveEye.value.copy(cam.position);u.groveWorld.value.copy(cam.matrixWorld)
       u.groveCone.value.set(1/cam.projectionMatrix.elements[0],1/cam.projectionMatrix.elements[5])
    }
@@ -893,6 +937,11 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       gl.setRenderTarget(halfTarget);gl.render(halfScene,lens)
    }
    u.halfTex.value=u.useHalf.value?halfTarget.texture:empty
+   if(immersion>0){
+      cam.position.y=realY
+      cam.updateMatrixWorld()
+      u.belowLens.value=street.crossing(cam,w,h,quality)
+   }
    gl.setRenderTarget(null);gl.render(quad,lens)
  }
  function resizeShadow(light,size){
@@ -925,6 +974,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     u.front.value=q.cloudMode&&updraft?updraft.texture:TEX.aerial
     if(!q.ssaoTaps&&!q.groveSteps)halfTarget.dispose()
     if(!q.mirrorScale)reflected.dispose()
+    street.release()
     mirrorLive=false
  }
  function setQuality(value){

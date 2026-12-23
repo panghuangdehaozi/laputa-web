@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>水庭之下 · 拉普达 V3 实景图册</title>
+<style>
+*{box-sizing:border-box}
+:root{--serif:"Songti SC",STSong,"Noto Serif CJK SC",SimSun,serif;--sea:#133f43;--paper:#f6f4eb;--gold:#f6dd9c}
+body{margin:0;background:var(--paper);color:var(--sea);font:15px/1.8 "Microsoft YaHei","PingFang SC",sans-serif}
+button,a{font:inherit;cursor:pointer;color:inherit;border:none;background:none;padding:0;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:3px solid #efae32;outline-offset:4px}
+h1,h2,p{margin:0}
+header{position:relative;isolation:isolate;display:flex;flex-flow:column;justify-content:space-between;min-height:490px;height:min(53vw,83svh);color:#fffef0;overflow:hidden;background:#0c313e}
+#hero{width:100%;height:100%;object-fit:cover;object-position:center 40%;position:absolute;inset:0;z-index:-2}
+header:before{content:'';position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#041f3366,transparent 24%,transparent 54%,#051d2b9e),linear-gradient(67deg,#021a2b8f,transparent 53%)}
+.wrap{width:min(87%,1350px);margin-inline:auto}
+header nav,.base,.intro,.bar,.index,.mark,footer,.arrows{display:flex;align-items:center;justify-content:space-between;gap:18px}
+header nav{padding:clamp(18px,3vw,38px) 0}
+svg{height:1.17em;width:1.17em;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
+.mark{font:600 18px/1 var(--serif);letter-spacing:.16em;gap:14px}
+.mark svg{width:36px;height:36px;color:var(--gold);stroke-width:1.4}
+.mark span{font:14px Georgia,serif;letter-spacing:.1em;margin-left:1px}
+.go{display:inline-flex;align-items:center;gap:13px;letter-spacing:.08em;padding:7px 0;border-bottom:1px solid currentColor}
+header .go:hover,.base button:hover,.bar a:hover{color:var(--gold)}
+.base{align-items:flex-end;padding-bottom:clamp(40px,5.3vw,85px)}
+.base button{display:flex;align-items:center;gap:9px;font-size:14px;letter-spacing:.1em}
+.eyebrow{display:flex;align-items:center;gap:16px;font:14px/1.6 Georgia,var(--serif);letter-spacing:.19em;color:var(--gold)}
+.eyebrow:before{content:'';width:45px;height:1px;background:currentColor}
+h1{font:500 clamp(55px,6.4vw,104px)/1.45 var(--serif);letter-spacing:.115em;margin:12px 0}
+.lead{letter-spacing:.09em;font-size:clamp(15px,1.1vw,19px)}
+section{padding:clamp(50px,6.6vw,104px) 0 0}
+section:nth-of-type(2){padding-bottom:clamp(50px,6.6vw,104px)}
+section:last-child{background:#0d303a;color:#fcf6e5;padding-bottom:5vw}
+.intro{align-items:flex-end;padding-bottom:26px}
+h2{font:600 clamp(24px,2.75vw,42px)/1.25 var(--serif);letter-spacing:.06em}
+h2 small{font:italic .53em Georgia,serif;letter-spacing:.02em;color:#976323;display:inline-block;vertical-align:.25em;margin-right:.85em}
+section:last-child small{color:var(--gold)}
+.intro p{max-width:51%;line-height:1.9;font-size:14px;opacity:.87}
+kbd{font:600 14px Georgia,serif}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:26px clamp(18px,2.15vw,36px)}
+.plate{display:block;width:100%;text-align:left}
+.index{justify-content:flex-start;gap:13px;letter-spacing:.07em;padding-top:10px;font-size:15px}
+.index em,.count{font:italic 15px/1.5 Georgia,serif;opacity:.72;letter-spacing:.08em;font-variant-numeric:tabular-nums}
+.index svg{margin-left:auto;opacity:.58}
+.photo{overflow:hidden;display:block;aspect-ratio:16 / 9;background:#20484c}
+.photo img{width:100%;height:100%;display:block;object-fit:cover}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .photo img{transition:transform .65s ease-out}
+ .plate:hover img{transform:scale(1.025)}
+ .plate:hover svg{opacity:1}
+}
+footer{padding:27px 0;color:#cfdfd8;font-size:13px}
+.tail{background:#0d303a}
+footer a{padding:8px 0;font-size:14px;white-space:nowrap}
+dialog{max-width:none;max-height:none;width:100%;height:100%;padding:0;border:none;background:#06191d;color:#fcf9e7}
+body:has(dialog[open]){overflow:hidden}
+dialog[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+dialog::backdrop{background:#06191d}
+.bar{min-height:60px;padding:6px clamp(14px,3.9vw,75px)}
+.bar a,.bar button{display:inline-flex;align-items:center;justify-content:center;gap:9px;min-height:44px;min-width:44px}
+.bar button:hover{color:var(--gold)}
+.bar .count{margin-right:11px}
+.arrows{gap:6px}
+.actions{font-size:14px}
+#full{display:block;width:100%;height:100%;object-fit:contain;touch-action:pinch-zoom}
+.bar button{touch-action:manipulation}
+@media(max-width:760px){
+ .wrap{width:89%}header{height:69svh;min-height:450px;max-height:750px}
+ #hero{object-position:54% 40%}
+ .mark{font-size:16px;gap:8px}.mark span,.go{font-size:13px}.mark svg{width:30px;height:30px}
+ .base,.intro{align-items:flex-start;flex-direction:column;gap:14px}
+ .base{padding-bottom:33px}.base button{padding:8px 0}
+ h1{font-size:clamp(39px,11vw,70px);margin:8px 0}
+ .lead{font-size:14px;letter-spacing:.025em}
+ .eyebrow{font-size:12px}.intro{padding-bottom:20px;gap:9px}
+ .grid{grid-template-columns:1fr;row-gap:19px}
+ .intro p{max-width:none;font-size:13px}
+ .index, .bar{font-size:14px}
+ footer{align-items:flex-start;flex-direction:column;gap:7px}
+ .bar{padding:4px 5%;min-height:56px;gap:6px}
+}
+@media(max-height:550px) and (orientation:landscape){
+ dialog[open]{display:block}
+ .bar{position:absolute;z-index:1;width:100%;min-height:40px;padding:0 2vw;background:linear-gradient(#06191dc2,transparent)}
+ .actions{bottom:0;background:linear-gradient(transparent,#06191dc2)}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="compass" viewBox="0 0 48 48"><circle cx="24" cy="24" r="17"/><path d="M24 1v9m0 28v9M1 24h10m26 0h10M8 8l5 5m22 22 5 5M40 8l-5 5M13 35l-5 5M18 29l13-17-3 13-11 11zM18 29l10-4"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></symbol>
+ <symbol id="open" viewBox="0 0 24 24"><path d="M3 10V3h7m4 0h7v7M3 14v7h7m4 0h7v-7"/></symbol>
+ <symbol id="launch" viewBox="0 0 24 24"><path d="M9 4H4v16h16v-5M10 14 21 3m-8 0h8v8"/></symbol>
+</svg>
+<header>
+ <img id="hero" alt="从旧城的拱桥下仰望水光与鱼群">
+ <nav class="wrap"><div class="mark"><svg aria-hidden="true"><use href="#compass"/></svg>拉普达 <span>V3</span></div>
+ <a class="go" href="00_拉普达外观.html">进入漫游<svg aria-hidden="true"><use href="#arrow"/></svg></a></nav>
+ <div class="base wrap">
+   <div><p class="eyebrow">实景图册 · 十二帧</p><h1>水庭之下</h1><p class="lead">从云上的花园，潜入银鱼游过的旧城。</p></div>
+   <button type="button" id="expand"><svg aria-hidden="true"><use href="#open"/></svg>看封面原图</button>
+ </div>
+</header>
+<main>
+ <section><div class="wrap"><div class="intro"><h2><small>01</small>临云塔与悬桥</h2>
+   <p>启程后按 <kbd>L</kbd> 或点罗盘，在地图西南角找到「临云塔」。从塔顶沿花径踏上悬桥，朝白塔走，就能回到上城。</p></div>
+   <div class="grid"></div></div></section>
+ <section><div class="wrap"><div class="intro"><h2><small>02</small>树荫下的庭院</h2>
+   <p>白塔脚下，一条水渠从石路旁穿过。沿岸走到风标下，点一下太阳图标，就能看见铜顶上的晚霞。</p></div>
+   <div class="grid"></div></div></section>
+ <section><div class="wrap"><div class="intro"><h2><small>03</small>沉入旧城</h2>
+   <p>在地图上选「沉城水庭」，到岸边按 <kbd>T</kbd> 或点「望向水下」，拖动环顾。电脑上等镜头潜入水中，按 <kbd>P</kbd> 自由移动，<kbd>Q</kbd> 下潜，<kbd>E</kbd> 上浮，再按 <kbd>P</kbd> 回岸。</p></div>
+   <div class="grid"></div></div></section>
+</main>
+<div class="tail"><footer class="wrap"><span>拉普达 V3　/　网页实景　·　2560 × 1440</span><a href="00_拉普达外观.html">进入漫游　<svg aria-hidden="true"><use href="#arrow"/></svg></a></footer></div>
+<dialog aria-label="查看原图">
+ <div class="bar"><p aria-live="polite"><span class="count"></span><span id="caption"></span></p>
+    <button type="button" id="close" aria-label="关闭"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 16M4 20 20 4"/></svg></button></div>
+ <img id="full" alt="">
+ <div class="bar actions"><a target="_blank" rel="noopener" id="original"><svg aria-hidden="true"><use href="#launch"/></svg>打开原图</a>
+    <div class="arrows"><button type="button" id="prev" aria-label="上一张"><svg style="transform:rotate(180deg)" aria-hidden="true"><use href="#arrow"/></svg></button>
+    <button type="button" id="next" aria-label="下一张"><svg aria-hidden="true"><use href="#arrow"/></svg></button></div>
+ </div>
+</dialog>
+<script type="application/json" id="plates"><!--PLATES--></script>
+<script>
+const $=s=>document.querySelector(s)
+const plates=JSON.parse($('#plates').textContent),lightbox=$('dialog'),photo=$('#full')
+let current=0,origin
+function show(i){
+ current=(i+plates.length)%plates.length
+ const {file,serial,title}=plates[current]
+ photo.src=file
+ photo.alt=title
+ $('.count').textContent=serial+' / '+plates.length
+ $('#caption').textContent=title
+ $('#original').href=file
+ if(!lightbox.open)lightbox.showModal()
+}
+$('#hero').src=plates.at(-1).file
+$('#expand').onclick=()=>show(-1)
+const grids=document.querySelectorAll('.grid')
+plates.forEach(({title,serial,file},i)=>{
+ const button=document.createElement('button')
+ button.className='plate'
+ button.innerHTML='<span class="photo"><img alt="" loading="lazy" width="2560" height="1440"></span><span class="index"><em></em><span></span><svg aria-hidden="true"><use href="#open"/></svg></span>'
+ button.querySelector('img').src=file
+ button.querySelector('em').textContent=serial
+ button.querySelector('.index span').textContent=title
+ button.onclick=()=>show(i)
+ grids[Math.floor(i/4)].append(button)
+})
+$('#close').onclick=()=>lightbox.close()
+$('#prev').onclick=()=>show(current-1)
+$('#next').onclick=()=>show(current+1)
+// A genuine tap right after a flick can arrive without the compatibility
+// click. Handle short taps once, leaving mouse and keyboard clicks intact.
+for(const button of lightbox.querySelectorAll('button')){
+ let start
+ button.addEventListener('touchstart',e=>{start=e.touches.length===1?e.touches[0]:null},{passive:true})
+ button.addEventListener('touchend',e=>{
+    const end=e.changedTouches[0]
+    if(!start||e.touches.length||!e.cancelable||start.identifier!==end.identifier)return
+    if(Math.hypot(start.clientX-end.clientX,start.clientY-end.clientY)<12){
+       e.preventDefault()
+       button.click()
+    }
+    start=null
+ },{passive:false})
+}
+lightbox.addEventListener('keydown',e=>{
+ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault()
+    show(current+(e.key==='ArrowLeft'?-1:1))
+ }
+})
+photo.addEventListener('touchstart',e=>{origin=e.touches.length===1?e.touches[0]:null},{passive:true})
+photo.addEventListener('touchend',e=>{
+ if(!origin||e.touches.length||window.visualViewport?.scale>1.01)return
+ const touch=e.changedTouches[0],dx=touch.clientX-origin.clientX,dy=touch.clientY-origin.clientY
+ if(Math.abs(dx)>42&&Math.abs(dx)>1.5*Math.abs(dy))show(current+(dx<0?1:-1))
+ origin=null
+},{passive:true})
+</script>
+</body>
+</html>

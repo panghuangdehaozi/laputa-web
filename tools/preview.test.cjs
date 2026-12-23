@@ -8,8 +8,7 @@ const fine=(w,h,scale)=>({viewport:{width:w,height:h},deviceScaleFactor:scale})
 const launch=()=>chromium.launch({headless:true,...(process.env.CHROME_PATH?
   {executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
 async function inspect(profile,check){
-  const http=serve()
-  await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
+  const http=await serve.forTest()
   let browser
   try{
     browser=await launch()
@@ -593,8 +592,7 @@ test('Desktop with display scaling',()=>inspect(fine(1366,768,1.5),keyboard))
 test('Portrait viewing, pinch and the original controls',()=>inspect({...fine(390,844,3),isMobile:true,hasTouch:true},phone))
 
 test('An early WebGL failure stops the builders and leaves a working retry button',async()=>{
-  const http=serve()
-  await new Promise(resolve=>http.listen(0,'127.0.0.1',resolve))
+  const http=await serve.forTest()
   let browser
   try{
     browser=await launch()

@@ -1,0 +1,161 @@
+import * as T from 'three'
+import {rng,TAU,sin,cos} from '../v2/造型.js'
+import {level} from './水系.js'
+
+// A fusiform body turns into a narrow peduncle and two caudal lobes.
+// x is longitudinal, +y dorsal. One buffer also holds pectorals and eyes.
+function minnow(){
+ const p=[],colors=[],ix=[]
+ function vertex(x,y,z,light){
+    p.push(x,y,z);colors.push(light);return colors.length-1
+ }
+ const n=10,rows=[
+    [-.352,.019,.012],[-.218,.038,.028],[-.096,.081,.054],
+    [.081,.118,.076],[.218,.107,.068],[.325,.073,.052],[.403,.021,.017],[.417,.002,.001]
+ ]
+ for(let j=0;j<rows.length;j++){
+    const [x,h,w]=rows[j]
+    for(let k=0;k<n;k++){
+       const a=k*TAU/n
+       const id=vertex(x,h*cos(a),w*sin(a),.755-.27*cos(a)+.34*Math.exp(-11*cos(a)*cos(a)))
+       if(!j)continue
+       const next=j*n+(k+1)%n
+       ix.push(id-n,next-n,next,id-n,next,id)
+    }
+ }
+ function flap(a,b,c,shade){
+    ix.push(...[a,b,c].map((point,i)=>vertex(...point,shade-i*.077)))
+ }
+ for(const s of [-1,1]){
+    flap([-.236,0,0],[-.574,s*.126,0],[-.465,0,0],.94)
+    flap([.147,-.032,s*.06],[.033,-.091,s*.141],[.063,-.008,s*.071],.83)
+    const z=.056*s
+    for(let i=0;i<8;i++){
+       const edge=j=>[.303+.019*cos(TAU*j/8),.024+.018*sin(TAU*j/8),z]
+       flap([.303,.024,.059*s],edge(i),edge(i+1),.167)
+    }
+ }
+ flap([.127,.101,0],[-.102,.074,0],[-.049,.167,0],.69)
+ flap([-.026,-.076,0],[-.18,-.118,0],[-.16,-.04,0],.85)
+ const g=new T.InstancedBufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ g.setAttribute('silk',new T.Float32BufferAttribute(colors,1))
+ g.setIndex(ix)
+ return g
+}
+
+export function silver(uniforms){
+ const g=minnow(),R=rng(196532),orbit=[],channel=[],stamp=[]
+ // Pockets of still water between schools keep the scale of the ruins.
+ // Each shoal follows its own current; the nearest fish are small enough
+ // to vanish into a highlight at a shallow viewing angle.
+ const groups=[
+   // count, centre, depth, major/minor radii, speed, length, spread
+   [13,-.41,25.8,.316,1.93,.801,.153,.079,.571],
+   [9,1.35,26.44,.637,1.42,.731,-.214,.119,.573],
+   [12,-.146,24.613,1.104,2.14,.662,.138,.142,.636],
+   [7,-1.51,26.62,1.853,1.061,.662,-.296,.118,.674],
+   [9,.36,24.198,2.37,1.673,.872,-.238,.162,.593],
+   [17,.167,23.967,3.986,2.056,1.031,.124,.144,.874],
+   [12,-.341,25.458,5.372,1.92,1.191,-.144,.139,.987],
+   [6,-.163,21.376,7.742,1.755,1.212,.219,.159,.871],
+   [24,.109,24.807,9.615,2.162,1.415,.141,.128,.825],
+   [8,-.396,25.118,12.42,1.868,1.228,-.142,.173,.673],
+   [15,-.312,20.075,9.341,1.51,.676,-.252,.126,.956],
+   // Fry keep to the warm shallows along the broken flagstones.
+   [11,.526,27.207,.239,.864,.384,.32,.054,.792],
+   [9,-1.608,26.853,.328,.857,.539,-.341,.069,.91]
+ ]
+ for(const [index,[n,x,z,d,w,h,speed,L,S]] of groups.entries()){
+    const seed=R(0,TAU)
+    for(let i=0;i<n;i++){
+       const o=(i/(n-1)-.5)*R(.82,1.6)
+       const a=seed+o*S+R(-.109,.133)
+       orbit.push(x,level-d+R(-S,S)*Math.min(.451,d*.466),z,a)
+       channel.push(w+R(-.281,.118),h+R(-.23,.18),speed,L*R(.719,1.277))
+       stamp.push(R(0,TAU),R(.741,1.25),R(.713,1.234),index)
+    }
+ }
+ for(const [k,array] of Object.entries({orbit,channel,stamp})){
+    g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(array),4))
+ }
+ g.instanceCount=orbit.length/4
+ const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms,
+    vertexShader:`
+    attribute vec4 orbit,channel,stamp;
+    attribute float silk;
+    uniform float sunkenTime,flatWater;
+    uniform vec3 swimmer;
+    varying vec3 outputLight;
+    void main(){
+       float s=sunkenTime,j=stamp.x;
+       float a=orbit.w+channel.z*s+.085*sin(j+s*.827);
+       float d=32.075-orbit.y;
+       vec3 c=orbit.xyz+vec3(channel.x*sin(a),.063*sin(a*3.+j+s*.38),channel.y*cos(a));
+       vec3 F=normalize(vec3(channel.x*cos(a),.08*cos(3.*a+j+s*.52),-channel.y*sin(a)))*sign(channel.z);
+       // The shallow shoals part and dive gently under a swimmer. The
+       // envelope follows the same ramp as the stroke animation ashore.
+       vec2 fromWake=c.xz-swimmer.xy;
+       float range=length(fromWake);
+       float response=swimmer.z*(1.-smoothstep(.43,1.29,d))*
+          (1.-smoothstep(.034,.52+.092*sin(j),range));
+       vec2 shear=fromWake*inversesqrt(.005+range*range);
+       c.xz+=.152*shear*response;
+       c.y-=(.237+.046*sin(j))*response;
+       F.xz+=.556*response*shear;
+       F.y+=.511*response*dot(F.xz,shear);
+       F=normalize(F);
+       vec3 R=normalize(cross(F,vec3(0.,1.,0.)));
+       vec3 U=cross(R,F);
+       vec3 p=position;
+       float bend=smoothstep(-.173,.805,-p.x);
+       p.z+=bend*(.192+.101*response)*sin(s*stamp.y*10.85+5.47*p.x+j);
+       p.y+=.267*p.z*sin(j+s*1.3);
+       vec3 pos=c+channel.w*(p.x*F+p.y*U+p.z*R);
+       pos.y=mix(pos.y,32.075,flatWater);
+       float shine=pow(max(0.,sin(a*6.+j+s*1.213)),8.)*.463;
+       float dist=length(cameraPosition-pos);
+       vec3 silver=mix(vec3(.233,.646,.671),vec3(.898,.967,.863),.277+.442*silk+shine);
+       outputLight=mix(vec3(.019,.159,.216),silver*(silk+shine)*stamp.z,
+          exp(-.028*d-.068*dist));
+       gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+    }`,
+    fragmentShader:`
+    uniform float sundown;
+    varying vec3 outputLight;
+    void main(){gl_FragColor=vec4(outputLight*mix(vec3(1.),vec3(.706,.775,.891),sundown),1.);}
+    `})
+ const fish=new T.Mesh(g,material)
+ fish.frustumCulled=false
+ fish.name='银鳞'
+ return fish
+}
+
+export function plankton(uniforms){
+ const p=[],r=[],R=rng(91401)
+ for(let k=0;k<1174;k++){
+    p.push(R(-4.3,4.3),R(17.2,32.02),R(18.6,28.69))
+    r.push(R(.523,1.673),R(0,TAU))
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ g.setAttribute('floaters',new T.Float32BufferAttribute(r,2))
+ const material=new T.ShaderMaterial({depthWrite:false,transparent:true,uniforms,
+    vertexShader:`
+       uniform float sunkenTime,flatWater,density;
+       attribute vec2 floaters;
+       varying float light;
+       void main(){
+          float a=sunkenTime*.168+floaters.y;
+          vec3 q=position+vec3(.148*cos(a),.19*sin(a*.46),.114*sin(a));
+          q.y=mix(q.y,32.075,flatWater);
+          vec4 view=viewMatrix*vec4(q,1.);
+          gl_Position=projectionMatrix*view;
+          float d=-view.z;
+          gl_PointSize=clamp(floaters.x*density*.0044/(.6+max(d,0.)),1.,5.);
+          light=.213*smoothstep(.16,.49,d)*(1.-smoothstep(3.,9.,d))*(.69+.31*cos(7.*a))*(1.-flatWater);
+       }`,
+    fragmentShader:`varying float light;
+    void main(){gl_FragColor=vec4(.621,.862,.798,light*(1.-smoothstep(.1,.47,length(gl_PointCoord-.5))));}`})
+ return new T.Points(g,material)
+}

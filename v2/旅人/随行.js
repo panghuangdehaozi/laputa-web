@@ -1,4 +1,6 @@
 import {site} from '../园丁.js'
+import {shoreSeat} from '../../v3/水庭漫游.js'
+import {level as poolLevel} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
 import {towers} from '../庭院.js'
 import {corbeilles} from '../花境.js'
@@ -291,7 +293,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const run=++attempt,loading=wardrobe.load(boy)
     const onBridge=i>=27&&i<=29
     const showShip=ship??onBridge
-    const start=where||(showShip&&onBridge?[[-6.53,6.53,0][i-27],-31.248,180,1.262,16,.477]:startNear(i))
+    const surfacing=!where&&camera?.diving
+    const start=where||(surfacing?shoreSeat:showShip&&onBridge?[[-6.53,6.53,0][i-27],-31.248,180,1.262,16,.477]:startNear(i))
     if(!where&&camera?.mode==='pilot'){
        const berth=camera.pos[1]<12.034
        const [actor,surface]=await Promise.all([loading,chart(berth,true)])
@@ -307,7 +310,9 @@ export function routesIn(root,wardrobe,mooredShip=null){
        }
        return who
     }
-    const eye=!where&&camera?.eye
+    // Return a diving lens to the flagstones above, not the sealed deck
+    // or the middle street which may share its Y coordinate.
+    const eye=!where&&!surfacing&&camera?.eye
     const near=eye&&eye[1]>=1.18&&eye[1]<=55.8&&hypot(eye[0],eye[2])<52.5
     const [actor,surface]=await Promise.all([loading,chart(near?eye[1]<11.91:start[3]<10,true)])
     if(run!==attempt)return null
@@ -793,6 +798,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
     focus.set(at.x-sin(yaw)*move+wallView.x,level+floatFocus+.0956+.046*rim-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z-cos(yaw)*move+wallView.z)
+    focus.y+=.032*w.swim
     if(pan){
        const offset=greet*.284
        focus.x+=dx*offset;focus.z+=dz*offset
@@ -979,6 +985,9 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(adjust)current=max(.084,open)
     current=min(current,max(.084,arm+.023))
     attitude=pedestal(attitude,heading,current,false)
+    // A low orbit around a swimmer should skim the surface, never
+    // switch the third-person camera into the drowned street.
+    if(w.swim>.01)attitude=max(attitude,Math.asin(clamp((poolLevel+.046-focus.y)/current,-1,1)))
     const factor=clamp((.248-current)/.144)
     const field=(fov+25*factor+3.21*framing+10.41*toll)*D
     const span=current*2*tan(field/2)

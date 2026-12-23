@@ -1,0 +1,191 @@
+// Values below are the same painted, display-referred colours used in the
+// city's colour buffer. All rays terminate on actual submerged geometry.
+export const objectVertex=`
+uniform float flatWater,matter,sunkenTime;
+varying vec3 wallPoint,face;
+void main(){
+   wallPoint=position;
+   face=normal;
+   vec3 p=position;
+   if(matter>4.5){
+      // A gentle shearing current across the fronds, not the masonry.
+      vec2 phase=vec2(p.y*5.87-p.x,p.z+p.y*4.31)+sunkenTime*vec2(1.28,-.86);
+      p.xz+=.013*sin(phase)+.008*sin(phase*1.57);
+   }
+   // Apparent depth decreases when looking through the surface from air.
+   p.y=mix(p.y,32.075,flatWater);
+   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+}`
+
+export const objectFragment=`
+uniform sampler2D pigment,limestone;
+uniform float sunkenTime,sundown,matter,flatWater;
+uniform vec3 lantern;
+varying vec3 wallPoint,face;
+float ease(float a,float b,float x){return smoothstep(a,b,x);}
+float sq(float x){return x*x;}
+float seed(vec2 p){return fract(52.9821*fract(dot(p,vec2(.06711056,.00583715))));}
+vec3 wash(vec2 q){return texture2D(pigment,q).rgb;}
+float opening(vec2 xz){
+   vec2 k=abs(xz-vec2(-.14,25.79));
+   float clear=(1.-ease(1.07,3.12,k.y))*(1.-ease(2.43,4.32,k.x));
+   return max(clear,.69*(1.-ease(.54,1.44,abs(xz.x+3.48)))*(1.-ease(1.9,3.49,abs(xz.y-22.1))));
+}
+float ribbon(vec2 q,float s){
+   vec3 a=wash(q*vec2(.158,.273)+vec2(.0161*s,.007*s));
+   vec3 b=wash(q*vec2(.681,.537)+a.rg*.041+vec2(-.014*s,.022*s));
+   vec2 net=abs((a.rg-.538)+.426*(b.gb-.45));
+   return (.346+max(0.,b.b-.37))*(1.-ease(.001,.033,min(net.x,net.y)));
+}
+void main(){
+   vec3 p=wallPoint;
+   vec3 n=normalize(face)*(gl_FrontFacing?1.:-1.);
+   vec3 eye=cameraPosition;
+   float S=sunkenTime,D=32.075-p.y;
+   // Otherwise the first course behind the viewer cuts horizontally
+   // across the reflection when looking down from the low shore.
+   if(D<0.)discard;
+   vec3 v=p-eye;
+   float distanceWater=length(v)*min(1.,max(D,0.)/max(.001,-v.y));
+   if(eye.y<32.075)distanceWater=length(v);
+   vec2 skyDir=vec2(.054,.196)+lantern.xz*.248;
+   vec2 skyAt=p.xz+D*skyDir;
+   float pour=opening(skyAt);
+   float along=clamp(.5+.5*dot(n,normalize(vec3(skyDir.x,.767,skyDir.y))),0.,1.);
+   float pool=opening(p.xz);
+   float day=exp(-.122*max(0.,D));
+   float ray=day*(.227+pour*.79+pool*.251);
+   float lightWell=exp(-.259*sq(p.z-17.69)-.236*sq(p.x+.34));
+   // A distant, secondary well lights the last drum through the arch.
+   ray+=day*(.086+.81*lightWell);
+   vec2 coord=vec2(p.x+p.z*.27,p.y+.1*p.x);
+   if(abs(n.x)>.648)coord=vec2(p.z-.22*p.x,p.y+.052*p.z);
+   if(abs(n.y)>.718)coord=p.xz;
+   vec3 shade=wash(coord*.144);
+   vec3 grains=wash(coord*vec2(2.219,.282)+shade.rr*.0322);
+   vec2 stoneUV=coord*.302+shade.gr*.029;
+   vec3 stain=texture2D(limestone,stoneUV).rgb;
+   float mark=dot(stain,vec3(.16,.716,.124));
+   float iron=ease(.474,.748,.573*shade.r+.427*grains.b);
+   float flake=ease(.31,.673,grains.r+.23*(grains.b-.47));
+   float paint=.701+.327*mark+.097*flake+.108*grains.g-.217*iron;
+   // Broken joints stagger from one course to the next. Keep projected
+   // scratches much finer than the ink around deep openings.
+   vec2 tile=vec2(coord.x*1.39,coord.y*.934)+.031*grains.rb+.082*shade.rg;
+   tile.x+=floor(tile.y)*.438;
+   vec2 ink=abs(fract(tile)-.5);
+   float seam=ease(.483,.494,max(ink.x,ink.y))*(1.-ease(.032,.093,length(fwidth(tile))));
+   paint*=1.-.31*seam*(.53+grains.r);
+   float sculpt=clamp(.229+.873*along+max(0.,n.y)*.323,0.,1.337);
+   vec3 blue=mix(vec3(.038,.181,.257),vec3(.43,.727,.616),.147+.691*ray);
+   blue*=paint*sculpt;
+   blue=mix(blue,blue*vec3(.779,.916,.867),iron);
+   float reflected=ribbon(skyAt,S);
+   if(matter<-.5){
+      float under=.41+.37*opening(p.xz+vec2(.46,1.59))+.18*along;
+      blue=vec3(.119,.287,.271)*paint*under*(.767+.398*flake);
+   }else if(matter<.5){
+      // Deep cut, wet lintel.
+      blue=vec3(.013,.064,.106)*(.47+.78*day);
+   }else if(matter<1.5){
+      blue*=vec3(1.113,1.117,1.075);
+   }else if(matter>2.5){
+      vec3 amber=vec3(.179,.293,.244)*(.382+.79*day);
+      amber*=.721+.417*ease(.223,.66,grains.g);
+      if(matter>3.5)amber=vec3(.165,.367,.251)*(.532+day);
+      if(matter>4.5)amber=vec3(.244,.449,.302)*(.457+day);
+      blue=amber*sculpt*(.397+.641*grains.b+.402*shade.g);
+   }
+   blue+=vec3(.306,.418,.311)*reflected*ray*sculpt;
+   if(matter<.5)blue*=.737;
+   // Keep the shallow drum at the side channel in the shade of its
+   // stone rim. The centre of the pool still catches direct sunlight.
+   float bank=1.-ease(-3.61,-2.42,p.x);
+   float lee=bank*(1.-ease(23.,25.,p.z))*(1.-ease(.34,2.76,D));
+   blue=mix(blue,blue*vec3(.411,.596,.739)+vec3(.006,.019,.024),lee);
+   vec3 haze=mix(vec3(.018,.143,.226),vec3(.097,.413,.447),day*(.484+.52*pool));
+   float falloff=exp(-.096*distanceWater-.075*max(0.,D-6.));
+   vec3 rgb=mix(haze,blue,falloff);
+   // Accumulate shafts in the water column, with a moving caustic mask
+   // evaluated in light space so the rays stay put as the eye moves.
+   vec3 dir=normalize(eye-p);
+   float shaft=0.,scatter=0.,sunbeam=0.;
+   float phase=seed(gl_FragCoord.xy);
+   // Face the grain of the refracted light across the street. Filter
+   // narrow streaks by the footprint of a step along the eye ray.
+   vec2 stripe=vec2(.981,.194);
+   float slip=abs(dot(dir.xz-dir.y*skyDir,stripe))*distanceWater/6.;
+   float beamWidth=.166+.43*slip;
+   float shift=.067*sin(S*.527)+.031*sin(S*.74);
+   for(int k=0;k<6;k++){
+      vec3 at=p+dir*distanceWater*((float(k)+phase)/6.);
+      float h=max(0.,32.075-at.y);
+      vec2 q=at.xz+h*skyDir;
+      vec3 f=wash(q*.192+vec2(.011,-.007)*S);
+      float bars=.044+.956*ease(.478,.643,.752*f.g+.248*wash(q*.553-f.rg*.067+S*.008).b);
+      float gather=exp(-.147*h)*opening(q);
+      shaft+=gather*bars;
+      scatter+=exp(-.104*sq(at.x+.27)-.096*sq(at.z-18.9)-.114*h)*(.296+.653*f.b);
+      float u=dot(stripe,q-vec2(.19,25.61))+.093*(f.r-.5)+shift;
+      float strip=.427*exp(-sq((u+.638)*1.469))+.658*exp(-sq((u+.447)/beamWidth))
+          +.372*exp(-sq((u+.977)/beamWidth))+.559*exp(-sq((u-1.344)/(.166+beamWidth)));
+      sunbeam+=gather*strip*(.69+.33*f.g+.36*bars);
+   }
+   rgb+=(vec3(.217,.543,.408)*shaft+vec3(.13,.411,.461)*scatter)*.1667*(1.-exp(-distanceWater*.292));
+   rgb+=vec3(.369,.489,.244)*sunbeam*.1667*(1.-exp(-.421*distanceWater))/(1.+.93*slip);
+   rgb*=1.-.092*ease(1.76,7.3,D)*(1.-pour);
+   float fan=opening(skyAt)*day*ease(.407,.667,wash(skyAt*.269+S*.004).r);
+   rgb+=vec3(.173,.282,.169)*fan*(.43+.57*along);
+   // Keep the silhouettes of the spectator galleries visible far down.
+   rgb=mix(rgb,vec3(.011,.097,.17),ease(12.6,23.5,D));
+   rgb*=mix(vec3(1.),vec3(.613,.587,.754),sundown);
+   gl_FragColor=vec4(rgb+.009*(phase-.5),1.);
+}`
+
+export const ceilingVertex=`
+varying vec3 world;
+void main(){
+   world=position;
+   gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+}`
+export const ceilingFragment=`
+varying vec3 world;
+uniform float sunkenTime,sundown;
+uniform sampler2D pigment;
+vec3 noiseAt(vec2 p){return texture2D(pigment,p).rgb;}
+void main(){
+   vec2 p=world.xz;
+   float t=sunkenTime;
+   vec3 wave=noiseAt(p*.246+t*vec2(.018,-.012));
+   vec3 ripple=noiseAt(p*.514+.12*wave.bg-t*vec2(.012,.028));
+   vec2 d=.491*(wave.rg-.5)+.219*(ripple.rg-.5);
+   vec3 look=normalize(world-cameraPosition);
+   vec3 ray=normalize(look+vec3(d.x,0.,d.y)*.174);
+   vec2 spread=p+ray.xz*1.85;
+   vec2 tile=p*.896+wave.rg*.185+ripple.gr*.081;
+   vec2 cell=floor(tile),st=fract(tile);
+   float first=3.,second=3.;
+   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+      vec2 g=vec2(float(i),float(j));
+      vec2 knot=fract(sin(vec2(dot(cell+g,vec2(18.4,392.2)),dot(cell+g,vec2(71.7,254.7))))*1542.17);
+      vec2 offset=g+.5+.349*sin(6.283*knot+.428*t)-st;
+      float range=length(offset);
+      second=min(second,max(first,range));first=min(first,range);
+   }
+   float net=(1.-smoothstep(.004,.064,second-first))*smoothstep(.238,.594,wave.g);
+   float dapple=.23+smoothstep(.351,.662,noiseAt(spread*.083+d*.043).g)*.64;
+   vec3 hue=mix(vec3(.244,.531,.491),vec3(.692,.826,.578),dapple);
+   vec2 r=p-vec2(-.1,25.8)+d*.286;
+   float tree=smoothstep(.541,.626,.679*noiseAt(r*.138).r+.321*ripple.g);
+   hue=mix(hue,vec3(.164,.441,.379),tree*smoothstep(1.44,2.98,length(r))*.692);
+   hue-=vec3(.103,.129,.087)*net;
+   vec3 tide=noiseAt(p*vec2(.968,1.491)-wave.rb*.19+ripple.gb*.055);
+   float glint=1.-smoothstep(.009,.108,abs(tide.r-.35*ripple.g-.293));
+   float fresnel=clamp(1.-ray.y,0.,1.);
+   vec3 mirror=vec3(.016,.151,.23)+vec3(.067,.245,.231)*(.61*tide.b+.63*ripple.g);
+   mirror+=vec3(.132,.263,.197)*glint*wave.b;
+   hue=mix(mirror,hue,smoothstep(.066,.831,ray.y));
+   hue+=vec3(.074,.133,.095)*glint*fresnel;
+   hue*=mix(vec3(1.),vec3(1.,.674,.548),sundown);
+   gl_FragColor=vec4(hue,1.);
+}`

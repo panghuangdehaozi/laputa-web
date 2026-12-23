@@ -223,8 +223,8 @@ export function visitors(scene,env){
  })
  const dragon=new Sketch();dragon.dragonfly()
  let bugs=[]
- for(let [x,z,r] of ponds){
-    for(let i=0;i<6;i++){
+ for(let [x,z,r,n=6] of [...ponds,[-1.43,25.659,2.12,3],[2.16,26.085,1.23,2],[-21.37,16.84,1.32,2]]){
+    for(let i=0;i<n;i++){
       bugs.push({x,z,r:r*(.396+.087*i),seed:i*1.31,t:u(.167,.287),y:u(32.114,32.295),s:u(.0073,.013),speed:u(43.5,77.8)})
     }
  }

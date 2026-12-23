@@ -4,6 +4,7 @@ import * as T from 'three'
 import {TAU,v,polar,sin,cos,hypot,rng} from './造型.js'
 import {soilAt,sill} from './草坡.js'
 import {inGarden,kerb} from './庭院.js'
+import {islandTurf,nearTower} from '../v3/水系.js'
 import {painter} from './绘制.js'
 import {corbeilles} from './花境.js'
 
@@ -155,6 +156,7 @@ export function sward(scene,root,TEX,env){
    const g=new T.InstancedBufferGeometry(),u=rng((i*11197+j*147181+28796+Number(closeCrop)*287367)>>>0)
    const m=closeCrop?quality.closeM:quality.midM
    let used=0
+   const outcrop=level===32&&nearTower((i+.5)*pitch,(j+.5)*pitch,4.3)
    for(let k=0;k<m*m;k++){
       const a=k%m,b=Math.floor(k/m)
       const x=(i+(a+u())/m)*pitch,z=(j+(b+u())/m)*pitch
@@ -165,6 +167,9 @@ export function sward(scene,root,TEX,env){
          if(h===0)continue
          edge=banks.cover()
          if(u()>edge*1.689)continue
+      }else if(outcrop){
+         h=islandTurf(x,z)
+         if(!h)continue
       }else{
          if(!inGarden(x,z,closeCrop?-.233:-.134)||sill(x,z)<.019)continue
          const d=edge=kerb(x,z)
@@ -199,7 +204,7 @@ export function sward(scene,root,TEX,env){
    g.setAttribute('placement',new T.InstancedBufferAttribute(ps.slice(0,used),4))
    g.setAttribute('stock',new T.InstancedBufferAttribute(stock.slice(0,used),4))
    g.instanceCount=used/4
-   const p=v((i+.5)*pitch,level+.159,(j+.5)*pitch)
+   const p=v((i+.5)*pitch,level+(outcrop?.553:.159),(j+.5)*pitch)
    g.boundingSphere=new T.Sphere(p,pitch*.762+.108)
    const o=new T.Mesh(g,mat)
    o.receiveShadow=true;o.castShadow=false
@@ -244,7 +249,8 @@ export function sward(scene,root,TEX,env){
  }
  function update(cam,state,quick){
     const y=cam.position.y,radius=hypot(cam.position.x,cam.position.z)
-    const level=y>31.697&&y<39.173&&radius<38.061?32:y>=22.981&&y<27.27&&radius>29.37&&radius<46.831?23.49:y>=12.11&&y<16.33&&radius>35.836&&radius<55.113?12.48:0
+    const tower=nearTower(cam.position.x,cam.position.z)
+    const level=y>31.697&&y<39.173&&(radius<38.061||tower)?32:y>=22.981&&y<27.27&&radius>29.37&&radius<46.831?23.49:y>=12.11&&y<16.33&&radius>35.836&&radius<55.113?12.48:0
     if(state.clay||state.isolate||!state.distance||!level){
        group.visible=false;return
     }
@@ -270,7 +276,7 @@ export function sward(scene,root,TEX,env){
        sphere.radius=pitch*.76+.111
        for(let i=Math.floor((target.x-r)/pitch);i<=Math.floor((target.x+r)/pitch);i++){
           for(let j=Math.floor((target.z-r)/pitch);j<=Math.floor((target.z+r)/pitch);j++){
-             const p=sphere.center.set((i+.5)*pitch,level+.159,(j+.5)*pitch)
+             const p=sphere.center.set((i+.5)*pitch,level+(tower&&level===32?.553:.159),(j+.5)*pitch)
              if(Math.hypot(p.x-target.x,p.z-target.z)>r+pitch*.71||!frustum.intersectsSphere(sphere))continue
              const id=i*257+j+(fine?39800:0)+(level===32?0:level>18?81281:162562)
              const o=cache.get(id)

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {reaches} from './水渠.js'
 import {pools,rippleSlots} from './旅人/掠水.js'
 import {cistern} from './汲水庭.js'
+import {basins,level} from '../v3/水系.js'
 
 const span=4.2
 export const poolEdgeGLSL=`
@@ -17,10 +18,11 @@ const sites=[...pools.map(p=>({...p,y:cistern.level})),{...cistern,y:cistern.lev
  ...reaches.map(q=>{
     const mid=(q.start+q.end)*.5
     return {...q,x:q.s*mid,z:q.c*mid,y:q.H,r:Math.hypot((q.end-q.start)/2,q.w/2)}
- })]
+ }),...basins.map(p=>({...p,y:level}))]
 // Include the submerged tread and the complete painted water mesh in
 // visibility tests. The solver itself stops at the inner bank.
 const zones=sites.map(p=>{
+ if(p.path)return new T.Box3(new T.Vector3(p.x0,p.y-.12,p.z0),new T.Vector3(p.x1,p.y+.01,p.z1))
  const r=p.r+(p.H ? .02 : .4)
  return new T.Box3(new T.Vector3(p.x-r,p.y-.12,p.z-r),new T.Vector3(p.x+r,p.y+.01,p.z+r))
 })
@@ -37,6 +39,7 @@ const fragmentShader=`
  uniform bool reset;
  ${poolEdgeGLSL}
  bool wet(vec2 p){
+    if(lane.w<0.)return true;
     if(lane.w==0.)return poolEdge(p)>=0.;
     vec2 d=vec2(dot(p,lane.xy),dot(p,vec2(lane.y,-lane.x)));
     return abs(d.x-lane.z)<=lane.w&&abs(d.y)<=widthHalf;
@@ -147,7 +150,7 @@ export function waterField(gl,env,resize){
     if(site.H){
        axis.set(site.s,site.c,(site.start+site.end)/2,(site.end-site.start)/2+.0065)
        uniforms.widthHalf.value=site.w/2+.0145
-    }else axis.w=0
+    }else axis.w=site.path?-1:0
     const target=w?at:site
     const x=Math.round(target.x*n/span)*span/n,z=Math.round(target.z*n/span)*span/n
     const reset=active!==nearest||owner!==w||now<previous||Math.max(Math.abs(x-window.x),Math.abs(z-window.y))>=span
@@ -163,7 +166,7 @@ export function waterField(gl,env,resize){
     uniforms.reset.value=reset
     for(let j=0;j<2;j++){
        const a=soles[j],last=oldFeet[j],foot=uniforms.feet.value[j]
-       const wet=w&&!reset&&a.y<=site.y+.005&&a.y>=site.y-.058
+       const wet=w&&!reset&&a.y<=site.y+.005&&a.y>=site.y-(site.path?.126:.058)
        const gain=wet?1/Math.max(.009*steps,Math.hypot(a.x-last.x,a.z-last.z)):0
        foot.set(a.x,a.z,(a.x-last.x)*gain,(a.z-last.z)*gain)
        last.copy(a)

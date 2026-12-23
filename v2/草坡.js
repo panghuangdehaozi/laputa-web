@@ -1,4 +1,5 @@
 import {landingEdge,kerb,inGarden,ponds,pillars,towers} from './庭院.js'
+import {bankHeight} from '../v3/水系.js'
 import {polar,sin,cos,TAU,hypot,max,min} from './造型.js'
 const spokes=784,courses=148
 // A level footway under the two drinking basins in the upper meadow.
@@ -85,6 +86,7 @@ export function grassland(W){
           if(hypot(p.x-x,p.z-z)<R+.137)p.y=31.774
        }
        if(Math.abs(x-20.2)<1.842&&Math.abs(z+14)<3.313)p.y=31.771
+       p.y=bankHeight(x,z,p.y)
        row.push(p)
     }
     rows.push(row)

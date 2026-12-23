@@ -6,14 +6,19 @@ export const crowns=[
  'aged','rib','bell','aged','eave','rib','bell','aged','rib','aged','eave',
  'lantern','aged','rib','bell','eave','aged','lantern','rib','eave','lantern','rib'
 ]
+// Same vertical profile for the crown plates and roots travelling over
+// them. The near drums are steeper and the old recessed sanctuary lower.
+export function roofRise(slot){
+  const factor=({bell:.731,aged:.701,rib:.789,eave:.662,lantern:.802})[crowns[slot]]
+  return slot===12?.816:slot===16?.939:slot===11?.904:slot===17?.971:factor
+}
 export function dome(W,x,z,r,top,slot){
   const style=crowns[slot],base=v(x,top,z)
   const {lathe,box,tint,beam}=W
   const point=(rad,phi,q)=>polar(rad,phi,top+q,x,z)
-  const scale=({bell:.604,aged:.468,rib:.561,eave:.534,lantern:.463})[style]
+  const scale=roofRise(slot)
   const height=r*scale
-  const extra=style==='lantern'?.066:0
-  const rim=1.058+extra
+  const rim=1.039
   const course=[[.973,-.251],[1.036,-.203],[1.012,-.088],[1.019,-.043],[rim,.024],[rim-.014,.146],[1.,.183]]
   const outline=t=>{
     let c=cos(t*PI*.5),s=sin(t*PI*.5)
@@ -21,13 +26,13 @@ export function dome(W,x,z,r,top,slot){
     if(style==='eave')return [c*(1.039-.101*s),.179+height*(.65*s+.35*t)]
     return [c*.995,.182+height*s]
   }
-  const N=({bell:4,aged:7,rib:13,eave:5,lantern:4})[style]
+  const N=({bell:11,aged:16,rib:14,eave:12,lantern:15})[style]
   const tile=({aged:'verdigris',rib:'sunTile',bell:'roof',eave:'umber',lantern:'roof'})[style]
   for(let i=1;i<=N;i++){
      const [s,y]=outline(i*.838/N)
-     if(style==='rib'||style==='bell')course.push([s,y])
+     if(style!=='eave'||i!==5&&i!==9)course.push([s,y])
      else{
-       const thick=style==='eave'?.059:.023
+       const thick=.022
        course.push([s,y],[s+thick,y+.008],[s+thick*.644,y+.049])
      }
   }
@@ -35,8 +40,8 @@ export function dome(W,x,z,r,top,slot){
   course.push([.212,cap],[.212,cap+.076],[.12,cap+.118],[0,cap+.121])
   tint(tile)
   lathe(base,course.map(([q,h])=>[q*r,h]),Math.max(42,Math.ceil(r*12.75)))
-  if(['rib','bell','eave'].includes(style)){
-    const n=style==='rib'?14:style==='eave'?7:10
+  if(style!=='aged'||slot===12||slot===16){
+    const n=style==='rib'?16:style==='eave'?8:style==='lantern'?14:12
     tint(style==='eave'?'bronze':'umber')
     for(let i=0;i<n;i++){
        const phi=TAU*i/n+.04*slot
@@ -45,9 +50,25 @@ export function dome(W,x,z,r,top,slot){
          return point((s+.006)*r,phi,y+.011)
        }
        for(let k=0;k<9;k++){
-         const w=(style==='rib'?.038:.027)*(1.27-.056*k)
+         const w=(style==='rib'?.033:.024)*(1.27-.056*k)
          if(style==='eave'&&k>7)continue
          beam(curve(k*.096),curve((k+1)*.096),w,w*.876,5)
+       }
+    }
+    // Small, hooded oculi punctuate the weathered eaves. The sockets
+    // sit on the local tangent, so the recess never floats off the bell.
+    const oculus=slot>=11&&slot<=17||slot===1||slot===2||slot===5
+    if(oculus&&r>2.021){
+       const t=.119,[s,y]=outline(t),q0=outline(t-.005),q1=outline(t+.005)
+       const tilt=Math.atan2((q0[0]-q1[0])*r,q1[1]-q0[1])
+       for(let i=0;i<n;i++){
+          if((i+slot)%13===2)continue
+          const a=TAU*(i+.5)/n+.04*slot
+          const o=point(s*r,a,y)
+          const axis=polar(cos(tilt),a,sin(tilt))
+          const pos=d=>o.clone().addScaledVector(axis,d)
+          tint('chalk');beam(pos(-.039),pos(.071),.119,.099,12)
+          tint('gloom');beam(pos(.070),pos(.084),.073,.071,12)
        }
     }
     tint('bronze')

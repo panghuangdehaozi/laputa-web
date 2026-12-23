@@ -1,5 +1,6 @@
 // Camera-space input for the same walk cycle. A light push on a stick
 // shortens the step. Drag on the scene with the other thumb to look around.
+import {steerGaze} from '../../v3/水庭漫游.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,l=0,h=1)=>Math.min(h,Math.max(l,v))
 const keyboard=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE'])
@@ -112,8 +113,10 @@ export function motionInput(actions){
        prev=buttons
        const pan=curve(pad.axes[2]||0),tilt=curve(pad.axes[3]||0)
        looking=!!(pan||tilt)
-       R.orbit(-2.77*dt*pan,1.74*dt*tilt)
+       if(looking&&steerGaze(R.hero,-2.77*dt*pan,1.74*dt*tilt))looking=false
+       else R.orbit(-2.77*dt*pan,1.74*dt*tilt)
     }else prev=0
+    if(rotate&&steerGaze(R.hero,0,0,1,rotate*dt))rotate=0
     buttonJump=padHeld
     const jump=held.has('Space')||pointer!==null||padHeld,active=!!(x||y||rotate||jump||tap||looking)
     R.step(dt,{x,y,rotate,run,jump,jumpTap:tap})

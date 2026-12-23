@@ -102,8 +102,10 @@ export const library={
  lip:   ['wash', 0x94876b,5.6,6],
  shell: ['wash', 0x65758b,9.6,6],
  pool:  [null,   0x2e9fa7,3.8,7],
+ tarn:  [null,   0x195364,3.8,7],
  lawn:  ['meadow',0xa4d486,4.99,8],
  patina:['rust', 0x83aaa0,2.9,9],
+ seaBronze:['wash',0x70a788,2.942,9],
  bronze:['rust', 0xdfab71,3.4,9],
  inlay: ['tile', 0xffdc93,2.7,9],
  edge:  ['wash', 0x252a34,4.1,6],
@@ -200,6 +202,12 @@ function project(mesh){
        if(kind===6){f=.81+.24*w;if(r<27.9&&y>-.3)f*=.61}
        if(kind===8){f=.96+.1*w}
        if(kind===7)f=.9+.12*w
+       if(kind===47&&['grassTower','shoreline','tide'].includes(mesh.userData.source)){
+          const tone=Math.sin(3.41*x-.79*z)+Math.cos(6.72*z+1.42*x)
+          if(tone>1.12)col.setHex(0xff9d70)
+          else if(tone>.59)col.setHex(0xfed656)
+          else if(tone< -1.04)col.setHex(0xc2d6ff)
+       }
        color[n3]=Math.round(sat(col.r*f)*255);color[n3+1]=Math.round(sat(col.g*f)*255);color[n3+2]=Math.round(sat(col.b*f)*255)
        indexMap[key]=++count
      }
@@ -239,8 +247,8 @@ export function pigment(object,prepared=false){
       o.renderOrder=pane?7:6
       o.material.opacity=pane?.248:.421;o.material.forceSinglePass=true
    }
-   if(surface==='pool'||surface==='canal'||surface==='springVein'){
-      o.castShadow=false;o.renderOrder=surface==='springVein'?10:surface==='pool'?9:8
+   if(surface==='pool'||surface==='tarn'||surface==='canal'||surface==='springVein'){
+      o.castShadow=false;o.renderOrder=surface==='springVein'?10:surface==='canal'?8:9
       o.material.transparent=true;o.material.depthWrite=false;o.material.forceSinglePass=true
    }
    if(surface==='cascade'||surface==='filaments')o.castShadow=false

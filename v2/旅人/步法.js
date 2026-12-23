@@ -1,4 +1,5 @@
 import {waterDepthAt,waterLevelAt,rippleSlots} from './掠水.js'
+import {afloat} from '../../v3/浮水.js'
 import {prepareLeap,airborne,leaveLedge,travelSpeed} from './跃步.js'
 import {footing,matchTread,beatMatch} from './梯距.js'
 import {noticeVisitor} from '../凝望.js'
@@ -125,7 +126,7 @@ export function walker(nav,actor,at,heading,time=0,w={}){
     slope:0,grade:0,ramp:0,riser:0,brake:0,level:at.y,distance:0,lean:0,twist:0,aim:0,pendulum:0,look:0,up:0,
     bias:0,flow:0,peer:0,recover:0,fatigue:0,active:false,idle:0,side:1,track:0,trail:0,measure:0,
     inWater:immersion(at),waterEvents:waterQueue(),wakeX:at.x,wakeZ:at.z,
-    wetness:0,soak:.38,drying:0,
+    wetness:0,soak:.38,drying:0,swim:0,stroke:0,paddle:0,
     pace:0,drag:0,settle:0,order:0,hat:0,touch:0,locked:0,levelSpeed:0,
     passage:0,token:0,interlude:0,passPhase:0,appeal:0,sidle:0,stride:0,follow:0,echo:0,drive:0,sweep:0,breath:0,bob:0,jolt:0,stone:0,leftGround:false})
  resetFeet(w)
@@ -260,6 +261,7 @@ function motor(w,input,dt){
    const bank=smooth(1.278,2.673,abs(w.turn))
    if(input.run)target*=1.-.329*bank*(1.-.794*grip)
    target*=lerp(1,input.run?.72:.80,w.inWater)
+   if(w.swim>0)target=lerp(target,min(target,(input.run?2.31:1.18)*desire),w.swim)
    if(input.pivot)target=0
    target*=1.-.447*w.transfer*(1.-.652*grip)
    w.room=Infinity
@@ -733,6 +735,7 @@ function waterQueue(){
    }
 }
 function impact(w,f,landing=0,gather=false){
+   if(w.swim>.5&&!landing)return
    w.touch++
    const hit=w.nav.probe(f.mark.x,f.mark.z,f.mark.y,.014,.024)
    const stone=isFinite(hit)&&w.nav.surface?w.nav.surface():''
@@ -876,11 +879,13 @@ function advance(w,input,dt){
       }
    }
    const {x,y,z}=w.at
-   w.inWater=immersion(w.at)
+   const depth=waterDepthAt(x,y,z)
+   w.inWater=clamp(depth/.045)
+   afloat(w,dt,depth)
    const drift=(x-w.wakeX)**2+(z-w.wakeZ)**2
    if(w.inWater>wetThreshold){
       const landing=w.impact?.kind==='water'&&w.clock-w.impact.t<.36?w.impact.landing:0
-      w.soak=follow(w.soak,min(.55,.45*w.inWater+.14*w.running+.12*landing),6,dt)
+      w.soak=follow(w.soak,min(1.09,.45*w.inWater+.14*w.running+.12*landing+.634*w.swim),6,dt)
       w.wetness=follow(w.wetness,1,1/.22,dt)
       w.drying=0
    }else if(w.wetness>0){

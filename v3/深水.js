@@ -1,0 +1,90 @@
+import * as T from 'three'
+import {drownedStreet} from './沉城.js'
+import {objectFragment,objectVertex,ceilingVertex,ceilingFragment} from './水下光.js'
+import {level,mouth} from './水系.js'
+import {silver,plankton} from './银鱼.js'
+import {freeLens} from './潜望.js'
+
+const palette={soffit:-1,recess:0,coping:1,limestone:2,root:3,silt:4,fronds:5}
+export function chamber(gl,TEX,env,empty,resize,opening){
+ const scene=new T.Scene()
+ const shared={sunkenTime:env.uTime,sundown:env.uHour,lantern:env.uSun,
+    swimmer:{value:new T.Vector3()},
+    pigment:{value:TEX.field},limestone:{value:TEX.wash},
+    flatWater:{value:0},density:{value:720}}
+ const target=new T.WebGLRenderTarget(2,2,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
+ const wetEye=new T.PerspectiveCamera()
+ const masonry=drownedStreet()
+ for(const m of masonry.children){
+    m.material=new T.ShaderMaterial({
+       vertexShader:objectVertex,fragmentShader:objectFragment,side:T.DoubleSide,
+       uniforms:{...shared,matter:{value:palette[m.userData.surface]}}
+    })
+ }
+ const roof=new T.ShapeGeometry(new T.Shape(mouth.map(([x,z])=>new T.Vector2(x,-z))))
+ roof.rotateX(-Math.PI*.5);roof.translate(0,level,0)
+ const light=new T.Mesh(roof,new T.ShaderMaterial({uniforms:shared,side:T.DoubleSide,
+    vertexShader:ceilingVertex,fragmentShader:ceilingFragment}))
+ const far=new T.Mesh(new T.SphereGeometry(55,16,8),new T.ShaderMaterial({
+    side:T.BackSide,depthWrite:false,uniforms:shared,
+    vertexShader:`varying float up;
+    void main(){
+       up=normalize(position-cameraPosition).y;
+       gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+    }`,
+    fragmentShader:`varying float up;uniform float sundown;
+    void main(){gl_FragColor=vec4(mix(vec3(.012,.092,.166),vec3(.08,.384,.402),
+       smoothstep(-.928,.788,up))*(1.-.381*sundown),1.);}`
+ }))
+ far.geometry.translate(0,21,24)
+ far.renderOrder=-100
+ scene.add(masonry,light,silver(shared),plankton(shared),far)
+ function render(cam,height,inAir){
+    shared.density.value=height
+    light.visible=!inAir
+    shared.flatWater.value=inAir?.327*T.MathUtils.smoothstep(cam.position.y,level,level+.72):0
+    gl.render(scene,cam)
+ }
+ function prepare(w,h,quality){
+    const ratio=({low:.375,medium:.5,high:.6875,ultra:1})[quality.preset]??.625
+    resize(target,Math.max(2,Math.round(w*ratio)),Math.max(2,Math.round(h*ratio)))
+    gl.setRenderTarget(target)
+ }
+ return {
+    lens:freeLens(masonry),
+    watch(w){
+       if(w?.swim)shared.swimmer.value.set(w.at.x,w.at.z,w.swim)
+       else shared.swimmer.value.z=0
+    },
+    through(cam,frustum,w,h,quality,state){
+       env.uChannel.value=0;env.uDrowned.value=empty
+       if(state.clay||cam.position.y<level||cam.isOrthographicCamera||!frustum.intersectsBox(opening))return
+       const range=opening.distanceToPoint(cam.position)
+       const strength=1.-T.MathUtils.smoothstep(range,9.5,19.5)
+       if(!strength)return
+       // The submerged colour is only needed through one opening. No
+       // extra pass during the distant orbit or when looking out to sea.
+       prepare(w,h,quality)
+       render(cam,target.height,true)
+       env.uChannel.value=strength;env.uDrowned.value=target.texture
+    },
+    // The dry pass has already sampled this target. Reuse it for the
+    // other side of the meniscus, without an extra full-size framebuffer.
+    crossing(cam,w,h,quality){
+       wetEye.copy(cam,false)
+       wetEye.position.y=Math.min(level-.071,cam.position.y)
+       wetEye.updateMatrixWorld()
+       prepare(w,h,quality)
+       render(wetEye,target.height,false)
+       return target.texture
+    },
+    under(cam,h){
+       gl.setRenderTarget(null)
+       render(cam,h,false)
+    },
+    release(){
+       target.dispose()
+       env.uDrowned.value=empty;env.uChannel.value=0
+    }
+ }
+}

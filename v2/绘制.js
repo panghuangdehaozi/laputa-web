@@ -118,6 +118,8 @@ uniform sampler2D uWashes;
 uniform sampler2D uSward;
 uniform sampler2D uPlan;
 uniform sampler2D uMirror;
+uniform sampler2D uDrowned;
+uniform float uTarn, uChannel;
 uniform sampler2D uBower;
 uniform sampler2D uFan;
 uniform highp sampler3D uWood;
@@ -165,6 +167,44 @@ vec3 tintAir(vec3 col,float fog){
    return mix(col,mix(vec3(.43,.686,.85),vec3(.73,.54,.699),uHour),min(.76,fog));
 }
 vec3 washes(vec2 st){return texture2D(uWashes,st).rgb;}
+#if defined(PAINT_WATER)
+// Sparse strokes of sky between ripples. Each little family stays at a
+// world position, turns across the view and blinks at a different rate.
+float glint(vec2 p,float a,float len,float beam,float pixel){
+   float d=length(vec2(max(0.,abs(p.x)-len),p.y));
+   return a*(1.-smoothstep(max(0.,beam-pixel),beam+pixel,d));
+}
+float skyMarks(vec2 xz,vec2 right,float chop){
+   vec2 s=xz*1.31;
+   vec2 tile=floor(s);
+   float pixel=length(fwidth(s))*.404;
+   vec3 k=fract(vec3(tile.xyx)*vec3(.11369,.13787,.10937));
+   k+=dot(k,k.yzx+19.19);k=fract((k.xxy+k.yzz)*k.zyx);
+   float strength=smoothstep(.697,.843,k.x)*(1.-smoothstep(.048,.169,pixel));
+   if(strength<=0.)return 0.;
+   vec2 q=fract(s)-.5-.293*(k.yz-.5);
+   float t=uTime*(1.166+.93*k.y)+26.1*k.z;
+   float drift=sin(t*.86)*.024;
+   vec2 p=vec2(dot(q,right),dot(q,vec2(-right.y,right.x)));
+   p+=vec2(drift,.4*drift+.013*(chop-.5));
+   float b=.008+.007*k.y+min(.016,.486*pixel);
+   p.x+=.0055*sin(p.y*86.+t)*cos(p.x*27.+t*.5);
+   p.y+=.003*cos(p.x*29.+t*.7);
+   // A quiet eddy can carry one stroke. A sharper crest breaks into
+   // uneven flecks on either side, each with its own length and rhythm.
+   vec3 glints=fract(k.yzx*vec3(31.83,23.48,41.57));
+   float m=glint(p,.62+.342*sin(t),.026+.043*k.y,b,pixel);
+   p.y*=glints.z<.45?-1.:1.;
+   float near=glints.x*.114+.041;
+   m+=glint(p+vec2(.046+.13*glints.z,near+drift),.52+.424*cos(t+1.),.012+.036*k.z,b*.87,pixel)
+          *smoothstep(.14,.43,glints.y);
+   m+=glint(p-vec2(.093+.08*k.z,.129-.192*glints.y-drift),.48+.41*cos(t+6.*k.y),.018+.029*glints.x,b*.8,pixel)
+          *smoothstep(.28,.67,glints.x);
+   m+=glint(p+vec2(.138*k.y,-.152+glints.z*.095),.39+.366*sin(t+1.2),.026,b*.7,pixel)
+          *smoothstep(.51,.92,glints.z);
+   return strength*min(1.,m);
+}
+#endif
 vec3 surfaceWash(vec3 p,vec3 normal){
    vec3 w=normal*normal;
    return washes(p.xy)*w.z+washes(p.yz+vec2(.117,.694))*w.x+washes(p.xz+vec2(.47,.831))*w.y;
@@ -472,6 +512,20 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
              c*=.987+.067*(flakes.g-.321)+.088*(veins.b-.473);
              c+=vec3(.051,.054,.024)*crust*fleck*sunward;
           }
+         // Broad cool-blue planes between the warm coping and the next
+         // arcade. The vertical streaks continue from one block to the next.
+         if(r>29.){
+           float wallFace=(1.-smoothstep(.16,.68,abs(N.y)))*smoothstep(29.,34.,r);
+           float recess=1.-smoothstep(.026,.74,s);
+           float veils=.45*streak.b+.29*streak.g+.26*big.g;
+           float shade=.43+.34*recess+.34*smoothstep(.37,.686,veils);
+           float mask=wallFace*shade*(1.-.51*uHour);
+           float tone=dot(c,vec3(.278,.619,.103));
+           vec3 cold=mix(c*vec3(.819,.919,.983),tone*vec3(.72,.886,1.052),.257+.421*recess);
+           c=mix(c,cold,mask*(1.-.53*moss));
+           float stain=smoothstep(.547,.731,veils+.11*(water.g-.53)+.093*exp(-.48*ht));
+           c=mix(c,c*vec3(.573,.852,.785)+vec3(.021,.055,.018),wallFace*stain*.751);
+         }
          if(uWalkstone>.5||distance(p,cameraPosition)<1.876){
            // Underfoot the mortar and seams of the exposed abutment stay
            // visible through the vegetation. Confine most of the green to
@@ -500,6 +554,14 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          c=mix(c,vec3(.58,.392,.184),.34);
          c*=.953+grit*.74;
          c=mix(c,vec3(.37,.47,.168),.72*smoothstep(.57,.775,.58*water.r+detail.g*.22+.2*big.b));
+         if(p.y>34.5&&r<26.){
+            vec3 wash=washes(.076*p.xz);
+            float tone=.46*wash.b+.29*big.b+.25*water.r;
+            vec3 pigment=mix(vec3(.412,.188,.153),vec3(.839,.507,.258),smoothstep(.349,.68,tone));
+            c=mix(c*vec3(.974,.857,.976),pigment,.341);
+            float patina=smoothstep(.551,.722,.55*wash.g+.32*detail.b+.13*detail.g);
+            c=mix(c,vec3(.229,.418,.273),patina*.582);
+         }
       }else{
          vec3 slip=washes(vec2(p.x*.843+p.z*.411,p.y*.219)*.64);
          vec3 glaze=mix(vec3(.766,.849,.88),vec3(.962,.891,.772),smoothstep(.353,.634,spill));
@@ -677,6 +739,14 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
      vec3 bank=c*vec3(.647,1.04,1.215)+vec3(.005,.011,.06)+vec3(.125,.118,.129)*tips;
      bank*=.694+.32*smoothstep(31.41,31.977,p.y+.29*(dew.b-.5));
      c=mix(c,bank,brink*(.51+.47*frost.r));
+     if(p.y>31.5){
+        // On the upper meadow a cooler veil joins neighbouring greens
+        // in one mass. The ridge tops keep a few sunlit yellow streaks.
+        vec3 pasture=mix(vec3(.024,.237,.171),vec3(.275,.569,.272),
+                         smoothstep(.16,.57,c.g*.72+frost.b*.228));
+        c=mix(c*vec3(.719,.948,1.182),pasture,.256+.178*nectar.r);
+        c+=vec3(.064,.048,.012)*smoothstep(.57,.66,brush)*brightGrass;
+     }
      c=mix(c,vec3(.258,.256,.134),.67*contact.a);
      ambient*=.998-.219*plan.r-.121*plan.b-.356*contact.a;
      if(plan.g>.42)ambient*=.17;
@@ -1223,7 +1293,20 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       final+=vec3(.223,.187,.053)*(edgeFade*.612+vein*.368)*(.381+.617*sun)*smoothstep(.0,.37,t);
       final*=.856+.198*brush.r+.112*t;
    }
-   if(uLeafVein>.5&&vInk.y< -1.51&&uNoPaint<.5){
+   if(uLeafVein>.5&&vInk.y< -3.75&&uNoPaint<.5){
+      // Small folded rosettes along the old reservoir. Both faces pick
+      // up skylight. Backlit edges stay thin even at walking distance.
+      float t=clamp(vInk.y+5.,0.,1.),x=abs(vInk.x);
+      vec3 paint=washes(p.xz*8.31+p.y*vec2(2.36,3.9));
+      float light=clamp(.45*sun+.22*abs(N.y)+.18*abs(s)+.26*t+.15*(paint.r-.5),0.,1.);
+      vec3 blade=mix(vec3(.009,.093,.067),vec3(.112,.35,.123),smoothstep(.15,.76,light));
+      blade=mix(blade,vec3(.396,.571,.112),smoothstep(.59,1.,light)*(.34+.5*t));
+      float rib=1.-smoothstep(.006,.049+min(.18,.56*fwidth(x)),x);
+      float stripe=abs(fract(5.31*t-.899*x)-.5);
+      float vein=(1.-smoothstep(.024,.108,stripe))*(1.-smoothstep(.07,.321,fwidth(stripe)));
+      blade+=vec3(.118,.138,.047)*(.63*rib+.207*vein)*smoothstep(.08,.441,t);
+      final=blade*(.648+.348*t+.193*paint.b)+vec3(.004,.009,.012);
+   }else if(uLeafVein>.5&&vInk.y< -1.51&&uNoPaint<.5){
       // The secondary veins fan gently from the petiole into five lobes.
       vec2 uv=vec2(abs(vInk.x),vInk.y+3.);
       float dx=uv.x,t=uv.y;
@@ -1273,7 +1356,13 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 lace=washes(gust*3.63+.128*jitter.br+uTime*vec2(.107,-.075));
       float detailFade=1.-smoothstep(.007,.037,length(fwidth(gust)));
       vec2 displacement=.142*(swell.rg-.5)+.079*(jitter.br-.5)+impact.xy;
+      if(uTarn>.5){
+         displacement*=.654;
+         displacement+=.018*(washes(vec2(p.x*1.37,p.z*5.39)+.161*jitter.rg+
+           vec2(.023,-.122)*uTime).gb-.5);
+      }
       float wake=0.;
+      float swimmer=0.;
       if(uWalker.w>.5){
         // Air from the pendant parts the reflection into two broken,
         // trailing arcs. The centre stays clear enough to see the carp.
@@ -1290,6 +1379,23 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
            float foam=smoothstep(.039,.129,radius)*(.43+.57*jitter.b);
            wake+=load*(.239+.966*foam*crest);
            displacement+=offset*vec2(.026,.039)*sin(arc*6.283)*load;
+        }
+        if(uTarn>.5){
+           vec2 d=p.xz-uWalker.xz;
+           swimmer=smoothstep(.028,.091,p.y-uWalker.y)*(1.-smoothstep(.111,.15,p.y-uWalker.y));
+           if(swimmer>0.&&dot(d,d)<.216){
+              float speed=smoothstep(.1,2.27,uGlide.z);
+              float along=dot(d,uGlide.xy)-.018*speed;
+              float across=dot(d,vec2(-uGlide.y,uGlide.x));
+              float radius=length(vec2(along,across*.74))+speed*along*.805;
+              float wave=radius+.011*(lace.b-.5)+.0026*sin(56.*across+3.64*uTime);
+              float fade=swimmer*(1.-smoothstep(.051,.174,radius))*(1.-smoothstep(.216,.462,length(d)));
+              float ripple=sin(328.*wave-6.41*uTime);
+              float rim=1.-smoothstep(.001,.006,abs(wave-.031-.002*ripple));
+              float lines=smoothstep(.793,.98,ripple)*smoothstep(.032,.065,wave);
+              wake+=fade*(.043+.73*rim+.42*lines)*smoothstep(.32,.61,lace.g);
+              displacement+=d*(.91*fade*ripple);
+           }
         }
       }
       vec3 N_w=normalize(vec3(displacement.x,1.,displacement.y));
@@ -1321,7 +1427,53 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       final+=.39*wake*vec3(.48,.72,.764);
       final*=1.-.23*contact.a;
       opacityOut=min(.88,mix(.302,.88,F)-.07*shoal+.061*wake);
-      final=waterColor(p,displacement,impact,final,F,shoal,sun,opacityOut);
+      if(uTarn>.5){
+         // In the buried street the copper-green veil is much thinner
+         // straight down. A grazing ray picks up the actual white towers.
+         vec3 basin=washes(.081*p.xz+.023*swell.br);
+         vec3 deep=mix(vec3(.018,.113,.203),vec3(.031,.365,.447),
+           clamp(.71*basin.g+.45*swell.r+.28*jitter.b+.213*sun-.431,0.,1.));
+         deep*=mix(vec3(1.),vec3(.58,.57,.74),uHour);
+         if(uChannel>0.&&p.z>20.&&p.z<28.4&&abs(p.x)<4.5){
+            vec2 uv=gl_FragCoord.xy*uScreenPixel;
+            vec2 offset=vec2(dot(vec2(viewMatrix[0].x,viewMatrix[2].x),displacement),
+                             dot(vec2(viewMatrix[0].y,viewMatrix[2].y),displacement));
+            vec3 chamber=texture2D(uDrowned,clamp(uv+offset*.084,.001,.999)).rgb;
+            deep=mix(deep,chamber,uChannel);
+         }
+         // Only lift the actual reflection at eye level. Looking down
+         // keeps the sunken arch and silver shoals legible even at noon.
+         float skim=uReflect*(1.-smoothstep(.012,.382,V.y));
+         vec3 glass=echo*mix(vec3(.37,.674,.759),vec3(.519,.744,.786),skim);
+         float mirror=.051+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
+         if(swimmer>.001&&uUnderwaterOn>.5&&!isOrthographic&&distance(p.xz,uWalker.xz)<.32){
+            // Refract only the near swimmer's silhouette, never the
+            // hidden walking mesh behind this opening into the city.
+            vec2 uv=gl_FragCoord.xy*uScreenPixel;
+            vec4 wet=texture2D(uUnderwaterTex,uv+.021*displacement);
+            float z=readDepth(wet.a)*gl_FragCoord.w;
+            vec3 pos=mix(cameraPosition,p,z);
+            float layer=p.y-pos.y;
+            float body=(1.-smoothstep(.061,.092,layer))*(1.-smoothstep(.087,.124,length(pos.xz-uWalker.xz)));
+            if(z>=1.)deep=mix(deep,wet.rgb*vec3(.71,.944,.96)+.025*deep,
+               body*swimmer*.947*exp(-14.1*max(0.,layer)));
+         }
+         final=mix(deep,glass,mirror);
+         float silver=smoothstep(.614,.759,.46*lace.g+.29*jitter.g+.25*swell.r);
+         float stroke=smoothstep(.391,.448,lace.r)*(1.-smoothstep(.467,.563,lace.r));
+         final+=gold*sun*(.37*spec+.63*silver*stroke*detailFade)+
+              vec3(.356,.537,.586)*(.87*wake+impact.w*(.66-.272*swimmer));
+         opacityOut=1.;
+      }else{
+         final=waterColor(p,displacement,impact,final,F,shoal,sun,opacityOut);
+         // The springs are shallow and green, but share the blue shade
+         // of the adjacent street. Preserve the fish and the lilies.
+         float depth=(1.-.32*shoal)*(.63+.37*smoothstep(.92,8.3,distance(p,cameraPosition)));
+         final=mix(final,final*vec3(.33,.53,.686)+vec3(.007,.037,.068),depth);
+      }
+      float flashes=skyMarks(p.xz,vec2(viewMatrix[0].x,viewMatrix[2].x),lace.g);
+      final=mix(final,mix(vec3(.842,.987,1.),gold,uHour),flashes*(.607+.418*sun));
+      opacityOut=max(opacityOut,flashes);
    }
    if(uKind>19.5&&uKind<20.5&&uNoPaint<.5){
       // A thin reflected sky sits between the weirs. The knotted wake
@@ -1433,6 +1585,10 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       tint+=vec3(.097,.053,.112)*(1.-sun)+vec3(.064,.013,.017)*edge;
       if(vInk.y<-.5)tint=c*vec3(1.44,1.281,.663)+vec3(.118,.093,.0);
       final=mix(final,tint,.782);
+      if(vInk.x< -80.){
+         if(vInk.y< -5.5)final=mix(vec3(.031,.111,.042),vec3(.288,.439,.087),.33*abs(s)+.46*sun);
+         else if(vInk.y<-.5)final=vec3(.961,.476,.044)*(.74+.28*sun);
+      }
    }
    if(uKind>23.5&&uKind<24.5&&uNoPaint<.5){
       float orange=smoothstep(.12,.612,c.r-c.g);
@@ -1645,7 +1801,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
 #endif
 #if defined(PAINT_GARDEN)
    if(uKind>29.5&&uKind<30.5){
-     final=c*(.601+.48*sun+.212*shadow)*vec3(.968,.976,.93)+vec3(.012,.041,.008);
+     final=c*(.601+.48*sun+.212*shadow)*vec3(.819,.946,1.037)+vec3(.012,.041,.017);
      final+=vec3(.013,.046,.069)*(1.-sun);
    }
    if(uKind>28.5&&uKind<29.5&&uNoPaint<.5){
@@ -2066,13 +2222,15 @@ export function painter(root,TEX,env){
    const pass=paintPass(mat.userData.kind,specialized)
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uWalkstone:{value:['walkstone','facing','honeyStone'].includes(mat.name)?1:0},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
+     shader.uniforms.uTarn={value:mat.name==='tarn'?1:0}
      shader.vertexShader='attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
-       if(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5||abs(uKind-28.)<.5){
+       bool wildflower=abs(uKind-47.)<.5&&uv.x< -80.;
+       if(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5||abs(uKind-28.)<.5||wildflower){
            float blade=step(11.5,uKind)*(1.-step(12.5,uKind));
            float twig=step(10.5,uKind)*(1.-step(11.5,uKind));
            float canopy=smoothstep(42.,56.,position.y);
-           float petals=step(27.5,uKind);
+           float petals=abs(uKind-28.)<.5?1.:0.;
            float phase=dot(position.xz,vec2(.71,-.43))+.17*position.y;
            float wind=.63*sin(phase-uTime*1.49)+.32*sin(1.617*phase-2.9*uTime)+.12*sin(7.23*phase+uTime*3.03);
            float bend=wind*(.007+canopy*.052+twig*(.013+.036*canopy));
@@ -2097,7 +2255,7 @@ export function painter(root,TEX,env){
               transformed.xz+=fall*pin*(vec2(.316,.11)*trough+.465*away*push/max(length(away),.031));
            }
        }
-       if(uKind>45.5&&uKind<47.5){
+       if(uKind>45.5&&uKind<47.5&&!wildflower){
            float hush=sin(1.73*uTime-position.z*1.526-.49*position.x)+.44*cos(2.96*uTime+3.191*position.x-3.97*position.z);
            float next=smoothstep(32.106,32.347,position.y);
            transformed.y+=.00076*hush*smoothstep(31.982,32.072,position.y);

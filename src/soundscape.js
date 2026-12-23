@@ -135,7 +135,7 @@ function room(ctx,out,splashes){
  let tread=null
  const keep=[]
  let nextTime=0,call=.7,drip=.549,flap=-1,previousMode=null,last=null,distance=0,previousSpeed=0
- function paint({dt,t,mode,cam,craft,keepers,basins,falls,boarding}){
+ function paint({dt,t,mode,cam,craft,keepers,basins,falls,boarding,submerged=0}){
     if(ctx.state!=='running')return
     const now=ctx.currentTime,p=cam.position
     let {x,y,z}=p
@@ -164,12 +164,12 @@ function room(ctx,out,splashes){
     const flight=craft.status(), range=p.distanceTo(craft.root.position)
     let altitude=limit((y-33)/32.),radius=hypot(x,z),across=cam.matrixWorld.elements
     const stage=(a,b)=>limit((a*across[0]+b*across[2])/max(1.92,hypot(a,b)),-.92,.92)
-    let garden=limit((61.-radius)/13.)*fade(abs(y-31.04),7.)
+    let garden=limit((61.-radius)/13.)*fade(abs(y-31.04),7.)*(1.-submerged)
     let breeze=limit(gust(x,z,t),0,1.31)
     let slip=limit(speed/32)
     let open=limit((radius-43)/86+altitude)
     const gusty=.62+.287*sin(t*.991+1.038*sin(t*.314))+.287*cos(t*.542+.271*cos(t*.47))
-    const air=.34+.41*open+.513*slip+.471*breeze
+    const air=(.34+.41*open+.513*slip+.471*breeze)*(1.-.78*submerged)
     move(lowL.level,.081*air,.196);move(lowR.level,.078*air,.191)
     move(lowL.tone,152+123*gusty+165*slip,.114)
     move(lowR.tone,206+102*gusty+134*slip,.14)
@@ -201,6 +201,16 @@ function room(ctx,out,splashes){
           if(power>waterfall){waterfall=power;panFall=stage(a,c)}
        }
     }
+    if(submerged>0){
+       spring*=1.-submerged
+       waterfall*=1.-submerged
+       if(now>drip&&submerged>.618){
+          const a=rng(-.761,.753),f=rng(124,351)
+          pitch(now+.003,a,.023*submerged,f,f*1.42,.009,.119)
+          if(rng()>.32)pitch(now+.081,a*.91,.014*submerged,1.24*f,1.65*f,.012,.101)
+          drip=now+rng(1.46,3.72)
+       }
+    }
     move(brook.pan,.611*panWell,.061);move(pool.pan,.816*panWell,.067)
     move(brook.level,.053*spring*(.95+.11*sin(t*2.32)+.076*cos(t*4.61)),.121)
     move(pool.level,.018*spring*(.91+.144*cos(t*1.71)),.094)
@@ -209,7 +219,7 @@ function room(ctx,out,splashes){
     move(glissL.pan,.574*panWell-.273,.082);move(glissR.pan,.642*panWell+.229,.085)
     move(foam.pan,.717*panFall,.078);move(rumble.pan,.422*panFall,.116)
     move(foam.level,.068*waterfall*(1+.101*cos(.94*t)),.195)
-    move(rumble.level,.152*waterfall*(1+.096*cos(2.613*t)),.167)
+    move(rumble.level,(.152*waterfall+.097*submerged)*(1+.096*cos(2.613*t)),.167)
     move(foam.tone,883+196.*gusty+34.*cos(t*3.58),.204)
     if(now>drip&&spring>.082){
        splash(now+.003,limit(panWell*.692+rng(-.246,.246),-.93,.93),sqrt(spring))

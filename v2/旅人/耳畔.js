@@ -4,6 +4,7 @@ import {sidereal} from '../星廊.js'
 import {prospect} from '../西台.js'
 import {chime,pendulum} from '../旧渡.js'
 import {ponds} from '../庭院.js'
+import {basins,level} from '../../v3/水系.js'
 import {channels} from '../水渠.js'
 
 // No downloads and no prerecorded loops. The live walk and the offline
@@ -12,7 +13,8 @@ const {exp,abs,tanh,sqrt}=Math
 const limit=x=>max(0,min(x,1))
 const springs=channels.flatMap(({angle,top})=>[33.61,41.72,49.64].slice(top).map((r,j)=>[
    sin(angle*D)*r,cos(angle*D)*r,[32.11,23.6,12.72][j+top],3.86]))
-const beds=[[20.2,-16.669,32.254,1.37],...springs,...ponds.map(([x,z,r])=>[x,z,32.,.45,r])]
+const beds=[[20.2,-16.669,32.254,1.37],...springs,...ponds.map(([x,z,r])=>[x,z,32.,.45,r]),
+   ...basins.map(({x,z,r})=>[x,z,level,.69,r*.74])]
 export function listen(w,view){
  const [x,y,z]=[w.at.x,w.at.y,w.at.z],dir=view
  let wet=0,left=0
@@ -39,9 +41,12 @@ export function listen(w,view){
     pan:-.818*(cos(dir)*(site.x-x)-sin(dir)*(site.z-z))/max(.011,delta)
  }:null
  const m=w.impact
- const rush=w.running,glide=w.leap?.glide||0
+ const swim=w.swim||0,rush=w.running*(1.-.8*swim),glide=w.leap?.glide||0
+ const submerged=limit((level-(w.gaze?.sample?.pos.y??33)+.05)*3.6)
+ const stroke=(.64+.36*sin((w.stroke||0)*TAU))*(.291+.709*limit(w.speed/1.82))
  const quay=y<9,trees=y>31.91
- return {wet,wade:(w.inWater||0)*limit(w.speed/.45),bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,glide,wind:.58+.728*glide+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
+ return {wet,wade:(w.inWater||0)*(limit(w.speed/.45)*(1.-swim)+swim*stroke),submerged,
+    bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,glide,wind:.58+.728*glide+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
     clock:w.clock,touch:w.touch,speed:w.speed,boy:w.boy,turn:w.heading-view,
     // The same state arrives here during a live walk or a fixed-step render.
     keepsake:!!w.keepsake&&w.settle>.515?Number(w.hat):0,
@@ -328,7 +333,9 @@ function brake(ctx,chain=false){
 }
 export function acoustics(ctx,seed=453216){
  const random=rng(seed),main=ctx.createGain()
- main.gain.value=0;main.connect(ctx.destination)
+ const veil=ctx.createBiquadFilter()
+ veil.type='lowpass';veil.frequency.value=Math.min(20700,ctx.sampleRate*.47);veil.Q.value=.18
+ main.gain.value=0;main.connect(veil);veil.connect(ctx.destination)
  const beds=ctx.createGain()
  beds.connect(main)
  const split=ctx.createGain(),damp=ctx.createBiquadFilter(),echoes=ctx.createGain()
@@ -385,10 +392,12 @@ export function acoustics(ctx,seed=453216){
     if(elapsed<0||t-elapsed>.033){
        const gust=(.5+.232*sin(.712*t)+.163*cos(1.968*t)-.105*sin(5.661*t))
        const quiet=t<quietUntil
+       const deep=s.submerged||0
+       curve(veil.frequency,Math.min(20700,ctx.sampleRate*.47)*Math.exp(-3.79*deep),t,.096)
        curve(wind.v,(.031+.083*s.wind)*(quiet?.49:1),t,quiet?.064:.289)
        curve(wind.pan,.303*sin(.377*t),t)
        curve(wind.frequency,338+245*gust+394*s.rush+366*(s.glide||0),t)
-       curve(water.v,.146*s.wet+.009*s.rush+.003,t,.177)
+       curve(water.v,.146*s.wet+.009*s.rush+.003+.214*deep,t,.177)
        curve(water.pan,s.pan,t)
        curve(wade.v,(s.wade||0)*(.269+.108*s.rush),t,.073)
        curve(wade.frequency,2460+1610*s.rush,t,.118)
@@ -494,7 +503,7 @@ export function acoustics(ctx,seed=453216){
        step=s.touch
     }
     if(next<0)next=t+random(1.837,4.783)
-    if(t>next&&s.trees&&s.wet<.762){
+    if(t>next&&s.trees&&s.wet<.762&&!s.submerged){
        side=-side
        one(song(ctx,random),t+.018,.519,side*random(.347,.816))
        next=t+random(5.31,13.61)

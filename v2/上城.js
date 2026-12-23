@@ -1,4 +1,7 @@
 import {coping} from './泉垣.js'
+import {waterGarden} from '../v3/水庭.js'
+import {cloudTower} from '../v3/悬桥.js'
+import {brokenPier,archSurvives,fluted} from '../v3/残石.js'
 import {whiteDoor,galleryDoor} from './门道.js'
 import {casement} from './廊饰.js'
 import {grassland} from './草坡.js'
@@ -38,9 +41,10 @@ export function terrace(W){
    const [x,z]=ponds[0],a=(2+j*13)*D,p=polar(4.82,a,32.26,x,z)
    const foot=p.clone();foot.y=32.418
    lathe(foot,[[.25,-.384],[.252,-.286],[.239,-.278],[.233,-.272],[.211,-.265],[.204,-.232],[.189,-.224],[.189,-.131],[.2,-.118],[.208,-.094],[.25,-.072],[.248,-.07],[.242,.052],[.21,.07],[.215,.113],[.179,.155],[.158,.162]],16)
+   if(brokenPier(j))continue
    const cap=p.clone();cap.y=35.046
    lathe(cap,[[.132,-.128],[.169,-.109],[.168,-.072],[.137,-.042],[.223,.034],[.245,.093],[.192,.143]],16)
-   if(j<9){
+   if(archSurvives(j)){
      let b=a+6.5*D
      box(polar(4.82,b,35.34,x,z),1.129,.306,.54,b)
      box(polar(4.82,b,35.497,x,z),1.12,.067,.627,b)
@@ -51,7 +55,8 @@ export function terrace(W){
  lathe(v(-30.95,31.9,1.5),[[0,-2.33],[2.63,-2.33],[6.2,-.55],[6.36,-.32],[6.54,-.31],[6.54,.14],[0,.14]],56)
  paving(W)
  capitals(W)
- beam(v(-10.24,32.45,24.59),v(-13.47,32.5,20.66),.46,.52,16)
+ W.tint('chalk')
+ fluted(W,v(-10.24,32.45,24.59),v(-13.47,32.5,20.66),.46,.52,18,true)
  coping(W)
  W.tint("bush")
  // Low hedges with individual shelter trees
@@ -102,20 +107,20 @@ export function terrace(W){
       put(new T.LatheGeometry(profile.map(([u,h])=>new T.Vector2(u,h)),48,angle+off,TAU-2*off),v(x,y,z))
    }
    for(let layer=0;layer<fields;layer++){
-     let base=floor+layer*band,w=layer===0&&r>3?.55:.347
+     let base=floor+layer*band,w=layer===0&&r>3?.41:.267
      const crown=layer===fields-1
      // On the exposed drums, short upper lights sit well below the cornice.
      // The lower storey is taller and its jambs line up with the entrance.
      const highSlits=crown&&[1,4,6,9,10,11,19].includes(slot)
      const lookout=layer===1&&!crown&&[2,3,5,8,9].includes(slot)
      const pair=crown&&!highSlits&&style===1&&r>2.43&&band>1.9
-     const form=(crown&&!highSlits&&style!==2||layer===0&&[0,3,13,17].includes(slot))?1:2
-     const arch=highSlits?.241:lookout?.236:layer===0?.41:crown?.338:.325
+     const form=(!crown&&style===3&&slot!==11||lookout&&slot===9)?2:1
+     const arch=highSlits?.212:lookout?.201:layer===0?.355:crown?.297:.263
      const h=Math.min(band*arch,crown?band-.919:band)
      const sill=highSlits?.501:lookout?.574:pair?.366:.414
      const row=Math.min(band*sill,crown?band-.696-h:band-.17-h)
      w=Math.min(w*(highSlits?.857:lookout?.891:style===2?1.13:1.),step*(r-.15)*.47)
-     const apertures=pair?[[-.196,row,.269,h,1,.021],[.196,row,.269,h,1,.021]]:[[0,row,w,h,form,.025]]
+     const apertures=pair?[[-.149,row,.211,h,1,.021],[.149,row,.211,h,1,.021]]:[[0,row,w,h,form,.025]]
      const bay=facade(W,r-.146,step,0,band,.292,apertures)
      const solid=layer===0&&!entry&&[1,5,6,8,9,10,15].includes(slot)?facade(W,r-.146,step,0,band,.292,[]):null
      ring(base,entry&&layer===0)
@@ -143,13 +148,13 @@ export function terrace(W){
          }
          put(bay,v(x,base,z),a)
          if(visible(a)){
-           const level=base+row,wide=pair?.83:w+(highSlits?.092:.15)
+           const level=base+row,wide=pair?.612:w+(highSlits?.057:.095)
            for(const [shift,b,w,h,F] of apertures){
               casement(W,x,z,r,a+shift/(r-.146),base+b,w,h,layer,slot,j,F,style)
            }
-           box(polar(r+.009,a,level-.037,x,z),wide,.078,.164,a)
-           if(layer===0||style===2)box(polar(r-.007,a,level+h+.04,x,z),wide+.028,.094,.121,a)
-           if((style===2||layer===0)&&r>2){
+           if(!highSlits)box(polar(r+.009,a,level-.022,x,z),wide,.046,.117,a)
+           if(form===2)box(polar(r-.007,a,level+h+.04,x,z),wide+.028,.094,.121,a)
+           if(form===2&&r>2){
              for(let side of [-1,1])box(polar(r-.007,a+side*(wide-.056)/(2*r),level+.5*h,x,z),.064,h+.047,.097,a+side*wide/(2*r))
            }
          }
@@ -164,4 +169,6 @@ export function terrace(W){
     const count=[17,19,17,20,16,18,19,21,17,20,15,14,15,11,13,11,11,11,11,10,11,12][slot]
     tower(x,z,R,h,count,slot)
  }
+ waterGarden(W)
+ cloudTower(W)
 }

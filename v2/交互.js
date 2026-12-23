@@ -1,4 +1,5 @@
 import {compass} from './旅人/小图.js'
+import {waterSide,district,gaze,onShore,steerGaze} from '../v3/水庭漫游.js'
 import {site} from './园丁.js'
 import {atPad} from './停机坪.js'
 import {chime} from './旧渡.js'
@@ -67,7 +68,7 @@ function showMode(){
  stage.setAttribute('aria-label',$('caption').textContent+'。'+$('note').textContent)
  if(!web)document.title=$('caption').textContent+' · 拉普达'
 }
-function dissolve(){
+function dissolve(duration=254){
  if(reduce.matches)return
  // The WebGL buffer is discarded after presentation. Copy a fresh frame.
  draw(0)
@@ -77,8 +78,8 @@ function dissolve(){
  screen.width=stage.width;screen.height=stage.height
  screen.getContext('2d').drawImage(stage,0,0)
  screen.hidden=false
- screen.animate([{opacity:1},{opacity:0}],{duration:254,easing:'ease-in-out',fill:'both'})
- shimmer=setTimeout(()=>{screen.hidden=true;screen.width=screen.height=1},430)
+ screen.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-in-out',fill:'both'})
+ shimmer=setTimeout(()=>{screen.hidden=true;screen.width=screen.height=1},duration+176)
 }
 function takeControl(){
  if(!nav||backup||headingOut)return
@@ -146,7 +147,7 @@ function cloudReturn(){
  notice('微风将你送回了安全石台')
 }
 function canTravel(p){
- return p.fastTravel&&(model.book.seen.has(p.id)||p.id==='dock'&&!!model.arrival)
+ return p.fastTravel&&(p.vista||model.book.seen.has(p.id)||p.id==='dock'&&!!model.arrival)
 }
 async function travelTo(p){
  if(headingOut||!canTravel(p))return
@@ -215,10 +216,12 @@ function speaker(){
  if(!web)icon($('listen'),active?'hear':'mute')
 }
 let lastPlace='',lastCall=''
-const actionLabels={stone:'共鸣',wave:'挥手',bell:'敲钟'}
+const actionLabels={stone:'共鸣',wave:'挥手',bell:'敲钟',water:'望向水下',surface:'回到岸边',swimmer:'返回水面'}
 function interaction(w){
  if(w.leap||w.visit)return ''
+ if(w.gaze)return w.swim>.5?'swimmer':'surface'
  if(model.book.nearby(w.at))return 'stone'
+ if(waterSide(w.at))return 'water'
  const {x,y,z}=w.at
  if(Math.abs(y-32.05)<.2&&Math.hypot(x-site.x,z-site.z)<.79)return 'wave'
  if(Math.abs(y-12.544)<.13&&Math.hypot(x-chime.x,z-chime.z)<.25)return 'bell'
@@ -274,6 +277,7 @@ function area(){
  else if(x>10.6&&z>10.72||x>16.47&&z<5.26)name='莲池小径'
  else if(x< -13.6)name='西庭垂根'
  else if(z< -2.05)name='林下花园'
+ name=district(model.travel.hero.at)||name
  if(name!==lastPlace){$('neighbourhood').textContent=name;lastPlace=name}
 }
 function inform(){
@@ -354,7 +358,7 @@ async function join(destination=null,departing=false){
        const service=model.arrival
        if(service)service.watching=destination.id==='dock'&&!service.started&&!reduce.matches
        $('rescueVeil').animate([{opacity:.72},{opacity:0}],450)
-    }else if(pilot){
+    }else if(pilot||camera?.diving){
        nav.releaseToCruise()
        clearArrival()
     }
@@ -425,6 +429,10 @@ async function ride(){
     // out of reach is a no-op, including on touch and gamepads.
     const action=interaction(w)
     if(action==='stone')findStone(.22,true)
+    else if(action==='water'||action==='surface'||action==='swimmer'){
+       if(!running)winds(true)
+       gaze(w,reduce.matches,dissolve)
+    }
     else if(action==='wave'||action==='bell'){
        if(!running)winds(true)
        model.travel.respond(action,!reduce.matches,()=>ears.cue('bell'))
@@ -447,7 +455,7 @@ function recenter(){
 }
 function orbitWhileWalking(dx,dy){
  const v=Math.min(.0083,3.72/Math.min(innerWidth,innerHeight))
- model.travel.orbit(-dx*v,dy*v)
+ if(!steerGaze(model.travel.hero,-dx*v,dy*v))model.travel.orbit(-dx*v,dy*v)
  if(!running){framingChanged=true;request()}
 }
 
@@ -518,6 +526,10 @@ function tick(now){
        else shiftInAir(dt)
        if(hiking){
           const input=controls.poll(model.travel,dt,web&&!guide.hidden),service=model.arrival
+          if(model.travel.hero.gaze&&(input||model.travel.hero.leap)){
+             dissolve()
+             model.travel.hero.gaze=null
+          }
           if(service?.watching&&(input||service.elapsed>=service.wideUntil)){
              if(!input)dissolve()
              service.watching=false
@@ -551,7 +563,7 @@ function draw(dTime=0,size=null){
  const w=Math.max(2,Math.round(W*ratio)),h=Math.max(2,Math.round(H*ratio))
  try{
    if(hiking){
-     const view=model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged)
+     const view=onShore(model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged))
      if(model.arrival?.watching)Object.assign(view,model.arrival.view(w,h))
      framingChanged=false
      model.draw({...view,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
@@ -697,7 +709,11 @@ function adjust(){
  request()
 }
 function zoomButton(f){
- if(hiking){model.travel.lens(f);if(!running){framingChanged=true;request()};return}
+ if(hiking){
+    if(!steerGaze(model.travel.hero,0,0,f))model.travel.lens(f)
+    if(!running){framingChanged=true;request()}
+    return
+ }
  if(inSky()){nav.wheel(f);if(!running)winds(true);return}
  setZoom(f);adjust()
 }
@@ -1085,7 +1101,8 @@ function keys(){
    else if(k==='m'&&!e.repeat)music()
    else if(k==='g'&&!backup&&!e.repeat)takeControl()
    else if(k==='p'&&!backup&&!e.repeat){
-      if(hiking&&fromCraft)takeControl()
+      if(hiking&&nav.enterStreet(model.travel.hero.gaze?.sample,innerWidth,innerHeight))leave()
+      else if(hiking&&fromCraft)takeControl()
       else if(hiking||headingOut)leave()
       else join()
    }

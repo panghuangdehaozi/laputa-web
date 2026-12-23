@@ -6,11 +6,12 @@
     "build": "node tools/build.cjs",
     "build:classic": "node tools/build.cjs --classic",
     "build:offline": "node v2/构建.cjs",
-    "test": "node --test tools/web.test.cjs",
+    "album:v3": "node tools/v3-album.cjs",
+    "test": "node --test tools/web.test.cjs tools/v3.test.mjs",
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
     "test:city": "node --test tools/geometry.test.cjs",
-    "test:browser": "npm run build && node --test tools/preview.test.cjs"
+    "test:browser": "npm run build && node --test --test-concurrency=1 tools/preview.test.cjs tools/v3-preview.test.cjs"
   },
   "dependencies": {
     "esbuild": "0.25.12",

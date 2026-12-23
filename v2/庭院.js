@@ -1,4 +1,5 @@
 import {rectangle} from './汲水庭.js'
+import {shore,causeway} from '../v3/水系.js'
 import {westernCourt} from './西台.js'
 import {rose} from './风向盘.js'
 import * as T from 'three'
@@ -15,12 +16,12 @@ export const towers=[
  [-4.5,-17.76,4.3,41.61],
  [-11.9,-14.1,5.36,41.87],
  [-17.8,-10.23,3.37,39.32],
- [-7.1,12.7,3.28,37.94],
- [0.94,12.51,3.61,36.73],
- [8.35,10.73,2.12,35.13],
- [-17.96,5.5,2.78,37.26],
+ [-7.1,12.7,3.28,38.152],
+ [0.94,12.51,3.61,37.014],
+ [8.35,10.73,2.12,36.078],
+ [-17.96,5.5,2.78,37.613],
  [12.54,-12.7,2.6,37.41],
- [-12.76,12.2,2.06,36.53],
+ [-12.76,12.2,2.06,37.283],
  [14.46,3.1,2.1,35.32],
  [-20.6,-1.49,2.11,35.17],
  [12.7,-20.68,2.16,36.44],
@@ -45,7 +46,8 @@ export const roads=[
  [[14.91,-25.25],[17.76,-23.22]],
  [[-7.81,-26.21],[-10.88,-25.82],[-16.53,-23.31],[-20.3,-19.15],[-23.51,-14.8],[-25.19,-10.46],[-26.1,-5.2],[-26.72,1.5]],
  [[-20.22,6.84],[-21.63,7.75]],
- [[-4.1,29.52],[-2.494,29.327],[-1.41,29.897],[-1.382,30.693]]
+ [[-4.1,29.52],[-2.494,29.327],[-1.41,29.897],[-1.382,30.693]],
+ [[-15.35,18.1],[-17.86,18.107],[-19.16,19.512],[-19.681,22.318],[sin(causeway)*33.28,cos(causeway)*33.28]]
 ]
 // Signed distance to the actual outer kerb. Widen the round landings at forks.
 const joins=new Map()
@@ -107,6 +109,7 @@ export function onRoad(x,z,limit=.72){
 }
 export const inGarden=(x,z,pad=0)=>{
  if(Math.hypot(x,z)>31.62-pad||Math.hypot(x+30.95,z-1.5)<6.25+pad)return false
+ if(shore(x,z)<Math.max(.096,pad+.18))return false
  if(Math.abs(x-20.2)<2.203+pad&&Math.abs(z+14)<3.62+pad)return false
  for(const [a,b,r] of towers)if((x-a)**2+(z-b)**2<(r+pad)**2)return false
  for(const [a,b,r] of ponds)if((x-a)**2+(z-b)**2<(r+1.53+pad)**2)return false

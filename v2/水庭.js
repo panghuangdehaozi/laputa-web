@@ -2,6 +2,8 @@ import {haunch} from './廊饰.js'
 import * as T from 'three'
 import {v,polar,TAU,D,sin,cos,PI,rng,min,max} from './造型.js'
 import {pillars,ponds} from './庭院.js'
+import {brokenPier,archSurvives,splitColumn,fluted} from '../v3/残石.js'
+import {sunPointer} from '../v3/风标.js'
 
 // Three courses, each with its own joints. The cylindrical shaft still
 // bears on the same square footprint. A broken lip reveals the course below.
@@ -79,9 +81,17 @@ export function capitals(W){
  for(const [i,[x,z,h]] of pillars.entries()){
    const cap=h>4,short=h<.82
    plinth(W,x,z,i,cap)
+   if(i===4){
+      sunPointer(W,x,z)
+      continue
+   }
    const profile=[[.87,0],[.876,.417],[.883,.448],[.864,.531],[.734,.598],[.671,.641],[.661,.765],[.523,.844],[.498,Math.max(.886,h-.068)]]
    if(cap)profile.push([.497,h],[.547,h+.031],[.553,h+.091],[.617,h+.108],[.74,h+.418],[.748,h+.507],[.731,h+.574],[.854,h+.624],[.919,h+.691],[.918,h+.817],[.862,h+.889],[0,h+.889])
-   lathe(v(x,32,z),profile,34)
+   if(i<2){
+      lathe(v(x,32,z),profile.slice(0,8),48)
+      fluted(W,v(x,32.838,z),v(x,32+h-.045,z),.532,.506,i===0?18:22)
+      lathe(v(x,32,z),profile.slice(8),48)
+   }else lathe(v(x,32,z),profile,34)
    if(cap){
       const capLevel=32+h
       const n=i===0?18:15
@@ -137,6 +147,12 @@ export function capitals(W){
    const a=(2+13*j)*D,p=polar(4.82,a,32.26,x,z)
    const f=(r,b,h)=>polar(r,b,h,p.x,p.z)
    tint('chalk')
+   if(brokenPier(j)){
+      const h=j===3?.814:1.817
+      lathe(p,[[.157,.16],[.164,.331],[.165,.418],[.147,h-.259]],18)
+      splitColumn(W,p,.148,h-.278,h,j===3?1.24:4.35,rng(4127+j),7)
+      continue
+   }
    lathe(p,[[.157,.16],[.164,.331],[.165,.418],[.151,.669],[.148,1.377],[.132,2.62],[.147,2.78],[.182,2.846],[.222,2.892],[.224,2.967]],18)
    for(let k=0;k<2;k++){
       const y=32.98+k*1.941
@@ -147,7 +163,7 @@ export function capitals(W){
      const phi=k*TAU/12
      beam(f(.156,phi,32.968),f(.134,phi,34.914),.009,.011,5)
    }
-   if(j===9)continue
+   if(!archSurvives(j))continue
    const b=a+6.5*D
    haunch(W,j,b)
    const u=(rad,h)=>polar(rad,b,h,x,z)

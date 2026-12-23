@@ -9,6 +9,8 @@ import {spans} from '../水渠.js'
 // is made lazily. No image tiles, geographic services or network requests.
 import {lots} from '../地块.js'
 import {towers,ponds,roads} from '../庭院.js'
+import {basins,hilltop} from '../../v3/水系.js'
+import {visits} from '../../v3/水庭漫游.js'
 import {streets} from '../阶街.js'
 import {middleLine,lowerWay} from '../过街.js'
 import {chime,ford} from '../旧渡.js'
@@ -155,6 +157,11 @@ export function plan(port,ship,dimension){
     }
     circle(ox,oz,.733,'#457d76',chestnut,.091)
     circle(ox,oz,.52,'#ebcc75',chestnut,.073)
+    for(const b of basins)line(b.path,'#526f5a',.09,b.id===0?'#447583':'#639697')
+    const crossing=[roads.at(-1).at(-1),hilltop()]
+    line(crossing,'#715c48',1.046);line(crossing,'#f7dfab',.706)
+    circle(...hilltop(),3.142,'#a3b975',chestnut,.151)
+    rectangle(...hilltop(-.69,1.66),.99,1.02,0,'#efe1b1',chestnut)
     for(let road of roads){
        line(road,'#8a804d98',1.296);line(road,'#fae9bc',.983)
        line(road,'#fff8de',.352)
@@ -352,6 +359,7 @@ function mariner(c,W,H,X,Y,unit){
 }
 const westGate=['西门云梯',...radial(lift.r,lift.angle),1]
 export const principal=[westGate,
+ ['临云塔',...hilltop(),1],['沉城水庭',.14,26.01,1],
  ...benches.map(s=>[s.title,s.p.x,s.p.z,2]),
  ['观星台',prospect.x,prospect.z,1],['南水桥',6.66,38.35,2],
  ['大树',-2.79,-5.6,1],['园丁',8.469,18.062,1],['鼓翼机',17.96,10.93,1],
@@ -369,6 +377,7 @@ export const harbour=[westGate,['引灯道',...radial(36.37,-111*D),1],
 ]
 // Some engraved labels use a shorter name than the journal.
 const labels=new Map(landmarks.map(p=>[p.name,p.id]))
+const vistaLabels=new Map(visits.map(p=>[p.name,p.id]))
 labels.set('园丁','keeper');labels.set('鼓翼机','hangar')
 function annotate(c,W,H,points,port,zoom,book,placed,areas){
  const {circle}=drawing(c)
@@ -391,7 +400,7 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas){
  for(let [name,x,z,p] of port?harbour:principal){
     const id=labels.get(name)
     if(id&&!book.seen.has(id))continue
-    const mark=markers.get(id)
+    const mark=markers.get(id||vistaLabels.get(name))
     const [u,v,r=4]=mark||points(x,z)
     if(p===2&&zoom<1.692||u<0||u>W||v<0||v>H)continue
     const size=p===2?font-1:font
@@ -515,7 +524,7 @@ export function atlas(getBook,onTeleport,canTravel){
     marks.replaceChildren()
     card.hidden=true
     delete card.dataset.stop
-    for(const p of landmarks){
+    for(const p of [...landmarks,...visits]){
        if(!canTravel(p)||port!==(p.layer==='dock'))continue
        const b=document.createElement('button')
        b.className='windMark';b.dataset.landmark=p.id

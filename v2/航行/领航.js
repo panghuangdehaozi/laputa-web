@@ -15,6 +15,12 @@ export function navigation(air){
  const craft=cruiser(air),held=new Set()
  const eye=V(),boom=V(),anchor=V(),aim=V(),forward=V(),shift=V(),v=V(),last=V(),lead=V(),sweep=V(),probe=V()
  let mode='orbit',yaw=0,pitch=0,viewA=0,viewB=0,lens=1.17,glass=null
+ let diving=false
+ const freeDistance=()=>air.lens?air.lens.gap(air,eye,diving):air.dist(eye)
+ function moveEye(delta){
+    if(air.lens)diving=air.lens.travel(air,eye,delta,diving)
+    else air.move(eye,delta)
+ }
  let looking=false,lookA=0,lookB=0,aside=0,arm=.82,distance=.82,wanted=.82
  let accumulator=0,rush=0
  // The automatic route is tangent to the city. After flying along that
@@ -35,6 +41,7 @@ export function navigation(air){
     guide=null;held.clear();v.setScalar(0);accumulator=0
  }
  function releaseToCruise(){
+    diving=false
     if(mode==='pilot'){
        entry=craft.plane.board=null
        craft.handBack()
@@ -69,7 +76,21 @@ export function navigation(air){
     viewA=yaw;viewB=pitch
     mode='free';v.setScalar(0)
  }
+ // Hand over the exact view the visitor chose on the submerged walk.
+ // Compensate for the different portrait framing of the free camera.
+ function enterStreet(sample,w,h){
+    if(!sample||!air.lens?.accept(sample.pos))return false
+    releaseToCruise()
+    eye.copy(sample.pos)
+    mode='free';diving=true
+    viewA=yaw=sample.lens.x*deg
+    viewB=pitch=-sample.lens.y*deg
+    const crop=framing({traveller:true},w,h)/framing({airborne:true},w,h)
+    lens=clamp(sample.lens.z,.51,1.6)*crop/clamp(1.24*h/w,1,1.58)
+    return true
+ }
  function take(reduced=false,boarding=false,previous=null,walker=null){
+    diving=false
     entry=craft.plane.board=null
     launchView=recenter=null
     reset();glass=null;rush=0
@@ -155,8 +176,8 @@ export function navigation(air){
     }
     const step=clamp(Math.log(factor),-.273,.273)*clamp(eye.distanceTo(centre)*.086,.195,14)
     const axisMove=axis(shift,yaw,pitch)
-    const gap=air.dist(eye)
-    air.move(eye,axisMove.multiplyScalar(step*clamp(.073+gap*3.97,.117,1)))
+    const gap=freeDistance()
+    moveEye(axisMove.multiplyScalar(step*clamp(.073+gap*3.97,.117,1)))
     confine(eye);refocus()
  }
  function key(e,s,w,h){
@@ -185,15 +206,15 @@ export function navigation(air){
        pitch=guide.b+guide.db*f
        if(f===1)guide=null
     }
-    const range=eye.distanceTo(centre),gap=air.dist(eye)
-    const speed=clamp(1.936+(range-35)*.22,1.936,24)*(boost?2.61:1)*clamp(.087+4.07*gap,.121,1)
+    const range=eye.distanceTo(centre),gap=freeDistance()
+    const speed=(diving?1.167:clamp(1.936+(range-35)*.22,1.936,24))*(boost?2.61:1)*clamp(.087+4.07*gap,.121,1)
     shift.set(cos(yaw),0,-sin(yaw)).multiplyScalar(sx).addScaledVector(axis(forward,yaw,pitch),-sz)
     shift.y+=sy
     shift.normalize().multiplyScalar(speed)
     v.lerp(shift,1-Math.exp(-(sx||sz||sy?19:27)*dt))
     if(v.lengthSq()<.000004)v.setScalar(0)
     if(v.lengthSq()>0){
-       air.move(eye,shift.copy(v).multiplyScalar(dt))
+       moveEye(shift.copy(v).multiplyScalar(dt))
        confine(eye);refocus()
     }
     viewA=yaw;viewB=pitch
@@ -318,9 +339,9 @@ export function navigation(air){
     const focus=axis(aim,viewA,viewB).multiplyScalar(-d).add(eye)
     return {...s,i:null,az:viewA/deg,el:-viewB/deg,moveX:0,moveY:0,focus:focus.toArray(),
        hero:false,bearing:undefined,mistAz:undefined,mistHeight:undefined,distance:d,
-       span:d*lens*clamp(1.24*h/w,1,1.58),airborne:true,freeFlight:mode==='free',rush,plane:craft.plane}
+       span:d*lens*clamp(1.24*h/w,1,1.58),airborne:true,freeFlight:mode==='free',diving,rush,plane:craft.plane}
  }
- return {take,panorama:releaseToCruise,releaseToCruise,cruiseOnly,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
-    get mode(){return mode},get plane(){return craft.plane},get speed(){return craft.vel.length()},
-    status:()=>({...craft.status(),mode,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
+ return {take,enterStreet,panorama:releaseToCruise,releaseToCruise,cruiseOnly,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
+    get mode(){return mode},get diving(){return diving},get plane(){return craft.plane},get speed(){return craft.vel.length()},
+    status:()=>({...craft.status(),mode,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
 }
