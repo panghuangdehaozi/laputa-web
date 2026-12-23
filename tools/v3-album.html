@@ -31,11 +31,12 @@ h1{font:500 clamp(55px,6.4vw,104px)/1.45 var(--serif);letter-spacing:.115em;marg
 .lead{letter-spacing:.09em;font-size:clamp(15px,1.1vw,19px)}
 section{padding:clamp(50px,6.6vw,104px) 0 0}
 section:nth-of-type(2){padding-bottom:clamp(50px,6.6vw,104px)}
-section:last-child{background:#0d303a;color:#fcf6e5;padding-bottom:5vw}
+section:nth-of-type(n+3){background:#0d303a;color:#fcf6e5}
+section:last-child{padding-bottom:5vw}
 .intro{align-items:flex-end;padding-bottom:26px}
 h2{font:600 clamp(24px,2.75vw,42px)/1.25 var(--serif);letter-spacing:.06em}
 h2 small{font:italic .53em Georgia,serif;letter-spacing:.02em;color:#976323;display:inline-block;vertical-align:.25em;margin-right:.85em}
-section:last-child small{color:var(--gold)}
+section:nth-of-type(n+3) small{color:var(--gold)}
 .intro p{max-width:51%;line-height:1.9;font-size:14px;opacity:.87}
 kbd{font:600 14px Georgia,serif}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:26px clamp(18px,2.15vw,36px)}
@@ -99,7 +100,7 @@ dialog::backdrop{background:#06191d}
  <nav class="wrap"><div class="mark"><svg aria-hidden="true"><use href="#compass"/></svg>拉普达 <span>V3</span></div>
  <a class="go" href="00_拉普达外观.html">进入漫游<svg aria-hidden="true"><use href="#arrow"/></svg></a></nav>
  <div class="base wrap">
-   <div><p class="eyebrow">实景图册 · 十二帧</p><h1>水庭之下</h1><p class="lead">从云上的花园，潜入银鱼游过的旧城。</p></div>
+   <div><p class="eyebrow">实景图册 · 十六帧</p><h1>水庭之下</h1><p class="lead">从云上的花园，潜入银鱼游过的旧城。</p></div>
    <button type="button" id="expand"><svg aria-hidden="true"><use href="#open"/></svg>看封面原图</button>
  </div>
 </header>
@@ -112,6 +113,9 @@ dialog::backdrop{background:#06191d}
    <div class="grid"></div></div></section>
  <section><div class="wrap"><div class="intro"><h2><small>03</small>沉入旧城</h2>
    <p>在地图上选「沉城水庭」，到岸边按 <kbd>T</kbd> 或点「望向水下」，拖动环顾。电脑上等镜头潜入水中，按 <kbd>P</kbd> 自由移动，<kbd>Q</kbd> 下潜，<kbd>E</kbd> 上浮，再按 <kbd>P</kbd> 回岸。</p></div>
+   <div class="grid"></div></div></section>
+ <section><div class="wrap"><div class="intro"><h2><small>04</small>回到岸上</h2>
+   <p>在「沉城水庭」落脚，看看右前方的石沿。你走近时，小家伙们会钻进花丛。退开几步，等一等，看谁先探出头来。</p></div>
    <div class="grid"></div></div></section>
 </main>
 <div class="tail"><footer class="wrap"><span>拉普达 V3　/　网页实景　·　2560 × 1440</span><a href="00_拉普达外观.html">进入漫游　<svg aria-hidden="true"><use href="#arrow"/></svg></a></footer></div>
@@ -139,8 +143,9 @@ function show(i){
  $('#original').href=file
  if(!lightbox.open)lightbox.showModal()
 }
-$('#hero').src=plates.at(-1).file
-$('#expand').onclick=()=>show(-1)
+const cover=plates.findIndex(p=>p.title==='回望天光')
+$('#hero').src=plates[cover].file
+$('#expand').onclick=()=>show(cover)
 const grids=document.querySelectorAll('.grid')
 plates.forEach(({title,serial,file},i)=>{
  const button=document.createElement('button')

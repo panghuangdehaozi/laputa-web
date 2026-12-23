@@ -19,6 +19,13 @@ const blend=a=>{
  const t=Math.max(0,Math.min(1,(1.32-a)/.861))
  return t*t*(3-2*t)
 }
+// On a portrait phone the right-hand sill is outside the default view.
+// Face along the shore on arrival only. Keep the map and swim entry fixed.
+export function arrival(stop,w,h){
+ if(stop.id!=='cistern'||w/h>=1.32)return stop
+ const s=blend(w/h),[x,z,bearing,y,pitch,distance]=stop.spawn
+ return {...stop,spawn:[x,z,bearing-45*s,y,pitch+6*s,distance+.069*s]}
+}
 export function reframe(state,w,h){
  const pick=crops[state.i]
  if(!pick||w/h>=1.32||pick[0]===0&&pick[1]===0)return state

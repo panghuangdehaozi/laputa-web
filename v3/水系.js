@@ -3,6 +3,9 @@
 // Outlines use positive signed area in XZ (+Z down on the plan).
 const {sin,cos,PI,sqrt,min,max,floor}=Math
 export const level=32.075
+// The last flag of the south quay. The lip, resting animals and their
+// contact shadows need one datum, even when built in separate workers.
+export const sill={x:1.119,z:28.161,y:level+.0321}
 export const causeway=-40.4*PI/180
 export const outpost=49.31
 export function hilltop(u=0,r=0){

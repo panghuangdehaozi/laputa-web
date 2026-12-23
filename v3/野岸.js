@@ -1,6 +1,6 @@
 import {Float32BufferAttribute} from 'three'
 import {v,polar,D,TAU,rng,sin,cos,abs,max,min,facade} from '../v2/造型.js'
-import {level,basins} from './水系.js'
+import {level,basins,sill} from './水系.js'
 import {ponds} from '../v2/庭院.js'
 
 // The open faces of the old reservoir have three ages. Cut stone survives
@@ -38,7 +38,7 @@ export function rushes(W,seed){
  // U selects the same sway as the leaves. Negative V identifies the
  // stems and golden centres in the shared petal material.
  const flowerUV=(u,t)=>hue.push(u-100,t)
- function windflower(base,p,a,w){
+ function windflower(base,p,a,w,coral=false){
     const r=min(.00196,.084*w)
     const x=cos(a),z=-sin(a),h=p.y-base.y
     for(let j=0;j<3;j++){
@@ -69,11 +69,53 @@ export function rushes(W,seed){
     for(let j=0;j<5;j++){
        const b=a+j*TAU/5,n=flower.length/3
        const dx=sin(b)*w,dz=cos(b)*w
+       if(coral){
+          // Round, cupped flowers with a rim of transmitted light.
+          const cup=R(.64,.98)
+          for(let k=0;k<=6;k++){
+             const u=k/6,h=.055+u*.89
+             for(const side of [-1,0,1]){
+                const t=side*(.044+.448*sin(u*2.94)),reach=h-.143*t*t
+                const lift=.13+u*u*cup+.284*abs(t)+.059*sin(k*1.83+b)
+                flower.push(p.x+dx*reach+dz*t,p.y+w*lift+.392*(dx*x+dz*z)*u,p.z+dz*reach-dx*t)
+                flowerUV(t-100,u)
+             }
+             if(k)for(const i of [0,1]){
+                const l=n+3*k+i
+                petals.push(l-3,l,l+1,l-3,l+1,l-2)
+             }
+          }
+          continue
+       }
        for(const [u,t,h] of [[.08,0,.08],[.62,.36,.21],[.99,.213,.339],[1,-.125,.41],[.635,-.348,.223]]){
           flower.push(p.x+dx*u+dz*t,p.y+w*h+.271*u*(dx*x+dz*z),p.z+dz*u-dx*t)
           flowerUV(t,u)
        }
        for(let k=1;k<4;k++)petals.push(n,n+k+1,n+k)
+    }
+ }
+ // Marsh mallows cover the retreat. Fold the broad blades along a
+ // curved rib and stagger the scallops between adjacent leaves.
+ function mallow(p,a,size,open,height){
+    for(let j=0;j<6;j++){
+       const b=a+j*2.399,w=size*R(.25,.42),run=size*R(.48,.79)
+       const lift=size*R(.29,.79),roll=R(-.716,.816)
+       const x=sin(b),z=cos(b)
+       for(let i=0;i<=9;i++){
+          const t=i/9,width=Math.sqrt(sin(Math.PI*t))*(1.216-.471*t)*(.94+.07*cos(t*25))
+          for(const m of [-1,-.468,0,.468,1]){
+             const u=m*width,d=t*run+w*(.054*cos(m*8.16)-.103*abs(u))
+             const y=lift*sin(t*2.079)+w*(u*roll-.218*abs(u)-t*t*.541)
+             const l=leaves.length/3
+             leaves.push(p.x+d*x+w*z*u,p.y+y*height,p.z+d*z-w*x*u)
+             ribs.push(u,t-5)
+             if(i&&m!==-1)leaf.push(l-6,l-5,l,l-6,l,l-1)
+          }
+       }
+    }
+    if(open){
+       const tip=polar(size*.471,a,p.y+size*height*R(.717,.954),p.x,p.z)
+       windflower(p,tip,a,size*R(.136,.211),true)
     }
  }
  function spray(p,size,open=true){
@@ -97,7 +139,7 @@ export function rushes(W,seed){
        W.put(g)
     }
  }
- return {spray,windflower,finish}
+ return {spray,windflower,mallow,finish}
 }
 
 // A split mantle falls from the cornice around one side of a shaft.
@@ -239,6 +281,34 @@ function gardenScreen(W,plant){
  ivy(W,v(.5,32.855,21.9),-.499,3.626,.498,plant,R)
  ivy(W,v(11,34.753,15.1),1.134,3.309,.511,plant,R)
 }
+function waterside(W,plant){
+ // A projecting flag with chipped corners. Its back sits flush with the
+ // path. The ledge is walkable, the little hollow behind it is all leaves.
+ const {x,y,z}=sill
+ const outline=[[-.247,.068],[-.223,.012],[-.194,0],[.193,0],[.216,.011],
+    [.223,.028],[.285,.038],[.304,.116],[.298,.337],[-.231,.33],[-.243,.256]]
+ const row=(k,h)=>outline.map(([u,w])=>v(x+k*u,y+h,z+.16+(w-.16)*k))
+ const cap=row(.983,0),fan=[]
+ for(let j=1;j<cap.length-1;j++)fan.push(0,j+1,j)
+ W.tint('facing')
+ W.put(W.skin([row(.977,-.082),row(1,-.007),cap],true))
+ W.tint('paver')
+ W.put(W.raw(cap.flatMap(p=>p.toArray()),fan))
+ const R=rng(54231)
+ for(const [dx,dz,r,n] of [[.288,.073,.098,12],[-.19,.281,.088,7],
+    [.184,.284,.106,12],[-.035,.289,.128,13],[.084,.343,.155,8]]){
+    for(let j=0;j<n;j++){
+       const a=j*2.399+dx,d=r*Math.sqrt(j/n)
+       const p=v(x+dx+d*sin(a),y-.012,z+dz+d*cos(a)*.681)
+       const s=r*R(.829,1.344)*(1.11-.336*j/n)
+       // Low leaves along the approach let a child see over the hollow.
+       const pocket=min(1,max(0,(p.z-z-.206)*12.4))*(1-min(1,max(0,(p.x-x+.048)*11)))
+       const height=.48+.52*min(1,max(0,(p.x-x-.022)*6))+.194*pocket
+       plant.mallow(p,a,s,j%3===1&&(p.x>x+.067||j===1),height)
+       if(j%2===0)plant.spray(p,s*.856*height,false)
+    }
+ }
+}
 export function wildBanks(W){
  const R=rng(384430),plant=rushes(W,27911)
  W.group('shoreline','水庭 · 缺口、叶丛与旧柱','lawn')
@@ -296,5 +366,6 @@ export function wildBanks(W){
     }
  }
  gardenScreen(W,plant)
+ waterside(W,plant)
  plant.finish()
 }

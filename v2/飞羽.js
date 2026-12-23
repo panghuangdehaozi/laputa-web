@@ -2,6 +2,7 @@ import * as T from 'three'
 import {v,polar,PI,TAU,sin,cos,rng,hypot} from './造型.js'
 import {nectar,corbeilles} from './花境.js'
 import {ponds} from './庭院.js'
+import {skim} from '../v3/池畔.js'
 const tau=TAU,pi=PI
 const rgb=(k,m)=>[((k>>16)&255)*m/255,((k>>8)&255)*m/255,(k&255)*m/255]
 
@@ -161,6 +162,20 @@ export function visitors(scene,env){
            float grey=smoothstep(.226,1.069,hinge);
            dye*=mix(vec3(.864,.919,1.),vec3(1.,.981,.91),clamp(.54+.328*flutter+.367*grey,0.,1.));
          `:kind===1?`
+            if(flight.w>.5){
+              // The pair over the flagstone are blue-green, with a
+              // needle-like abdomen and silver on the leading veins.
+              if(wing.y>1.5){
+                 dye=plume.b<.46?vec3(.431,.697,.756):vec3(.832,.984,.976);
+                 q.z*=.76;
+                 q.y+=.054*abs(q.x);
+              }else{
+                 if(plume.r>.78&&q.y>.038)dye=vec3(.954,1.,.846);
+                 else dye=q.y<-.024?vec3(.03,.168,.216):
+                   (q.z<-.16?vec3(.085,.319,.492):vec3(.057,.628,.612));
+                 q.z*=q.z>0.?1.379:1.;
+              }
+            }
             if(wing.y>1.5){
               float q1=flutter*(wing.y>2.5?1.:-1.);
               q.x*=cos(q1);q.y+=abs(position.x)*sin(q1);
@@ -228,7 +243,14 @@ export function visitors(scene,env){
       bugs.push({x,z,r:r*(.396+.087*i),seed:i*1.31,t:u(.167,.287),y:u(32.114,32.295),s:u(.0073,.013),speed:u(43.5,77.8)})
     }
  }
- sketch(1,dragon,bugs,(f,t)=>polar(f.r+.23*sin(t*1.117+f.seed),f.seed+t*f.t+.14*sin(1.86*t),f.y+.023*cos(t*6.12+.831*f.seed),f.x,f.z))
+ bugs.push({near:0,s:.0191,seed:2.32,speed:67.31,tone:1},{near:1,s:.0162,seed:1.84,speed:56.32,tone:1})
+ sketch(1,dragon,bugs,(f,t)=>{
+    if(f.near!==undefined){
+       const {x,y,z}=skim(t,f.near)
+       return v(x,y,z)
+    }
+    return polar(f.r+.23*sin(t*1.117+f.seed),f.seed+t*f.t+.14*sin(1.86*t),f.y+.023*cos(t*6.12+.831*f.seed),f.x,f.z)
+ })
  const moths=[]
  for(let [x,z,r] of corbeilles){
     let candidates=nectar.filter(([a,b,c])=>hypot(x-a,z-c)<r)

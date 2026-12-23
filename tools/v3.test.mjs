@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3} from 'three'
+import {Group,PerspectiveCamera,Vector3} from 'three'
 import {workshop} from '../v2/造型.js'
+import {arrival} from '../v2/取景.js'
 import {terrace} from '../v2/上城.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {airspace} from '../v2/航行/空域.js'
@@ -10,7 +11,10 @@ import {navigation} from '../v2/航行/领航.js'
 import {freeLens} from '../v3/潜望.js'
 import {drownedStreet} from '../v3/沉城.js'
 import {silver} from '../v3/银鱼.js'
-import {level,basins,edge,shore,reservoir,hilltop,outpost} from '../v3/水系.js'
+import {level,basins,edge,shore,reservoir,hilltop,outpost,sill} from '../v3/水系.js'
+import {family,colony,skim} from '../v3/池畔.js'
+import {tails,joints} from '../v3/尾随.js'
+import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
 
@@ -112,6 +116,117 @@ test('The garden, bridge, tower and gate steps work in both directions',()=>{
     assert.equal(waterSide({x,z,y:support}),id==='cistern')
  }
 })
+test('The sill is walkable and the map landing leaves the colony undisturbed',()=>{
+ const stop=visits.find(v=>v.id==='cistern')
+ const [x,z,bearing,y]=stop.spawn
+ const narrow=arrival(stop,412,879)
+ assert.deepEqual(narrow.spawn.slice(0,2),[x,z])
+ assert(narrow.spawn[2]<bearing-32)
+ assert.equal(arrival(stop,1920,1080).spawn[2],bearing)
+ assert.equal(arrival(visits[1],390,844),visits[1])
+ const visitor={at:new Vector3(x,y,z),speed:0}
+ for(const a of family)assert(Math.abs(track.probe(a.x,a.z,sill.y,.115,.142)-sill.y)<.001)
+ const route=[[x,z,y],[.73,28.336],[sill.x,sill.z+.063]]
+ travel(route)
+ travel(route.reverse())
+ const sample=colony()
+ for(let j=0;j<=180;j++)assert(sample(j/30,visitor).every(p=>p.run===0))
+})
+
+test('Individual drinks reach the pool and the nearest dragonfly draws a delayed pounce',()=>{
+ const sample=colony(),still=colony(),drinking=new Set(),hunters=new Set()
+ let previous
+ for(let j=0;j<60*33;j++){
+    const t=j/60,list=sample(t),quiet=still(t,null,true)
+    assert(quiet.every(p=>!p.dive&&!p.lift))
+    for(const [i,p] of list.entries()){
+       if(previous){
+          const a=previous[i]
+          assert(Math.hypot(p.x-a.x,p.z-a.z,p.y-a.y)<.006,'abrupt motion at '+t)
+       }
+       if(p.dive>.99){
+          drinking.add(i)
+          assert(p.z<sill.z&&p.pitch<-.8)
+          const chin=p.y+p.size*(.527*p.stretch*Math.sin(p.pitch)-.062*p.inhale*Math.cos(p.pitch))
+          assert(Math.abs(chin-level)<.006)
+       }
+       if(p.lift>.85){
+          hunters.add(i)
+          const d=skim(t-.119)
+          assert(Math.hypot(d.x-p.x,d.z-p.z)<.089)
+       }
+    }
+    previous=list
+ }
+ assert.equal(drinking.size,3)
+ assert.equal(hunters.size,2)
+})
+
+test('The litter scatters, pauses and returns in stages across frame rates with trailing, flexible tails',()=>{
+ const visitor={at:new Vector3(sill.x,sill.y,sill.z+.07),speed:3}
+ const passes=[24,60,120].map(hz=>{
+    const sample=colony(),rig=tails(),out=[],home=[]
+    for(let f=0;f<=10*hz;f++){
+       const t=f/hz,list=sample(t,t>=1&&t<=3?visitor:null)
+       rig.update(t,list)
+       if(t>=2&&t<=4)assert(list.every(p=>p.run===1&&p.z>sill.z+.25))
+       for(const [i,p] of list.entries()){
+          if(p.run>.5&&!out[i])out[i]=t
+          if(t>3&&!p.run&&!home[i])home[i]=t
+          const start=i*(joints+1)
+          for(let j=start+1;j<=start+joints;j++){
+             const d=rig.bones[j].distanceTo(rig.bones[j-1])
+             assert(d>.3*p.size/joints&&d<1.22*p.size/joints,'tail joint at '+t+' / '+i)
+          }
+       }
+    }
+    assert.equal(out.length,6)
+    assert.equal(home.length,6)
+    assert(Math.max(...out)-Math.min(...out)>.08)
+    assert(Math.max(...home)-Math.min(...home)>2)
+    return [...out,...home]
+ })
+ for(const times of passes)times.forEach((t,i)=>assert(Math.abs(t-passes[0][i])<.072))
+})
+
+test('The animals crouch under cover until the visitor leaves the flowers too',()=>{
+ const sample=colony(),a=family[4]
+ const near={at:new Vector3(a.x,sill.y,a.z),speed:0}
+ const within={at:new Vector3(a.nestX,sill.y,a.nestZ),speed:0}
+ for(let f=0;f<=12*30;f++){
+    const t=f/30
+    const p=sample(t,t<2?near:t<8?within:null)[a.i]
+    if(t>1&&t<=8.8){
+       assert.equal(p.run,1)
+       assert(p.inhale<.87)
+    }
+    if(t>11.5)assert.equal(p.run,0)
+ }
+})
+
+test('A sip creates one wake even when the mirror draws again, and distant cameras stop the rig',()=>{
+ const world=new Group(),camera=new PerspectiveCamera(),hits=[]
+ const env={uSun:{value:new Vector3(0,1,0)},uHour:{value:0},uScurry:{value:family.map(()=>new Vector3())}}
+ const frame=shoreLife(world,env,{hit:at=>hits.push(at)})
+ const [group]=world.children
+ camera.position.set(sill.x,sill.y+.25,sill.z-.43)
+ frame(0,camera,{})
+ assert(group.visible)
+ assert.equal(group.children[0].geometry.instanceCount,6)
+ assert.equal(hits.length,0)
+ for(let i=1;i<=60;i++)frame(i/60,camera,{})
+ frame(1,camera,{})
+ assert.equal(hits.length,1)
+ assert(hits[0].z<sill.z&&hits[0].strength>0)
+ const traveller={at:new Vector3(sill.x,sill.y,sill.z+.075),speed:4}
+ for(let i=61;i<=83;i++)frame(i/60,camera,{traveller})
+ assert(env.uScurry.value.some(p=>p.z>.4))
+ camera.position.set(0,40,-12)
+ frame(2,camera,{traveller})
+ assert(!group.visible&&env.uScurry.value.every(p=>!p.z))
+ for(const m of group.children){m.geometry.dispose();m.material.dispose()}
+})
+
 test('The free lens dives only at the submerged street and can resurface at different frame rates',()=>{
  function swim(hz,x){
     const nav=navigation(air)

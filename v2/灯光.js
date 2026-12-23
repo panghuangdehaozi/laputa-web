@@ -14,6 +14,8 @@ import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
 import {basins,level as poolLevel} from '../v3/水系.js'
 import {chamber} from '../v3/深水.js'
+import {shoreLife} from '../v3/水庭小兽.js'
+import {family} from '../v3/池畔.js'
 import {valleyMist,vapourGain} from '../v3/桥雾.js'
 import {companions,shadowKit} from './旅人/同行者.js'
 import {veil} from './近云.js'
@@ -116,6 +118,7 @@ export function renderer(c,capture=false){
 export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
  const env={...shadowKit(),uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
+ env.uScurry={value:family.map(()=>new T.Vector3())}
  const key=new T.DirectionalLight(0xfff7ed,1.72)
  const fill=new T.HemisphereLight(0xf5f8ff,0xebf2ff,1.16)
  const rim=new T.DirectionalLight(0xe1f1ff,1.17)
@@ -628,6 +631,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const canopyDetail=nearLeaves(scene,object,env,typeof PAGES!=='undefined'&&!!PAGES)
  const moveFish=shoal(object)
  const creatures=visitors(scene,env)
+ const littleOnes=shoreLife(scene,env,field)
  const motes=seeds(scene,env)
  const mist=streamPaint(scene,object,TEX,env)
  mist.layers.set(sprayLayer)
@@ -822,6 +826,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    splash.update(state.traveller,env.uTime.value,quality.particleScale)
    moveFish(env.uTime.value,env.uSkim.value,state.traveller?.at)
    creatures(env.uTime.value,cam,state)
+   littleOnes(env.uTime.value,cam,state)
    env.uPx.value=h
    mist.visible=!state.clay
    depthHaze.visible=!state.clay&&!state.isolate&&!hideWall

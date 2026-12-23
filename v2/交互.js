@@ -12,7 +12,7 @@ import {overSpan} from './水渠.js'
 import {listening} from './旅人/耳畔.js'
 import {atlas} from './旅人/旅图.js'
 import {motionInput} from './旅人/行走.js'
-import {framing} from './取景.js'
+import {arrival,framing} from './取景.js'
 import {views,order,sections,evenings} from './机位.js'
 
 const web=typeof PAGES!=='undefined'&&PAGES?window.voyage:null
@@ -152,7 +152,7 @@ function canTravel(p){
 async function travelTo(p){
  if(headingOut||!canTravel(p))return
  resetMotion()
- await join(p)
+ await join(arrival(p,innerWidth,innerHeight))
 }
 function wakeHUD(){
  restSince=0

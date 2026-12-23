@@ -1588,6 +1588,12 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       if(vInk.x< -80.){
          if(vInk.y< -5.5)final=mix(vec3(.031,.111,.042),vec3(.288,.439,.087),.33*abs(s)+.46*sun);
          else if(vInk.y<-.5)final=vec3(.961,.476,.044)*(.74+.28*sun);
+         else if(vInk.x< -180.){
+            float t=vInk.y,x=vInk.x+200.;
+            float pale=smoothstep(.688,1.,t)+.197*abs(sin(19.*x));
+            vec3 coral=mix(vec3(.794,.247,.132),vec3(1.,.858,.648),clamp(pale,0.,1.));
+            final=coral*(.667+.231*sun+.157*t+.123*up);
+         }
       }
    }
    if(uKind>23.5&&uKind<24.5&&uNoPaint<.5){
@@ -2220,6 +2226,7 @@ export function painter(root,TEX,env){
    if(!mat.transparent)mat.blending=T.NoBlending
    const specialized=mat.alphaTest>0?11:[1,3,4,5,8,16,17].includes(mat.userData.kind)?mat.userData.kind:0
    const pass=paintPass(mat.userData.kind,specialized)
+   const bank=(mat.name==='frond'||mat.name==='petal')&&env.uScurry?.value.length||0
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uWalkstone:{value:['walkstone','facing','honeyStone'].includes(mat.name)?1:0},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
      shader.uniforms.uTarn={value:mat.name==='tarn'?1:0}
@@ -2238,6 +2245,20 @@ export function painter(root,TEX,env){
            float pin=petals>.5&&uv.x<=-2.?(floor(-uv.x*.5)-1.)/512.:uv.x;
            bend=mix(bend,.012*pin*pin*(.59*w+wind),petals+blade);
            transformed+=vec3(1.,-.041*wind,.323)*bend;
+           #ifdef ANIMALS
+           // Lift the nearest leaves over a passing back. The stem base
+           // stays planted and the whole flower moves with its stem.
+           if((wildflower||uv.y< -3.75)&&abs(position.x-uScurry[0].x)<.59&&abs(position.z-uScurry[0].y)<.5){
+              float pinning=smoothstep(32.094,32.149,position.y);
+              vec3 push=vec3(0.);
+              for(int i=0;i<ANIMALS;i++){
+                 vec2 delta=(position.xz-uScurry[i].xy)*11.8;
+                 float strength=(1.-smoothstep(.0,1.,dot(delta,delta)))*uScurry[i].z;
+                 push+=vec3(.011*delta.x,.010,.009*delta.y)*strength;
+              }
+              transformed+=pinning*push;
+           }
+           #endif
            if(blade>.5&&uWalker.w>.5){
               float h=min(.526,max(.0,uv.y));
               float fall=h*pin;
@@ -2322,6 +2343,7 @@ export function painter(root,TEX,env){
        vec3 anchor=(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5)?position:transformed;
        vWorld=(modelMatrix*vec4(anchor,1.)).xyz;`)
      const surfaceShader='#define PAINT_'+pass+' 1\n'+fragment
+     if(bank)shader.vertexShader='#define ANIMALS '+bank+'\nuniform vec3 uScurry[ANIMALS];\n'+shader.vertexShader
      const pigment=specialized?surfaceShader.replace('uniform float uKind;',`const float uKind=${specialized}.;`):surfaceShader
      if(specialized)shader.vertexShader=shader.vertexShader.replace('uniform float uTime,uKind;',`uniform float uTime;const float uKind=${specialized}.;`)
      shader.fragmentShader=shader.fragmentShader
@@ -2330,7 +2352,7 @@ export function painter(root,TEX,env){
        .replace('void main() {',pigment+'\nvoid main() {')
        .replace(/#include <lights_lambert_fragment>[\s\S]*?#include <opaque_fragment>/,'vec3 outgoingLight=toPaint(diffuseColor.rgb,normal,uSun,getShadowMask(),diffuseColor.a);\n#include <opaque_fragment>')
    }
-   mat.customProgramCacheKey=()=> 'paint-laputa-v2:'+pass+':'+specialized
+   mat.customProgramCacheKey=()=> 'paint-laputa-v2:'+pass+':'+specialized+':'+bank
    mat.needsUpdate=true
  }
 }
