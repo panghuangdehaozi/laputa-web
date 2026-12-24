@@ -75,15 +75,16 @@ function assemble(group,packet,asleep=false){
  // A spot of verdigris moves with its plate, even when the arm curls.
  mat.defines={HUSK:+asleep}
  mat.onBeforeCompile=s=>{
-    s.vertexShader='attribute vec4 glaze; varying vec4 ox;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       ox=vec4(position,glaze.w);
+      plateSeed=skinIndex.x*2.734;
       if(glaze.w>5.9){
         transformed.xz+=position.xz*.017;
         transformed.y+=.009*sin(position.x*14.+position.z*9.)+.009;
       }`)
     s.fragmentShader=`
-      varying vec4 ox;
+      varying vec4 ox;varying float plateSeed;
       float crust(vec2 p){
         vec2 f=fract(p),i=floor(p); f=f*f*(3.-2.*f);
         vec4 k=dot(i,vec2(1.,113.))+vec4(0.,1.,113.,114.);
@@ -93,7 +94,7 @@ function assemble(group,packet,asleep=false){
     `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 q=ox.xyz;
-      vec2 uvStone=vec2(q.x+.74*q.z,q.y-.43*q.z)*12.;
+      vec2 uvStone=vec2(q.x+.74*q.z,q.y-.43*q.z)*12.+vec2(plateSeed,-plateSeed*.49);
       float chips=crust(uvStone*11.);
       float wear=.50*crust(uvStone*.53)+.29*crust(uvStone*1.93)+.13*crust(uvStone*5.)+.08*chips;
       if(ox.w>5.9){
@@ -104,12 +105,22 @@ function assemble(group,packet,asleep=false){
          float rust=smoothstep(.58,.69,wear)*metal;
          float fleck=smoothstep(.76,.93,chips)*smoothstep(.56,.68,wear);
          float lip=pow(1.-min(1.,abs(vNormal.z)),3.);
-         vec3 patina=vec3(.055,.128,.098);
+         vec3 patina=vec3(.04,.115,.078);
+         // Wind-polished edges, rubbed horizontal marks and dark rain
+         // streaks use individual plate coordinates, even on repeated cuffs.
+         float brushing=crust(vec2(uvStone.x*.66,q.y*185.+plateSeed));
+         float trails=crust(vec2(uvStone.x*3.6+.06*chips,uvStone.y*.41));
+         diffuseColor.rgb*=.84+brushing*.24+trails*.087;
          #if HUSK == 1
-            diffuseColor.rgb*=vec3(.46,.55,.78);
-            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.086,.044,.024),.69*smoothstep(.44,.59,wear)*metal);
-            patina=vec3(.043,.102,.035);
-            rust=smoothstep(.507,.66,wear)*metal;
+            float scale=smoothstep(.395,.603,.82*wear+.18*trails);
+            vec3 violet=mix(vec3(.031,.027,.044),vec3(.096,.087,.125),.56*wear+.28*trails+.16*brushing);
+            diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.403,.47,.703),violet,.71*metal);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.114,.044,.021),scale*.49*metal);
+            patina=mix(vec3(.028,.061,.032),vec3(.055,.116,.066),chips);
+            rust=smoothstep(.492,.641,wear+.066*(trails-.5))*metal;
+            fleck*=.42;
+         #else
+            if(ox.w<1.13)diffuseColor.rgb*=vec3(.769,.888,.753);
          #endif
          diffuseColor.rgb*=.69+.55*wear+.12*chips;
          diffuseColor.rgb=mix(diffuseColor.rgb,patina,rust*.63);
@@ -126,7 +137,7 @@ function assemble(group,packet,asleep=false){
          if(abs(ox.w-4.)<.11)outgoingLight+=diffuseColor.rgb*1.27;
       #endif
       outgoingLight+=diffuseColor.rgb*(ox.w>5.9?.27:.20);
-      if(ox.w<2.)outgoingLight+=vec3(.013,.029,.037)*pow(1.-max(.0,normal.z),3.);
+      if(ox.w<2.)outgoingLight+=vec3(.013,.029,.037)*pow(1.-clamp(normal.z,.0,1.),3.);
       #include <opaque_fragment>`)
  }
  const rig=new T.SkinnedMesh(g,mat)

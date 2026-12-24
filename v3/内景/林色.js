@@ -272,12 +272,12 @@ export function pigments(room,tex,env){
       'outgoingLight=outgoingLight*.41+diffuseColor.rgb*(.28+.14*smoothstep(4.3,9.,vSite.y));':
       key==='arch'?'if(vColor.r>3.)outgoingLight=diffuseColor.rgb;':key==='ivy'?'outgoingLight=diffuseColor.rgb*.44+outgoingLight*.79;':''
     mat.onBeforeCompile=s=>{
-      Object.assign(s.uniforms,uniforms,{paint:{value:tex[slab]},walker:env.uWalker})
+      Object.assign(s.uniforms,uniforms,{paint:{value:tex[slab]},walker:env.uWalker,walkingWith:env.uCompanion})
       const trail=key==='grass'
       s.vertexShader=`
         uniform float clock;
         ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
-        uniform vec4 walker;
+        uniform vec4 walker,walkingWith;
         varying vec3 vSite,vPlane;
         ${trail?'attribute float trail,cover;varying float vTrail,vRoot;':''}
       `+s.vertexShader.replace('#include <begin_vertex>',`
@@ -313,9 +313,12 @@ export function pigments(room,tex,env){
    const end=sight[mesh.name]
    layer(mesh,mesh.name,'field',flowers?blade.replace('float light=', 'if(c.r>.58){c*=.82+.66*canopy(p);return;} float light='):blade,`
       vec2 u=vSite.xz;
-      vec2 sep=u-walker.xz*10.;
+      vec3 at=vSite+vec3(0.,${groundM.toFixed(3)},0.);
+      vec3 nearest=walker.xyz*10.;
+      if(walkingWith.w>.5&&distance(at,walkingWith.xyz*10.)<distance(at,nearest))nearest=walkingWith.xyz*10.;
+      vec2 sep=u-nearest.xz;
       float sweep=sin(dot(u,vec2(.37,-.51))+clock*1.53)+.58*sin(clock*2.7+u.x*1.36);
-      float away=(1.-smoothstep(.09,.76,length(sep)))*(1.-smoothstep(.17,.68,abs(vSite.y-walker.y*10.+${groundM.toFixed(3)})));
+      float away=(1.-smoothstep(.09,.76,length(sep)))*(1.-smoothstep(.17,.68,abs(at.y-nearest.y)));
       float lift=position.y*position.y;
       vec2 drift=(vec2(1.,.41)*.086*sweep+sep/max(.1,length(sep))*.61*away)*lift;
       transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))*drift/max(length(instanceMatrix[0].xyz),.01);

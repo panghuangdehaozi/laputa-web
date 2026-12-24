@@ -1,6 +1,9 @@
 import {stepAt,stations,world,portal,shrine,crystal,sanctum} from '../v3/中轴.js'
 import {destinations,toMeadow,toBridge} from '../v3/内景/门径.js'
 
+import {hilltop,causeway,observatory} from '../v3/水系.js'
+import {visits} from '../v3/水庭漫游.js'
+import {berthEntry,spoke,dock,engine,deck as stoneDeck,sea} from '../v3/内景/地脉.js'
 const {end:E,forest:F}=stations
 function stroll(title,s,yaw,pitch,arm,seconds,options={}){
  const [x,y,z]=world(stepAt(s)),[u,,v]=world(stepAt(s+7))
@@ -19,11 +22,26 @@ function turn(title,from,to,arm,room='grove'){
  return {title,entry:{room,spawn},up:Math.min(0,(12-pitch)/deg)}
 }
 const deck=crystal.y+sanctum.deck
+const degree=180/Math.PI
+const hill=([x,z,h])=>{
+ const [u,v]=hilltop(x,z)
+ return [u,observatory.base+h,v]
+}
+const under=([x,y,z])=>world([x,y+crystal.y,z])
+const offset=(title,x,z,y,angle,pitch,extra={})=>({
+ title,entry:{layer:'upper',spawn:[...hilltop(x,z),causeway*degree+angle,y,pitch,.46]},...extra
+})
+const frame=(project,eye,target,fov=50)=>({eye:project(eye),target:project(target),fov})
+const shrineFrame=(from,to,fov)=>frame(p=>world(shrine(...p)),from,to,fov)
+const indoor=(title,x,z,y,angle,pitch,extra={})=>({
+ title,entry:{room:'heart',spawn:[x,z,angle,y,pitch,.61]},...extra
+})
+const solar=(r,h)=>under([-r*Math.sin(spoke),dock+h,-r*Math.cos(spoke)])
 // The distances refer to the measured walk, not camera coordinates.
 // The children use their normal gait, follow behaviour and ground survey.
 export const tour=[
  {title:'南塔石桥',entry:destinations[0]},
- stroll('跟上园丁',F-30,0,-4,.44,1.38),
+ stroll('跟上园丁',F-30,0,-8,.568,1.38),
  stroll('白塔里的森林',F+16,6,-8,.47,1.42),
  turn('透过玻璃穹顶',shrine(14,0,76),shrine(50,97,36),.48),
  stroll('花间小径',E-16,20,-6.5,.58,2.1,{boy:true}),
@@ -39,17 +57,60 @@ export const tour=[
  heart('根隙间的蓝光',-.2,2.84,161,-10,.514,{up:-.4}),
  turn('拱窗下的日光',portal(.5,0,20.78),portal(-3.36,1.98,25.4),.42),
  turn('林隙间的巨树',shrine(-3,0,90),shrine(-15,11,55),.63),
- turn('碑前的浅水',shrine(-4.27,0,62.4),shrine(.41,-.19,61.84),.37),
- turn('回望中枢石门',[.46,deck,99],[0,deck+3.24,109],.61,'heart')
+ turn('碑前的浅水',shrine(-3.08,0,63.07),shrine(.41,-.19,61.84),.417),
+ turn('回望中枢石门',[.46,deck,99],[0,deck+3.24,109],.61,'heart'),
+ {title:'花径上的小蜜蜂',entry:visits[1]},
+ offset('踏着阳光上楼',1.286,.136,32.082,180,-4,{seconds:2.47,run:true,boy:true}),
+ offset('窗台外的云海',1.286,2.275,32.148,0,4),
+ offset('望云室的星轨仪',1.661,1.564,32.085,166,2,{
+   bench:true,seconds:7.6,...frame(hill,[1.77,.875,.191],[1.356,1.841,.161],63)
+ }),
+ // A continuously walking keeper can be at different points on the
+ // path. Choose this lens relative to the real joints, wherever it is.
+ {...stroll('园丁的回望',F-35,0,-4,.47,0),portrait:true},
+ {title:'林下的旧守卫',entry:toMeadow,...shrineFrame([-4.66,.846,64.79],[-6.31,1.184,61.83],43)},
+ {title:'苔痕与白花',entry:toMeadow,...shrineFrame([1.97,.965,67.43],[3.29,1.948,63.15],45)},
+ {title:'守着碑的树',entry:toMeadow,...shrineFrame([0,3.95,82],[0,3.32,58],38)},
+ {title:'穿过北港大门',entry:{...berthEntry,spawn:[0,-31.057,0,berthEntry.spawn[3],-5,.43]},
+    ...frame(under,[.1,114.43,-316.15],[0,115.56,-295],60)},
+ indoor('回廊中的浮城',0,-27.62,1.25,0,1,{eye:solar(287,3.7),target:solar(267.63,9.4),fov:61}),
+ indoor('王家宝库',0,-24.41,1.25,0,1,frame(under,[0,115,-258],[0,127,-216],62)),
+ indoor('金盏与宝石',1.65,-23.93,1.25,0,1,frame(under,[1.7,114,-266.3],[6,113.83,-264.8],54)),
+ indoor('巨石机房',0,-1.09,sea(engine),0,1,frame(under,[0,47,-30],[0,63,12],66)),
+ indoor('回旋石阶',4,15.1,sea((engine+stoneDeck)/2),180,1,{
+    ...frame(under,[37.15,12.6,157.3],[38.5,17,144],64),seconds:.53,run:true
+ }),
+ indoor('底桥的轮门',0,18.67,sea(stoneDeck),180,0,{seconds:8.19,run:true,boy:true}),
+ indoor('门后的飞行石',0,18.67,sea(stoneDeck),180,0,{seconds:13.65,run:true})
 ]
 
 // Executed by Playwright in the offline viewer. Keep this function
 // self-contained so no globals are needed by the published game.
 export async function arrive({plate,width,height},studio=window.study){
  const travel=studio.scene.travel
- const {entry,boy=false,up=0,yaw=0,seconds=0,heading,dusk=false}=plate
- await travel.teleportTo(entry,boy,2.5)
+ const {entry,boy=false,up=0,yaw=0,seconds=0,heading,dusk=false,run=false,bench=false}=plate
+ const ship=entry.layer==='dock'
+ await travel.teleportTo(entry,boy,2.5,ship)
  if(up||yaw)travel.orbit(yaw,up)
- for(let i=0;i<Math.round(seconds*30);i++)travel.step(1/30,{heading,amount:1})
- return studio.render(0,width,{...travel.frame(1/60,48,dusk,true),height})
+ if(bench&&!await travel.ride())throw Error('Seat unavailable on '+plate.title)
+ const input=bench?{}:run?{y:1,run}:{heading,amount:1}
+ for(let i=0;i<Math.round(seconds*30);i++)travel.step(1/30,input)
+ const state={...travel.frame(1/60,48,dusk,true),height}
+ if(ship)state.scaleStudy=true
+ let {eye,target,fov}=plate
+ if(plate.portrait){
+    const base=travel.rooms.get('grove').guide.bones.root
+    const a=base.rotation.y+.33,p=base.position
+    const facing=(d,h)=>[(p.x+Math.sin(a)*d)/10,32.06+h/10,(p.z+Math.cos(a)*d)/10]
+    eye=facing(2.21,2.39)
+    target=facing(0,2.63)
+    fov=46
+ }
+ if(eye){
+    const [x,y,z]=eye.map((v,j)=>v-target[j])
+    const deg=180/Math.PI,d=Math.hypot(x,y,z)
+    Object.assign(state,{focus:target,distance:d,span:d*2*Math.tan(fov/(2*deg)),
+       az:deg*Math.atan2(x,z),el:deg*Math.atan2(y,Math.hypot(x,z))})
+ }
+ return studio.render(0,width,state)
 }

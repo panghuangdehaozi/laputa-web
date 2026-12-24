@@ -28,7 +28,7 @@ function daylight(room,q,tex,env){
  sun.shadow.camera.updateProjectionMatrix()
  scene.fog=new T.FogExp2(0x68b8b3,.0039)
  scene.background=new T.Color(0x92cbe2)
- const life=butterflies(room.flowers)
+ const life=butterflies(room.flowers,room.roost)
  scene.add(sun,sun.target,fill,life.flock)
  pollen(scene,env.uTime)
  return {sun,fill,dusk:null,life,meadow:meadowWindow(room)}
@@ -244,9 +244,13 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       const relief=paper.slab.value
       env.uWriting.value.set(relief.x/unitM,(relief.y+groundM+paper.origin.value.y)/unitM,relief.z/unitM,room.kit.active.value)
       room.source.star.material.opacity=.056+.13*room.kit.active.value
-      room.kit.foot.value.copy(w.at).multiplyScalar(unitM)
-      room.kit.foot.value.y-=groundM
-      room.kit.foot.value.sub(room.kit.stone.uniforms.origin.value)
+      const {foot,companion}=room.kit
+      foot.value.copy(w.at).multiplyScalar(unitM).sub(paper.origin.value)
+      foot.value.y-=groundM
+      if(w.companion){
+         companion.value.copy(w.companion).multiplyScalar(unitM).sub(paper.origin.value)
+         companion.value.y-=groundM
+      }else companion.value.set(0,0,200)
    }
    if(dark)room.scene.background??=new T.Color(0x06191e)
    const prior=gl.shadowMap.needsUpdate
@@ -274,7 +278,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    cam.updateMatrixWorld()
    if(!dark){
       room.light.meadow(cam.position)
-      room.light.life.update(air.value)
+      room.light.life.update(air.value,state.traveller)
       world.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse)
       eyeM.copy(cam.position)
       uniforms.density.value=target.depthTexture?1:0

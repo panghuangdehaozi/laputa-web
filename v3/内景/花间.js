@@ -24,7 +24,7 @@ const flutter=`
    gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(p,1.);
  }`
 
-export function butterflies(flowers){
+export function butterflies(flowers,roost=null){
  const m=new T.Matrix4(),a=new T.Vector3()
  // Store flower heads before the moving foliage window packs its first
  // cell. Each insect keeps its own two perches as the player roams.
@@ -51,6 +51,7 @@ export function butterflies(flowers){
     [patch(36,3.61),patch(40,2.08),.562,3.57,0xff9367],
     [patch(48,-3.3),patch(54,-1.93),.648,5.39,0xffdf8f]
  ]
+ if(roost)waypoints[0]=[flower(shrine(-4,.32,65.9)),new T.Vector3(...roost),.512,.016,0xff6293]
  const spec=butterfly()
  const geo=new T.BufferGeometry(),count=waypoints.length
  geo.setAttribute('position',new T.Float32BufferAttribute(spec.ps,3))
@@ -63,10 +64,15 @@ export function butterflies(flowers){
  flock.name='林下的粉蝶'
  const e=new T.Euler(0,0,0,'YXZ'),size=new T.Vector3()
  for(let i=0;i<count;i++)flock.setColorAt(i,new T.Color(waypoints[i][4]))
- function update(t){
+ function update(t,visitor){
     for(let i=0;i<count;i++){
        const [p,q,f,phase]=waypoints[i],u=t*f+phase
-       const r=T.MathUtils.smoothstep(cos(u)*.5+.5,.063,.926)
+       let r=T.MathUtils.smoothstep(cos(u)*.5+.5,.063,.926)
+       if(i===0&&roost&&visitor){
+          const gap=w=>w?Math.hypot(q.x-w.x*10,q.z-w.z*10):100
+          const clear=Math.min(gap(visitor.at),gap(visitor.companion))
+          r*=.54+.46*T.MathUtils.smoothstep(clear,1.05,3.37)
+       }
        const h=sin(PI*r),k=t*2.16+phase
        a.lerpVectors(p,q,r)
        a.x+=h*(.57*sin(k)+.87*sin(u))

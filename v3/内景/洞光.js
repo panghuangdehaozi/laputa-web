@@ -258,5 +258,5 @@ export function lightingKit(){
    return mat
  }
  return {stone:material(base),wood:material(base,{WOOD:1}),gem:material(jewel),
-   lit:material(lamps),active:uniforms.powerUp,airTime:uniforms.airTime,foot:{value:v(0,0,200)}}
+   lit:material(lamps),active:uniforms.powerUp,airTime:uniforms.airTime,foot:{value:v(0,0,200)},companion:{value:v(0,0,200)}}
 }

@@ -200,3 +200,12 @@ test('Gilt slopes use the visible coins as their walking surface and chests bloc
  const lid=nav.probe(-.508,-25.5,1.406,.024,.015)
  assert.ok(Number.isFinite(lid),'closed coffer has no top')
 })
+
+test('The harbour plate uses the inhabited quay with the real entrance ahead',async()=>{
+ const {tour,arrive}=await import('./v3-walk.mjs')
+ const atPort=tour.filter(p=>p.entry.layer==='dock')
+ assert.equal(atPort.length,1)
+ const frame=await arrive({plate:atPort[0],width:2560,height:1440},{scene:{travel},render:(i,w,frame)=>frame})
+ assert.ok(frame.scaleStudy&&frame.live&&travel.friend)
+ assert.ok(frame.traveller.at.z< -30&&!frame.traveller.nav.room)
+})

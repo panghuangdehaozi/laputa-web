@@ -946,15 +946,22 @@ test('A queued room reply wins over a watchdog delayed by the first exterior sha
 
 test('Every new album view is reachable with the playable cast and the live camera',async()=>{
  const {tour,arrive}=await import('./v3-walk.mjs')
- assert.equal(tour.length,16)
+ assert.equal(tour.length,32)
  assert.equal(new Set(tour.map(p=>p.title)).size,tour.length)
- assert.deepEqual(tour.slice(12).map(p=>p.entry.room),['grove','grove','grove','heart'])
+ assert.deepEqual(tour.slice(12,16).map(p=>p.entry.room),['grove','grove','grove','heart'])
+ const newPlates=tour.slice(16)
+ assert.equal(newPlates.filter(p=>p.entry.room==='grove').length,4)
+ assert.equal(newPlates.filter(p=>p.entry.room==='heart').length,7)
+ assert.ok(newPlates.some(p=>p.bench)&&newPlates.some(p=>p.run))
  for(const plate of tour){
+   if(plate.entry.layer==='dock')continue // Covered by the dock fixture.
    const frame=await arrive({plate,width:2560,height:1440},{scene:{travel},render:(i,w,frame)=>frame})
    const w=frame.traveller
    assert.ok(w&&w===travel.hero&&frame.live,plate.title)
    assert.equal(w.nav.room,plate.entry.room)
    assert.equal(w.boy,!!plate.boy)
+   if(plate.bench)assert.ok(w.rest?.t>2&&travel.friend.rest?.t>2)
+   if(plate.run)assert.ok(w.speed>2.3&&travel.friend.speed>2.3)
    assert.ok(!w.leap&&!w.inWater,'lost footing in '+plate.title)
    assert.ok([frame.az,frame.el,frame.span,frame.distance,...frame.focus].every(Number.isFinite))
    assert.ok(travel.friend&&travel.friend.boy!==travel.hero.boy)
@@ -1049,4 +1056,33 @@ test('A pair pauses under the suspended machinery without moving their feet',asy
  for(let i=0;i<126;i++)travel.step(1/60)
  assert.ok(w.up>.256&&travel.friend.up>.24,'no response to the hovering weights')
  assert.ok(w.at.distanceTo(a)<.003&&travel.friend.at.distanceTo(b)<.024)
+})
+
+test('A pink butterfly settles on the old shoulder and lifts when either traveller comes close',async()=>{
+ const {butterflies}=await import('../v3/内景/花间.js')
+ const {Matrix4}=await import('three')
+ await travel.rooms.prepare('grove')
+ const room=travel.rooms.get('grove')
+ assert.ok(room.roost)
+ const spot=new Vector3(...room.roost)
+ const local=room.sleepers[1].bones.trunk.worldToLocal(spot.clone())
+ assert.ok(local.y>.83&&local.y<1.28&&Math.abs(local.x)>.3&&Math.abs(local.x)<.8)
+ const {flock,update}=butterflies(room.flowers,room.roost)
+ const m=new Matrix4()
+ const flight=(t,w)=>{
+   update(t,w)
+   flock.getMatrixAt(0,m)
+   return new Vector3().setFromMatrixPosition(m)
+ }
+ const human=spot.clone().multiplyScalar(.1)
+ human.y=32.06
+ let q=flight(0)
+ assert.ok(q.distanceTo(spot)<.084)
+ for(let j=1;j<=120;j++){
+    const next=flight(j/60)
+    assert.ok(q.distanceTo(next)<.148,'butterfly skipped ahead')
+    q=next
+ }
+ for(const w of [{at:human},{at:new Vector3(),companion:human}])
+   assert.ok(flight(0,w).distanceTo(spot)>.45)
 })

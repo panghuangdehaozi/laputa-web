@@ -267,7 +267,7 @@ function mossGarden(b){
     const start=sign===1?.259:.362,end=sign===1?2.943:2.883
     const edge=s=>{
       let a=s*PI,f=s*tau*3.3+sign*2.1
-      return .898-.172*Math.pow(max(0,sin(a)),.48)-.109*Math.pow(max(0,sin(f)),3)-.018*sin(f*3.7)-.009*cos(f*6.2)
+      return .859-.217*Math.pow(max(0,sin(a)),.54)-.136*Math.pow(max(0,sin(f)),3)-.028*sin(f*3.7)-.012*cos(f*6.2)
     }
     const anchor=(s,t,o=0)=>{
       let h=T.MathUtils.lerp(edge(s),.944+.006*cos(s*19.),t)

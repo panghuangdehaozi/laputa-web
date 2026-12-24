@@ -56,11 +56,11 @@ function tuft(kind){
  return g
 }
 
-function meadowMaterial({active:powerUp,airTime,foot,stone}){
- return new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,uniforms:{powerUp,airTime,foot,origin:stone.uniforms.origin},
+function meadowMaterial({active:powerUp,airTime,foot,companion,stone}){
+ return new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,uniforms:{powerUp,airTime,foot,companion,origin:stone.uniforms.origin},
    vertexShader:`
     uniform float powerUp,airTime;
-    uniform vec3 foot,origin;
+    uniform vec3 foot,companion,origin;
     varying vec3 paint;
     void main(){
       vec3 base=instanceMatrix[3].xyz;
@@ -79,6 +79,10 @@ function meadowMaterial({active:powerUp,airTime,foot,stone}){
       vec2 away=stepAway-frac*sight;
       float bend=1.-smoothstep(.76,1.71,length(away));
       bend*=1.-smoothstep(8.,19.,length(sight));
+      // The second traveller brushes only the stems within reach.
+      vec2 beside=base.xz-companion.xz;
+      float part=(1.-smoothstep(.16,.91,length(beside)))*(1.-smoothstep(.53,1.9,abs(base.y-companion.y)));
+      if(part>bend){away=beside;bend=part;}
       p.y=mix(p.y,base.y+.12*(p.y-base.y),bend);
       p.xz+=away*inversesqrt(dot(away,away)+.07)*bend*t*t*.78;
       float tint=.5+.5*sin(base.x*39.4+base.z*19.51);
