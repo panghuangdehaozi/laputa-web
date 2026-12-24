@@ -3,6 +3,21 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const pack=require('./shader-pack.cjs')
 
+test('The Pages dictionary round trips static and interpolated shader fragments byte for byte',()=>{
+ const code='float longDistance = dot(normalize(mountainNormal), vWorldPosition);\n'.repeat(55)
+ const src=[
+   'const fov = 4, literal = '+JSON.stringify(code+'uniform float x;'),
+   'const unrelated = "look@here://~";',
+   'return [literal, `uniform mat4 viewMatrix;\\n'+code+'${fov+2} .0;\\n'+code+'varying vec3 q;`,unrelated]'
+ ].join('\n')
+ const a=pack(src),b=pack.dictionary(a)
+ assert.ok(b.length<a.length*.75)
+ assert.deepEqual(new Function(b)(),new Function(a)())
+ for(const text of ['/* blank */','const tiny="vec2 p;";','const __laputaGL = 3;']){
+    assert.equal(pack.dictionary(text),text)
+ }
+})
+
 test('Only shader text shrinks, including around interpolations and Three includes',()=>{
  const raw=[
    'const url="https://host/path // not code", space=`plain   text`, a=2.1',

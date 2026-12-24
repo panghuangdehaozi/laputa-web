@@ -17,7 +17,7 @@ function scripts(emit){
     bundle:true,format:'esm',splitting:true,outdir:'dist',write:false,metafile:true,
     platform:'browser',minify:true,target,charset:'utf8',sourcemap:false,legalComments:'none'
   })
-  const files=new Map(build.outputFiles.map(f=>[basename(f.path),compactShaders(f.text)]))
+  const files=new Map(build.outputFiles.map(f=>[basename(f.path),compactShaders.dictionary(compactShaders(f.text))]))
   const urls=new Map(),active=new Set(),shared=new Set()
   function publish(file){
     if(urls.has(file))return urls.get(file)

@@ -20,3 +20,40 @@ module.exports=function compactShaders(source){
  }
  return out+source.slice(start)
 }
+
+// The pages bundle contains hundreds of shaders, with repeated names
+// shared between their vertex/fragment stages. A local string table keeps
+// their spelling intact (including the names Three looks up at runtime).
+// It needs no requests, binary decoder, dynamic code or CSP exceptions.
+module.exports.dictionary=function dictionary(source){
+ const id='__laputaGL',markers='@~$`'
+ if(source.includes(id))return source
+ const eligible=[],counts=new Map()
+ const terms=/#include <|[a-zA-Z_]\w{2,}(?:\(| )?/g
+ for(const token of tokenizer(source,{ecmaVersion:'latest',sourceType:'module',allowReturnOutsideFunction:true})){
+    const kind=token.type.label,s=token.value
+    if((kind!=='string'&&kind!=='template')||!s||s.length<120||!s.includes('\n'))continue
+    if(/[@~$`]|:\/\//.test(s)||!/(?:\b(?:vec[234]|mat[234]|uniform|varying|gl_FragColor|gl_Position)\b|#include <)/.test(s))continue
+    for(const [key] of s.matchAll(terms))counts.set(key,(counts.get(key)||0)+1)
+    eligible.push(token)
+ }
+ const savings=k=>(k.length-2)*counts.get(k)-k.length-3
+ const keys=[...counts.keys()].filter(k=>savings(k)>0).sort((a,b)=>savings(b)-savings(a)).slice(0,95*markers.length)
+ if(!keys.length)return source
+ const codes=new Map(keys.map((k,i)=>[k,markers[Math.floor(i/95)]+String.fromCharCode(32+i%95)]))
+ let out='',start=0
+ const values=[],index=new Map()
+ for(const {value:s,start:a,end:b,type} of eligible){
+    const text=s.replace(terms,k=>codes.get(k)||k)
+    if(text.length+22>=s.length)continue
+    let i=index.get(text)
+    if(i===undefined){i=values.length;index.set(text,i);values.push(text)}
+    const lookup=id+'['+i+']'
+    out+=source.slice(start,a)+(type.label==='template'?'${'+lookup+'}':lookup)
+    start=b
+ }
+ const head='const '+id+'=(()=>{const d='+JSON.stringify(keys.join('|'))+'.split("|");return '+JSON.stringify(values)+
+    '.map(s=>s.replace(/([@~$`])([ -~])/g,(_,a,b)=>d["@~$`".indexOf(a)*95+b.charCodeAt(0)-32]))})();\n'
+ const packed=head+out+source.slice(start)
+ return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
+}
