@@ -100,8 +100,16 @@ const oldBark=`
    vec3 patchy=ink((trunk+vec2(-p.z,.31*p.z)+slip)*vec2(.164,.049));
    vec2 along=alongRoot*vec2(.85,.061)+vec2(.036*sin(alongRoot.y*.97)+.079*stain.g,.097*patchy.b);
    vec3 grooves=texture2D(paint,along).rgb;
+   // A second, shorter grain crosses the long fibres. Near a curling
+   // root the sweep can face the camera end-on: cross-fade at the
+   // two folds rather than magnifying the last texel into a stripe.
+   float turnFibre=smoothstep(.021,.226,min(alongRoot.x,1.-alongRoot.x));
+   vec3 nap=ink(vec2(p.x+.36*p.z,p.y-.73*p.z)*.577+.096*patchy.gr);
+   vec3 cap=texture2D(paint,p.xz*vec2(.143,.119)+slip*.174).rgb;
+   vec3 undercoat=mix(mix(a,b,smoothstep(.25,.91,abs(N.x))),cap,smoothstep(.54,.92,abs(N.y)));
+   float grainMix=.237+.391*turnFibre;
    float printed=step(.001,alongRoot.x);
-   float bright=grain(mix(mix(a,b,smoothstep(.3,.91,abs(N.x))),grooves,.67*printed))+.06*(patchy.b-.5);
+   float bright=grain(mix(undercoat,grooves,grainMix*printed))+.06*(patchy.b-.5)+.043*(nap.g-.5);
    float crease=smoothstep(.205,.617,shade+.16*(.5-bright)-.091*stain.r);
    float grainy=smoothstep(.03,.25,bright);
    float cambium=smoothstep(.18,.37,bright+.09*patchy.g);
@@ -114,7 +122,9 @@ const oldBark=`
    float moss=smoothstep(.794,1.034,speck+.22*crest+.14*(1.-smoothstep(.5,8.,p.y))-.13*crease+.48*coat+.17*base);
    vec3 velvet=mix(vec3(.009,.056,.046),vec3(.105,.236,.058),.03+.62*patchy.g+.28*grainy);
    wood=mix(wood,velvet,moss);
-   wood*=1.+printed*(.41*grainy-.21+.07*sin(74.*along.x+2.*stain.r));
+   wood*=1.+printed*(.387*grainy-.191+.056*turnFibre*sin(74.*along.x+2.*stain.r));
+   float crust=smoothstep(.56,.677,.32*nap.r+.29*nap.g+.39*patchy.b);
+   wood*=.971+.27*(nap.b-.47)+.136*crust;
    wood*=.94+.56*(stain.b-.51)+.29*(patchy.g-.5);
    float lit=dot(N,vec3(-.825,.482,.296));
    float turn=smoothstep(-.65,.24,lit+bright*.17);
@@ -128,6 +138,7 @@ const oldBark=`
    hue+=vec3(.064,.083,.063)*ridge*cambium*key;
    hue=mix(hue,deep*(.38+.24*patchy.g),.91*crease);
    vec2 throat=vec2(dot(p.xz,vec2(.9703,.242)),dot(p.xz,vec2(-.242,.9703)));
+   hue+=mix(vec3(.005,.009,.009),vec3(.047,.078,.019),crust)*(.15+.51*moss)*crest;
    hue*=mix(.52,1.,smoothstep(51.,63.,throat.y+abs(throat.x)*.6)+smoothstep(12.,20.,abs(throat.x))*.29);
    hue*=mix(vec3(.21,.35,.41),vec3(1.),smoothstep(.0,1.6,p.y+.11*patchy.g));
    hue=mix(hue,velvet*vec3(.13,.26,.39),.84*smoothstep(.25,.81,coat+.36*(patchy.g-.45)));

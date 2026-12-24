@@ -87,6 +87,15 @@ export function sleepUnderTree(group,guide){
        }
        if(j)q.strip(51)
     }
+    // The soft underside of the moss peels from the chest. Short
+    // leaflets curl around the shell and follow the seam into the shade.
+    const dew=seeded(2484+seed)
+    for(let j=0;j<171;j++){
+       const a=j*2.399,k=dew(.014,.738)
+       const pos=p(node,...surface(a,k,sin(5*a+seed+k)+.6*sin(11*a-2*k)))
+       const size=dew(.014,.071)*(seed<4?1:.51)
+       fern(pos,1.571-a-memorial.angle+dew(-.85,.85),size,size*.31)
+    }
     // Short lobes hang off the lip. Keep each tuft embedded in the
     // moving outline of the seam, including the underside of the mask.
     const edge=seeded(617+seed),n=seed<4?86:43

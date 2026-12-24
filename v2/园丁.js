@@ -253,7 +253,25 @@ function forelimb(b,s){
 
 function mossGarden(b){
  const u=seeded(3572101)
- const colors=[0x435f32,0x526f37,0x668b36,0x819837,0x94af44,0xb2c453]
+ const colors=[0x354d2a,0x536b32,0x708540,0x899f4f,0xabc15e,0xc7d674]
+ // Unfurl the pinnae in decreasing pairs around a curved rachis. The
+ // outer fronds fall over the seam, short sprouts grow towards the light.
+ const frond=seeded(499247)
+ function bracken(p,a,size,drop){
+    const x=sin(a),z=cos(a),slant=frond(.44,1.28),arc=frond(.65,1.23)
+    const spine=(t,w=0,h=0)=>{
+       const d=(t*.65+.39*t*t)*size
+       return [p[0]+x*d+z*w,p[1]+size*(arc*t-drop*t*t)+h+w*slant*.28,p[2]+z*d-x*w]
+    }
+    b.tube(Array.from({length:6},(_,i)=>spine(i/5)),.00139,moss(0x8b9635),6,3)
+    for(let j=0;j<5;j++)for(const s of sides){
+       const start=.14+.158*j+.025*s,span=size*.224*(1.09-.14*j)
+       b.patch(3,2,(f,t)=>{
+          const edge=(f*2-1)*sin(t*PI)*.069
+          return spine(start+t*.189+edge,s*span*t,span*(.28*sin(t*2.9)-.16*abs(edge)*10))
+       },moss(colors[Math.floor(frond(1+j*.53,5.95))]),false)
+    }
+ }
  function tuft(p,len,angle,color){
     let x=sin(angle),z=cos(angle),w=len*u(.073,.176),bend=u(.127,.952)
     b.patch(3,2,(f,t)=>{
@@ -279,7 +297,8 @@ function mossGarden(b){
        const p=anchor(s,t,.009)
        const r=u(.008,.022)
        const tint=colors[min(5,floor(t*3.72+u(0,2.34)))]
-       b.ball(...p,r*u(.81,2.271),r*.63,r*.76,moss(tint),[-.697,a,u(-.83,.83),'YXZ'],7,4)
+       b.ball(...p,r*u(.81,1.694),r*.46,r*.591,moss(tint),[-.697,a,u(-.83,.83),'YXZ'],7,4)
+       if(i%9===1)bracken(p,a+frond(-1.5,1.5),frond(.054,.117),frond(.629,1.381))
     }
     b.fine(()=>{
       for(let j=0;j<193;j++){
@@ -317,9 +336,15 @@ function mossGarden(b){
     b.patch(7,31,edge,moss(0x61783d))
     for(let j=0;j<23;j++){
        const p=edge(u(),u(.04,.69)),r=u(.012,.039)
-       b.ball(...p,r,r*.62,r*.87,moss(colors[floor(u(0,4))]),null,6,4)
+       b.ball(...p,r*.82,r*.371,r*.72,moss(colors[floor(u(0,4))]),null,6,4)
+       if(j%4===1)bracken(p,frond(-1.29,1.59),frond(.047,.113),frond(.61,1.41))
+       for(let k=0;k<6;k++)tuft(p,frond(.012,.049),frond(0,tau),colors[k%5])
     }
-    b.ball(.445*s,.849,0,.115,.065,.125,moss(0x587432),[0,0,s*.16],17,8)
+    b.ball(.445*s,.849,0,.115,.056,.125,moss(0x47633a),[0,0,s*.16],17,8)
+    for(let k=0;k<5;k++){
+       const x=s*(.428+k*.016),z=.087*cos(.72*k)
+       bracken([x,.883+.009*sin(k),z],s*frond(.27,2.91),frond(.061,.115),.678)
+    }
  }
  // Trailing pennywort. Each creeping stem is wrapped to the actual chest
  // profile, so the roots stay seated while the body turns and bows.
@@ -401,6 +426,10 @@ function songbird(b){
  }
  b.node('birdhead','finch',0,.079,.053)
  b.ball(0,.015,0,.046,.047,.047,yellow,null,24,16)
+ for(let i=-2;i<=2;i++){
+    b.ball(i*.008,.052+.002*cos(i*1.6),-.004,.0086,.008,.031-.004*abs(i),
+       plume(i%2?0xfac049:0xffdf70),[.397,-.081*i,0],9,5)
+ }
  b.ball(0,-.001,.017,.036,.032,.036,cloth(0xffdf71))
  for(let s of sides){
    b.bead([.035*s,.022,.028],.0087,0x251b10)

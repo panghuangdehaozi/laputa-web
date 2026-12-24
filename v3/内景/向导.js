@@ -98,11 +98,13 @@ function assemble(group,packet,asleep=false){
       float chips=crust(uvStone*11.);
       float wear=.50*crust(uvStone*.53)+.29*crust(uvStone*1.93)+.13*crust(uvStone*5.)+.08*chips;
       if(ox.w>5.9){
-         float tip=smoothstep(.5,1.02,q.y+.06*sin(18.*q.x+q.z*27.));
-         diffuseColor.rgb*=mix(vec3(.32,.44,.41),vec3(.77,1.05,.93),tip)*(.55+.92*wear);
+         float tip=smoothstep(.51,.99,q.y+.061*sin(18.*q.x+q.z*27.));
+         diffuseColor.rgb*=mix(vec3(.32,.44,.41),vec3(.77,1.05,.93),tip)*(.387+1.12*wear);
+         diffuseColor.rgb+=vec3(.133,.157,.028)*smoothstep(.04,.296,ox.w-6.)*tip;
       }else if(ox.w<2.9){
          float metal=step(.019,diffuseColor.g);
-         float rust=smoothstep(.58,.69,wear)*metal;
+         float foundry=.5+.5*sin(plateSeed*2.491+.27);
+         float rust=smoothstep(.559,.705,wear+.09*(foundry-.52))*metal;
          float fleck=smoothstep(.76,.93,chips)*smoothstep(.56,.68,wear);
          float lip=pow(1.-min(1.,abs(vNormal.z)),3.);
          vec3 patina=vec3(.04,.115,.078);
@@ -110,7 +112,9 @@ function assemble(group,packet,asleep=false){
          // streaks use individual plate coordinates, even on repeated cuffs.
          float brushing=crust(vec2(uvStone.x*.66,q.y*185.+plateSeed));
          float trails=crust(vec2(uvStone.x*3.6+.06*chips,uvStone.y*.41));
-         diffuseColor.rgb*=.84+brushing*.24+trails*.087;
+         float cut=crust(vec2(4.91*uvStone.x+uvStone.y,1.69*uvStone.y));
+         float scratch=smoothstep(.75,.875,cut)*smoothstep(.31,.73,trails);
+         diffuseColor.rgb*=.78+brushing*.16+trails*.17+.129*foundry;
          #if HUSK == 1
             float scale=smoothstep(.395,.603,.82*wear+.18*trails);
             vec3 violet=mix(vec3(.031,.027,.044),vec3(.096,.087,.125),.56*wear+.28*trails+.16*brushing);
@@ -120,10 +124,12 @@ function assemble(group,packet,asleep=false){
             rust=smoothstep(.492,.641,wear+.066*(trails-.5))*metal;
             fleck*=.42;
          #else
-            if(ox.w<1.13)diffuseColor.rgb*=vec3(.769,.888,.753);
+            if(ox.w<1.13)diffuseColor.rgb*=mix(vec3(.918,.719,.678),vec3(1.19,.929,.893),foundry);
+            diffuseColor.rgb+=metal*scratch*vec3(.138,.098,.066);
          #endif
          diffuseColor.rgb*=.69+.55*wear+.12*chips;
-         diffuseColor.rgb=mix(diffuseColor.rgb,patina,rust*.63);
+         diffuseColor.rgb=mix(diffuseColor.rgb,patina,rust*.74);
+         diffuseColor.rgb*=1.-.271*metal*smoothstep(.566,.769,trails)*smoothstep(.451,.739,wear);
          diffuseColor.rgb+=metal*(vec3(.028,.032,.022)*lip+vec3(.12,.084,.044)*fleck);
       }
       #if HUSK == 1
@@ -131,13 +137,43 @@ function assemble(group,packet,asleep=false){
       #endif
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor=ox.w>5.9?.94:ox.w>2.91&&ox.w<3.1?.31:.49+.37*wear;
+      roughnessFactor=ox.w>5.9?.94:ox.w>2.91&&ox.w<3.1?.31:.358+.414*wear;
     `).replace('#include <opaque_fragment>',`
       #if HUSK == 0
          if(abs(ox.w-4.)<.11)outgoingLight+=diffuseColor.rgb*1.27;
       #endif
       outgoingLight+=diffuseColor.rgb*(ox.w>5.9?.27:.20);
-      if(ox.w<2.)outgoingLight+=vec3(.013,.029,.037)*pow(1.-clamp(normal.z,.0,1.),3.);
+      // Broad strokes of the skylight bend around the cuffs. Use a
+      // world-space reflection so the sweep remains fixed to the room.
+      vec3 keeperView=normalize(vViewPosition);
+      vec3 polished=inverseTransformDirection(reflect(-keeperView,normal),viewMatrix);
+      float rim=pow(1.-clamp(dot(keeperView,normal),0.,1.),2.68);
+      float key=dot(polished,normalize(vec3(-.519,.733,.41)));
+      float flash=smoothstep(.59,.97,key+.11*(chips-.5));
+      float vault=smoothstep(.03,.55,polished.y+.072*wear);
+      if(ox.w<2.95){
+         float bronze=smoothstep(.011,.05,diffuseColor.g);
+         float sheen=(1.-.74*smoothstep(.482,.751,wear))*(.72+.24*chips);
+         #if HUSK == 1
+            // Dead sockets stay dark. A cool rim separates limbs from
+            // the root, and broken patches of warmer light find the face.
+            vec3 dapple=mix(vec3(.033,.043,.061),vec3(.168,.153,.091),flash);
+            outgoingLight+=bronze*sheen*dapple*(.139+.675*vault);
+            outgoingLight+=vec3(.036,.083,.093)*rim*(.61+.39*wear);
+         #else
+            outgoingLight+=bronze*sheen*(vec3(.051,.057,.069)*vault
+              +vec3(.213,.172,.087)*flash+vec3(.295,.234,.151)*smoothstep(.91,1.,key));
+            outgoingLight+=vec3(.069,.105,.122)*rim*(.54+.46*vault);
+            outgoingLight*=.875+.194*max(vault,rim);
+         #endif
+      }else if(ox.w>5.9){
+         outgoingLight*=.79+.343*smoothstep(.23,.765,wear);
+         outgoingLight+=vec3(.073,.108,.024)*rim*(.22+wear);
+      }else if(ox.w>5.18&&ox.w<5.4){
+         float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
+         outgoingLight*=vec3(1.,.924,.771)*(.64+.36*vane+.19*vault);
+         outgoingLight+=vec3(.15,.097,.032)*rim;
+      }
       #include <opaque_fragment>`)
  }
  const rig=new T.SkinnedMesh(g,mat)
