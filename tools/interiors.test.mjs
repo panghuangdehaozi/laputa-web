@@ -300,7 +300,10 @@ test('Looking out uses the city visibility index and leaves the next camera unto
        assert.ok(!view(cam).containsPoint(pad),'the window compiled the crossroads behind the wall')
        const path=new Vector3(...world(portal(0,1.65,-12)))
        assert.ok(view(cam).containsPoint(path),'missing outdoor path')
-       assert.ok(Math.abs(path.clone().project(eye).x-path.clone().project(cam).x)<1e-6)
+       const crop=room.scene.children.at(-1).material.uniforms.vistaBox.value
+       const full=path.clone().project(eye),partial=path.clone().project(cam)
+       assert.ok(Math.abs((full.x+1)*.5-crop.x-(partial.x+1)*.5*crop.z)<1e-6)
+       assert.ok(Math.abs((full.y+1)*.5-crop.y-(partial.y+1)*.5*crop.w)<1e-6)
        assert.ok(!cast.visible)
        throw Error('abort at the window')
     }}
@@ -310,6 +313,43 @@ test('Looking out uses the city visibility index and leaves the next camera unto
  assert.ok(cast.visible&&gl.shadowMap.needsUpdate)
  assert.ok(view(eye).containsPoint(pad))
  assert.equal(gl.active,frame)
+})
+
+test('The limited portal image budget follows the arch in both directions at different aspect ratios',async()=>{
+ const {gateways}=await import('../v3/内景/门景.js')
+ for(const sign of [1,-1])for(const ratio of [1.85,.65]){
+    const scene=new Scene(),room={scene:new Scene()},cast={visible:true}
+    const frame={width:Math.round(1000*ratio),height:1000}
+    const eye=new PerspectiveCamera(62,ratio,.01,500)
+    const at=(x,y,d)=>new Vector3(...(sign>0?portal(x,y,d):world(portal(x,y,d))))
+    eye.position.copy(at(3,1.61,-sign*34))
+    eye.lookAt(at(-5,3,0))
+    eye.updateMatrixWorld()
+    let count=0
+    const gl={shadowMap:{needsUpdate:false},setRenderTarget(x){this.active=x},getRenderTarget(){return this.active},
+       render(_,cam){
+          count++
+          assert.ok(this.active.width<=896&&this.active.height<=896)
+          const screen=(sign>0?scene:room.scene).children.at(-1)
+          const box=screen.material.uniforms.vistaBox?.value
+          assert.ok(box&&box.z<.55&&box.w<.55,'most pixels should cover the opening')
+          const p=screen.geometry.attributes.position
+          for(let i=0;i<p.count;i++){
+             const q=new Vector3().fromBufferAttribute(p,i)
+             if(sign>0){q.multiplyScalar(unitM);q.y-=groundM}
+             else{q.y+=groundM;q.divideScalar(unitM)}
+             const a=q.clone().project(eye),b=q.clone().project(cam)
+             assert.ok(Math.max(Math.abs(b.x),Math.abs(b.y))<1,'clipped the arch')
+             assert.ok(Math.abs((a.x+1)*.5-box.x-(b.x+1)*.5*box.z)<1e-5)
+             assert.ok(Math.abs((a.y+1)*.5-box.y-(b.y+1)*.5*box.w)<1e-5)
+          }
+       }}
+    const door=gateways(gl,{scene,cast},frame,()=>{})
+    door.look(room,eye,sign)
+    assert.equal(count,1)
+    door.reset()
+    assert.ok(!scene.children.at(-1).visible&&!room.scene.children.at(-1).visible)
+ }
 })
 
 test('Through the south window, the gallery and the outside use the same moving eye',async()=>{

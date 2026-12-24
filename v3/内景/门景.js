@@ -39,7 +39,7 @@ export function portalView(cam,room){
 // A projected opening sits behind each rebated jamb. The projection is
 // the live eye, never the UV of a painting. Each destination contains
 // only the other (hidden) opening, so the views cannot recurse.
-function screen(parent,inner,texture){
+function screen(parent,inner,texture,vistaBox){
  const point=(x,y)=>{
    const p=portal(x,y,inner?-1.41:1.68)
    return inner?p:world(p)
@@ -54,13 +54,14 @@ function screen(parent,inner,texture){
  for(let i=1;i<path.length-1;i++)index.push(0,i,i+1)
  g.setIndex(index)
  const mat=new T.ShaderMaterial({
-   uniforms:{vista:{value:texture}},side:T.DoubleSide,
+   uniforms:{vista:{value:texture},vistaBox:{value:vistaBox}},side:T.DoubleSide,
    vertexShader:`varying vec4 clip;
      void main(){clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
    fragmentShader:`varying vec4 clip;
      uniform sampler2D vista;
+     uniform vec4 vistaBox;
      void main(){
-       vec4 c=texture2D(vista,clip.xy/clip.w*.5+.5);
+       vec4 c=texture2D(vista,(clip.xy/clip.w*.5+.5-vistaBox.xy)/vistaBox.zw);
        // The city stores display colours, the woodland uses linear RGB.
        // Convert once as light crosses the door, in either direction.
        ${inner?'c=sRGBTransferEOTF(vec4(mix(vec3(.43,.714,.866),c.rgb,c.a),1.));':'c=sRGBTransferOETF(c);'}
@@ -76,6 +77,35 @@ export function gateways(gl,stage,target,pick){
  let outer,inner
  const map=new T.WebGLRenderTarget(4,4,{depthBuffer:true})
  const windowCamera=new T.PerspectiveCamera()
+ const rect=new T.Vector4(),corner=new T.Vector3(),crop=new T.Matrix4()
+ // Spend the same render target on the opening, not the whole screen.
+ // Measure its actual rim in the destination's units, before oblique
+ // clipping. Reproject through the identical sub-frustum at the jamb.
+ function frameArch(mesh,outside){
+    rect.set(0,0,1,1)
+    let l=1,r=0,b=1,t=0
+    const p=mesh.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+       corner.fromBufferAttribute(p,i)
+       if(outside){corner.y+=groundM;corner.divideScalar(unitM)}
+       else{corner.multiplyScalar(unitM);corner.y-=groundM}
+       corner.applyMatrix4(windowCamera.matrixWorldInverse)
+       if(corner.z>=-windowCamera.near)return
+       corner.applyMatrix4(windowCamera.projectionMatrix)
+       const x=corner.x*.5+.5,y=corner.y*.5+.5
+       l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
+    }
+    if(l>=1||r<=0||b>=1||t<=0)return
+    const clamp=T.MathUtils.clamp
+    const w=clamp(Math.min(r,1)-Math.max(l,0)+.036,.19,1)
+    const h=clamp(Math.min(t,1)-Math.max(b,0)+.036,.22,1)
+    const x=clamp((Math.min(r,1)+Math.max(l,0)-w)*.5,0,1-w)
+    const y=clamp((Math.min(t,1)+Math.max(b,0)-h)*.5,0,1-h)
+    rect.set(x,y,w,h)
+    crop.makeScale(1/w,1/h,1).setPosition((1-2*x-w)/w,(1-2*y-h)/h,0)
+    windowCamera.projectionMatrix.premultiply(crop)
+    windowCamera.projectionMatrixInverse.copy(windowCamera.projectionMatrix).invert()
+ }
  const {scene,cast}=stage
  function reset(){
    if(outer)outer.visible=false
@@ -84,8 +114,8 @@ export function gateways(gl,stage,target,pick){
  function look(room,from,dir){
    const outside=dir<0
    if(!outer){
-     outer=screen(scene,false,map.texture)
-     inner=screen(room.scene,true,map.texture)
+     outer=screen(scene,false,map.texture,rect)
+     inner=screen(room.scene,true,map.texture,rect)
    }
    const scale=Math.min(.68,896/Math.max(target.width,target.height))
    map.setSize(Math.max(16,Math.ceil(target.width*scale)),Math.max(16,Math.ceil(target.height*scale)))
@@ -101,6 +131,7 @@ export function gateways(gl,stage,target,pick){
          windowCamera.updateProjectionMatrix()
       }
       windowCamera.updateMatrixWorld()
+      frameArch(outside?inner:outer,outside)
       if(outside){
          // A quick turn can put the eastern crossroads in the camera cone
          // but behind the threshold. Cull it before a material is compiled.
