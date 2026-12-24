@@ -482,7 +482,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
        w.depthIndex=prior.depthIndex
        w.outbound=prior.outbound
        w.gaze=prior.gaze;prior.gaze=null
-       if(prior.rest)prior.rest.rising=true
+       if(prior.rest&&w.rest?.b!==prior.rest.b)prior.rest.rising=true
        if(w.at.distanceTo(prior.at)>.57)aligned=false
     }else w.change(actor)
  }

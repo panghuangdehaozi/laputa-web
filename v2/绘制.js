@@ -1,3 +1,4 @@
+import {windowLight} from '../v3/窗光.js'
 import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass,foot} from './停机坪.js'
@@ -2064,7 +2065,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float spread=.321*lamp+.284*glass+.209*wet*(apron+splash);
       final+=amber*spread*(.71+.921*uHour)*(.78+.22*detail.r);
    }
-   if(uSkids.w<.179&&abs(p.y-32.068)<.0081&&uNoPaint<.5&&(uKind<31.5||uKind>37.5)){
+   ${windowLight}
+   if(uSkids.w<.179&&abs(p.y-${compass.y-foot.drop})<.012&&uNoPaint<.5&&(uKind<31.5||uKind>37.5)){
       vec2 loc=p.xz-uSkids.xy;
       if(dot(loc,loc)<.104){
          vec2 forward=vec2(sin(uSkids.z),cos(uSkids.z));

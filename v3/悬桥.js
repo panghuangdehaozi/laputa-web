@@ -1,6 +1,7 @@
 import {v,polar,PI,TAU,rng,sin,cos,min,max,lerp,abs,hypot,facade} from '../v2/造型.js'
 import {rose} from '../v2/风向盘.js'
 import {padU,padV,padY,causeway as az,outpost as C,smooth,crest as top,knoll as slope,stairsCut as scar,springCut as drain,towerAxis,openGrass,missingTile} from './水系.js'
+import {lookout,towerWindow} from './望云室.js'
 import {ivy,rushes} from './野岸.js'
 import {flagstone,splitColumn} from './残石.js'
 const sx=sin(az),cz=cos(az)
@@ -177,11 +178,12 @@ function foundations(W,R){
  for(let i=0;i<32;i++){
     const a=az+(i+.5)*TAU/32,step=TAU/32
     for(let j=0;j<5;j++){
-       const low=layers[j][i],H=layers[j+1][i]-low
+       const window=j===4&&i>=1&&i<=3
+       const low=layers[j][i],H=(window?top-.026:layers[j+1][i])-low
        const s=radius(low)+R(-.049,.041)
        const opening=(j===2&&i%4===1)||(j===4&&(i+8)%7===3)||(j===1&&(i+4)%6===3)
        const h=Math.min(H*.43,R(.268,.539))
-       const slots=opening?[[0,H*.409,.148,h,1,.021]]:[]
+       const slots=window?[towerWindow(i,low)]:opening?[[0,H*.409,.148,h,1,.021]]:[]
        tint((i+3*j)%7<4?'facing':R()<.637?'flint':'stone')
        put(facade(W,s-.1,step-.00144,.006,H-.007,.2,slots),local(0,0,low),a)
        if(opening){
@@ -191,7 +193,7 @@ function foundations(W,R){
     }
  }
  // Long runnels of worn stone and occasional sites of vegetation.
- for(const [i,theta] of [1.87,-.97,.15,-2.154,3.236,.754,2.621,-.412].entries()){
+ for(const [i,theta] of [1.87,-.97,.118,-2.154,3.236,.941,2.621,-.412].entries()){
     const a=theta+az
     const at=(r,y)=>polar(r,a,y,centre.x,centre.z)
     tint(i%3===0?'flint':'facing')
@@ -219,7 +221,8 @@ function crown(W,R){
  const ring=(r,drop=0,wear=0)=>Array.from({length:angular},(_,i)=>{
     const a=i*TAU/angular,u=sin(a)*rim(a)*r,z=cos(a)*rim(a)*r
     let y=slope(u,z)+drop-wear*(.5+.261*sin(17*a)+.161*cos(41*a)-.078*cos(8*a))
-    if(scar(u,z)<.119)y=31.898
+    if(scar(u,z)<.039)y=31.898
+    if(a>=.16&&a<=.82&&r>.952)y=max(top-.059,y)
     if(drain(u,z)<.132)y=32.261
     return local(u,z,y)
  })
@@ -229,10 +232,24 @@ function crown(W,R){
  // hanging below shaded pockets. The stone underneath remains solid.
  const lip=ring(.997,-.028,.096)
  rows.push(ring(1.003,-.011,.023),lip)
- put(skin(rows,true))
+ // Cut away the stair opening. Pulling the lawn down under the treads
+ // would drop a nearly vertical sheet of grass across the lower door.
+ const sod=skin(rows,true),face=sod.index.array,keep=[]
+ const lawn=sod.attributes.position
+ for(let j=0;j<face.length;j+=3){
+    const a=face[j],b=face[j+1],c=face[j+2]
+    if(min(lawn.getY(a),lawn.getY(b),lawn.getY(c))>31.91)keep.push(a,b,c)
+ }
+ sod.setIndex(keep)
+ sod.computeVertexNormals()
+ put(sod)
  tint('facing')
  put(skin([lip,ring(.989,-.139,.058),ring(.966,-.266)],true))
- W.lathe(center,[[2.836,-.393],[3.076,-.249],[3.089,-.176],[3.028,-.119]],96)
+ const rimCourse=(radius,h)=>Array.from({length:128},(_,j)=>{
+    const a=j*TAU/128
+    return local(radius*sin(a),radius*cos(a),top+(a>.15&&a<.85?max(h,-.078):h))
+ })
+ put(skin([rimCourse(2.836,-.393),rimCourse(3.076,-.249),rimCourse(3.089,-.176),rimCourse(3.028,-.119)]))
  const fringe=rng(39234)
  for(let i=0;i<67;i++){
     const a=i*TAU/67
@@ -249,19 +266,18 @@ function crown(W,R){
  tint('walkstone')
  W.lathe(pad,[[.427,-.124],[.413,-.056],[.389,-.034],[.386,-.009],[.365,0],[0,0]],52)
  rose(W,pad.x,pad.z,[az+PI,az-.62],padY)
- // Open flight to the old, as yet sealed service door.
+ // Carry the last tread under the doorway into the watch room.
  for(let j=0;j<19;j++){
     const y=top-j*.025,z=-2.03+.101*j
     tint(block(R))
     stone(1.286,z,y-.107,.747,.214,.103)
  }
  tint('facing')
- stone(1.286,.077,top-.559,.76,.206,.361)
+ stone(1.286,.166,top-.559,.76,.206,.687)
  for(const s of [-1,1])stone(1.286+s*.47,-.898,top-.279,.226,.603,2.412)
  stone(1.286,-2.106,top-.11,1.101,.239,.16)
- stone(1.286,.282,top-.262,1.164,.569,.187)
+ stone(1.286,.315,top-.043,1.164,.146,.267)
  tint('recess')
- stone(1.286,.177,top-.262,.533,.345,.071)
  stone(-1.399,-.731,top-.223,.84,.078,1.508)
  tint('oldPaving')
  for(const s of [-1,1]){
@@ -359,4 +375,5 @@ export function cloudTower(W){
  bridge(W,rng(59945))
  foundations(W,rng(915731))
  crown(W,rng(123713))
+ lookout(W,local)
 }

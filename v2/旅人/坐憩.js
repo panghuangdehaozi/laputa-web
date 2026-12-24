@@ -26,9 +26,32 @@ export function takeSeat(w){
    const b=nearby(w)
    if(!b)return false
    const [x]=b.local(w.at)
-   const u=clamp(x*.577,-.071,.071)
-   w.rest={b,u,target:b.sample(u,.097),start:w.clock,stage:0,t:0,wait:0,pan:true,focus:0}
+   const u=w.companion?(b.local(w.companion)[0]<x?.061:-.061):clamp(x*.577,-.071,.071)
+   reserve(w,b,u)
    if(w.settle>0)w.release=.014
+   return true
+}
+function reserve(w,b,u){
+   w.rest={b,u,target:b.sample(u,.097),start:w.clock,stage:0,t:0,wait:0,pan:true,focus:0}
+}
+// The companion approaches the other end a beat later. Both feet stay
+// planted on the same apron during the turn. A side approach must first
+// come around the armrest instead of walking through its wooden back.
+export function joinSeat(w,r,dt){
+   if(!r||r.rising){
+      if(!w.rest)return false
+      w.rest.rising=true
+   }else if(!w.rest){
+      if(w.leap||w.inWater||w.ferry?.ride||r.missed||w.clock-r.start<.32)return false
+      const [x,z]=r.b.local(w.at)
+      if(abs(w.at.y-r.b.p.y)>.032||hypot(x,z)>.666)return false
+      reserve(w,r.b,-r.u)
+      if(z<.073&&abs(x)>.128)w.rest.via=r.b.sample(x>=0?.214:-.214,.168)
+   }
+   const current=w.rest
+   const motion=restInput(w,{},dt)
+   if(!w.rest&&!current.rising&&r)r.missed=true
+   w.step(motion,dt)
    return true
 }
 function finish(w){
@@ -37,7 +60,9 @@ function finish(w){
 export function restInput(w,input,dt){
    const r=w.rest
    if(!r)return input
-   const {b,target}=r
+   const {b}=r
+   if(r.via&&r.via.distanceTo(w.at)<.033)r.via=null
+   const target=r.via||r.target
    const turn=delta(b.a-w.heading)
    const since=w.clock-r.start
    if(!input.amount)r.free=true
@@ -117,7 +142,7 @@ export function seatedFrame(w){
    const rate=boy?3.107:3.693
    const wistful=.5+.5*cos(1.43*wait+.254*sin(.97*wait))
    const tilt=bell(wait-2.41,.954)+bell(wait-10.7,.914)
-   const sky=b===benches[2],water=b===benches[1]
+   const sky=b===benches[2]||b===benches[3],water=b===benches[1]
    r.lift=(sky?-.162-.06*cos(wait*1.329):water?.133+.037*tilt:.014)*rest
    const forward=.0627
    const bay=lerp(lerp(z,forward,crossed),.0161,settle)-.0036*slip

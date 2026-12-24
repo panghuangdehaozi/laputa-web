@@ -12,6 +12,8 @@ export function hilltop(u=0,r=0){
  return [u*cos(causeway)+(outpost+r)*sin(causeway),(outpost+r)*cos(causeway)-u*sin(causeway)]
 }
 export const crest=32.526
+export const observatory={u:.857,z:1.523,base:crest-.456}
+
 export const padU=.477,padV=-.52,padY=crest+.049
 export const padClear=(u,z,r=0)=>Math.hypot(u-padU,z-padV)>.403+r
 export const stairsCut=(u,z)=>max(Math.abs(u-1.286)-.346,Math.abs(z+.887)-1.107)

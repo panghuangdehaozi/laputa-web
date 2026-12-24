@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {walker,wrap} from '../../v2/旅人/步法.js'
 import {transport,moor,onDeck} from '../../v2/旅人/云渡.js'
-import {restInput} from '../../v2/旅人/坐憩.js'
+import {joinSeat} from '../../v2/旅人/坐憩.js'
 import {startGlide} from '../../v2/旅人/跃步.js'
 import {station} from './向导.js'
 import {stepAt,stations,unitM,shrine,memorial} from '../中轴.js'
@@ -96,6 +96,10 @@ export function pair(wardrobe){
       if(!w.ferry.ride)moor(other)
    }
    if(!dt)return
+   if((w.rest||other.rest)&&joinSeat(other,w.rest,dt)){
+      if(!w.rest){axis=w.heading;waiting=false;probe=0}
+      return
+   }
    const a=w.at,b=other.at
    const gap=a.distanceTo(b)*unitM
    const sailing=w.leap?.sailing||other.leap?.sailing
@@ -160,7 +164,7 @@ export function pair(wardrobe){
    const input={amount:pivot?.43:amount,heading:waiting?axis:atan2(dx,dz),pivot,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,
       pressed,jump:held>0}
-   other.step(other.rest?restInput(other,input,dt):input,dt)
+   other.step(input,dt)
    // Recovery is reserved for different storeys, a missed landing or a
    // glider far outside the follow camera. Ordinary turns keep both rigs.
    stuck=gap>7.8&&(other.speed<.31||gap>18)&&!w.leap?stuck+dt:0

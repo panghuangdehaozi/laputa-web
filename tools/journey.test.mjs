@@ -131,3 +131,73 @@ test('A downhill stop after handing over the controls never drops the body a who
     for(const who of [friend,w])assert.ok(!who.active&&who.feet.every(f=>!f.air))
  }
 })
+
+test('Tower stair descends under the lawn into the sky room and the pair can run back to the open terrace',async()=>{
+ const at=(u,z)=>hilltop(u,z)
+ const [x,z]=at(1.286,-2.486)
+ const toRoom=causeway,toRoof=causeway+Math.PI
+ for(const boy of [false,true]){
+    const w=await route.teleportTo({layer:'upper',spawn:[x,z,toRoom*180/Math.PI,32.573,6,.47]},boy,4)
+    const second=route.friend
+    const check=(a,b,i)=>{
+       assert.equal(b,second)
+       assert.ok(!a.leap&&!b.leap,'lost footing at frame '+i)
+       assert.ok(a.at.distanceTo(b.at)<.57,'party separated at frame '+i)
+    }
+    path(7.59,{amount:1,heading:toRoom,run:true},check)
+    path(.45,{},check)
+    const progress=p=>p.x*Math.sin(causeway)+p.z*Math.cos(causeway)-49.31
+    assert.ok(progress(w.at)>1.08,'sealed entrance at '+progress(w.at))
+    assert.equal(district(w.at),'望云室')
+    assert.equal(district(second.at),'望云室')
+    assert.ok(w.at.y<32.12&&Math.abs(w.at.y-second.at.y)<.039)
+    const [u,v]=at(1.286,1.14)
+    assert.ok(upper.probe(u,v,32.62,.07,.22)>32.464,'upper lawn missing')
+    assert.ok(Math.abs(upper.probe(u,v,32.1,.064,.189)-32.07)<.025)
+    const steps=Math.ceil((progress(w.at)-.03)*60/.625)
+    path(steps/60,{amount:1,heading:toRoof,run:true},check)
+    let left=6.15*60
+    for(;progress(w.at)>-2.343&&left>0;left--)path(1/60,{amount:1,heading:toRoof,run:true},check)
+    assert.ok(left>0,'trapped below the lawn at '+progress(w.at))
+    path(.56,{},check)
+    assert.equal(district(w.at),'临云塔')
+    assert.ok(w.at.y>32.48&&second.at.y>32.46,'return to roof')
+ }
+})
+
+test('Pause on a bench with the other child, swap in place, then get up and leave together',async()=>{
+ const {benches}=await import('../v2/木椅.js')
+ const bench=benches.find(b=>b.title==='望云室')
+ assert.ok(bench,'bench inside the tower')
+ for(const boy of [false,true]){
+    const p=boy?bench.sample(.167,.131):bench.sample(.027,.277)
+    const w=await route.teleportTo({layer:'upper',spawn:[p.x,p.z,bench.a*180/Math.PI+(boy?150:177),p.y+.01,4,.61]},boy)
+    const guest=route.friend
+    assert.equal(route.seat,bench)
+    assert.ok(await route.ride())
+    let nearest=Infinity,maxStep=0
+    const previous=guest.at.clone()
+    path(8,{},(w,g)=>{
+       nearest=Math.min(nearest,w.at.distanceTo(g.at))
+       maxStep=Math.max(maxStep,previous.distanceTo(g.at))
+       previous.copy(g.at)
+    })
+    assert.ok(maxStep<.014&&nearest>.054,'inconsistent approach '+[nearest,maxStep])
+    for(const h of [guest,w]){
+       assert.equal(h.rest?.stage,2,'reached the seat')
+       assert.ok(h.rest?.t>=2.1)
+       const [x,z]=bench.local(h.at)
+       assert.ok(Math.abs(x)<.09&&z<.126&&z>.076)
+    }
+    assert.ok(w.rest.u*guest.rest.u<0,'opposite places')
+    route.change(guest.actor)
+    path(.8)
+    assert.equal(route.hero,guest)
+    assert.ok(!guest.rest?.rising&&!w.rest?.rising,'swap stays seated')
+    assert.ok(await route.ride())
+    path(3.5)
+    assert.ok(!guest.rest&&!w.rest)
+    path(1.6,{amount:1,heading:bench.a},(a,b)=>assert.ok(!a.leap&&!b.leap&&a.at.distanceTo(b.at)<.44))
+    assert.ok(bench.local(w.at)[1]>.148)
+ }
+})

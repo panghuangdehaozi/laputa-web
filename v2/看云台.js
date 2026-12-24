@@ -1,5 +1,6 @@
 import {sin,cos,PI,TAU,v,polar,D,rng,min,max} from './造型.js'
 
+import {hilltop,observatory} from '../v3/水系.js'
 const a=118.937*D
 const centre=49.19
 export const lookout=polar(centre,a,12.687)
@@ -194,7 +195,14 @@ export function belvedere(W){
 export function turnWindGauge(root){
  const parts=root.children.filter(o=>/^vane(Rotor|Arrow)$/.test(o.userData.source))
  const up=v(0,1,0)
+ const [x,z]=hilltop(observatory.u,observatory.z)
+ const spindle=v(x,observatory.base+.21,z)
+ const rings=root.children.filter(o=>o.userData.source==='vaneOrbit')
  return t=>{
+    for(const o of rings){
+       o.quaternion.setFromAxisAngle(up,t*.127)
+       o.position.copy(spindle).applyQuaternion(o.quaternion).negate().add(spindle)
+    }
     const angle=.31*sin(.798*t)+.074*sin(2.17*t+.618*sin(1.56*t))
     // Integrate a varying wind speed. No reversal when a gust subsides.
     const cups=-4.7*t-1.59*sin(1.341*t)-1.02*sin(.52*t)

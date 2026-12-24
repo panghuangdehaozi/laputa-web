@@ -1,3 +1,4 @@
+import {hilltop,causeway,crest} from '../v3/水系.js'
 import {v,D,PI,TAU,sin,cos,polar} from './造型.js'
 
 // Coordinates of the front face, the approach and the two sitting bays
@@ -8,14 +9,20 @@ function place(p,a,title){
       sample:(u=0,b=0,h=0)=>p.clone().addScaledVector(x,u).addScaledVector(z,b).add(v(0,h,0)),
       local:(q)=>[(q.x-p.x)*x.x+(q.z-p.z)*x.z,(q.x-p.x)*z.x+(q.z-p.z)*z.z]}
 }
+const [x,z]=hilltop(1.701,1.277)
+const towerSeat=place(v(x,crest-.454,z),causeway-.211,'望云室')
 export const benches=[
    place(polar(46.229,-87.865*D,12.48),-87.066*D-2.776,'西阶花径'),
    place(v(13.151,32.056,15.781),47*D,'柳下长椅'),
-   place(polar(1.773,91.64*D,32.061,-30.95,1.5),271.64*D,'望星石座')
+   place(polar(1.773,91.64*D,32.061,-30.95,1.5),271.64*D,'望星石座'),towerSeat
 ]
+// The tower uses its own construction pass, including in the upper
+// garden worker and in the lightweight route preview.
+export function lookoutBench(W){pier(W,towerSeat,true)}
 export function benchWood(W){
  const {tint,box,cyl,beam}=W
  for(const [i,seat] of benches.entries()){
+   if(seat===towerSeat)continue
    if(i>0){pier(W,seat,i===2);continue}
    const angle=seat.a
    const offset=(x,z,h)=>seat.sample(x,z,h<=.014?h-.004:h>=.041?h-.014:h-.004-(h-.014)*.37)
