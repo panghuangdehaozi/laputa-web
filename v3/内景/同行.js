@@ -168,7 +168,7 @@ export function pair(wardrobe){
    const stairs=w.riser>.21||other.riser>.27
    const edge=onDeck(w)||w.rest
    const door=Math.abs(a.x+7)<.73&&Math.abs(a.z-15.84)<1.48&&Math.abs(a.y-32.06)<.33
-   const offset=edge?1.21:1.45,lag=edge?.14:run?.57:.25
+   const offset=edge?1.21:1.45,lag=edge?.14:.25+.32*T.MathUtils.smoothstep(w.speed,.65,3.43)
    if((probe-=dt)<=0&&!airborne&&!stairs&&!door){
       probe=.084
       const hit=!position(w,offset,lag)
@@ -226,7 +226,12 @@ export function pair(wardrobe){
    const pace=min(hurry?7.064:stairs?1.65:1.48,w.speed+d*1.93,d*(hurry?5.3:3.46))
    const amount=waiting?0:clamp(pace/(hurry?stairs?3.47:other.boy?6.78:6.48:stairs?other.boy?1.627:1.566:other.boy?1.486:1.397),0,1)
    const pivot=turning||waiting&&abs(wrap(axis-other.heading))>.32
-   const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting?axis:atan2(dx,dz),pivot,run:hurry,
+   // On a shared stair the shoulder target can be a few centimetres
+   // away at take-off. Aim along the flight while closing that small
+   // lateral error, rather than pivoting towards the opposite handrail.
+   const nearby=stairs&&!airborne&&w.speed>.24&&gap>1&&forward>=0&&d<1.65
+   const bearing=nearby?axis+atan2(side*offset-lateral*unitM,max(.56,forward*unitM-lag)):atan2(dx,dz)
+   const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting?axis:bearing,pivot,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,
       pressed,jump:held>0,glideLead:w.leap?.sailing&&w.leap.stage==='air'?w:null}
    other.step(input,dt)

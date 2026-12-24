@@ -69,16 +69,16 @@ export function longStair(p){
     const x=s*(w-.73)
     b.beam(point(0,x,.943),point(n,x,.943),.089,gilt,.089,6)
     for(let i=0;i<n;i+=3){
-       l.beam(point(i+.5,x,1.02),point(i+2.85,x,1.02),.039,i<43?amber:jade,.039,5)
+       l.beam(point(i+.5,x,1.02),point(i+2.85,x,1.02),.039,i<n*.143?amber:jade,.039,5)
        const k=point(i+1,x*.57,.011)
        k[2]-=dp*.5
        b.box(k,[.61,.028,.32],i%12?band:gilt)
        k[1]+=.018
-       if(i%12===0)l.box(k,[.19,.013,.164],i<43?amber:azur)
+       if(i%12===0)l.box(k,[.19,.013,.164],i<n*.143?amber:azur)
     }
     for(let j=0;j<10;j++){
-       const k=30*j
-       const [x,H,z]=point(k+15,s*6.92)
+       const k=n*j/10
+       const [x,H,z]=point(k+n/20,s*6.92)
        const hanging=([1,4,6,8].includes(j)&&s===1)||([0,3,5,8].includes(j)&&s===-1)
        if(hanging){
           // Deeply recessed windows. The mill-race is visible beyond
@@ -113,7 +113,7 @@ export function longStair(p){
     }
  }
  for(let j=0;j<=10;j++){
-    const i=j*30,[,Y,Z]=point(i,0)
+    const i=n*j/10,[,Y,Z]=point(i,0)
     const tall=j===10?5.34:8.31
     const hue=j%2?gray:band
     arch(q,0,Y-1.11,Z,5.61,1.26,tall+1.11,1.84,hue,0,17)

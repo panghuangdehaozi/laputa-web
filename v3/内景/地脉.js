@@ -8,8 +8,10 @@ export const sea=(y)=>(y+groundM+crystal.y)/unitM
 // the dark keel, far below the masonry terraces and the garden.
 // The quay's dressed paving is 11 cm above the adjoining raw stone.
 export const dock=rise(sill.dock-.011),engine=machinery.floor-crystal.y,deck=sanctum.deck
-export const spiral={z:151,r:40,half:4.46,n:252,a:.169}
-export const descent={z:-194,end:-56,n:300,half:7.26}
+// Two steps fit a child’s uphill running stride. Keep the shaft, arch bays
+// and landings fixed while sharing the climb between alternating legs.
+export const spiral={z:151,r:40,half:4.46,n:324,a:.169}
+export const descent={z:-194,end:-56,n:390,half:7.26}
 export const spoke=PI/15
 export const rim=(theta,r,y)=>[sin(theta)*r,y,-cos(theta)*r]
 export const gateLine=-268

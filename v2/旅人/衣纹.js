@@ -308,6 +308,14 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       float pool=.43+.57*pow(.5+.5*cos(world.z*3.49+.7),3.);
       float lit=pool*(.47+.28*max(.0,N.y)+.25*max(.0,-sign(world.x)*N.x));
       vec3 day=c*vec3(.86,.743,.631)+vec3(.21,.151,.079)*(edge+.65*lit);
+      // The upper landing and the lamps on the spiral pick out a
+      // narrow break of light along the back and the leading shoe.
+      float stairs=max(smoothstep(10.4,11.8,world.z),
+         smoothstep(-20.1,-18.3,world.z)*(1.-smoothstep(-6.1,-4.3,world.z)));
+      float copper=.5+.5*sin(world.y*2.3+.41*world.z);
+      float line=smoothstep(.17,.82,edge);
+      vec3 trim=mix(vec3(.16,.42,.51),vec3(.52,.369,.182),copper*.61);
+      night+=stairs*(trim*(.29*line+.18*edge+.091*max(.0,N.y))+c*vec3(.19,.153,.105));
       paper=mix(night,day,gold);
    }else if(roomLight>.5){
       float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);

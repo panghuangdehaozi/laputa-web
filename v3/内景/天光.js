@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {setSoles} from './着地.js'
 import {quayView} from './远港.js'
 import {unitM,groundM,shrine} from '../中轴.js'
 import {pigments} from './林色.js'
@@ -298,11 +299,11 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       wardrobe.accompany(travel.friend)
       if(!dark){
          shadows.place(w,travel.friend,room.guide.bones)
-      }
-      const at=w.poseAt||w.at
-      const floor=w.nav.probe(at.x,at.z,at.y,.019,.083)
-      sole.visible=Number.isFinite(floor)
-      if(sole.visible)sole.position.set(at.x,floor+.0008,at.z)
+         const at=w.poseAt||w.at
+         const floor=w.nav.probe(at.x,at.z,at.y,.019,.083)
+         sole.visible=Number.isFinite(floor)
+         if(sole.visible)sole.position.set(at.x,floor+.0008,at.z)
+      }else setSoles(room.kit.stone.uniforms.soles,env,!!travel.friend)
       gl.setRenderTarget(target)
       gl.render(room.scene,cam)
       gl.autoClear=false

@@ -80,7 +80,7 @@ function chamber(packet){
  const sanctuary=rootHall(hall,source,packet)
  sanctuary.show(true)
  const {path,edges,buttons,wall,secondary,branches}=sanctuary
- const below=lowerCity(scene,packet)
+ const below=lowerCity(scene,packet,sanctuary.kit.stone.uniforms.soles)
  const y=(crystal.y+groundM+sanctum.deck)/unitM
  const nav=surveyRoom({name:'heart',box:[-21,21,-31.6,20.51],minY:y-1.6,maxY:7},[
    [path,'paver'],[edges,'stone'],[wall,'stone'],[source.roots,'bark'],

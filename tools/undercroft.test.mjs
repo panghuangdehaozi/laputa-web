@@ -8,6 +8,7 @@ import {wharf} from '../v2/泊台.js'
 import {port} from '../v2/下城.js'
 import {routesIn} from '../v2/旅人/随行.js'
 import {companions,shadowKit} from '../v2/旅人/同行者.js'
+import {engine,deck,sea,descent,dock} from '../v3/内景/地脉.js'
 import {actionAt,roomTitle,recovery} from '../v3/内景/门径.js'
 
 globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/旅人/'+name+'.ao',import.meta.url))))
@@ -65,6 +66,58 @@ test('Holding forward from the northern threshold descends through the machinery
     assert.ok(districts.has(area),'missed '+area)
  }
  assert.ok(gap<.53,'separated on the stairs by '+gap*10+' m')
+})
+
+test('Both legs take comparable loads on the two deep flights without a one-sided hop',async()=>{
+ const base=sea(engine+(dock-engine)*(-58.1-descent.end)/(descent.z-descent.end))
+ const flights=[[0,-5.81,180,base+.034],[4,15.1,180,sea((engine+deck)/2)]]
+ const mean=a=>a.reduce((b,c)=>b+c,0)/a.length
+ for(const spawn of flights)for(const boy of [false,true]){
+    const lead=await travel.teleportTo({room:'heart',spawn},boy)
+    const team=[lead,travel.friend].map(w=>({w,peaks:[[],[]],rise:[[],[]],max:[-1,-1]}))
+    const start=lead.at.clone(),p=new Vector3()
+    for(let i=0;i<283;i++){
+       travel.step(1/60,{y:1,run:true})
+       for(const h of team){
+          const {w,peaks,rise,max}=h,{link}=w.actor
+          const hip=link.hips.getWorldPosition(p).y
+          for(const j of [0,1])max[j]=Math.max(max[j],link[j?'knee1':'knee-1'].getWorldPosition(p).y-hip)
+          if(!w.impact||w.impact===h.last)continue
+          const k=w.impact.side===1?1:0,ground=w.feet[k].mark.y
+          if(i>69){
+             peaks[k].push(max[k])
+             rise[k].push(10*(ground-h.ground))
+          }
+          max[k]=-1;h.ground=ground;h.last=w.impact
+       }
+    }
+    assert.ok(lead.at.distanceTo(start)>1.48,'lost the pace of the run')
+    for(const {peaks,rise} of team){
+       assert.ok(peaks.every(a=>a.length>=6))
+       const bias=a=>Math.abs(mean(a[0])-mean(a[1]))
+       assert.ok(bias(rise)<.06,'one leg always gets the tall step '+rise.map(mean))
+       assert.ok(bias(peaks)<.06,'one-sided knee lift '+peaks.map(mean))
+       assert.ok(Math.max(...peaks.flat())<.095,'knee above the belt')
+    }
+ }
+})
+
+test('Both rooms below the quay receive the two pairs of shoes on the geometry itself',async()=>{
+ await travel.rooms.prepare('heart')
+ const {kit,courses}=travel.rooms.get('heart')
+ const soles=kit.stone.uniforms.soles
+ assert.ok(soles?.value.length===4,'missing per-shoe receivers')
+ const {setSoles}=await import('../v3/内景/着地.js')
+ const env=shadowKit()
+ const {sea,engine}=await import('../v3/内景/地脉.js')
+ for(const [i,p] of [env.uLSole,env.uRSole,env.uCompanionL,env.uCompanionR].entries()){
+    p.value.set(i/10,sea(engine+i/5),-7)
+ }
+ setSoles(soles,env,true)
+ for(let i=0;i<4;i++)assert.ok(soles.value[i].distanceTo(new Vector3(i,engine+i/5,-70))<1e-6)
+ for(const {item,mode} of courses)if(!mode)assert.equal(item.material.uniforms.soles,soles)
+ setSoles(soles,env,false)
+ assert.ok(soles.value[0].y<100&&soles.value[2].y>500)
 })
 
 test('The camera clears the staircase and keeps its horizon steady at a run in both directions',async()=>{

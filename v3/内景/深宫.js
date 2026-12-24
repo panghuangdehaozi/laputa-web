@@ -104,12 +104,12 @@ function well(b){
  slab(b,0,engine+23,z,99,1.8,99,iron)
 }
 
-export function lowerCity(scene,packet){
+export function lowerCity(scene,packet,soles){
  const palace=new T.Group()
  palace.position.y=crystal.y
  scene.add(palace)
  const solids=[],courses=[]
- const kit=lampKit()
+ const kit=lampKit(soles)
  function record(geometry,name,mode,wall){
     if(!packet?.courses){
        // Keep the collision surface untouched. Normals are unit vectors

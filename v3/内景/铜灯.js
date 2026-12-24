@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {strideShade} from './着地.js'
 import {engine} from './地脉.js'
 import {crystal,groundM} from '../中轴.js'
 
@@ -34,7 +35,7 @@ const vertex=`
     ray=(-view.xyz*frame)/dot(frame[0],frame[0]);
     gl_Position=projectionMatrix*view;
  }`
-const fragment=`
+const fragment=strideShade+`
  varying vec3 p,n,dye,ray;
  uniform float hour,powerUp,printed,awake;
  #if MODE == 5 || MODE == 7
@@ -52,11 +53,6 @@ const fragment=`
     vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);
     return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),
                mix(hash2(i+vec2(0.,1.)),hash2(i+1.),f.x),f.y);
- }
- float foot(vec3 w){
-    vec3 d=p-w;
-    return exp(-4.1*dot(d.xz,d.xz)-2.8*sq(d.y))*.67+
-       exp(-2.58*sq(d.x-.31)-.98*sq(d.z-.53)-12.*sq(d.y))*.31;
  }
  #if MODE == 7 || MODE == 5
  // Engraved face coordinates travel with the stone. The second cut
@@ -235,7 +231,7 @@ const fragment=`
           float polish=smoothstep(.15,.64,stone+.25*grain)*up;
           c+=polish*(vec3(.085,.294,.34)*water*(engineGlow*.75+.43*hollow)+
              vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
-          c*=1.-.56*saturate01(foot(walkerA)+foot(walkerB));
+          c*=grounded(p,N);
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
        #else
           c+=rim*ice*.23+glow*.11;
@@ -267,8 +263,8 @@ const fragment=`
     c=mix(c,haze,smoothstep(4.,131.,dist)*.86);
     gl_FragColor=vec4(c,1.);
  }`
-export function lampKit(){
- const uniforms={
+export function lampKit(soles){
+ const uniforms={soles,
     hour:{value:0},awake:{value:0},powerUp:{value:1},printed:{value:0},tile:{value:null},
     walkerA:{value:new T.Vector3()},walkerB:{value:new T.Vector3()}
  }

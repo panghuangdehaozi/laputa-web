@@ -359,6 +359,11 @@ function motor(w,input,dt){
    const curveBeat=smooth(1.007,2.606,abs(w.turn))*(1.-smooth(.312,.67,abs(w.guide)))
    period*=1.-.129*curveBeat*(1.-w.running)
    period=lerp(period,interval*w.cadence,grip*smooth(.514,.978,desire))
+   // Repeated deep flights can resonate with a free stride at 1.5
+   // treads per step. Share paired risers between the two legs. Use
+   // distance along the real arc so inside and outside runners differ.
+   const ascent=stairsHere?.along!=null&&stairsHere.dir>.86&&w.hurry&&w.speed>2.69
+   if(ascent)period=clamp(2*M*stairsHere.pitch/(w.speed*stairsHere.dir),.174,.234)
    period=lerp(period,.195,max(pivot,w.transfer,.924*abs(w.guide)*(1.-smooth(1.11,2.93,w.speed))))
    if(!desire&&w.speed<.42)period=.271
    w.period=follow(w.period,period,13.7,dt)

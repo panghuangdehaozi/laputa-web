@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {strideShade} from './着地.js'
 import {crystal,sanctum} from '../中轴.js'
 import {v} from './造型.js'
 
@@ -59,7 +60,7 @@ const field=`
    float haze=exp(-.0037*dot(foot,foot))*smoothstep(1.,27.,min(f,d-f+13.));
    return mix(c,air,mist(d)*.87)+vec3(.015,.098,.167)*haze+.009*(hash(floor(gl_FragCoord.xyy))-.5);
  }`
-const base=`
+const base=strideShade+`
  uniform sampler2D carpet,barkAtlas,stoneAtlas;
  uniform float printed;
  void main(){
@@ -172,7 +173,7 @@ const base=`
      c*=.5+.5*smoothstep(.14,2.,abs(sx-5.34)+.4*abs(p.z-73.));
      float flick=exp(-.31*sq(B.x+sin(p.z*11.)*.19)-.072*sq(B.z));
      c+=vec3(.47,.18,.039)*powerUp*flick*rough*(.26+.74*ice);
-     c*=.95-.51*tuft;
+     c*=grounded(p,N)*(.95-.51*tuft);
      c*=.64+.36*smoothstep(.0,2.9,min(abs(5.5-abs(p.x))+.23*max(0.,54.-p.z),5.));
    }
  #endif
@@ -248,6 +249,7 @@ export function lightingKit(){
  const {deck,console:face}=sanctum
  const uniforms={
    barkAtlas:{value:null},stoneAtlas:{value:null},printed:{value:0},
+   soles:{value:Array.from({length:4},()=>v(0,1000,0))},
    carpet:{value:null},origin:{value:v(crystal.x,crystal.y,crystal.z)},powerUp:{value:1},
    slab:{value:v(face.x,deck+face.height*.54,face.z)},deck:{value:deck},airTime:{value:0}
  }

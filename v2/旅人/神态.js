@@ -387,8 +387,8 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
  const sprint=r*smooth(3.21,6.35,w.pace)*(1.-w.grade)
  // Let the elbows drive uphill with the opposite knee. The arm
  // straightens slightly as it sweeps back alongside the satchel.
- const stairs=k*w.riser*smooth(.095,.389,w.ramp)
- const arcSize=stairs*(.102+.069*r)+(boy?.401:.399)+.557*r+.161*sprint+phrase*k*(1.-.461*r)
+ const stairs=k*Math.max(w.riser,.92*w.grade)*smooth(.076,.292,w.ramp)
+ const arcSize=stairs*(.123+.192*r)+(boy?.401:.399)+.557*r+.161*sprint+phrase*k*(1.-.461*r)
  for(let s of both){
     const bag=boy&&s>0,lag=s*(follow-stride),near=s*stride
     const trail=s*(w.echo-follow)
@@ -398,10 +398,10 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const catchArm=(pivot-.717*s*bend)*.62
     const folded=(pivot+.717*s*bend)*.56
     const breathing=.0024*cos(clock*2.57+s*.431)+.0051*s*k*(.718*stride+.284*lag)
-    n['arm'+s].position.y+=breathing*(1-k)+.011*catchArm+.005*r*front+.0054*walk*(front-.421*back)
+    n['arm'+s].position.y+=breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
     n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
-    const open=slack+(bag?.132+.093*back:.019)+k*.012+abs(w.twist)*.063+.164*catchArm+.042*back+.025*lag-.052*r*front
+    const open=slack+(bag?.132+.093*back:.019)+k*.012+.061*stairs*r+abs(w.twist)*.063+.164*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
     const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
     const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
@@ -653,7 +653,7 @@ export function balance(w,goal,dt){
     const f=w.feet[i],target=foot[i].goal
     if(f.air){
        const v=smooth(0,.271,f.air.progress)
-       const limit=y-.161
+       const limit=y-.161-.073*press*smooth(.1,.45,f.air.progress)*(1-smooth(.79,.984,f.air.progress))
        target.y=lerp(target.y,softMin(limit,target.y,.059),v)
     }
  }
@@ -676,8 +676,9 @@ export function perform(w){
  const dip=.292*(w.leap?.duck||0)+.708*w.bobState.sink
  const tilt=.041*k+.156*r+.057*r*smooth(3.68,6.24,w.pace)+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath+.333*dip+.115*(w.leap?.tuck||0)-.127*(w.leap?.stretch||0)
  const look=w.look+.438*(w.glance||0)+.19*w.twist
- const roll=-.093*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
- n.waist.rotation.set(tilt,.129*stride+.097*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
+ const pumping=k*r*smooth(.081,.34,w.ramp)*max(w.grade,w.riser)
+ const roll=-(.093+.081*pumping)*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
+ n.waist.rotation.set(tilt+.019*pumping*cos(beat-.32),.129*stride+(.097+.069*pumping)*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
  const {keepsake,reach,tug,study,admire,gesture,headTilt}=w.expression
  if(w.keepsake){
     n.waist.rotation.x+=(boy?.065*reach-.067*tug:.114*reach-.043*tug)
