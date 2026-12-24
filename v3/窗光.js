@@ -1,15 +1,55 @@
-import {causeway,outpost,observatory} from './水系.js'
+import {causeway,outpost,observatory,watchSteps,crest} from './水系.js'
 
 // The three high lights are in the double thickness of the tower wall.
 // Project each arched opening onto the slates along the same ray. Use
 // the view-ray distance to each shaft for a soft airborne scattering.
 export const windowLight=`
-   if (p.x< -29. && p.x> -34. && p.y>32.019 && p.y<32.471 && p.z>36. && p.z<41. && uNoPaint<.5) {
+   if (p.x< -28. && p.x> -35. && p.y>32.019 && p.y<32.645 && p.z>34. && p.z<41. && uNoPaint<.5) {
       const float cs=${Math.cos(causeway)},sn=${Math.sin(causeway)};
       mat2 basis=mat2(cs,sn,-sn,cs);
       vec3 localP=vec3(basis*p.xz-vec2(0.,${outpost}),p.y-${observatory.base});
       vec2 t=localP.xy;
-      if(t.x>.25&&t.x<2.24&&t.y>.38&&dot(t,t)<8.12){
+      // The horizontal chart of the flagstones would stretch vertically
+      // on the risers. Use the actual face axes at walking distance.
+      if(t.y<1.57 && t.y> -3.12 && t.x>-.77 && t.x<1.996 && (p.y>32.467||t.y<.32)){
+         float lane=abs(t.x+.155*smoothstep(-2.868,.234,t.y));
+         if(abs(uKind-8.)<.5&&lane<.44){
+            vec3 peat=washes(t*vec2(18.3,16.7));
+            float earth=1.-smoothstep(.264,.391,lane+.074*(peat.x-.5));
+            float mottling=smoothstep(.267,.719,peat.y*.76+.24*washes(t*3.46).x);
+            final=mix(final,final.ggr*vec3(.32,.38,.353)+vec3(.021,.014,.019),earth*(1.-.62*mottling));
+         }else if(uKind<1.5||abs(uKind-16.)<.5){
+            vec2 axis=abs(basis*N.xz);
+            vec2 face=N.y>.61?t:vec2(axis.x>axis.y?t.y:t.x,localP.z);
+            vec3 stain=washes(face*vec2(2.713,3.62));
+            vec3 gritStone=washes(17.67*face+.032*stain.rb);
+            float pit=smoothstep(.576,.751,.52*gritStone.g+.48*stain.r);
+            float mica=smoothstep(.53,.778,.7*gritStone.b+.3*stain.b);
+            final*=1.+.24*mica-.27*pit+.246*(gritStone.r-.48);
+            if(t.x>.704&&t.y<.26){
+               float dx=abs(t.x-${watchSteps.u});
+               float damp=1.-smoothstep(.0,.083,abs(dx-.357));
+               float h=${crest}-p.y;
+               float ground=h-(t.y+${-watchSteps.z})*${watchSteps.rise/watchSteps.pitch};
+               float creep=damp*smoothstep(.43,.582,.32*gritStone.b+.51*stain.b+.17*stain.r);
+               creep*=1.-smoothstep(.006,.099,-ground);
+               final=mix(final,final*vec3(.217,.483,.187),creep*.84);
+               if(dx>.344&&h>-.021&&axis.x>.8){
+                  vec2 blocks=vec2(t.y*2.65,(h+.021)*7.8);
+                  blocks.x+=.342*floor(blocks.y);
+                  vec2 joint=abs(fract(blocks+.009*(gritStone.bg-.5))-.5);
+                  float seam=max(joint.x,joint.y);
+                  final*=1.-.31*smoothstep(.481,.5,seam);
+                  final*=1.-.36*smoothstep(.027,.096,-ground)*exp(-19.*max(0.,h));
+               }
+               if(dx<.36&&N.y<.65)final*=.772+.216*stain.r;
+            }else if(lane<.361){
+               float vein=1.-smoothstep(.0,.04,abs(stain.r+.08*gritStone.b-.617));
+               final*=.984-.129*vein-.237*(1.-max(N.y,.0));
+            }
+         }
+      }
+      if(p.y<32.471&&t.x>.25&&t.x<2.24&&t.y>.38&&dot(t,t)<8.12){
          vec3 dir=normalize(vec3(.471+.09*uHour,.882,.247-.111*uHour));
          vec3 normalL=vec3(basis*N.xz,N.y);
          vec3 v=vec3(basis*(cameraPosition.xz-p.xz),cameraPosition.y-p.y);
@@ -46,5 +86,11 @@ export const windowLight=`
          final+=aperture*(.4+.69*max(0.,facing))*amber*(.135+.767*final)*(.987-.314*uHour);
          final+=rimLight*(.057+.16*final)*mix(vec3(.649,.855,1.),amber,uHour);
          final+=amber*.087*shaft;
+         vec2 star=t-vec2(.857,1.523);
+         float spill=exp(-6.*length(star)-.98*abs(localP.z-.21));
+         float brass=step(38.5,uKind)*(1.-step(40.5,uKind));
+         final+=.081*spill*amber+brass*vec3(.187,.091,.014)*(.36+spill+.5*abs(N.y));
+         final+=amber*.054*exp(-6.6*abs(t.x-1.286)-3.17*abs(t.y-.49));
+         final+=vec3(.144,.102,.05)*exp(-3.4*length(t-vec2(1.716,1.28)))*smoothstep(.09,.34,localP.z);
       }
    }`

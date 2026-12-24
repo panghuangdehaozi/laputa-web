@@ -63,7 +63,7 @@ export const tour=[
  offset('踏着阳光上楼',1.286,.136,32.082,180,-4,{seconds:2.47,run:true,boy:true}),
  offset('窗台外的云海',1.286,2.275,32.148,0,4),
  offset('望云室的星轨仪',1.661,1.564,32.085,166,2,{
-   bench:true,seconds:7.6,...frame(hill,[1.77,.875,.191],[1.356,1.841,.161],63)
+   bench:true,seconds:7.6,...frame(hill,[1.75,1.837,.215],[1.386,1.348,.147],64)
  }),
  // A continuously walking keeper can be at different points on the
  // path. Choose this lens relative to the real joints, wherever it is.

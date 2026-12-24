@@ -118,6 +118,21 @@ export function rushes(W,seed){
        windflower(p,tip,a,size*R(.136,.211),true)
     }
  }
+ // A leaf hangs from its petiole and folds either side of its rib.
+ // The two basal lobes point back up the vine, the terminal lobe tapers.
+ function ivyLeaf(p,a,w,side){
+    const x=sin(a),z=cos(a)
+    for(const [t,ratio] of [[0,0],[.118,.84],[.36,1],[.51,.553],[.65,.686],[1,0]]){
+       for(const m of [-1,0,1]){
+          const k=leaves.length/3,s=m*ratio
+          const u=s+t*side*.892,v=t*1.771-s*side*.48-(t===.118?.41*abs(s):0)
+          const depth=.713*sin(t*2.7)+.093*s-.139*abs(s)
+          leaves.push(p.x+w*(x*depth+z*u),p.y-w*v,p.z+w*(z*depth-x*u))
+          ribs.push(s,t-5)
+          if(t&&m!==-1)leaf.push(k-4,k-3,k,k-4,k,k-1)
+       }
+    }
+ }
  function spray(p,size,open=true){
     const ph=R(0,TAU),count=Math.ceil(R(7,12))
     for(let k=0;k<count;k++){
@@ -139,7 +154,7 @@ export function rushes(W,seed){
        W.put(g)
     }
  }
- return {spray,windflower,mallow,finish}
+ return {spray,windflower,mallow,ivyLeaf,finish}
 }
 
 // A split mantle falls from the cornice around one side of a shaft.

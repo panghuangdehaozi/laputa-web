@@ -125,6 +125,28 @@ export function lookout(W,local){
  stars(1.875,.541,0,.083,6)
  stars(.479,1.218,1.498,.122,8)
  stars(2.009,.973,-1.43,.091,10)
+ // Shallow brass traces link sighting marks to the three window axes.
+ // The pins and lunette are part of the room, readable from the seat.
+ for(let j=0;j<3;j++){
+    const from=j/3,to=(j+1)/3
+    const dot=(t,f)=>plane(from+t/3,.097+f*.102,.384)
+    let a
+    for(let i=0;i<=10;i++){
+       const b=dot(.09+.082*i,.72+.235*cos(i*.67+j*.92)+.17*sin(i*2.64))
+       if(i)line('oldGold',a,b,.0014,.0014)
+       tint(i%3?'oldGold':'honeyGlass')
+       W.oval(b,.005,.004,.005,0,0)
+       a=b
+    }
+ }
+ for(const k of [-1,1]){
+    const centre=k<0?.681:1.875
+    for(let i=0;i<=14;i++){
+       const a=(i-7)*.175
+       const pin=r=>pt(centre+r*sin(a),.54,.187+r*cos(a))
+       line(i%3?'oldGold':'honeyGlass',pin(.132),pin(i%3?.14:.153),.0019)
+    }
+ }
  for(const t of [.035,.24,.52,.759,.982]){
    const subdiv=12
    for(let j=0;j<subdiv;j++){
@@ -147,13 +169,14 @@ export function lookout(W,local){
     const a=i*step
     for(let j=0;j<5;j++){
        const len=R(.047,.169),k=a+R(-.048,.045)
-       const pt=t=>ray(k+.009*sin(t*8+j),r-R(.022,.046),h+.041-t*len)
+       const reach=r-R(.022,.046)
+       const pt=t=>ray(k+(.002+.001*j)*sin(t*5+j),reach-.012*sin(t*2.11),h+.041-t*len)
        let q=pt(0)
        for(let b=1;b<=6;b++){
           const p=pt(b/6)
           line('twigs',q,p,.00173)
-          tint('bush')
-          W.oval(p,.009+len*.081,.007+len*.044,.008+R(.002,.006),k,0)
+          const width=(.0045+len*.066)*R(.74,1.21)*(1.25-.1*b)
+          plant.ivyLeaf(p,causeway+k+PI+R(-.58,.62),width,(b+j)%2?1:-1)
           q=p
        }
        plant.spray(pt(.26),R(.021,.065),false)
@@ -218,6 +241,12 @@ export function lookout(W,local){
  W.oval(point(0,0),.049,.048,.049,0,2)
  orbit(.053,.274,.511,.0024,'oldGold')
  orbit(.054,1.81,0,.002,'oldGold')
+ // The bright index on the equatorial band can be read against the
+ // fixed cardinal marks even when the two oblique orbits are edge on.
+ for(let i=0;i<60;i++){
+    const a=i*circle/60,n=i%5===0
+    line(n?'honeyGlass':'oldGold',point(.169,a),point(n?.151:.161,a),n?.002:.0012)
+ }
  // A brass meridian and a small moon turn as one piece, with the
  // spindle, pointer and external scale fixed to the stone.
  group('vaneOrbit','望云室 · 星轨仪','oldGold')

@@ -266,15 +266,54 @@ function crown(W,R){
  tint('walkstone')
  W.lathe(pad,[[.427,-.124],[.413,-.056],[.389,-.034],[.386,-.009],[.365,0],[0,0]],52)
  rose(W,pad.x,pad.z,[az+PI,az-.62],padY)
+ const weather=rng(65172)
+ const overhang=rushes(W,345716)
  // Carry the last tread under the doorway into the watch room.
  for(let j=0;j<watchSteps.n;j++){
     const y=top-j*watchSteps.rise,z=watchSteps.z+watchSteps.pitch*j
     tint(block(R))
-    stone(watchSteps.u,z,y-.107,.747,.214,watchSteps.pitch+.002)
+    stone(watchSteps.u,z,y-.109,.747,.211,watchSteps.pitch+.002)
+    // A narrow rolled nose catches sunlight. Keep the inner walking
+    // surface level even where a corner of the nosing has broken away.
+    const u=watchSteps.u,t=watchSteps.pitch*.5
+    const run=[-.368,-.316,weather(-.289,-.094),weather(.09,.261),.303,.366]
+    const profile=[[-t-.001,0],[t-.006,0],[t+.0017,-.0027],[t+.002,-.0053],[t,-.0075]]
+    put(skin(profile.map(([d,h],i)=>run.map(x=>local(u+x,z+d+(i?weather(-.003,.0006):0),y+h))),true,false))
+    if(j%3===1){
+       const k=j%2?1:-1
+       overhang.spray(local(u+.345*k,z+.016,y-.003),weather(.009,.031),false)
+    }
  }
  tint('facing')
  stone(1.286,.166,top-.559,.76,.206,.687)
- for(const s of [-1,1])stone(1.286+s*.47,-.898,top-.279,.226,.603,2.412)
+ for(const s of [-1,1]){
+    const x=watchSteps.u+s*.47
+    tint('facing')
+    stone(x,-.898,top-.279,.226,.602,2.412)
+    for(let i=0;i<8;i++){
+       const z=-1.95+.30*i
+       tint(i%3?'oldPaving':'facing')
+       flagstone(W,local(x,z,top+weather(.027,.037)),.243,.298,az,weather)
+       if(i===0||i===7||weather()<.27)continue
+       const side=watchSteps.u+s*.35
+       const tip=z+weather(-.082,.081)
+       overhang.mallow(local(x-.075*s,tip,top+.027),weather(-1,1),.053,false,.61)
+       // Only thin trailers droop over the ledge, rooted in its joint.
+       for(let k=0;k<4;k++){
+          const len=weather(.039,.126),q=tip+weather(-.052,.035)
+          let a=local(side+.049*s,q,top+.035)
+          for(let j=0;j<=6;j++){
+             const t=j/6
+             const b=local(side-s*.004*sin(t*2.61),q+.011*sin(k+t*4),top+.034-len*t)
+             tint('twigs')
+             W.beam(a,b,.00135,.00119,5)
+             overhang.ivyLeaf(b,az-PI*.5*s+weather(-.36,.36),(.005+len*.061)*(1.2-.5*t),(j+k)%2?1:-1)
+             a=b
+          }
+       }
+    }
+ }
+ tint('facing')
  stone(1.286,-2.106,top-.11,1.101,.239,.16)
  stone(1.286,.315,top-.043,1.164,.146,.267)
  tint('recess')
@@ -297,6 +336,18 @@ function crown(W,R){
        if(!missing){
           tint(R()<.141?'walkstone':'paver')
           flagstone(W,local(x,z,h+R(.008,.018)),w,R(.249,.276),az+R(-.027,.036),R)
+          for(let i=0;i<8;i++){
+             const a=i<5?x+w*weather(-.49,.49):axis+joint+weather(-.006,.006)
+             const b=z+(i<5?weather(.131,.144):weather(-.139,.139))
+             const size=weather(.008,.021)
+             overhang.spray(local(a,b,slope(a,b)-.002),size,false)
+          }
+       }
+       if(missing){
+          for(let k=0;k<42;k++){
+             const a=x+weather(-.48,.48)*w,b=z+weather(-.15,.15)
+             overhang.spray(local(a,b,slope(a,b)-.004),weather(.009,.03),false)
+          }
        }
        if(missing||R()<.25){
           const l=missing?x:axis+s*R(.345,.403)
@@ -334,13 +385,23 @@ function crown(W,R){
     [-.99,1.151,.452,.19],[-.173,1.677,.294,.165],[1.623,2.041,.542,.171],
     [-2.638,.619,.439,.144],[-2.417,-1.74,.313,.164]]){
     for(let k=0;k<9;k++){
-       const d=sprig(.13,1)*spread,a=k*2.416,u=x+d*cos(a),t=z+d*sin(a)
-       const p=local(u,t,slope(u,t)-.017)
-       if(scar(u,t)<.172||drain(u,t)<.129)p.y=top+.01
-       tint('bush')
+       const d=sprig(.13,1)*spread,a=k*2.416,t=z+d*sin(a)
        const l=sprig(.49,1.16)*h
-       W.oval(p,l,l*.561,l*.86,az+a,1)
-       p.y+=l*.314
+       let u=x+d*cos(a)
+       const ledge=scar(u,t)<.256
+       if(ledge){
+          const s=Math.sign(x-watchSteps.u)
+          u=watchSteps.u+s*max(abs(u-watchSteps.u),.377+1.16*l)
+       }
+       const p=local(u,t,slope(u,t)-.017)
+       if(ledge&&scar(u,t)<.221)p.y=top+.023
+       else if(drain(u,t)<.129)p.y=top+.01
+       tint('bush')
+       // The turf above the vault is thin. Flatten the underside rather
+       // than allowing a mound through the ceiling of the room below.
+       const height=ledge?l*.223:t>.22&&u>.27?max(.006,min(l*.561,p.y-(top-.062))):l*.561
+       W.oval(p,l,height,l*.86,az+a,1)
+       p.y+=height*.56
        plant.spray(p,l,k%3===0)
     }
  }
@@ -368,6 +429,7 @@ function crown(W,R){
     const tip=polar(drift,a+.576,p.y+length,p.x,p.z)
     plant.windflower(p,tip,a,w)
  }
+ overhang.finish()
  plant.finish()
 }
 

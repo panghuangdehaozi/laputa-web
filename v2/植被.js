@@ -875,6 +875,9 @@ function fringe(tree,S,visible){
  })
 }
 
+// Both tower beds already have hand-placed leaves. Projecting canopy
+// cards on their moss can send a several-metre bough through the ceiling.
+const towerBed=id=>id==='lookout'||id==='grassTower'
 function foliage(root,S,zone='both',dispatch){
  let R=rng(947)
  const tips=rng(372096)
@@ -1056,7 +1059,7 @@ function foliage(root,S,zone='both',dispatch){
  function sunrise(p,n){return .326+.21*n.y+.155*sin(2.27*p.y+.51*p.x+p.z)+R(-.13,.37)}
  for(const mesh of root.children.filter(m=>m.userData.surface==='bush')){
    const owner=mesh.userData.source
-   if(owner.startsWith('garden')||owner==='hangingGarden')continue
+   if(owner.startsWith('garden')||owner==='hangingGarden'||towerBed(owner))continue
    surface(mesh,7.196,R,(p,n)=>{
      if(n.y<-.73||p.y<4&&(owner!=='outerWest'||p.y<1.26))return
      if(owner==='landscape'&&p.y<(p.y<18?12.75:23.79))return
@@ -1382,6 +1385,7 @@ function understory(root,S){
  // the same fixed surfaces as their supporting stems.
  for(const mesh of root.children.filter(m=>['bark','bush'].includes(m.userData.surface))){
    const rootMesh=mesh.userData.surface==='bark',owner=mesh.userData.source
+   if(towerBed(owner))continue
    surface(mesh,rootMesh?1.213:1.093,R,(p,n)=>{
      if(p.y<10||p.y>43.67||n.y<-.33||doorstep(p,.63))return
      if(rootMesh){

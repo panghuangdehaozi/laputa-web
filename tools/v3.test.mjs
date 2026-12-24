@@ -12,7 +12,7 @@ import {navigation} from '../v2/航行/领航.js'
 import {freeLens} from '../v3/潜望.js'
 import {drownedStreet} from '../v3/沉城.js'
 import {silver} from '../v3/银鱼.js'
-import {level,basins,edge,shore,reservoir,hilltop,outpost,sill} from '../v3/水系.js'
+import {level,basins,edge,shore,reservoir,hilltop,outpost,sill,causeway,watchSteps,crest} from '../v3/水系.js'
 import {family,colony,skim} from '../v3/池畔.js'
 import {tails,joints} from '../v3/尾随.js'
 import {shoreLife} from '../v3/水庭小兽.js'
@@ -100,6 +100,23 @@ function travel(stops){
  }
  return p
 }
+test('No rounded bed of turf or flower stalk hangs unsupported inside the tower stair',()=>{
+ const sn=Math.sin(causeway),cs=Math.cos(causeway)
+ let checked=0
+ for(const m of surface.children){
+    if(m.userData.source!=='grassTower'||!['bush','petal'].includes(m.userData.surface))continue
+    const p=m.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+       const u=cs*p.getX(i)-sn*p.getZ(i)-watchSteps.u,z=sn*p.getX(i)+cs*p.getZ(i)-outpost
+       if(z>.48&&Math.hypot(u+watchSteps.u,z)<2.66&&u+watchSteps.u>.44&&u+watchSteps.u<2.07)assert.ok(p.getY(i)>crest-.066,'beds penetrating the vault')
+       if(z<watchSteps.z+.04||z>-.15||p.getY(i)<crest-.11||Math.abs(u)>.77)continue
+       checked++
+       assert.ok(Math.abs(u)>.343,'floating '+m.userData.surface+' at '+u+', '+z)
+    }
+ }
+ assert.ok(checked>120,'test expected a planted border')
+})
+
 test('The garden, bridge, tower and gate steps work in both directions',()=>{
  const at=r=>hilltop(0,r-outpost)
  for(const route of [

@@ -50,6 +50,8 @@ async function capture(){
     const serial=String(list.length+1).padStart(2,'0')
     list.push({title:plate.title,plate,serial,file:'实景/'+serial+'_'+plate.title+'.jpg'})
  }
+ const subset=process.argv.slice(2).map(Number)
+ if(subset.some(n=>!Number.isInteger(n)||n<1||n>list.length))throw Error('Unknown plate')
  const browser=await chrome()
  try{
     const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1})
@@ -63,7 +65,8 @@ async function capture(){
     const failure=await page.evaluate(()=>window.failed)
     if(failure)throw Error(failure)
     fs.mkdirSync(out('实景'),{recursive:true})
-    for(const {file,i,state,plate} of list){
+    for(const {file,i,state,plate,serial} of list){
+       if(subset.length&&!subset.includes(+serial))continue
        const payload=plate?await page.evaluate(arrive,{plate,width,height}):
          await page.evaluate(args=>study.render(...args),[i,width,state])
        if(errors.length)throw Error(errors.join('\n'))
@@ -76,6 +79,7 @@ async function capture(){
        console.log(file)
     }
  }finally{await browser.close()}
+ if(subset.length)return
  const album=fs.readFileSync(join(__dirname,'v3-album.html'),'utf8')
  const plates=list.map(({title,serial,file})=>({title,serial,file}))
  const dest=out('实景图册.html')
