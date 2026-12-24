@@ -47,14 +47,27 @@ export const mouth=[
  [-2.31,28.01],[-3.222,28.01],[-3.53,26.71],[-4.39,26.71],
  [-4.39,24.86],[-4.01,24.543],[-4.01,23.174],[-4.39,23.174]
 ]
-// The water comes up to the round towers. The door itself, including
-// the reserved threshold behind the arch, is clear of the moat.
+// Keep the old planted embankment around the tower. At the south gate
+// the stone abutment, rather than a second grassy bank, bounds the moat.
 const cloister=[
  [-12.13,14.04],[-10.68,14.04],[-10.68,12.84],[-8.3,12.84],
  [-8.3,14.93],[-5.77,14.93],[-5.77,14.13],[-1.66,14.13],
  [-1.66,13.5],[2.28,13.5],[2.28,16.85],[.37,16.85],
  [.37,17.65],[-10.77,17.65],[-10.77,16.46],[-12.13,16.46]
 ]
+export const cloisterBank=outline(cloister,1)
+// The second walker may still be a tread or two behind as the leading
+// walker crosses. Both navigation meshes share these top surfaces.
+export const southStairs=(()=>{
+ const cuts=[15.887,16.03,16.133,16.237,16.342,16.682,17.045,17.399,17.75,17.868,17.99,18.11,18.27]
+ return [.057,.077,.099,.119,.138,.141,.143,.139,.12,.1,.079,.057].map((h,i)=>{
+   const z=(cuts[i]+cuts[i+1])/2
+   return {x:-7.006-(z-16)*.018,y:32+h,z,w:i>=4&&i<8?.912:.995,d:cuts[i+1]-cuts[i]}
+ })
+})()
+const moat=[...cloister.slice(0,5),
+ [-7.49,14.93],[-7.49,16.239],[-6.522,16.239],[-6.522,14.93],
+ ...cloister.slice(5)]
 function rim(degree,plan){
  const a=degree*PI/180,c=cos(a),s=sin(a)
  return plan.map(([u,r])=>[s*r+c*u,c*r-s*u])
@@ -70,7 +83,7 @@ const westernWell=Array.from({length:52},(_,i)=>{
 // repeatedly subtracting the same box. Leave uninterrupted stretches of
 // turf, especially beside the two springs and the western observatory.
 export const traces=[
- mouth,cloister,westernWell,
+ mouth,moat,westernWell,
  rim(-47.28,[[-2.31,30.95],[-.89,30.95],[-.89,30.21],[2.49,30.21],[2.49,32.53],[-2.31,32.53]]),
  cut(-36.37,1.10,31.28,32.44),
  rim(-28.43,[[-2.61,30.39],[-1.31,30.39],[-1.31,31.21],[2.81,31.21],[2.81,32.57],[-2.61,32.57]]),
@@ -139,6 +152,8 @@ export const smooth=t=>t<0?0:t>1?1:t*t*(3-2*t)
 // Lower that part of the radial fan. The fitted collar then forms the
 // actual overhanging turf silhouette over the exposed masonry.
 export function bankHeight(x,z,ground){
+ // The paving under the arch must not sprout a mound of turf.
+ if(x> -7.49&&x< -6.522&&z>=14.93&&z<=16.239)return 31.968
  const d=shore(x,z)
  if(d>=.86)return ground
  if(d<.01)return 31.968

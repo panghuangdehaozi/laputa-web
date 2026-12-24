@@ -1,0 +1,234 @@
+import * as T from 'three'
+import {rng} from '../../v2/造型.js'
+import {shrine,hall,memorial,distanceToPath} from '../中轴.js'
+import {batch,PI,tau,cos,sin,abs,max,min,hypot,atan2} from './造型.js'
+
+const {floor}=Math
+const {clamp}=T.MathUtils
+function instances(group,name,shape,items){
+ const material=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:shape.hasAttribute('color')})
+ const p=new T.InstancedMesh(shape,material,items.length)
+ const m=new T.Matrix4(),e=new T.Euler(0,0,0,'YXZ'),shade=new T.Color()
+ let index=0
+ for(const [x,y,z,sx,sy,sz,a,b,color,roll] of items){
+   m.makeRotationFromEuler(e.set(b,a,roll||0,'YXZ'))
+   m.scale({x:sx,y:sy,z:sz});m.setPosition(x,y,z)
+   p.setMatrixAt(index,m)
+   p.setColorAt(index++,shade.set(color))
+ }
+ p.receiveShadow=true;p.name=name;p.userData.soft=true
+ p.computeBoundingSphere()
+ group.add(p)
+ return p
+}
+
+// The shade mass and the fine sprays use the same axes. All the sprays
+// have fixed bearings, including those seen from directly underneath.
+const lathe=[[-.975,.21],[-.57,.87],[.04,1],[.58,.79],[1,.19]]
+export function canopy(group){
+ const q=batch(),R=rng(5031),clusters=[],spray=[],wisps=[]
+ function mass([x,y,z],[w,h,d],color,seed){
+   const outside=y>134
+   const n=outside?10:9
+   const jolt=w*.16
+   for(let j=0;j<lathe.length;j++){
+     const [b,r]=lathe[j]
+     for(let k=0;k<n;k++){
+       const a=k*tau/n+seed+.34*(j%2)
+       const m=r*(1+.097*sin(4*a+j+seed)+.08*cos(5*a+1.63*j))
+       const tint=1+.19*sin(a*3-j+seed)
+       q.point([x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)],color,(.81+b*.43)*tint)
+     }
+     if(j)q.strip(n)
+   }
+   const end=q.point([x,y+h,z],color,1.32)
+   const lo=q.point([x,y-h,z],color,.36)
+   for(let i=0;i<n;i++){
+     q.faces.push(end,end-n+i,end-n+(i+1)%n,lo,end-n*5+(i+1)%n,end-n*5+i)
+   }
+   // Gold-green cups on top, cool drooping shoots on the shaded edge.
+   const list=w>4.7?spray:wisps
+   const N=outside?7:w>3.5?12:8
+   for(let i=0;i<N;i++){
+     const a=tau*i/N+seed+R(-.21,.21),t=R(-.66,.74)
+     const rad=.91-.39*t*t,reach=R(1.18,2.12)*w*(outside?.61:1)
+     const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
+     const b=outside?R(.74,1.37):i%3?R(-.11,.61):R(.7,1.14)
+     list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
+   }
+ }
+ function finish(){
+   const leaves=q.put(group)
+   leaves.name='foliage'
+   leaves.userData.soft=true
+   for(const [name,items] of [['groveSpray',spray],['groveTips',wisps]]){
+     // A slight fold catches the flank of the tree when the traveller turns.
+     const g=new T.PlaneGeometry(1,1,2,1)
+     const p=g.attributes.position
+     for(let i=0;i<p.count;i++)if(i%3===1)p.setZ(i,.18)
+     g.computeVertexNormals()
+     const cluster=instances(group,name,g,items)
+     cluster.visible=false
+     clusters.push(cluster)
+   }
+   return {shade:leaves,spray:clusters}
+ }
+ return {mass,finish}
+}
+
+// Sample the rendered radial mesh, including its diagonal, rather than
+// evaluating a height function at a different sample rate from the lawn.
+function turfHeight(meadow,n){
+ const p=meadow.geometry.attributes.position
+ return (x,z)=>{
+   const a=x/hall.rx,b=z/hall.rz,angle=(atan2(a,b)+tau)%tau*n/tau
+   const i=floor(angle),u=angle-i,j=(i+1)%n
+   const f=clamp((hypot(a,b)-.24)/.76*48,0,47.999),k=floor(f)*n,t=f-floor(f)
+   const A=p.getY(k+i),B=p.getY(k+j),C=p.getY(k+n+i),D=p.getY(k+n+j)
+   return A+(D-A)*min(t,u)+(B-A)*max(u-t,0)+(C-A)*max(t-u,0)
+ }
+}
+
+function fern(){
+ const q=batch(),R=rng(20414)
+ for(let i=0;i<7;i++){
+    const a=i*2.39,t=R(.3,1),h=R(.78,1.14)*(1-.49*t)
+    const z=R(.14,.35),twist=R(-.42,.42)
+    const pos=(u,w,k=0)=>{
+       const angle=a+twist*u,l=t*(.24*u+.85*u*u)
+       return [l*cos(angle)-w*sin(angle),h*(u*1.31-.93*u*u*u)+k-.016,l*sin(angle)+w*cos(angle)]
+    }
+    // Midrib and alternating leaflets share the same curved stem.
+    for(let j=0;j<=7;j++){
+       const u=j/7,b=.009-.007*u
+       for(const s of [-1,1])q.point(pos(u,b*s),0xaabe49,.26+.68*u)
+       if(j)q.strip(2,false)
+    }
+    for(let j=0;j<11;j++){
+       const s=j%2?1:-1,u=.215+.059*j
+       const w=s*(.13+.13*z)*sin(PI*(u-.021))**.81
+       const c=i%2?0x68ad55:0x378450
+       const k=q.point(pos(u,0),c,.53)
+       q.point(pos(u+.049,.71*w,.014),c,.97)
+       q.point(pos(u+.139,w,-.008),0xb2c954,.86)
+       q.point(pos(u+.092,.12*w),c,.72)
+       q.faces.push(k,k+1,k+3,k+1,k+2,k+3)
+    }
+ }
+ return q.geometry()
+}
+function shape(kind){
+ const r=rng(442+kind),q=batch(),bloom=kind===1
+ const n=bloom?4:7
+ for(let i=0;i<n;i++){
+    const a=i*2.38,t=r(.18,1),ht=r(.77,1.16)*(1-.56*t*t)
+    const l=t*.78,b=bloom?.099:r(.013,.038)
+    const x=bloom?0:r(-.42,.42),z=bloom?0:r(-.42,.42)
+    const steps=3
+    for(let j=0;j<=steps;j++){
+       const u=j/steps,w=b*(.005+(1.-u)*(.73+1.17*u))
+       const reach=l*(.36*u+.64*u*u)
+       const y=ht*(u-.19*u*u*u*t)*(bloom?.67:1)-.014
+       const px=x+reach*cos(a),pz=z+reach*sin(a)
+       const h=a+u*.53
+       q.point([px-w*sin(h),y,pz+w*cos(h)],bloom?0x478747:0x58a15c,.19+u*.8)
+       q.point([px+w*sin(h),y,pz-w*cos(h)],0xa3cc58,.28+u*.72)
+       if(j)q.strip(2,false)
+    }
+ }
+ if(bloom){
+   const x=.127
+   q.beam([0,0,0],[x,.96,0],.016,0x80a649,.009,3)
+   const c=q.point([x,.955,0],0xffcb45)
+   for(let i=0;i<6;i++){
+     const a=i*tau/6
+     const petal=(d,w,v,col)=>q.point([x+d*cos(a)+w*sin(a),.97+d*cos(a)*.32+v,d*sin(a)-w*cos(a)],col)
+     const p=petal(.058,0,.003,0xffd353)
+     petal(.143,.078,.036,0xfffee0)
+     petal(.213,0,.038,0xfffdf3)
+     petal(.143,-.078,.036,0xffffec)
+     q.faces.push(p,p+1,p+2,p+2,p+3,p,p+3,c,p,p,c,p+1)
+   }
+ }
+ return q.geometry()
+}
+
+export function glade(group,meadow,n){
+ const at=turfHeight(meadow,n)
+ const R=rng(51615),stalks=[],flowers=[],ferns=[]
+ const petals=[0xfffbeb,0xfff9db,0xffffff,0xfffffa,0xf7df8c,0xffb8a2,0xd8d9ff]
+ for(let i=0;i<1580;i++){
+   const inner=i<1070
+   const a=R(0,tau),d=R(65,112)
+   const [u,,v]=inner?shrine(R(-68,44),0,R(57,109)):[d*sin(a),0,d*cos(a)]
+   if(hypot(u/hall.rx,v/hall.rz)>.951||hypot(u,v)<56)continue
+   const petal=petals[floor(R(0,petals.length))],size=R(.5,1.25)
+   const near=inner||v>30&&u<0
+   const k=near?15:6
+   for(let j=0;j<k;j++){
+     const x=u+R(-2,2),z=v+R(-1.58,1.58)
+     const along=near?distanceToPath(x,z):24
+     const s=R(.085,.244)*size*(along<1.05?.31:1)
+     const y=at(x,z)
+     stalks.push([x,y,z,s*1.23,s,s*1.23,R(0,tau),0,j%3?0xe1ffce:0xfff69f])
+     if(near&&j<7&&i%3===0&&along>1.15){
+       const h=R(.163,.37)*size
+       flowers.push([x,y,z,h,h,h,R(0,tau),0,petal])
+     }
+     if(j<2&&along>7&&(!inner||v>89||hypot(x,z)<67)){
+       const f=R(.25,1.06)*size
+       ferns.push([x,y,z,f,f,f,R(0,tau),0,0xc3dbb8])
+     }
+   }
+ }
+ // Small colonies of white flowers nestle around the two flanking roots.
+ for(const s of [-1,1])for(let i=0;i<116;i++){
+   const [x,,z]=shrine(s*R(2.7,13.8),0,memorial.face+R(4,12))
+   const r=R(.16,.33)
+   flowers.push([x,at(x,z),z,r,r,r,R(0,tau),0,i%5?0xfffbec:0xf5d588])
+ }
+ return {
+   tufts:instances(group,'sward',shape(0),stalks),
+   flowers:instances(group,'woodruff',shape(1),flowers),
+   ferns:instances(group,'underleaf',fern(),ferns)
+ }
+}
+
+// The ground colour already carries distant grass. A moving window
+// compacts each species into one draw without rerolling a single plant.
+// The shader tapers blades before the edge. Allow for both axes of a cell.
+export function meadowWindow({tufts,flowers,ferns}){
+ const cell=5
+ function patch(o,range){
+    const mat=o.instanceMatrix,tint=o.instanceColor,n=o.count
+    const matrices=mat.array.slice(),colors=tint.array.slice()
+    const radius2=(range+cell*.72)**2
+    mat.setUsage(T.DynamicDrawUsage)
+    tint.setUsage(T.DynamicDrawUsage)
+    return (x,z)=>{
+       let kept=0
+       for(let i=0;i<n;i++){
+          const dx=matrices[16*i+12]-x,dz=matrices[16*i+14]-z
+          if(dx*dx+dz*dz>radius2)continue
+          for(let k=0;k<16;k++)mat.array[16*kept+k]=matrices[16*i+k]
+          for(let k=0;k<3;k++)tint.array[3*kept+k]=colors[3*i+k]
+          kept++
+       }
+       o.count=kept
+       for(const a of [mat,tint]){
+          a.clearUpdateRanges()
+          if(kept)a.addUpdateRange(0,a.itemSize*kept)
+          a.needsUpdate=true
+       }
+    }
+ }
+ const patches=[tufts,flowers,ferns].map(o=>patch(o,sight[o.name]))
+ let lastX,lastZ
+ return eye=>{
+    const x=Math.round(eye.x/cell),z=Math.round(eye.z/cell)
+    if(lastX===x&&lastZ===z)return
+    lastX=x;lastZ=z
+    for(const update of patches)update(x*cell,z*cell)
+ }
+}
+export const sight={sward:25,underleaf:36,woodruff:48}

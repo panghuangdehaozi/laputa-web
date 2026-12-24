@@ -14,6 +14,7 @@ import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
 import {basins,level as poolLevel} from '../v3/水系.js'
 import {chamber} from '../v3/深水.js'
+import {interiorLight} from '../v3/内景/天光.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {family} from '../v3/池畔.js'
 import {valleyMist,vapourGain} from '../v3/桥雾.js'
@@ -127,8 +128,11 @@ export function lighting(gl,TEX,hi){
  // Both scene passes need the same lighting and shadow shader variants.
  for(const light of [key,rim,fill])light.layers.enable(1)
  env.leafField={value:TEX.field}
- const wardrobe=companions(scene,env,gl,rim,hi)
- return {key,rim,scene,env,wardrobe}
+ const cast=new T.Group()
+ scene.add(cast)
+ env.uRoom={value:0}
+ const wardrobe=companions(cast,env,gl,rim,hi)
+ return {key,rim,scene,cast,env,wardrobe}
 }
 function resizeTarget(rt,w,h,samples=rt.samples){
  const resized=w!==rt.width||h!==rt.height
@@ -159,7 +163,8 @@ export function screens(gl,TEX,stage,hi,warm=false){
    groveWorld:{value:new T.Matrix4()},groveDepth:{value:empty},groveGain:{value:0},groveShadow:{value:key.shadow.matrix}})
  const halfTarget=new T.WebGLRenderTarget(2,2,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
-   meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
+    meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
+    doorMix:{value:0},doorImage:{value:empty},
    halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false}})
  const vertexShader=`varying vec2 uv0;
  void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
@@ -240,6 +245,8 @@ export function screens(gl,TEX,stage,hi,warm=false){
  uniform float uRush,uFlightTime;
  uniform float meniscus;
  uniform sampler2D belowLens;
+ uniform float doorMix;
+ uniform sampler2D doorImage;
  uniform bool useHalf;
  uniform vec2 halfPixel;
  ${valleyMist}
@@ -451,6 +458,7 @@ export function screens(gl,TEX,stage,hi,warm=false){
       outColor=mix(outColor,wet,smoothstep(-.19,.19,at));
       outColor+=vec3(.068,.153,.138)*film*film;
    }
+   if(doorMix>0.)outColor=mix(outColor,texture2D(doorImage,uv0).rgb,doorMix);
    gl_FragColor=vec4(outColor,1.);
  }`})
  const mesh=new T.Mesh(planeGeometry,sh)
@@ -757,6 +765,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     }
     return skyway
  }
+ const travel=routesIn(object,wardrobe,mooredShip)
+ const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u)
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
  const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
@@ -798,6 +808,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    u.current.value.set(hour,state.hero?1:0,moveY,sun*D)
    env.uHour.value=hour
    env.uTime.value=state.time??0
+   env.uPx.value=h
+   if(roomPass(state,cam,quality))return
    const realY=cam.position.y
    const immersion=state.diving&&cam===walk?T.MathUtils.smoothstep(poolLevel-realY,-.101,.106):0
    u.meniscus.value=immersion
@@ -827,7 +839,6 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    moveFish(env.uTime.value,env.uSkim.value,state.traveller?.at)
    creatures(env.uTime.value,cam,state)
    littleOnes(env.uTime.value,cam,state)
-   env.uPx.value=h
    mist.visible=!state.clay
    depthHaze.visible=!state.clay&&!state.isolate&&!hideWall
    env.uTree.value=hideCrown?0:1
@@ -891,7 +902,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
    }
    if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride)
-   if(!showPlane(state,cam,flying))wardrobe.display(state.traveller,state.dt)
+   if(!showPlane(state,cam,flying)&&!u.doorMix.value){
+      wardrobe.display(state.traveller,state.dt)
+      if(state.traveller&&travel.friend)wardrobe.accompany(travel.friend)
+   }
    u.cloudiness.value=quality.cloudMode&&skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
    u.cloudFront.value=quality.cloudMode?(updraft?.draw(cam,state,w,h,quick)??0):0
    blades(cam,state,quick)
@@ -991,5 +1005,5 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
  if(playable)retirePaint(object)
- return {draw,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel:routesIn(object,wardrobe,mooredShip)}
+ return {draw,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel}
 }

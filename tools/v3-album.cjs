@@ -45,6 +45,11 @@ function camera([title,from,focus,fov,options],index){
 async function capture(){
  execFileSync(process.execPath,[require.resolve('../v2/构建.cjs')],{stdio:'inherit'})
  const list=views.map(camera)
+ const {tour,arrive}=await import('./v3-walk.mjs')
+ for(const plate of tour){
+    const serial=String(list.length+1).padStart(2,'0')
+    list.push({title:plate.title,plate,serial,file:'实景/'+serial+'_'+plate.title+'.jpg'})
+ }
  const browser=await chrome()
  try{
     const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1})
@@ -58,8 +63,9 @@ async function capture(){
     const failure=await page.evaluate(()=>window.failed)
     if(failure)throw Error(failure)
     fs.mkdirSync(out('实景'),{recursive:true})
-    for(const {file,i,state} of list){
-       const payload=await page.evaluate(args=>study.render(...args),[i,width,state])
+    for(const {file,i,state,plate} of list){
+       const payload=plate?await page.evaluate(arrive,{plate,width,height}):
+         await page.evaluate(args=>study.render(...args),[i,width,state])
        if(errors.length)throw Error(errors.join('\n'))
        const bytes=Buffer.from(payload,'base64')
        const image=sharp(bytes),meta=await image.metadata()

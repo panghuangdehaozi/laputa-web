@@ -392,7 +392,7 @@ function songbird(b){
  b.rod([0,.014,.041],[0,.009,.081],.011,amber,.0005,7)
 }
 
-function sculpt(){
+export function gardenerSculpt(){
  const b=new Workshop()
  hip(b);chestShell(b);head(b);mossGarden(b);songbird(b)
  for(let s of sides){knee(b,s);forelimb(b,s)}
@@ -445,7 +445,7 @@ export function sentinel(root){
     ray.ray.origin.set(px,32.86,pz)
     return ray.intersectObjects(flags,false)[0]?.point.y??32.04
  }
- const model=sculpt(),n={},bones=[]
+ const model=gardenerSculpt(),n={},bones=[]
  for(let {name,parent,pt} of model.joints){
    let node=new T.Object3D()
    node.position.set(...pt)

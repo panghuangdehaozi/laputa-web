@@ -249,7 +249,7 @@ varying vec3 eye;
 uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
-uniform float dayEnd,sunTime,upperLeaves;
+uniform float dayEnd,sunTime,upperLeaves,roomLight;
 uniform vec2 wetness;
 uniform vec3 sunDirection;
 uniform mat4 gardenPose;
@@ -284,13 +284,23 @@ float castShadow(vec3 p){
    return (.32+.68*townLight(p))*(1.-.86*occ);
 }
 float shelterAt(vec3 p){return .709*(1.-townLight(p));}
-vec3 air(vec3 c,vec3 p){
+vec3 air(vec3 c,vec3 p,vec3 faceNormal){
    if(wetness.x>.001&&p.y<wetness.y+.098){
       float hem=p.y+.047*(noise(p.xz*18.+p.y*4.)-.5);
       float wet=wetness.x*(1.-smoothstep(wetness.y-.046,wetness.y+.069,hem));
       c=mix(c,c*vec3(.61,.67,.73)+vec3(.005,.013,.021),wet);
    }
    vec3 world=(gardenPose*vec4(p,1.)).xyz;
+   if(roomLight>1.5){
+      float glow=.36+.64*exp(-.043*dot(world.xz,world.xz));
+      float edge=pow(max(0.,1.-abs(dot(normalize(faceNormal),normalize(eye-p)))),2.);
+      return c*vec3(.47,.658,.78)+vec3(.009,.032,.044)+vec3(.049,.31,.433)*edge*glow;
+   }
+   if(roomLight>.5){
+      float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);
+      vec3 pigment=c*mix(vec3(.62,.624,.589),vec3(1.06,1.021,.923),sun);
+      return pow(max(pigment,vec3(0.)),vec3(2.22));
+   }
    if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){
       float shaft=bowerLight(world,sunDirection,sunTime,leafField);
       float lift=shaft*(1.-.674*dayEnd)*(1.-.765*townLight(p));
@@ -304,8 +314,10 @@ vec3 air(vec3 c,vec3 p){
 export const shaders={sleeves,paints,
  edges:`
  #include <clipping_planes_pars_fragment>
+ uniform float roomLight;
  varying vec4 shadeInk;void main(){
      #include <clipping_planes_fragment>
      vec3 c=shadeInk.rgb;
      gl_FragColor=vec4(vec3(.079,.041,.046)+c*vec3(.17,.157,.173),1.);
+     if(roomLight>.5&&roomLight<1.5)gl_FragColor.rgb=pow(gl_FragColor.rgb,vec3(2.22));
  }`}

@@ -1,0 +1,153 @@
+import * as T from 'three'
+import {survey} from '../../v2/旅人/踏勘.js'
+import {workshopScript} from '../../v2/线程.js'
+import {unitM,groundM,gate,portal,crystal,sanctum} from '../中轴.js'
+import {southStairs} from '../水系.js'
+import {batch,mesh} from './造型.js'
+import {grove} from './林地.js'
+import {hallDoor,shell,sky} from './门厅.js'
+import {wood,stele} from './树身.js'
+import {rootHall} from './根厅.js'
+import {heart,gemstone} from './深根.js'
+import {revive,transport,groveFrom} from './转运.js'
+import {gardener} from './向导.js'
+
+// Interior meshes use metres from the white tower sill. The actors, the
+// survey and the city camera all stay in the same city coordinates.
+function surveyRoom(bounds,solids,grid){
+ const root={children:[]}
+ const m=new T.Matrix4().makeScale(1/unitM,1/unitM,1/unitM)
+ m.setPosition(0,groundM/unitM,0)
+ const transform=new T.Matrix4()
+ for(const [o,surface] of solids){
+    o.updateWorldMatrix(true,false)
+    transform.multiplyMatrices(m,o.matrixWorld)
+    const {position}=o.geometry.attributes
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',position.clone().applyMatrix4(transform))
+    geometry.setIndex(o.geometry.index)
+    geometry.computeBoundingBox()
+    root.children.push({geometry,name:o.name||surface,userData:{source:bounds.name,surface}})
+ }
+ return survey(root,false,grid,bounds)
+}
+
+function doorReturn(group){
+ const q=batch()
+ q.box(portal(0,-.162,.52),[5.3,.32,5.22],0xa69471,gate.angle)
+ for(const {x,y,z,w,d} of southStairs.slice(0,5)){
+   q.box([x*unitM,y*unitM-groundM-.35,z*unitM],[(w-.006)*unitM,.7,d*unitM],0x878980)
+ }
+ for(const s of [-1,1]){
+   q.box(portal(s*2.81,3.3,.24),[.95,6.7,4.79],0x9e9077,gate.angle)
+ }
+ return q.put(group)
+}
+
+function sanctuary(packet){
+ const scene=new T.Scene(),hall=new T.Group()
+ scene.add(hall)
+ const aperture=doorReturn(hall)
+ const arch=hallDoor(hall)
+ const {wall,glass}=shell(hall)
+ const garden=packet?groveFrom(hall,packet.garden):{}
+ if(!packet){
+   grove(hall,garden)
+   garden.trunk=wood(hall)
+   garden.tablet=stele(hall,garden)
+ }
+ const {grass,trunk,tablet}=garden
+ const nav=surveyRoom({name:'grove',box:[-13,13,-14,18],minY:31.68,maxY:43.3},[
+   [aperture,'stone'],[arch,'paver'],[wall,'stone'],[grass,'lawn'],
+   [garden.stems,'stem'],[trunk,'bark'],[tablet,'stone']
+ ],packet?.nav)
+ const heaven=sky(scene)
+ const guide=gardener(hall,nav,packet?.guide)
+ return {scene,nav,hall,aperture,arch,wall,glass,heaven,guide,...garden}
+}
+
+function chamber(packet){
+ const scene=new T.Scene(),base=new T.Group(),hall=new T.Group()
+ scene.add(base,hall)
+ const source=packet?gemstone(base,mesh(base,revive(packet.root),new T.MeshStandardMaterial())):heart(base)
+ if(packet)source.roots.name='主根 · 绕过机房与中枢相接，垂入半球底部'
+ const sanctuary=rootHall(hall,source,packet)
+ sanctuary.show(true)
+ const {path,edges,buttons,wall,secondary,branches}=sanctuary
+ const y=(crystal.y+groundM+sanctum.deck)/unitM
+ const nav=surveyRoom({name:'heart',box:[-3,3,-.6,11.2],minY:y-1.6,maxY:y+3.6},[
+   [path,'paver'],[edges,'stone'],[wall,'stone'],[source.roots,'bark'],
+   [secondary,'stem'],[branches,'stem'],...buttons.map(o=>[o,'stone'])
+ ],packet?.nav)
+ return {scene,nav,source,hall,...sanctuary}
+}
+
+export function assembleRoom(name,packet){
+ if(name==='grove')return sanctuary(packet)
+ if(name==='heart')return chamber(packet)
+ throw Error('未知的内景')
+}
+export function prebuild(name){
+ return transport(assembleRoom(name))
+}
+
+export function interiors(){
+ const cache=new Map(),pending=new Map()
+ let lit=true
+ function get(name){
+   if(!cache.has(name))cache.set(name,assembleRoom(name))
+   return cache.get(name)
+ }
+ function build(id){
+   if(typeof Worker==='undefined'||typeof WORKSHOP==='undefined')return Promise.resolve().then(()=>get(id))
+   return new Promise((resolve,reject)=>{
+      const script=workshopScript(WORKSHOP)
+      let worker,done=false
+      const timer=setTimeout(()=>finish(null),16000)
+      function finish(packet){
+         if(done)return
+         done=true
+         clearTimeout(timer)
+         worker?.terminate()
+         script.close()
+         if(cache.has(id))return resolve(cache.get(id))
+         try{
+            if(!packet||packet.failure)throw Error(packet?.failure||'worker unavailable')
+            const room=assembleRoom(id,packet)
+            cache.set(id,room)
+            resolve(room)
+         }catch(error){
+            console.warn('内景转入兼容模式',error.message)
+            try{resolve(get(id))}catch(e){reject(e)}
+         }
+      }
+      try{
+         worker=script.create('Interior:'+id)
+         worker.onerror=e=>{e.preventDefault();finish(null)}
+         worker.onmessageerror=()=>finish(null)
+         worker.onmessage=e=>finish(e.data)
+         worker.postMessage({task:'interior',room:id})
+      }catch{finish(null)}
+   })
+ }
+ function prepare(id){
+    if(cache.has(id))return Promise.resolve(cache.get(id))
+    if(!pending.has(id))pending.set(id,build(id).finally(()=>pending.delete(id)))
+    return pending.get(id)
+ }
+ function approach(id){
+    if(!cache.has(id)&&!pending.has(id))prepare(id).catch(()=>{})
+ }
+ function touch(still){
+    lit=!lit
+    if(still)get('heart').kit.active.value=+lit
+ }
+ function advance(dt){
+    const hall=cache.get('heart')
+    if(!hall)return
+    const light=hall.kit.active
+    const dv=+lit-light.value
+    light.value+=Math.sign(dv)*Math.min(Math.abs(dv),Math.max(0,dt)*1.32)
+ }
+ return {get,touch,advance,prepare,approach,ready:id=>cache.has(id)}
+}

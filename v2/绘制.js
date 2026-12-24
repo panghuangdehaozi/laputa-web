@@ -2349,7 +2349,7 @@ export function painter(root,TEX,env){
      shader.fragmentShader=shader.fragmentShader
        .replace('#include <map_fragment>',specialized===1||specialized===4?limestone:'#include <map_fragment>')
        .replace('#include <shadowmap_pars_fragment>','#include <shadowmap_pars_fragment>\n#include <shadowmask_pars_fragment>')
-       .replace('void main() {',pigment+'\nvoid main() {')
+       .replace(/void main\s*\(\s*\)\s*\{/,pigment+'\nvoid main() {')
        .replace(/#include <lights_lambert_fragment>[\s\S]*?#include <opaque_fragment>/,'vec3 outgoingLight=toPaint(diffuseColor.rgb,normal,uSun,getShadowMask(),diffuseColor.a);\n#include <opaque_fragment>')
    }
    mat.customProgramCacheKey=()=> 'paint-laputa-v2:'+pass+':'+specialized+':'+bank

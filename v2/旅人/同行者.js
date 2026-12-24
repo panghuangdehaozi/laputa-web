@@ -50,7 +50,7 @@ export function companions(scene,env,gl,rim,hi){
  })
  const stamp=new T.Scene(),sun=new T.OrthographicCamera(-1.18,1.18,1.18,-1.18,.2,7)
  const origin=v().set(0,.756,0),bias=m().makeScale(.5,.5,.5).setPosition(.5,.5,.5)
- const common={ownShade:{value:m()},castInk:{value:atlas.depthTexture},dayEnd:env.uHour,
+ const common={ownShade:{value:m()},castInk:{value:atlas.depthTexture},dayEnd:env.uHour,roomLight:env.uRoom||{value:0},
    sunDirection:env.uSun,leafField:env.leafField||{value:null},sunTime:env.uTime||{value:0},upperLeaves:env.uTree||{value:0}}
  const cache=new Map(),pending=new Map()
  function make({body,joints},{outfit,extra}){
@@ -89,7 +89,7 @@ export function companions(scene,env,gl,rim,hi){
     mask.visible=false
     surface.onBeforeRender=()=>{
        uniforms.district.value=rim.shadow.map?.texture??null
-       if(rim.castShadow)uniforms.cityShade.value.multiplyMatrices(rim.shadow.matrix,root.matrixWorld)
+       if(rim.castShadow&&!common.roomLight.value)uniforms.cityShade.value.multiplyMatrices(rim.shadow.matrix,root.matrixWorld)
        else uniforms.cityShade.value.makeScale(0,0,0) // Outside townLight's shadow bounds.
     }
     return {link,nodes,root,mask,uniforms,surface,line,
@@ -213,5 +213,19 @@ export function companions(scene,env,gl,rim,hi){
     stillActor=still?p:null
     lastLight.copy(p.uniforms.light.value)
  }
- return {load,display,cache,aboard,setQuality}
+ let guest
+ function accompany(data){
+    const p=data?.actor
+    if(guest&&guest!==p&&guest!==active)guest.root.visible=guest.mask.visible=false
+    guest=p
+    if(!p||p===active)return
+    p.mask.visible=false
+    p.root.visible=true
+    p.uniforms.ownShade.value=unshadowed
+    p.uniforms.wetness.value.set(data.wetness||0,data.soak??.38)
+    p.root.position.copy(data.poseAt||data.at)
+    p.root.rotation.set(0,data.heading,0)
+    light(p)
+ }
+ return {load,display,cache,aboard,accompany,setQuality}
 }

@@ -504,5 +504,5 @@ void main(){
       c-=relief*hi*hi/(hi+vec3(.28,.32,.44));
    }
  }
- gl_FragColor=vec4(air(c,p),1.);
+ gl_FragColor=vec4(air(c,p,N),1.);
 }`

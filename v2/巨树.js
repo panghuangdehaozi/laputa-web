@@ -1,4 +1,5 @@
 import {roots} from './根系.js'
+import {axis,groundM,unitM,bole,tree} from '../v3/中轴.js'
 import {cloudGarden} from './树梢.js'
 import {v,polar,rng,sin,cos,PI,TAU,D,lerp,hypot,min,max,sqrt} from './造型.js'
 
@@ -7,8 +8,8 @@ import {v,polar,rng,sin,cos,PI,TAU,D,lerp,hypot,min,max,sqrt} from './造型.js'
 function rootCrown(W){
  const R=rng(35073),N=104
  const center=v(-3.6,0,-5.2)
- const profile=[[31.72,7.74],[32.7,7.26],[33.75,6.66],[35.81,5.83],[37.8,5.36],
-    [40.46,5.54],[42.86,6.29],[44.51,6.09],[45.77,5.71],[46.67,5.19],
+ const profile=[[31.72,5.84],...bole.map(([h,r])=>[(groundM+h)/unitM,r/unitM]),
+    [42.86,5.7],[44.51,6.09],[45.77,5.71],[46.67,5.19],
     [47.82,4.78],[48.33,4.627],[48.5,4.45],[48.59,4.17]]
  const exterior=[],inside=[],height=48.57
  function bend(a,h){
@@ -19,7 +20,10 @@ function rootCrown(W){
    const q=h-42
    const b=r*(1+scale*bend(a,h))
    const k=.112*sin(5*a+h*.221)+.052*cos(7*a+1)
-   return polar(b,a,h+k,center.x+.61*sin(.36*q)-.008*q,center.z+.36*cos(q*.27))
+   // Lean towards the old, windward canopy only above the first fork.
+   const t=min(1,max(0,(h-(groundM+tree.firstFork)/unitM)/5.68)),u=t*t*(3-2*t)
+   return polar(b,a,h+k,lerp(axis[0]/unitM,center.x+.61*sin(.36*q)-.008*q,u),
+     lerp(axis[1]/unitM,center.z+.36*cos(q*.27),u))
  }
  for(const [h,r] of profile)exterior.push(Array.from({length:N},(_,i)=>pt(TAU*i/N,h,r)))
  W.put(W.skin(exterior))
@@ -28,7 +32,7 @@ function rootCrown(W){
     const a=TAU*j/16+R(-.051,.051)
     const line=[],width=[]
     for(let k=0;k<10;k++){
-       const [h,r]=profile[2+k],theta=a+.17*sin(.35*h+j*.061)+.052*cos(.64*h)
+       const [h,r]=profile[profile.length-12+k],theta=a+.17*sin(.35*h+j*.061)+.052*cos(.64*h)
        line.push(pt(theta,h,r-.05))
        width.push(.067+Math.pow(sin(PI*k/10),2)*R(.185,.438))
     }
@@ -78,14 +82,14 @@ function rootCrown(W){
 export function oldTree(W){
  const {group,sweep,oval,lathe}=W,r=rng(2009)
  group('roots','主干与垂根')
- const neck=v(-3.9,38.01,-5.6)
+ const neck=v(axis[0]/unitM,38.01,axis[1]/unitM)
  rootCrown(W)
  roots(W)
  group('boughs','树枝')
- sweep([v(-3.91,37,-5.5),v(-3.71,39.42,-5.1),v(-1.85,44,-4.43),v(-3.36,50,-5.76)],[5.47,5.23,6.04,7.12],36,21,.135)
+ sweep([neck,v(.06,40.58,.1),v(-1.7,44,-2.93),v(-3.36,50,-5.76)],[4.37,4.66,5.22,7.12],36,21,.135)
  for(let j=0;j<14;j++){
    const a=j/14*TAU+.091*sin(3.71*j)+.08*cos(5.39*j),dist=14.3+4*absSin(a)+1.086*sin(j*2.43)
-   const p=polar(4.47,a-.42+.31*cos(j*4),41.+.56*sin(2.1*j),-2.7,-4.5)
+   const p=polar(4.09,a-.42+.31*cos(j*4),41.+.56*sin(2.1*j),-.14,-.21)
    const q=polar(9.41+.91*cos(j),a-.21+.14*sin(j*3.76),r(43.51,45.68),-2.8,-4.9)
    const c=polar(dist*.88,a,r(45.41,48.17),-2.35,-5)
    const f=polar(dist*.973,a+.132,50.45,-2.32,-5.01)

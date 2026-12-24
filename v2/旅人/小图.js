@@ -1,5 +1,6 @@
 import {plan,principal,harbour} from './旅图.js'
 import {landmarks,crystals} from './见闻.js'
+import {insideChart} from '../../v3/内景/罗盘.js'
 const {PI,atan2,hypot,abs}=Math
 const tau=2*PI
 export function compass(book,open,onChange){
@@ -14,32 +15,35 @@ export function compass(book,open,onChange){
     c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()
  }
  function paint(hero,camera,pilot,route){
-    const {at,heading}=hero,{x,y,z}=at,port=hero.nav.berth||y<10
+    const {at,heading}=hero,{x,y,z}=at,room=hero.nav.room,port=!room&&(hero.nav.berth||y<10),layer=room||port
     const size=Math.round(canvas.clientWidth*Math.min(devicePixelRatio,2))
     if(!size)return
     const m=camera.matrixWorld.elements
     const yaw=atan2(-m[8],-m[10]),angle=Math.atan(1/camera.projectionMatrix.elements[0])
     const count=book.seen.size+book.lit.size
-    const pulse=book.nearby(at,3)?Math.floor(performance.now()/96):0
-    if(!dirty&&size===canvas.width&&oldLayer===port&&oldMode===pilot&&abs(y-oldY)<.1&&abs(x-oldX)<.012&&abs(z-oldZ)<.012&&
+    const pulse=!room&&book.nearby(at,3)?Math.floor(performance.now()/96):0
+    if(!dirty&&size===canvas.width&&oldLayer===layer&&oldMode===pilot&&abs(y-oldY)<.1&&abs(x-oldX)<.012&&abs(z-oldZ)<.012&&
        abs(yaw-oldYaw)<.005&&abs(heading-oldHeading)<.005&&angle===oldAngle&&pulse===oldPulse&&count===oldCount)return
-    if(oldLayer!==port||oldMode!==pilot||hypot(x-oldX,z-oldZ)>3)trail.length=0
-    oldLayer=port;oldMode=pilot;oldX=x;oldY=y;oldZ=z;oldYaw=yaw;oldHeading=heading;oldAngle=angle
+    if(oldLayer!==layer||oldMode!==pilot||hypot(x-oldX,z-oldZ)>3)trail.length=0
+    oldLayer=layer;oldMode=pilot;oldX=x;oldY=y;oldZ=z;oldYaw=yaw;oldHeading=heading;oldAngle=angle
     oldPulse=pulse;oldCount=count;dirty=false
     if(size!==canvas.width)canvas.width=canvas.height=size
     c.setTransform(size/164,0,0,size/164,size/2,size/2)
     c.clearRect(-82,-82,164,164)
     circle(0,0,82,'#b68546');circle(0,0,80,'#f6df98');circle(0,0,79,'#174340')
     const turn=rotate?yaw+PI:0
-    const scale=follow?2.2:1.18,ox=follow?x:0,oz=follow?z:0
+    const scale=!follow?1.18:room==='heart'?11.2:room?7.2:2.2,ox=follow?x:0,oz=follow?z:0
     const px=(x-ox)*scale,pz=(z-oz)*scale
     c.save();c.rotate(turn)
     c.save();circle(0,0,66,'#dce7d9');c.clip()
-    const base=bases[+port]??=plan(port,false,512)
-    c.drawImage(base,(-56-ox)*scale,(-56-oz)*scale,112*scale,112*scale)
-    for(const [,u,v] of port?harbour:principal)circle((u-ox)*scale,(v-oz)*scale,1.12,'#644522')
+    if(room&&follow)insideChart(c,room,-ox*scale,-oz*scale,scale,true)
+    else{
+       const base=bases[+port]??=plan(port,false,512)
+       c.drawImage(base,(-56-ox)*scale,(-56-oz)*scale,112*scale,112*scale)
+       for(const [,u,v] of port?harbour:principal)circle((u-ox)*scale,(v-oz)*scale,1.12,'#644522')
+    }
     let nearest=null,best=Infinity
-    for(const p of landmarks)if(port===(p.layer==='dock')){
+    if(!room)for(const p of landmarks)if(port===(p.layer==='dock')){
        if(!book.seen.has(p.id)){
           const d=(p.x-x)**2+(p.z-z)**2+(p.y-y)**2
           if(d<best){nearest=p;best=d}
@@ -69,7 +73,7 @@ export function compass(book,open,onChange){
     for(const [a,b] of path)c.lineTo(a,b)
     c.closePath();c.stroke();c.fill()
     c.rotate(heading)
-    for(const p of crystals)if(port===(p.layer==='dock')){
+    if(!room)for(const p of crystals)if(port===(p.layer==='dock')){
        const lit=book.lit.has(p.id)
        if(!lit&&hypot(p.x-x,p.y-y,p.z-z)>3)continue
        // Keep nearby pings clear of the arrow's tip at map scale.

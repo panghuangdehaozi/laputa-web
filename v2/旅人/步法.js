@@ -125,7 +125,7 @@ export function walker(nav,actor,at,heading,time=0,w={}){
     running:0,strength:0,cycle:0,period:.36,speed:0,rate:0,turn:0,guide:0,effort:0,excite:0,
     slope:0,grade:0,ramp:0,riser:0,brake:0,level:at.y,distance:0,lean:0,twist:0,aim:0,pendulum:0,look:0,up:0,
     bias:0,flow:0,peer:0,recover:0,fatigue:0,active:false,idle:0,side:1,track:0,trail:0,measure:0,
-    inWater:immersion(at),waterEvents:waterQueue(),wakeX:at.x,wakeZ:at.z,
+    inWater:nav.room?0:immersion(at),waterEvents:waterQueue(),wakeX:at.x,wakeZ:at.z,
     wetness:0,soak:.38,drying:0,swim:0,stroke:0,paddle:0,
     pace:0,drag:0,settle:0,order:0,hat:0,touch:0,locked:0,levelSpeed:0,
     passage:0,token:0,interlude:0,passPhase:0,appeal:0,sidle:0,stride:0,follow:0,echo:0,drive:0,sweep:0,breath:0,bob:0,jolt:0,stone:0,leftGround:false})
@@ -739,8 +739,8 @@ function impact(w,f,landing=0,gather=false){
    w.touch++
    const hit=w.nav.probe(f.mark.x,f.mark.z,f.mark.y,.014,.024)
    const stone=isFinite(hit)&&w.nav.surface?w.nav.surface():''
-   w.inWater=immersion(w.at)
-   const footDepth=immersion(f.mark)
+   w.inWater=w.nav.room?0:immersion(w.at)
+   const footDepth=w.nav.room?0:immersion(f.mark)
    const wet=max(w.inWater,footDepth)>wetThreshold
    if(wet){
       const splash=footDepth>wetThreshold?f.mark:w.at
@@ -879,7 +879,7 @@ function advance(w,input,dt){
       }
    }
    const {x,y,z}=w.at
-   const depth=waterDepthAt(x,y,z)
+   const depth=w.nav.room?0:waterDepthAt(x,y,z)
    w.inWater=clamp(depth/.045)
    afloat(w,dt,depth)
    const drift=(x-w.wakeX)**2+(z-w.wakeZ)**2
@@ -901,7 +901,7 @@ function advance(w,input,dt){
    }
    if(!w.leap?.sailing||w.leap.stage!=='air')w.stone=(w.stone||0)*exp(-dt*6.22)
    attention(w,dt)
-   noticeVisitor(w,dt)
+   if(!w.nav.room)noticeVisitor(w,dt)
    balance(w,goal,dt)
 }
 // The heel on the upper stone can lag behind a descending ankle, especially

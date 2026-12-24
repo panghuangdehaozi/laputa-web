@@ -11,6 +11,9 @@ import {lots} from '../地块.js'
 import {towers,ponds,roads} from '../庭院.js'
 import {basins,hilltop} from '../../v3/水系.js'
 import {visits} from '../../v3/水庭漫游.js'
+import {destinations} from '../../v3/内景/门径.js'
+import {insideChart} from '../../v3/内景/罗盘.js'
+const waypoints=[...visits,...destinations]
 import {streets} from '../阶街.js'
 import {middleLine,lowerWay} from '../过街.js'
 import {chime,ford} from '../旧渡.js'
@@ -202,11 +205,11 @@ export function plan(port,ship,dimension){
     }
     for(let i=0;i<21;i++){
        const a=TAU*(i+.173*R(-1,1))/21
-       const p=(angle,r)=>[-2.8+r*sin(angle),-5.3+r*cos(angle)]
+       const p=(angle,r)=>[r*sin(angle),r*cos(angle)]
        const q=[p(a,3.7),p(a+.121,8),p(a-.026,11.831),p(a+.046,R(13.,18.3))]
        line(q,'#785433cb',.54);line(q,'#dab36e',.222)
     }
-    c.save();c.translate(-2.84,-5.346);c.scale(1.141,.86)
+    c.save();c.scale(1.141,.86)
     circle(.351,.63,10.527,'#42644965');circle(0,0,10.41,'#708956','#495e44',.129)
     for(let i=0;i<157;i++){
        const a=R(0,TAU),r=10.169*(1-i/157)**.56
@@ -359,10 +362,11 @@ function mariner(c,W,H,X,Y,unit){
 }
 const westGate=['西门云梯',...radial(lift.r,lift.angle),1]
 export const principal=[westGate,
+ ...destinations.map(p=>[p.name,p.x,p.z,1]),
  ['临云塔',...hilltop(),1],['沉城水庭',.14,26.01,1],
  ...benches.map(s=>[s.title,s.p.x,s.p.z,2]),
  ['观星台',prospect.x,prospect.z,1],['南水桥',6.66,38.35,2],
- ['大树',-2.79,-5.6,1],['园丁',8.469,18.062,1],['鼓翼机',17.96,10.93,1],
+ ['大树',0,0,1],['园丁',8.469,18.062,1],['鼓翼机',17.96,10.93,1],
  ['北港',0,-46.01,1],['跨瀑长阶',-41.72,13.66,1],['莲池',17.3,19.65,1],
  ['断桥旧渡',chime.x,chime.z,1],['西南长阶',-31.35,31.49,2],['通天石阶',-9.248,34.48,1],['游鱼池',24.35,-5.24,1],
  ['照星池',20.2,-14,2],['东北双塔',14.318,-20.72,1],['塔前石径',-7.04,19.02,2],['水渠回廊',-21.88,27.405,2],
@@ -377,7 +381,8 @@ export const harbour=[westGate,['引灯道',...radial(36.37,-111*D),1],
 ]
 // Some engraved labels use a shorter name than the journal.
 const labels=new Map(landmarks.map(p=>[p.name,p.id]))
-const vistaLabels=new Map(visits.map(p=>[p.name,p.id]))
+const vistaLabels=new Map(waypoints.map(p=>[p.name,p.id]))
+vistaLabels.set('大树','heart')
 labels.set('园丁','keeper');labels.set('鼓翼机','hangar')
 function annotate(c,W,H,points,port,zoom,book,placed,areas){
  const {circle}=drawing(c)
@@ -497,18 +502,19 @@ function positionTrip(card,W,H,tools,placed,focus,route,points){
    card.style.top=box[1]+'px'
    return box
 }
-export function atlas(getBook,onTeleport,canTravel){
+export function atlas(getBook,onTeleport,canTravel,preview){
  const dialog=$('atlas'),sheet=$('chart')
  const c=sheet.getContext('2d',{alpha:false})
  const pressed=new Map()
  let zoom=1,du=0,dv=0,space=0,dx=0,dz=0,art=null,port=false,hero=null
- let route=[],tracks=[[],[]],ticket=0,returns=0
+ const trackIndex=w=>w.nav.room==='grove'?2:w.nav.room==='heart'?3:+w.nav.berth
+ let route=[],tracks=[[],[],[],[]],ticket=0,returns=0
  function begin(w){
-    tracks=[[],[]];route=tracks[+w.nav.berth];returns=w.returns||0
+    tracks=[[],[],[],[]];route=tracks[trackIndex(w)];returns=w.returns||0
     route.push([w.at.x,w.at.z,true])
  }
  function record(w){
-    const layer=+w.nav.berth
+    const layer=trackIndex(w)
     const start=route!==tracks[layer]||returns!==(w.returns||0)
     returns=w.returns||0
     route=tracks[layer]
@@ -524,13 +530,14 @@ export function atlas(getBook,onTeleport,canTravel){
     marks.replaceChildren()
     card.hidden=true
     delete card.dataset.stop
-    for(const p of [...landmarks,...visits]){
+    for(const p of [...landmarks,...waypoints]){
        if(!canTravel(p)||port!==(p.layer==='dock'))continue
        const b=document.createElement('button')
        b.className='windMark';b.dataset.landmark=p.id
        b.title=p.name;b.setAttribute('aria-label',p.name+' · 乘风传送')
        b.textContent='✧'
        b.onclick=()=>{
+          preview?.(p)
           $('tripName').textContent=p.name
           $('tripNote').textContent=p.subtitle
           card.hidden=false
@@ -573,7 +580,8 @@ export function atlas(getBook,onTeleport,canTravel){
     c.imageSmoothingQuality='high'
     c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
     const here=port===hero.nav.berth
-    if(here)footprint(c,points,tracks[+port],hero)
+    if(here&&hero.nav.room&&zoom>1.5)insideChart(c,hero.nav.room,dx,dz,space,false)
+    if(here)footprint(c,points,tracks[trackIndex(hero)],hero)
     const ctl=$('mapTools'),left=ctl.offsetLeft,top=ctl.offsetTop
     const tools=[left-5,top-5,left+ctl.offsetWidth+5,top+ctl.offsetHeight+5]
     // The meadow and the garden are less than one marker apart at
@@ -755,5 +763,5 @@ export function atlas(getBook,onTeleport,canTravel){
     }else return
     e.preventDefault()
  })
- return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[]]}}
+ return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[]]}}
 }

@@ -47,7 +47,7 @@ async function render(page,subset){
     console.log(serial,title,+((Date.now()-start)/1000).toFixed(1)+' s',Math.round(fs.statSync(target).size/1024)+' KiB')
  }
 }
-const chrome=async()=>chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
+const chrome=async()=>chromium.launch({headless:true,args:['--mute-audio'],...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
 async function run(){
  const args=process.argv.slice(2)
  const subset=args.filter(v=>/^\d+$/.test(v)).map(Number)

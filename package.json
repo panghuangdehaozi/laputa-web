@@ -7,13 +7,14 @@
     "build:classic": "node tools/build.cjs --classic",
     "build:offline": "node v2/构建.cjs",
     "album:v3": "node tools/v3-album.cjs",
-    "test": "node --test tools/web.test.cjs tools/v3.test.mjs",
+    "test": "node --test tools/web.test.cjs tools/shader-pack.test.cjs tools/v3.test.mjs tools/interiors.test.mjs tools/中轴/几何.test.mjs",
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
     "test:city": "node --test tools/geometry.test.cjs",
-    "test:browser": "npm run build && node --test --test-concurrency=1 tools/preview.test.cjs tools/v3-preview.test.cjs"
+    "test:browser": "npm run build && node --test --test-concurrency=1 tools/preview.test.cjs tools/v3-preview.test.cjs tools/interiors-preview.test.cjs"
   },
   "dependencies": {
+    "acorn": "8.15.0",
     "esbuild": "0.25.12",
     "sharp": "0.35.6",
     "three": "0.170.0"

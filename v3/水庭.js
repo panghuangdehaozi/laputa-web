@@ -1,6 +1,6 @@
 import {ShapeUtils,Vector2} from 'three'
 import {v,polar,TAU,rng,sin,cos,min,max,lerp} from '../v2/造型.js'
-import {basins,level} from './水系.js'
+import {basins,cloisterBank,level,southStairs} from './水系.js'
 import {wildBanks} from './野岸.js'
 
 // Variably worn, low stone coping and sod. Heights are intentionally
@@ -126,15 +126,14 @@ function threshold(W){
  // The small crossing sits on the same axis as the existing tower door.
  // Stone treads at either end bring the old path gently up over the water.
  const R=rng(30313)
- const cuts=[15.887,16.03,16.133,16.237,16.342,16.682,17.045,17.399,17.75,17.868,17.99,18.11,18.27]
- const h=[.057,.077,.099,.119,.138,.141,.143,.139,.12,.1,.079,.057]
  W.tint('stone')
  W.box(v(-7.02,32.014,16.994),.74,.204,1.404)
- for(let i=0;i<h.length;i++){
-    const z=(cuts[i]+cuts[i+1])/2,d=cuts[i+1]-cuts[i]
-    const x=-7.006-(z-16)*.018,y=32+h[i]
-    const w=i>=4&&i<8?.912:.995
+ for(const [i,{x,y,z,w,d}] of southStairs.entries()){
     const seam=R(-.186,.186)
+    // Carry the soles over the open joints. The older, lower flags in
+    // the tower otherwise catch the heel when climbing back out.
+    W.tint('stone')
+    W.box(v(x,y-.031,z),w-.011,.055,d+.0004)
     W.tint(i%5===1?'facing':'paver')
     for(const side of [-1,1]){
        const l=w*.5-seam*side
@@ -150,7 +149,7 @@ export function waterGarden(W){
     const cells=ShapeUtils.triangulateShape(path,[])
     W.tint('tarn')
     W.put(W.raw(p.path.flatMap(([x,z])=>[x,level,z]),cells.flatMap(([a,b,c])=>[a,c,b])))
-    border(W,p,rng(90351+437*p.id))
+    border(W,p.id===cloisterBank.id?cloisterBank:p,rng(90351+437*p.id))
  }
  threshold(W)
  wildBanks(W)

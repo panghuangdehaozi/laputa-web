@@ -7,6 +7,7 @@ import {survey} from './旅人/踏勘.js'
 import {pack,recover,forDisplay} from './装箱.js'
 import {buildPort} from './尺度.js'
 import {loadSurvey,saveSurvey} from './地形缓存.js'
+import {prebuild} from '../v3/内景/筑室.js'
 
 function sendPort(){
    const {body,rows}=buildPort(true)
@@ -62,6 +63,11 @@ async function distribute(root,ports){
 }
 onmessage=async({data})=>{
  try{
+   if(data.task==='interior'){
+      postMessage(...prebuild(data.room))
+      close()
+      return
+   }
    if(data.task!=='city'){
       const wing=grow(data.task)
       const plants=wing.userData

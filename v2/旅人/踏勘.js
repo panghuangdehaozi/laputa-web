@@ -1,4 +1,5 @@
 import {movingHoist,lift} from '../云梯.js'
+import {southMouth} from '../../v3/中轴.js'
 import {carriage} from './云渡.js'
 import {prospect} from '../西台.js'
 import {bollards,berth as quay} from '../下城.js'
@@ -68,25 +69,25 @@ function clip(a,n,b,y,side){
 // Work in small, transferable batches of triangles. The scene is already
 // available to the camera while these ranges are being indexed. Offline
 // geometry tests can drain the same iterator synchronously.
-export function survey(root,berth=false,cached=null){
- const job=surveyBatches(root,berth,cached)
+export function survey(root,berth=false,cached=null,room=null){
+ const job=surveyBatches(root,berth,cached,room)
  let part
  do{part=job.next()}while(!part.done)
  return part.value
 }
-export function* surveyBatches(root,berth=false,cached=null){
- const posts=berth?drums:objects,highProps=berth?drums:largeProps
+export function* surveyBatches(root,berth=false,cached=null,room=null){
+ const posts=room?[]:berth?drums:objects,highProps=room?[]:berth?drums:largeProps
  const stop=carriage({height:berth?lift.lower:lift.upper},false)
  // Overlap the two charts so that a descent also sees the lower
  // galleries, the dock's vertical piers and the underside of the deck.
- const lower=berth?-2.31:11.91,upper=berth?12.68:53.68
+ const lower=room?.minY??(berth?-2.31:11.91),upper=room?.maxY??(berth?12.68:53.68)
  // Above the highest street only the coarse table is necessary.
  const fineTop=min(upper,34.26)
  // The upper forks have steep saddles. The clearance for shins must
  // follow the slope limit so a supporting branch does not push sideways.
  const woodGrade=height=>height>fineTop?.195:.311
- const fine=grid(berth?2.78:3.5,berth?1.:1.28,lower,fineTop,cached?.fine)
- const wide=grid(.5,.33,lower,upper,cached?.wide),levels=[fine,wide]
+ const fine=grid(room?5:berth?2.78:3.5,room?2:berth?1.:1.28,lower,fineTop,cached?.fine,room?.box)
+ const wide=grid(room?1:.5,room?.8:.33,lower,upper,cached?.wide,room?.box),levels=[fine,wide]
  const position=[],index=[],names=[],wood=[]
  const section=berth&&!cached&&root.children.some(o=>o.userData.source==='quay')?quaySection():null
  const ignored=new Set('pool tarn canal leaves bush pollen fireClay fir frond tuft fray twigs spume spray springVein pad petal corolla fallen cascade filaments copper carp lamp keeper flapLight hide windscreen membrane vessel enamel shoulder canopy skypane orchardMist fabric moss loam planer'.split(' '))
@@ -307,6 +308,7 @@ export function* surveyBatches(root,berth=false,cached=null){
           const [u,v,s,top]=posts[i]
           if(top&&y>top)continue
           if(abs(x-u)>s+r||abs(z-v)>s+r)continue
+          if(!berth&&i===11&&southMouth(x,y,z))continue
           const d=gap(x,z,u,v)
           if(d<s+r){
              normal.x=(x-u)/max(.00001,d);normal.z=(z-v)/max(.00001,d)
@@ -387,13 +389,13 @@ export function* surveyBatches(root,berth=false,cached=null){
  function drift(p,dx,dz){
     const {x,y,z}=p
     let u=x+dx,v=z+dz
-    if(y< -2.078){
+    if(!room&&y< -2.078){
        // Below the dock, follow the curved keel.
        const radius=sqrt(max(0,28.57**2-min(0,y+.153)**2))
        const d=hypot(u,v)
        if(d<radius&&d>.0001){u*=radius/d;v*=radius/d}
     }
-    if(y>=-2.078||levels.length>2){
+    if(room||y>=-2.078||levels.length>2){
        const hit=contact(u,y,v,.032)||(!berth&&contact(u,y,v,.012,false,true))
        if(hit){
           const dot=min(0,hit.x*dx+hit.z*dz)
@@ -519,5 +521,5 @@ export function* surveyBatches(root,berth=false,cached=null){
     }
     return target
  }
- return {packet,setShip,berth,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ return {packet,setShip,berth,room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

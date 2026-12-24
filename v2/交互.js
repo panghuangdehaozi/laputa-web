@@ -1,5 +1,6 @@
 import {compass} from './旅人/小图.js'
 import {waterSide,district,gaze,onShore,steerGaze} from '../v3/水庭漫游.js'
+import {actionAt,calls,roomTitle,toBridge,toMeadow} from '../v3/内景/门径.js'
 import {site} from './园丁.js'
 import {atPad} from './停机坪.js'
 import {chime} from './旧渡.js'
@@ -120,7 +121,9 @@ let onFoot=false,hiking=false,headingOut=false,boy=false,changeToken=0,party=0,o
 const identity=b=>b?'巴鲁':'希达'
 let framingChanged=false,fromCraft=false
 const controls=motionInput({resume(){if(!running)winds(true)},swap,ride,center:recenter})
-const map=atlas(()=>model.book,travelTo,canTravel)
+const map=atlas(()=>model.book,travelTo,canTravel,p=>{
+ if(p.id==='grove'||p.room==='heart')model.travel.rooms.approach(p.id)
+})
 let minimap,showFPS=false,ambient=true,score=true,restSince=0,quiet=false
 let nextBanner=0
 const banners=[]
@@ -166,6 +169,7 @@ function findStone(radius,quiet=false){
 }
 function explore(){
  const w=currentHero(),now=performance.now()
+ if(w.nav.room)return
  const discovery=model.book.discover(w.at)
  if(discovery)banners.push(discovery)
  if(hiking){
@@ -197,7 +201,8 @@ function readout(){
  if($('compass').hidden||isClean())return
  const hero=currentHero()
  minimap(hero,model.camera,!hiking,map.trail)
- const layer=hero.nav.berth||hero.at.y<10?'北港下城':hero.at.y<25?'中城街巷':'上层庭院'
+ const layer=hero.nav.room==='heart'?'半球二层':hero.nav.room==='grove'?'上层圣域':
+   hero.nav.berth||hero.at.y<10?'北港下城':hero.at.y<25?'中城街巷':'上层庭院'
  const location=(hiking?lastPlace:'小蜜蜂')+' · '+layer
  if($('location').textContent!==location)$('location').textContent=location
 }
@@ -216,9 +221,10 @@ function speaker(){
  if(!web)icon($('listen'),active?'hear':'mute')
 }
 let lastPlace='',lastCall=''
-const actionLabels={stone:'共鸣',wave:'挥手',bell:'敲钟',water:'望向水下',surface:'回到岸边',swimmer:'返回水面'}
+const actionLabels={...calls,stone:'共鸣',wave:'挥手',bell:'敲钟',water:'望向水下',surface:'回到岸边',swimmer:'返回水面'}
 function interaction(w){
  if(w.leap||w.visit)return ''
+ if(w.nav.room)return actionAt(w)
  if(w.gaze)return w.swim>.5?'swimmer':'surface'
  if(model.book.nearby(w.at))return 'stone'
  if(waterSide(w.at))return 'water'
@@ -277,7 +283,7 @@ function area(){
  else if(x>10.6&&z>10.72||x>16.47&&z<5.26)name='莲池小径'
  else if(x< -13.6)name='西庭垂根'
  else if(z< -2.05)name='林下花园'
- name=district(model.travel.hero.at)||name
+ name=roomTitle(model.travel.hero)||district(model.travel.hero.at)||name
  if(name!==lastPlace){$('neighbourhood').textContent=name;lastPlace=name}
 }
 function inform(){
@@ -428,6 +434,15 @@ async function ride(){
     // Let the gesture, chime or light carry the reply. Pressing T
     // out of reach is a no-op, including on touch and gamepads.
     const action=interaction(w)
+    if(action==='descend'||action==='ascend'){
+       resetMotion()
+       return join(arrival(action==='descend'?toBridge:toMeadow,innerWidth,innerHeight))
+    }
+    if(action==='console'){
+       model.travel.rooms.touch(reduce.matches)
+       if(!running)winds(true)
+       return
+    }
     if(action==='stone')findStone(.22,true)
     else if(action==='water'||action==='surface'||action==='swimmer'){
        if(!running)winds(true)

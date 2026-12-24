@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>巨树之下 · 中枢室与上层庭园</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#102726;color:#fffae8;font:15px/1.65 'Microsoft YaHei',sans-serif}
+button{color:inherit;background:none;font:inherit;cursor:pointer;border:none}button:hover{color:#ffdb90}
+#stage{position:relative;height:100%;overflow:hidden}canvas{width:100%;height:100%;display:block;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+.strips{display:none}#board{position:absolute;inset:0;background:#102a29;padding:2.7vh 4vw 115px;overflow:auto}
+svg{height:100%;width:100%;display:block;margin:auto}
+#levels{position:absolute;inset:0;pointer-events:none;text-shadow:0 1px 5px #07191d}
+#levels text{paint-order:stroke;stroke:#10272ad6;stroke-width:3px;stroke-linejoin:round}
+#status{position:absolute;inset:46% 0 auto;text-align:center;letter-spacing:.2em}
+aside{position:absolute;left:0;top:0;width:100%;padding:4vh 3.3vw 13vh;background:linear-gradient(#091a21cb,transparent);text-shadow:0 1px 5px #06181c9c;pointer-events:none}
+#name{font-size:12px;letter-spacing:.28em;color:#f6dfac}
+h1{font-family:STSong,SimSun,serif;line-height:1.25;font-size:clamp(25px,3.1vw,53px);margin:.25em 0 .23em;letter-spacing:.09em}
+#note{font-size:14px;max-width:30em;line-height:1.65}
+#corner{position:absolute;right:3%;top:3.5vh;display:flex;gap:6px}#corner button{font-size:13px;border-radius:4px;padding:5px 11px;background:#0a282bd6}
+footer{position:absolute;inset:auto 0 0;display:flex;gap:11px;flex-direction:column;align-items:center;pointer-events:none;padding-bottom:max(2.6vh,env(safe-area-inset-bottom));background:linear-gradient(transparent,#051e22a8)}
+nav,#track{border:1px solid #ffffef45;color:#fcf6df;padding:3px 9px;pointer-events:all;background:#102924eb;backdrop-filter:blur(8px);border-radius:28px}
+nav{display:flex;max-width:96vw;overflow:auto;scrollbar-width:none;font-size:clamp(13px,1.02vw,17px);padding:5px}
+nav button{padding:.49em clamp(.6em,1.14vw,1.28em);white-space:nowrap;border-radius:30px}
+nav button[aria-pressed=true]{background:#ffda8b;color:#24382c;font-weight:bold}
+#track{display:flex;align-items:center;gap:15px;max-width:93%;font-size:12px;letter-spacing:.05em;padding:7px 15px}
+#track[hidden],.map aside,.map #corner,.map canvas,.clean aside,.clean footer,.clean #reset,.clean:not(.print) #levels{display:none}
+input{accent-color:#f6c37a;width:min(28vw,398px);cursor:ew-resize}output{width:51px;text-align:right;font-variant-numeric:tabular-nums}
+.clean #hide{opacity:.0}.clean #hide:hover{opacity:1}
+@media(max-width:760px){#corner{top:14px}aside{padding:16px 20px 88px}#name{font-size:10px}#note{font-size:12px;max-width:70vw}nav{display:flex;flex-wrap:wrap;justify-content:center;gap:1px;border-radius:18px}nav button{padding:5px 10px}#track{gap:9px}#track span{display:none}input{width:48vw}#board>svg{display:none}.strips{display:block}.strips svg{height:auto;margin-bottom:18px}#board{padding:12px 8px 155px}}
+</style>
+<main id="stage">
+<canvas aria-label="拉普达巨树空间模型"></canvas><div id="board" hidden></div>
+<div id="levels" aria-hidden="true"></div><div id="status">正在载入巨树与飞行石…</div>
+<aside><div id="name">拉普达 · V3　／　空间样板</div><h1 id="title"></h1><div id="note"></div></aside>
+<div id="corner"><button id="reset" title="Esc">重置视角</button><button id="hide" title="H">隐藏标注</button></div>
+<footer><div id="track"><label for="position">步行路线</label><input type="range" id="position" value="0" min="0" max="153" step=".1"><output>0 m</output><span>拖动环视　滚轮变焦</span></div><nav aria-label="尺度与视线"></nav></footer>
+</main>
+<script>window.surveyData=__PACK__</script>
+<script>__BUNDLE__</script>
+</html>

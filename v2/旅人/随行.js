@@ -1,4 +1,8 @@
 import {site} from '../园丁.js'
+import {interiors} from '../../v3/内景/筑室.js'
+import {threshold,recovery} from '../../v3/内景/门径.js'
+import {pair,gardenBearing} from '../../v3/内景/同行.js'
+import {southMouth} from '../../v3/中轴.js'
 import {shoreSeat} from '../../v3/水庭漫游.js'
 import {level as poolLevel} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
@@ -70,9 +74,11 @@ function startNear(i){
 export const firstPlatform=i=>startNear(i)[3]<10?'dock':'garden'
 
 export function routesIn(root,wardrobe,mooredShip=null){
+ const rooms=interiors()
+ const company=pair(wardrobe)
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,aligned=false,gazeOffset=0
+ let heading=0,framing=0,aligned=false,gazeOffset=0,skyAngle=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -226,6 +232,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
  function place(actor,where,t=0){
     const {p,az,pitch,r}=where.p?where:spawn(where)
     w=walker(nav,actor,p,az,t)
+    company.follow(w,0)
+    if(nav.room==='grove')rooms.get('grove').guide.update(w,0)
     moor(w)
     time=t;offset=0
     look=az;tilt=attitude=pitch*D
@@ -328,6 +336,14 @@ export function routesIn(root,wardrobe,mooredShip=null){
  // are fetched during a ride. If the traveller leaves during preparation
  // the pending trip cannot affect a later walk.
  function approach(){
+    if(!nav.room&&!nav.berth&&Math.abs(w.at.x+7)<1.69&&w.at.z>13&&w.at.z<23&&Math.abs(w.at.y-32.06)<.95){
+       rooms.approach('grove')
+    }
+    if(nav.room==='grove'&&hypot(w.at.x+1.33,w.at.z-5.33)<3.86)rooms.approach('heart')
+    if(!nav.room&&!wardrobe.cache.has(!w.boy)&&w.at.y>31.7&&Math.abs(w.at.x+7)<1.6&&Math.abs(w.at.z-17)<5){
+      wardrobe.load(!w.boy).catch(()=>{})
+    }
+    if(nav.room)return
     if(w&&!w.ferry.ride&&!nav.berth&&!cache[1]&&!queue[1]&&w.at.y<18.5)chart(true,false).catch(()=>{})
     if(!w||w.ferry.ride||w.at.x> -45||Math.abs(w.at.z-10.61)>4.1)return
     if(onDeck(w)||Math.abs(fromLift(w.at.x,w.at.z)[0])<2.15){
@@ -349,15 +365,16 @@ export function routesIn(root,wardrobe,mooredShip=null){
  function falling(input){
     const j=w.leap
     if(j?.stage!=='air')return
-    if(!nav.berth&&j.sailing&&w.at.y<14.4){
+    if(!nav.room&&!nav.berth&&j.sailing&&w.at.y<14.4){
        if(!cache[1]&&!queue[1])chart(true,false).catch(()=>{})
        if(w.at.y<12.034){
           nav=w.nav=obtainDock()
           moor(w)
        }
     }
-    if(w.at.y>=belowCity)return
-    const spot=nearestPlatform(w.at,obtainDock(),cache[0])
+    if(!nav.room&&w.at.y>=belowCity)return
+    const spot=nav.room?recovery(w):nearestPlatform(w.at,obtainDock(),cache[0])
+    if(nav.room&&!spot)return
     if(!spot)throw Error('无法找到可站立的平台')
     api.onRescue?.()
     nav=spot.chart
@@ -452,7 +469,12 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(v.guide)look=v.from+wrap(v.direction-v.from)*smooth(.03,v.seconds,v.age)
     if(v.cancel&&v.amount<.004&&v.pan<.004||since>3.74||v.age>6.6)w.visit=null
  }
- function change(actor){if(w){if(w.visit)w.visit.cancel=true;w.change(actor)}}
+ function change(actor){
+    if(!w)return
+    if(w.visit)w.visit.cancel=true
+    w.change(actor)
+    company.follow(w,0)
+ }
  function panStep(x){
     // At rest, discard only the unused part of a drag into solid stone.
     // A small reverse drag should move at once, without a dead zone.
@@ -469,11 +491,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
  function orbit(x,y){
     if(w&&!w.leap&&abs(x)+abs(y)>.00001)w.landingView=false
     if(w?.visit&&abs(x)+abs(y)>.00001)w.visit.guide=false
-    if(abs(x)>.0001)manual=.688
+    if(abs(x)>.0001){manual=.688;if(w)w.onPath=false}
     if(w?.ferry.view&&abs(x)+abs(y)>.00001)w.ferry.view=null
     if(w.rest&&abs(x)+abs(y)>.0001)w.rest.pan=false
     look+=panStep(x)
-    tilt=clamp(tilt+y,-19*D,68*D)
+    tilt=clamp(tilt+y,(nav.room?-82:-19)*D,68*D)
  }
  function lens(zoom){
     if(w?.visit&&abs(zoom-1)>.00001)w.visit.guide=false
@@ -511,8 +533,10 @@ export function routesIn(root,wardrobe,mooredShip=null){
        const rate=input.rotate||0
        look+=panStep(rate*2.51*fixed)
        manual=max(0,manual-fixed)
-       if(rate||abs(dx)>.115)manual=.371
-       if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null)look+=arcGuide(w,look,fixed)
+       if(rate||abs(dx)>.115){manual=.371;w.onPath=false}
+       if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null){
+          look+=nav.room?gardenBearing(w,look,fixed):arcGuide(w,look,fixed)
+       }
        const heading=input.heading??(look+direction)
        const motion={heading,amount:input.amount??amount,run:!!input.run,
           pressed:w.jumpBuffer,jump:!!input.jump}
@@ -529,6 +553,16 @@ export function routesIn(root,wardrobe,mooredShip=null){
           look=camera[0];tilt=camera[1]
           w.step(restInput(w,motion,fixed),fixed)
        }else w.step(motion,fixed)
+       const door=threshold(w.at,nav.room)
+       if(door){
+          nav=w.nav=door==='outside'?cache[0]:rooms.get(door).nav
+          w.onPath=door==='grove'&&!manual&&abs(wrap(look-PI))<.27
+          w.inWater=w.swim=0
+          if(!nav.room)tilt=max(tilt,-19*D)
+       }
+       if(nav.room==='heart'&&!w.leap)w.leapStartZ=w.at.z
+       if(nav.room==='grove')rooms.get('grove').guide.update(w,fixed)
+       company.follow(w,fixed)
        falling(motion)
        const grade=(w.slope*.64+.36*w.ramp)*cos(w.heading-look)
        slope=follow(slope,grade,6.31,fixed)
@@ -539,6 +573,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
        time+=fixed
     }
     w.pose()
+    company.other?.pose()
  }
  // Even with a completely clear camera boom a traveller can be
  // staring at stone from a hand's breadth away. Let the lens follow
@@ -688,7 +723,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const m=mount
     let aim=raw,limit=0
     m.shoulder=0;m.limit=null
-    if(!nav.berth&&at.y>31.926&&at.y<36.4&&!w.ferry?.ride){
+    if(!nav.berth&&!nav.room&&at.y>31.926&&at.y<36.4&&!w.ferry?.ride&&!southMouth(at.x,at.y,at.z)){
        const arm=clamp(.874*distance,.262,.496)*max(.694,cos(tilt))
        for(const [x,z,r,top]of towers){
           const dx=at.x-x,dz=at.z-z
@@ -991,17 +1026,32 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const factor=clamp((.248-current)/.144)
     const field=(fov+25*factor+3.21*framing+10.41*toll)*D
     const span=current*2*tan(field/2)
+    // Past the low shoulder position, tilt the lens about its own centre.
+    // Continuing to orbit the feet here would put the eye below the floor.
+    const sky=nav.room?min(0,tilt+9*D):0
+    skyAngle=adjust?sky:follow(skyAngle,sky,17.2,dt)
+    const lensPitch=max(-83*D,attitude+skyAngle)
+    if(skyAngle){
+       const d=current*(cos(attitude)-cos(lensPitch))
+       focus.x+=sin(heading)*d;focus.z+=cos(heading)*d
+       focus.y+=current*(sin(attitude)-sin(lensPitch))
+       focus.y=max(focus.y,at.y+.057-current*sin(lensPitch))
+    }
     return {
-       i:-1,az:heading/D,el:attitude/D,distance:current,span,focus:focus.toArray(),
+       i:-1,az:heading/D,el:lensPitch/D,distance:current,span,focus:focus.toArray(),
        moveX:0,moveY:0,live:true,time,dt,plain:false,hero:false,traveller:w,
        scaleStudy:w.dockScale,sun,dusk,shafts:.937
     }
  }
- function exit(){attempt++;w=null}
+ function exit(){attempt++;w=null;company.follow(null,0)}
  async function teleportTo(landmark,boy=w?.boy??false,t=w?.clock??0,ship=false){
     const run=++attempt
-    const [actor,surface]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true)])
+    const together=landmark.room==='grove'||landmark.id==='grove'
+    const interior=landmark.room||(together?'grove':null)
+    const [actor,outer]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true),
+       together&&wardrobe.load(!boy),interior&&rooms.prepare(interior)])
     if(run!==attempt)return null
+    const surface=landmark.room?rooms.get(landmark.room).nav:outer
     const old=nav
     nav=berthLayer(surface,!!ship)
     try{
@@ -1010,10 +1060,10 @@ export function routesIn(root,wardrobe,mooredShip=null){
        return next
     }catch(e){nav=old&&berthLayer(old);throw e}
  }
- const api={prepare,enter,exit,step,frame,ride,respond,teleportTo,onRescue:null,
+ const api={rooms,prepare,enter,exit,step,frame,ride,respond,teleportTo,onRescue:null,
    ready:(boy,i)=>!!cache[+(startNear(i)[3]<10)]&&wardrobe.cache.has(boy),
    get seat(){return w?.leap?null:w?.rest?.b||nearby(w)},
    get aboard(){return !!w&&!w.leap&&onDeck(w,true)},orbit,center,lens,change,load:wardrobe.load,place,
-   get hero(){return w},get facing(){return look},get ground(){return nav}}
+   get hero(){return w},get friend(){return company.other},get facing(){return look},get ground(){return nav}}
  return api
 }

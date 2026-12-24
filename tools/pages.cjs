@@ -3,6 +3,7 @@ const fs=require('node:fs')
 const {basename}=require('node:path')
 const {gzipSync,gunzipSync}=require('node:zlib')
 const {buildSync,transformSync}=require('esbuild')
+const compactShaders=require('./shader-pack.cjs')
 const {sourceImages}=require('../v2/构建.cjs')
 const {screen,style}=require('../v2/面板.cjs')
 const target=['chrome95','safari16.4','firefox113']
@@ -16,7 +17,7 @@ function scripts(emit){
     bundle:true,format:'esm',splitting:true,outdir:'dist',write:false,metafile:true,
     platform:'browser',minify:true,target,charset:'utf8',sourcemap:false,legalComments:'none'
   })
-  const files=new Map(build.outputFiles.map(f=>[basename(f.path),f.text]))
+  const files=new Map(build.outputFiles.map(f=>[basename(f.path),compactShaders(f.text)]))
   const urls=new Map(),active=new Set(),shared=new Set()
   function publish(file){
     if(urls.has(file))return urls.get(file)

@@ -1,3 +1,5 @@
+import {nearParty,consoleBearing} from '../v3/内景/门径.js'
+
 // Native framing in narrow windows. Offset in the camera plane, never
 // in world axes. Keep the subject between the upper and lower controls.
 const crops={
@@ -15,15 +17,22 @@ const crops={
   42:[.799,.012,1.167],
   43:[.429,.064,1.102]
 }
-const blend=a=>{
- const t=Math.max(0,Math.min(1,(1.32-a)/.861))
+const blend=(a,wide=1.32,narrow=.459)=>{
+ const t=Math.max(0,Math.min(1,(wide-a)/(wide-narrow)))
  return t*t*(3-2*t)
 }
-// On a portrait phone the right-hand sill is outside the default view.
-// Face along the shore on arrival only. Keep the map and swim entry fixed.
+// Adjust only the arrival pose. The tablet needs a wider transition
+// for the off-centre console than for the sill and the gardener.
 export function arrival(stop,w,h){
- if(stop.id!=='cistern'||w/h>=1.32)return stop
- const s=blend(w/h),[x,z,bearing,y,pitch,distance]=stop.spawn
+ if(stop.id!=='cistern'&&stop.room!=='heart'&&stop.room!=='grove')return stop
+ const s=stop.room==='heart'?blend(w/h,1.68,.88):blend(w/h)
+ if(!s)return stop
+ const [x,z,bearing,y,pitch,distance]=stop.spawn
+ if(stop.room==='grove')return {...stop,spawn:[x,z,bearing-12*s,y,pitch,distance+.14*s]}
+ if(stop.room==='heart'){
+   const aim=consoleBearing(x,z)
+   return {...stop,spawn:[x,z,bearing+(aim-bearing)*s,y,pitch,distance+.084*s]}
+ }
  return {...stop,spawn:[x,z,bearing-45*s,y,pitch+6*s,distance+.069*s]}
 }
 export function reframe(state,w,h){
@@ -35,7 +44,13 @@ export function reframe(state,w,h){
 export function framing(state,w,h){
  const i=state.i,aspect=w/h
  if(state.airborne)return Math.min(1,aspect)
- if(state.traveller)return Math.min(1,aspect)*(1+.157*blend(aspect))
+ if(state.traveller){
+   const native=Math.min(1,aspect)*(1+.157*blend(aspect))
+   // Keep the two walkers in a single frame without altering the lens
+   // in landscape or making the camera boom clip into a wall.
+   const extra=Math.min(.81,aspect*2.16)-native
+   return extra>0?native+extra*nearParty(state.traveller):native
+ }
  if(i===18)return Math.min(1.69,Math.max(1,1.737/Math.max(1,aspect)))
  if([12,27,28].includes(i)){
     const fit=i===12?41/32:i===27?46/34:39/22

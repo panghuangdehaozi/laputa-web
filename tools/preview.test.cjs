@@ -5,7 +5,7 @@ const {chromium}=require('playwright-core')
 const serve=require('./serve.cjs')
 
 const fine=(w,h,scale)=>({viewport:{width:w,height:h},deviceScaleFactor:scale})
-const launch=()=>chromium.launch({headless:true,...(process.env.CHROME_PATH?
+const launch=()=>chromium.launch({headless:true,args:['--mute-audio'],...(process.env.CHROME_PATH?
   {executablePath:process.env.CHROME_PATH}:{channel:'chrome'})})
 async function inspect(profile,check){
   const http=await serve.forTest()
@@ -21,6 +21,14 @@ async function inspect(profile,check){
     p.on('response',r=>{if(r.status()>=400)issues.push(r.status()+' '+r.url())})
     p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(origin+'/'))issues.push('external request')})
     await p.addInitScript(preset=>{
+      // The walkers share a separate render group in the two interiors.
+      // Look up their owning Three.js scene regardless of group depth.
+      window.sceneOf=w=>{
+        let node=w.actor.root
+        while(node&&!node.isScene)node=node.parent
+        if(!node)throw Error('The walker is detached from the scene')
+        return node
+      }
       // Isolate the fixed-buffer motion regression from adaptive resolution.
       localStorage.setItem('laputa_v2_quality_v1',JSON.stringify({preset,drs:false}))
       window.targets={Framebuffer:0,Renderbuffer:0}
@@ -111,7 +119,7 @@ async function qualityCycle(p){
       w.returnTo(w.nav,w.at.clone().set(20.2,32.042,-14),w.heading)
       w.ferry=ferry
       const gl=document.getElementById('model').getContext('webgl2'),pixel=new Uint8Array(4)
-      const suns=w.actor.root.parent.children.filter(o=>o.isDirectionalLight)
+      const suns=sceneOf(w).children.filter(o=>o.isDirectionalLight)
       window.firstFrames={}
       document.getElementById('presets').addEventListener('click',e=>{
         const start=performance.now(),name=e.target.dataset.preset
@@ -127,7 +135,7 @@ async function qualityCycle(p){
           tick(...frame)
         }
       },true)
-      w.actor.root.parent.traverse(mesh=>{
+      sceneOf(w).traverse(mesh=>{
         if(mesh.userData.surface!=='pool')return
         const draw=mesh.onAfterRender
         mesh.onAfterRender=function(...args){
@@ -198,7 +206,7 @@ async function checkCanal(p){
     w.returnTo(w.nav,w.at.clone().set(r*Math.sin(a),32.369,r*Math.cos(a)),w.heading)
     w.ferry=ferry
     const gl=document.getElementById('model').getContext('webgl2'),rows=[]
-    const mesh=w.actor.root.parent.children.flatMap(o=>o.children).find(o=>o.userData.surface==='canal')
+    const mesh=sceneOf(w).children.flatMap(o=>o.children).find(o=>o.userData.surface==='canal')
     const draw=mesh.onAfterRender
     let water
     mesh.onAfterRender=function(...args){
@@ -234,7 +242,7 @@ async function checkSlantedDepth(p){
   const measurements=await p.evaluate(async()=>{
     const frame=()=>new Promise(resolve=>{
       const tick=voyage.tick
-      voyage.tick=(...args)=>{voyage.tick=tick;tick(...args);resolve(args[5].actor.root.parent)}
+      voyage.tick=(...args)=>{voyage.tick=tick;tick(...args);resolve(sceneOf(args[5]))}
     })
     const scene=await frame(),mesh=scene.getObjectByName('飞行石流光').clone(false)
     const gl=document.getElementById('model').getContext('webgl2')
@@ -448,7 +456,7 @@ async function keyboard(p,mode){
         const [,,walking,,nav,w]=args
         if(!walking)return
         const plane=nav.plane
-        const vehicle=w.actor.root.parent.children.find(group=>group.children[0]?.userData.source==='airframe')
+        const vehicle=sceneOf(w).children.find(group=>group.children[0]?.userData.source==='airframe')
         window.departure={
           sailing:w.leap?.sailing,stone:w.stone,plane:vehicle?.visible&&vehicle.position.equals(plane.at),
           walking:w.actor.root.visible&&w.actor.root.position.equals(w.poseAt||w.at),
@@ -492,7 +500,7 @@ async function keyboard(p,mode){
       const tick=voyage.tick
       voyage.tick=(...args)=>{
         voyage.tick=tick;tick(...args)
-        const w=args[5],ship=w.actor.root.parent.children.find(o=>o.arrival)
+        const w=args[5],ship=sceneOf(w).children.find(o=>o.arrival)
         window.atPort={w,ship}
         resolve([w.dockScale,ship?.arrival.watching,ship?.arrival.dy<0,
           ship?.children.some(m=>m.userData.source==='gangways'&&m.visible),

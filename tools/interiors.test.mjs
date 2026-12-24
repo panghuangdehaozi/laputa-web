@@ -1,0 +1,590 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import {Scene,DirectionalLight,Vector3,PerspectiveCamera,Raycaster} from 'three'
+import {workshop} from '../v2/造型.js'
+import {terrace} from '../v2/上城.js'
+import {oldTree} from '../v2/巨树.js'
+import {framing,arrival} from '../v2/取景.js'
+import {waterLevelAt} from '../v2/旅人/掠水.js'
+import {survey} from '../v2/旅人/踏勘.js'
+import {routesIn} from '../v2/旅人/随行.js'
+import {companions,shadowKit} from '../v2/旅人/同行者.js'
+import {portal,world,route,shrine,memorial,stations,stepAt,tree,axis,unitM,groundM,
+        crystal,coreLevel,machinery,sanctum} from '../v3/中轴.js'
+import {reservoir,level} from '../v3/水系.js'
+import * as doorway from '../v3/内景/门径.js'
+
+const W=workshop()
+terrace(W)
+const city=W.finish()
+for(const item of city.children)item.geometry.computeBoundingBox()
+const open=survey(city)
+
+// Exercise the motor's real tread probe and sliding response, including
+// the front step, both doorposts and the mortar seams in the old bridge.
+function cross(chart,stops){
+ const p=new Vector3(...stops[0])
+ const walker={}
+ const rise=()=>chart.probe(p.x,p.z,p.y,.11,.16)
+ p.y=rise()
+ assert.ok(Number.isFinite(p.y),'unreachable start')
+ for(const [x,,z] of stops.slice(1)){
+   const n=Math.ceil(Math.hypot(x-p.x,z-p.z)/.009)
+   const dx=(x-p.x)/n,dz=(z-p.z)/n
+   for(let i=0;i<n;i++){
+     const before=p.y
+     const moved=chart.move(p,dx,dz,walker)
+     if(walker.leftGround||moved<Math.hypot(dx,dz)*.55||Math.abs(p.y-before)>.034)
+       assert.fail('blocked '+p.toArray()+' '+(chart.contact(p.x+dx,p.y,p.z+dz)?.wall||chart.surface()))
+   }
+   assert.ok(Math.hypot(p.x-x,p.z-z)<.019,'slid off the path at '+p.toArray())
+ }
+ return p
+}
+test('The old bridge reaches the south threshold on foot and both doorposts remain solid',()=>{
+ const path=route.slice(0,5).concat([portal(0,0,2.1)]).map(world)
+ cross(open,path)
+ cross(open,path.toReversed())
+ for(const s of [-1,1]){
+    const [x,y,z]=world(portal(2.94*s,0,1.55))
+    assert.ok(open.contact(x,y,z),'walked through jamb')
+ }
+})
+
+globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/旅人/'+name+'.ao',import.meta.url))))
+const wardrobe=companions(new Scene(),shadowKit(),{},new DirectionalLight(),false)
+city.walkIndex=open.packet()
+const travel=routesIn(city,wardrobe)
+const chart=name=>travel.rooms.get(name).nav
+
+test('Walk in both directions through the gallery across the forest to the memorial',()=>{
+ const grove=chart('grove')
+ const way=route.slice(4).map(world)
+ cross(grove,way)
+ cross(grove,way.toReversed())
+ // The base of the stone is set into the roots on each side.
+ const foot=new Vector3(-1.331,32.06,5.34)
+ assert.ok(grove.contact(foot.x,foot.y,foot.z,.057))
+})
+
+test('The bridge below the machine hall supports running and jumping inside the dark shell',()=>{
+ const hall=chart('heart')
+ const way=[[0,-11.92,9.85],[0,-11.92,5.4],[-.12,-11.92,3.53],[0,-11.92,2.46]]
+ const here=cross(hall,way)
+ cross(hall,way.toReversed())
+ // Jumping inside the shell must not force the traveller to its exterior.
+ hall.drift(here,.021,0)
+ assert.ok(Math.abs(here.x-.021)<.002&&Math.abs(here.z-2.46)<.002)
+ assert.ok(hall.contact(.535,-11.92,3.4,.1),'the tablet must be solid')
+ assert.equal(hall.probe(1.8,7.3,-11.9,.01,.2),-Infinity,'bridge edges stay open')
+})
+
+test('Running through the door and back preserves the walker and crosses only once each way',async()=>{
+ const w=await travel.enter(false,9,0,[-7.04,19.02,178.83,32.06,4,.46])
+ const drive=(az,stop)=>{
+    let changes=0
+    for(let i=0;i<640&&!stop();i++){
+       const room=w.nav.room,before=w.at.clone()
+       travel.step(1/30,{run:true,heading:az,amount:1})
+       if(room!==w.nav.room)changes++
+       assert.ok(w.at.distanceTo(before)<.038,'teleported over the threshold')
+       assert.equal(travel.hero,w)
+       assert.ok(!w.leap,'unexpected drop at '+w.at.toArray())
+    }
+    assert.equal(changes,1,'expected one door crossing at '+w.at.toArray())
+    assert.ok(stop(),'motion stalled at '+w.at.toArray())
+ }
+ drive(178.83*Math.PI/180,()=>w.at.z<14.48)
+ assert.equal(w.nav.room,'grove')
+ drive(-1.17*Math.PI/180,()=>w.at.z>17.31)
+ assert.equal(w.nav.room,undefined)
+})
+
+// The first opening has a clear lip. At the second there is a 49 cm buttress.
+for(const [z,jump] of [[6.49,false],[7.95,true]])test('Return to the same bridge after '+(jump?'vaulting a buttress':'running off the side'),async()=>{
+ const w=await travel.teleportTo({room:'heart',spawn:[0,z,180,-11.92,-5,.47]},jump)
+ assert.equal(w.nav.room,'heart')
+ const home=w.at.clone()
+ let height=0
+ for(let i=0;i<108;i++){
+   travel.step(1/60,{jump:i<18})
+   height=Math.max(height,w.at.y-home.y)
+   assert.equal(w.nav.room,'heart')
+   assert.ok(Math.abs(w.at.x)<.1&&Math.abs(w.at.z-home.z)<.32)
+ }
+ // A standing tap clears a half-metre ledge (ten metres per city unit).
+ assert.ok(height>.05)
+ assert.ok(Math.abs(w.at.y-home.y)<.015&&!w.leap)
+ let float=false
+ for(let i=0;i<620&&!w.returns;i++){
+   travel.step(1/30,{run:true,heading:Math.PI/2,amount:1,jump:jump&&i>=13&&i<=31})
+   float||=!!w.leap?.sailing
+   assert.equal(w.nav.room,'heart')
+ }
+ assert.ok(float&&w.returns===1)
+ assert.equal(w.boy,jump)
+ assert.ok(w.at.distanceTo(home)<.62&&w.nav.safe(w.at.x,w.at.z,w.at.y))
+})
+
+test('Map arrivals, the stone and the two return trips work without unlocking the old journal',async()=>{
+ const stops=doorway.destinations??[]
+ const tree=stops.find(p=>p.id==='grove'),heart=stops.find(p=>p.id==='heart')
+ assert.ok(tree?.fastTravel&&tree.vista&&heart?.fastTravel&&heart.vista)
+ const near=await travel.teleportTo(tree,false)
+ assert.ok(!near.nav.room&&near.at.distanceTo(new Vector3(-7.04,32.06,19.02))<.08)
+ const w=await travel.teleportTo(heart,true)
+ assert.equal(w.nav.room,'heart')
+ assert.equal(doorway.actionAt(w),'')
+ for(let i=0;i<240&&w.at.z>3.89;i++)travel.step(1/30,{y:1,run:true})
+ assert.equal(doorway.actionAt(w),'console')
+ const light=travel.rooms.get('heart').kit.active
+ const was=light.value
+ travel.rooms.touch(true)
+ assert.notEqual(light.value,was)
+ travel.rooms.touch(false)
+ assert.notEqual(light.value,was)
+ for(let i=0;i<140;i++)travel.rooms.advance(.016)
+ assert.equal(light.value,was)
+ const back=await travel.teleportTo(doorway.toMeadow,true)
+ assert.equal(doorway.actionAt(back),'descend')
+ const down=await travel.teleportTo(doorway.toBridge,true)
+ assert.equal(doorway.actionAt(down),'ascend')
+ assert.equal(down.nav.room,'heart')
+})
+
+test('Look up at the glass roof without burying the camera or reversing the walk',async()=>{
+ for(const stop of [doorway.toMeadow,doorway.destinations.find(p=>p.id==='heart')]){
+   const w=await travel.teleportTo(stop,true)
+   const az=travel.facing
+   travel.orbit(0,-1.42)
+   let view=travel.frame(1/30,47,false,true)
+   for(let i=0;i<24;i++)view=travel.frame(1/30)
+   assert.ok(view.el< -62,'view stopped at '+view.el)
+   const y=view.focus[1]+Math.sin(view.el*Math.PI/180)*view.distance
+   assert.ok(y>w.at.y+.045&&y<w.at.y+.26,'eye crosses the ground')
+   assert.equal(travel.facing,az)
+   travel.center()
+   view=travel.frame(1/30,47,false,true)
+   assert.ok(view.el>0)
+ }
+})
+
+test('The clearing has grounded wildflowers, a clear memorial and blue sky behind the glass',()=>{
+ const room=travel.rooms.get('grove')
+ const at=new Vector3(),down=new Raycaster(at,new Vector3(0,-1,0),0,2)
+ const field=room.flowers
+ assert.ok(field?.isInstancedMesh&&field.count>350,'the walking path should lead through a flowering glade')
+ const m=field.matrix.clone()
+ let near=0
+ for(let i=0;i<field.count;i+=11){
+   field.getMatrixAt(i,m)
+   at.setFromMatrixPosition(m)
+   at.y+=1
+   const hit=down.intersectObject(room.grass,false)[0]
+   assert.ok(hit&&Math.abs(hit.distance-1)<.074,'a flower floated off the turf at '+at.toArray())
+   if(at.distanceTo(new Vector3(...shrine(0,1,memorial.stop)))<12)near++
+ }
+ assert.ok(near>5,'barren ground at the memorial')
+ const ray=new Raycaster()
+ for(const eye of [stepAt(stations.end-13),stepAt(stations.end)]){
+   at.set(...eye);at.y=1.48
+   ray.set(at,new Vector3(...shrine(0,7.4,memorial.face)).sub(at).normalize())
+   assert.equal(ray.intersectObjects([room.trunk,room.tablet],false)[0]?.object,room.tablet)
+ }
+ at.set(...shrine(0,1.45,memorial.stop))
+ ray.set(at,new Vector3(.39,.83,.55).normalize())
+ const glass=ray.intersectObject(room.glass,false)[0]
+ assert.ok(glass&&glass.distance>35&&room.glass.material.transparent,'the roof is not a skybox')
+ assert.equal(ray.intersectObject(room.trunk,false).length,0)
+})
+
+test('Through the south window, the gallery and the outside use the same moving eye',async()=>{
+ const {portalView}=await import('../v3/内景/门景.js')
+ const cam=new PerspectiveCamera(54,1.64,.013,225)
+ const look=(from,to,room)=>{
+   cam.position.set(...world(portal(0,1.61,from)))
+   cam.lookAt(...world(portal(0,1.6,to)))
+   cam.updateMatrixWorld()
+   return portalView(cam,room)
+ }
+ for(let d=-36;d<=.4;d+=1.4)assert.equal(look(d,6),1)
+ for(let d=38;d>-.4;d-=1.4)assert.equal(look(d,-10,'grove'),-1)
+ assert.equal(look(19,25,'grove'),0)
+ assert.equal(look(-23,-27),0)
+ assert.equal(look(0,3,'heart'),0)
+ assert.equal(look(-80,3),0)
+})
+
+test('The garden side of the gate has a crown, returns and an unobstructed opening',()=>{
+ const {arch,wall}=travel.rooms.get('grove')
+ const ray=new Raycaster(new Vector3(),new Vector3(),0,16)
+ const seen=(x,y)=>{
+   const p=new Vector3(...portal(x,y,71))
+   ray.set(p,new Vector3(...portal(x,y,50)).sub(p).normalize())
+   return ray.intersectObjects([arch,wall],false)[0]?.distance
+ }
+ for(let x of [-1.5,0,1.5])assert.equal(seen(x,2.3),undefined,'a wall in the exit')
+ for(let x of [-9.1,-7.8,7.8,9.1])assert.ok(seen(x,5.81)<14,'the reveal is open on one side')
+ assert.ok(seen(0,16.7)<14,'thin exposed roof')
+})
+
+test('The gardener waits, leads on planted feet, looks back and parts beside the inscription',()=>{
+ const {guide,nav}=travel.rooms.get('grove')
+ assert.ok(guide?.rig?.isSkinnedMesh,'missing articulated gardener')
+ const at=new Vector3(),visitor={at,nav,clock:0}
+ function lead(s,dt=1/60){
+    at.set(...world(stepAt(s)));visitor.clock+=dt
+    guide.update(visitor,dt)
+    return guide.bones.root.position
+ }
+ const start=lead(stations.door+1).clone()
+ for(let i=0;i<240;i++)lead(stations.door+1)
+ assert.ok(start.distanceTo(guide.bones.root.position)<.12,'wandered off without the player')
+ const prev=[new Vector3(),new Vector3()]
+ let pace=0,changes=0,standing=0,gaze=0,progress=stations.door+1
+ const yaw=guide.bones.head.rotation.y
+ const N=4600
+ for(let i=0;i<N;i++){
+   const pause=i>=740&&i<1210
+   progress=Math.min(stations.end,progress+(pause?0:2/60))
+   const pos=lead(progress)
+   const k=guide.bones
+   gaze=Math.max(gaze,Math.abs(k.head.rotation.y-yaw))
+   assert.ok(k.hip.position.y>1.23&&k.hip.position.y<1.59,'leg overextended at '+i)
+   if(i===1090)pace=guide.speed
+   let planted=0
+   for(let j=0;j<2;j++){
+      const boot=k['foot'+(2*j-1)]
+      const p=boot.position.clone().applyQuaternion(k.root.quaternion).add(pos)
+      const level=nav.probe(p.x/10,p.z/10,32.06,.07,.075)
+      assert.ok(Number.isFinite(level),'stepped off the paving')
+      const y=p.y-(level*10-320.6)
+      if(i&&p.distanceTo(prev[j])<1e-4&&Math.abs(y)<.044){standing++;planted++}
+      if(y>.106)changes++
+      prev[j].copy(p)
+      if(i>1)assert.ok(Math.abs(y)<.27,'unnatural step '+i)
+   }
+   if(i>0)assert.ok(planted,'both feet loose at frame '+i)
+   if(i===630){
+     const gap=at.clone().multiplyScalar(10).sub(pos);gap.y=0
+     assert.ok(gap.length()>3&&gap.length()<13&&gap.z>0,'not leading')
+   }
+ }
+ assert.ok(pace<.1&&changes>45&&gaze>.3&&standing>N,'no stop or articulated walk')
+ const stop=guide.bones.root.position
+ const distance=stop.distanceTo(new Vector3(...shrine(0,0,memorial.face)))
+ assert.ok(distance>3&&distance<12,'does not stop beside the stone')
+})
+
+test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',async()=>{
+ const w=await travel.teleportTo(doorway.destinations[0],false)
+ let minimum=9,maximum=0,paired=0
+ for(let i=0;i<1090&&!doorway.actionAt(w);i++){
+    travel.step(1/30,{y:1,run:true})
+    if(!w.nav.room)continue
+    assert.equal(w.nav.room,'grove')
+    assert.ok(!w.leap&&!w.inWater&&!w.swim)
+    const other=travel.friend
+    assert.ok(other&&other.boy!==w.boy&&w.nav===other.nav,'the second child is missing')
+    const d=other.at.distanceTo(w.at)
+    minimum=Math.min(minimum,d)
+    maximum=Math.max(maximum,d)
+    assert.ok(!other.leap&&!other.swim,'the other walker left the path')
+    if(other.speed>.8&&d<.46)paired++
+ }
+ assert.equal(doorway.actionAt(w),'descend','missed the tree at '+w.at.toArray())
+ assert.ok(paired>240&&minimum>.064&&maximum<1.2,'follow distance '+[paired,minimum,maximum])
+ const other=travel.friend,old=other.at.clone()
+ travel.change(await travel.load(true))
+ travel.step(1/60)
+ assert.ok(w.boy&&!travel.friend.boy&&travel.friend.at.distanceTo(old)<.04,'two copies after the character swap')
+ await travel.teleportTo(doorway.toBridge)
+ assert.ok(!travel.friend,'the follower continued through closed machinery')
+})
+test('Turning the view by hand leaves full control in the forest',async()=>{
+ const w=await travel.teleportTo(doorway.destinations[0],true)
+ for(let i=0;i<600&&w.at.z>9.85;i++)travel.step(1/30,{y:1,run:true})
+ assert.equal(w.nav.room,'grove')
+ travel.orbit(.68,0)
+ const look=travel.facing
+ for(let i=0;i<70;i++)travel.step(1/30,{y:1})
+ assert.equal(travel.facing,look)
+})
+
+for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the same collision, materials and animation',async()=>{
+ const {prebuild,assembleRoom}=await import('../v3/内景/筑室.js')
+ const [data,transfer]=prebuild(id)
+ const packet=structuredClone(data,{transfer})
+ assert.ok(transfer.length>7&&transfer.every(b=>b.byteLength===0),'geometry was copied instead of transferred')
+ const room=assembleRoom(id,packet),before=travel.rooms.get(id)
+ const visual=r=>{
+   const entries=[]
+   r.scene.traverse(o=>{
+     if(o.geometry)entries.push([o.name,o.geometry.attributes.position.count,o.count,o.material.type,o.geometry.index?.count])
+   })
+   return entries.sort((a,b)=>String(a).localeCompare(String(b)))
+ }
+ assert.deepEqual(visual(room),visual(before))
+ assert.deepEqual(room.nav.stats,before.nav.stats)
+ if(id==='grove'){
+    cross(room.nav,route.slice(4).map(world))
+    const old=room.guide.bones.root.position.clone()
+    room.guide.update({at:new Vector3(...world(stepAt(stations.forest)))},1/60)
+    assert.ok(room.guide.bones.root.position.distanceTo(old)>5)
+ }else{
+    cross(room.nav,[[0,-11.92,9.8],[0,-11.92,5.4],[0,-11.92,2.25]])
+    assert.equal(room.source.roots.material,room.kit.wood)
+    assert.equal(room.kit.lit.uniforms.powerUp,room.kit.active)
+    assert.equal(room.branches.geometry.attributes.position.count,before.branches.geometry.attributes.position.count)
+ }
+})
+
+test('Approaching the memorial at walking and running speed brings the inscription into view',async()=>{
+ const tablet=new Vector3(...world(shrine(0,0,memorial.face)))
+ for(const run of [true,false]){
+    const w=await travel.teleportTo(doorway.destinations[0],false)
+    const dt=1/24
+    let last=travel.facing
+    for(let i=0;i<3000&&!doorway.actionAt(w);i++){
+       travel.step(dt,{y:1,run})
+       assert.ok(Math.abs(travel.facing-last)<dt*1.03,'sudden turn towards the memorial')
+       last=travel.facing
+    }
+    for(let i=0;i<20;i++)travel.step(dt)
+    assert.equal(doorway.actionAt(w),'descend')
+    const d=tablet.clone().sub(w.at)
+    const view=travel.frame(dt,44,false,true)
+    // Orbit azimuth measures the boom behind the visitor, not the sightline.
+    const error=(Math.atan2(d.x,d.z)*180/Math.PI-view.az+1080)%360-180
+    assert.ok(Math.abs(error)<9,'view off center by '+error+' degrees')
+    assert.ok(view.el< -3&&view.el> -18,'eyes still on the ground')
+ }
+})
+test('The exterior trunk, memorial and levitation stone share the city axis below the first fork',()=>{
+ const w=workshop(),rings=[]
+ oldTree({...w,skin(rows,...rest){
+   if(rows[0].length>64&&rows[0][0].y<34)rings.push(...rows)
+   return w.skin(rows,...rest)
+ }})
+ const lower=rings.map(row=>{
+    const at=row.reduce((p,q)=>p.add(q),new Vector3()).multiplyScalar(unitM/row.length)
+    return {x:at.x,y:at.y-groundM,z:at.z,r:row.reduce((n,p)=>n+Math.hypot(p.x,p.z)*unitM,0)/row.length}
+ }).filter(p=>p.y<tree.firstFork)
+ assert.ok(lower.length>=6)
+ for(const {x,z} of lower)assert.ok(Math.hypot(x-axis[0],z-axis[1])<.8,'root is offset by '+Math.hypot(x,z)+' m')
+ const at=h=>lower.reduce((a,b)=>Math.abs(b.y-h)<Math.abs(a.y-h)?b:a)
+ assert.ok(Math.abs(at(0).r-tree.foot)<2&&Math.abs(at(46).r-tree.shaft)<2)
+})
+
+test('Visitors at the inscription can see the guide and the companion side by side',async()=>{
+ const w=await travel.teleportTo(doorway.toMeadow,true)
+ const {guide}=travel.rooms.get('grove')
+ for(let i=0;i<100;i++)travel.step(1/30)
+ const lens=travel.frame(.02,47,false,true),deg=Math.PI/180
+ const forward=new Vector3(Math.sin(lens.az*deg),0,Math.cos(lens.az*deg)).negate()
+ const eye=w.at.clone().addScaledVector(forward,-lens.distance)
+ const bearing=p=>{
+   const d=p.clone().sub(eye);d.y=0
+   return Math.atan2(d.x*forward.z-d.z*forward.x,d.dot(forward))/deg
+ }
+ const root=guide.bones.root
+ const seen=bearing(new Vector3(...world(root.position.toArray())))
+ const near=bearing(travel.friend.at)
+ assert.ok(Math.abs(seen-near)>15&&Math.abs(seen)<33&&Math.abs(seen)>11,'silhouettes at '+seen+' and '+near)
+ const gaze=new Vector3(0,0,1).applyQuaternion(root.quaternion)
+ const toVisitor=w.at.clone().sub(new Vector3(...world(root.position.toArray()))).normalize()
+ assert.ok(gaze.dot(toVisitor)>.53,'the robot faces away from the visitors')
+})
+
+test('Looking up from the bridge always sees the machine floor or the recessed shell',()=>{
+ const {wall}=travel.rooms.get('heart')
+ wall.updateWorldMatrix(true,false)
+ const ray=new Raycaster(new Vector3(),new Vector3(0,1,0),0,machinery.floor-crystal.y+1)
+ const roof=coreLevel.ceiling-crystal.y
+ for(let i=0;i<17;i++){
+    for(const r of [.47,9.8,19,38.1,43,49,57,66,72,88]){
+       ray.ray.origin.set(crystal.x+r*Math.sin(i*2.32),crystal.y,crystal.z+r*Math.cos(i*2.32))
+       const hit=ray.intersectObject(wall,false)[0]
+       assert.ok(hit?.distance>roof-6,'open sky at '+r+' m')
+    }
+ }
+})
+
+test('Ground cover batches keep every nearby tuft and discard far grass as the eye moves',async()=>{
+ const {meadowWindow}=await import('../v3/内景/野花.js')
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const r=assembleRoom('grove')
+ const visit=meadowWindow(r)
+ const getBounds=o=>{
+    const all=[]
+    for(let i=0;i<o.count;i++)all.push([o.instanceMatrix.array[16*i+12],
+      o.instanceMatrix.array[16*i+14],o.instanceColor.getY(i)])
+    return all
+ }
+ const tufts=getBounds(r.tufts)
+ let first
+ for(const s of [stations.end,stations.forest,stations.door,stations.end]){
+   const pos=new Vector3(...stepAt(s))
+   visit(pos)
+   const seen=getBounds(r.tufts),keys=new Set(seen.map(p=>p.join()))
+   assert.ok(seen.length<tufts.length*.59,'still draws distant grass')
+   for(const p of tufts)if(Math.hypot(pos.x-p[0],pos.z-p[1])<17)
+      assert.ok(keys.has(p.join()),'lost close tuft or its original tint')
+   if(!first)first=seen
+   else if(s===stations.end)assert.deepEqual(seen,first,'changes on return')
+   const version=r.tufts.instanceMatrix.version
+   visit(pos)
+   assert.equal(r.tufts.instanceMatrix.version,version,'no re-upload for the same cell')
+ }
+})
+
+test('Ivy follows both visible buttresses without hanging over the inscription',()=>{
+ const {ivy,trunk,tablet}=travel.rooms.get('grove')
+ const into=new Vector3(...shrine(0,0,-1)).normalize()
+ const p=new Vector3(),ray=new Raycaster(p,into,0,41)
+ for(const side of [-1,1]){
+    let visible=0
+    for(let i=0;i<24;i++){
+       p.set(...shrine(side*(3.65+(i%6)*.88),4.3+Math.floor(i/6)*2.6,76))
+       const leaf=ray.intersectObject(ivy,false)[0]
+       if(!leaf)continue
+       const wood=ray.intersectObject(trunk,false)[0]
+       if(wood&&wood.distance>leaf.distance&&wood.distance<leaf.distance+1.86)visible++
+    }
+    assert.ok(visible>2,'ivy over bark on side '+side+' covers only '+visible+' samples')
+ }
+ for(const y of [2.4,5.2,9.3]){
+   p.set(...shrine(0,y,74))
+   assert.ok(ray.intersectObjects([ivy,tablet],false)[0]?.object===tablet,'vine covers the carving')
+ }
+})
+
+test('Sprays break up the distant crown beyond the dome and fern stems grow from a single root',()=>{
+ const {ferns,leaves}=travel.rooms.get('grove')
+ const {position:p}=ferns.geometry.attributes
+ const feet=[]
+ for(let k=0;k<p.count;k++)if(p.getY(k)<.01)feet.push(Math.hypot(p.getX(k),p.getZ(k)))
+ assert.ok(feet.length>=10&&Math.max(...feet)<.12,'the fronds emerge from disconnected points')
+ const outer=leaves.spray.reduce((n,o)=>{
+    const a=o.instanceMatrix.array
+    for(let i=13;i<a.length;i+=16)if(a[i]>131)n++
+    return n
+ },0)
+ assert.ok(outer>550,'beyond the dome only the coarse canopy shows')
+})
+
+test('The same two children arrive on the bridge and cross the sill without a pop',async()=>{
+ for(const boy of [false,true]){
+   const w=await travel.teleportTo(doorway.destinations[0],boy)
+   const companion=travel.friend
+   assert.ok(companion&&companion.boy!==w.boy,'missing companion on the south bridge')
+   let crossings=0
+   for(const dir of [178.83,-1.17]){
+     const stop=()=>dir>0?w.at.z<14.5:w.at.z>17.88
+     for(let n=0;!stop()&&n<610;n++){
+       const at=companion.at.clone(),prev=w.nav.room
+       travel.step(1/60,{heading:Math.PI*dir/180,amount:1,run:true})
+       if(w.nav.room!==prev)crossings++
+       assert.ok(!companion.leap&&travel.friend===companion&&companion.nav===w.nav,'broken continuity at '+w.at.toArray())
+       // On the old stepped bridge the ground probe moves up one riser,
+       // while the gait compensates at the hip. The sill itself is level.
+       assert.ok(Math.hypot(at.x-companion.at.x,at.z-companion.at.z)<.012,'companion jumped forward')
+       assert.ok(Math.abs(at.y-companion.at.y)<(prev!==w.nav.room ? .012 : .034),'unexpected rise')
+     }
+     assert.ok(stop(),'the second character blocked the route')
+   }
+   assert.equal(crossings,2)
+   await travel.teleportTo(doorway.destinations[1],boy)
+   assert.ok(!travel.friend)
+ }
+})
+
+test('Every new album view is reachable with the playable cast and the live camera',async()=>{
+ const {tour,arrive}=await import('./v3-walk.mjs')
+ assert.equal(new Set(tour.map(p=>p.title)).size,12)
+ for(const plate of tour){
+   const frame=await arrive({plate,width:2560,height:1440},{scene:{travel},render:(i,w,frame)=>frame})
+   const w=frame.traveller
+   assert.ok(w&&w===travel.hero&&frame.live,plate.title)
+   assert.equal(w.nav.room,plate.entry.room)
+   assert.equal(w.boy,!!plate.boy)
+   assert.ok(!w.leap&&!w.inWater,'lost footing in '+plate.title)
+   assert.ok([frame.az,frame.el,frame.span,frame.distance,...frame.focus].every(Number.isFinite))
+   assert.equal(!!travel.friend,plate.entry.room!=='heart')
+ }
+})
+
+test('The entire south sill and its first dry flags stand clear of the old moat',()=>{
+ const water=city.children.find(o=>o.userData.surface==='tarn')
+ const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
+ for(const x of [-1.85,-.58,0,.58,1.85])for(let i=-18;i<17;i++){
+   const [a,y,b]=world(portal(x,0,i*.12))
+   const floor=open.probe(a,b,y,.085,.1)
+   assert.ok(Number.isFinite(floor)&&floor>=y-.012,'missing stone at '+[x,i])
+   assert.equal(reservoir(a,b)?.id,undefined,'moat at '+[x,i])
+   assert.notEqual(waterLevelAt(a,y,b),level)
+   ray.ray.origin.set(a,y+.53,b)
+   assert.equal(ray.intersectObject(water).length,0,'projected water still spans the gate')
+ }
+ for(const x of [-6.16,-7.81])assert.equal(reservoir(x,16.54)?.id,1,'lost canal beside the bridge')
+})
+
+test('The two cameras fade by the same amount in both directions across the south door',async()=>{
+ const {passage}=await import('../v3/内景/门景.js')
+ const at=(d,u=0,h=0,room)=>passage({at:new Vector3(...world(portal(u,h,d))),nav:{room}})
+ let last=0
+ for(let i=-60;i<=60;i++){
+    const d=.05*i,fromBridge=at(d,0,0,d>.78?'grove':undefined),fromForest=at(d,0,0,d>-.41?'grove':undefined)
+    assert.equal(fromForest,fromBridge)
+    assert.ok(fromBridge>=last&&fromBridge-last<.032,'abrupt change in the opening')
+    last=fromBridge
+ }
+ assert.equal(last,1)
+ assert.equal(at(0,0,0,'heart'),1)
+ assert.equal(at(.53,4.9),0)
+ assert.equal(at(.61,0,18),0)
+ assert.equal(passage(null),0)
+})
+
+const windows=[[320,844],[390,844],[768,1024],[1024,768],[1920,1080]]
+for(const [width,height] of windows)test(`Interior arrival keeps the party and black stone in view at ${width}x${height}`,async()=>{
+ const D=Math.PI/180
+ const screen=p=>{
+   const view=travel.frame(1/60,48,false,true),focus=new Vector3(...view.focus)
+   const {distance:r,el,az}=view,a=az*D,b=el*D
+   const h=view.span*framing(view,width,height)*Math.max(1,height/width)
+   const cam=new PerspectiveCamera(2*Math.atan(h/(2*r))/D,width/height,.01,200)
+   cam.position.set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).multiplyScalar(r).add(focus)
+   cam.lookAt(focus);cam.updateMatrixWorld()
+   return p.clone().project(cam)
+ }
+ const [gate,heart]=doorway.destinations
+ await travel.teleportTo(gate,false)
+ const friend=screen(travel.friend.at)
+ assert.ok(Math.abs(friend.x)<.89,'second child clipped at '+friend.x)
+ const back=arrival(doorway.toMeadow,width,height)
+ assert.equal(arrival(doorway.toMeadow,1920,1080),doorway.toMeadow)
+ await travel.teleportTo(back,true)
+ const {guide}=travel.rooms.get('grove')
+ for(let i=0;i<36;i++)travel.step(1/30)
+ const keeper=new Vector3(...world(guide.bones.root.position.toArray()))
+ keeper.y+=.19
+ assert.ok(Math.abs(screen(keeper).x)<.81,'gardener cropped on return at '+screen(keeper).x)
+ assert.ok(Math.abs(screen(travel.friend.at).x)<.89,'companion cropped on return')
+ assert.ok(Math.abs(screen(new Vector3(...world(shrine(0,5,memorial.face)))).x)<.58,'memorial cropped on return')
+ for(const stop of [heart,doorway.toBridge]){
+   assert.equal(arrival(stop,1920,1080),stop)
+   const w=await travel.teleportTo(arrival(stop,width,height),false)
+   const {x,z,width:size,angle}=sanctum.console
+   for(let t=0;t<1750&&doorway.actionAt(w)!=='console';t++)travel.step(1/30,{y:1})
+   assert.equal(doorway.actionAt(w),'console')
+   for(let i=0;i<16;i++)travel.step(1/30)
+   for(const side of [-1,1]){
+     const u=size*.5*side
+     const edge=screen(new Vector3((x+Math.cos(angle)*u)/10,w.at.y+.23,(z-Math.sin(angle)*u)/10))
+     assert.ok(Math.abs(edge.x)<.99,'side of black stone is outside frame '+edge.x+' from '+stop.spawn)
+   }
+   assert.ok(screen(new Vector3(0,groundM/10+crystal.y/10,0)).x>-.94,'crystal left the frame')
+ }
+})

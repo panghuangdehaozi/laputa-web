@@ -1,0 +1,59 @@
+import * as T from 'three'
+
+// Only the immutable, expensive parts cross the worker boundary. Lights,
+// shared uniforms, joints, timers and render targets belong to the viewer.
+function store(g){
+ const attributes=Object.entries(g.attributes).map(([key,a])=>[key,a.array,a.itemSize,a.normalized])
+ return {attributes,index:g.index?.array}
+}
+export function revive({index,attributes}){
+ const g=new T.BufferGeometry()
+ for(const [name,a,n,normal] of attributes)g.setAttribute(name,new T.BufferAttribute(a,n,normal))
+ if(index)g.setIndex(new T.BufferAttribute(index,1))
+ return g
+}
+export function transport(room){
+ const packet={nav:room.nav.packet()}
+ if(room.nav.room==='grove'){
+    packet.garden={}
+    const entries=['trunk','tablet','grass','stems','ivy','tufts','flowers','ferns'].map(k=>[k,room[k]])
+    entries.push(['shade',room.leaves.shade],['spray',room.leaves.spray[0]],['tips',room.leaves.spray[1]])
+    for(const [key,o] of entries){
+       packet.garden[key]={g:store(o.geometry),name:o.name,cast:o.castShadow,visible:o.visible,
+           soft:o.userData.soft,matrix:o.instanceMatrix?.array,colors:o.instanceColor?.array}
+    }
+    packet.guide={joints:room.guide.joints,body:store(room.guide.rig.geometry)}
+ }else{
+    packet.root=store(room.source.roots.geometry)
+    packet.tangle=Object.fromEntries(Object.entries(room.tangle).map(([k,o])=>[k,store(o.geometry)]))
+    packet.boughs=store(room.branches.geometry)
+ }
+ const handles=new Set()
+ function collect(o){
+   if(!o||typeof o!=='object')return
+   if(ArrayBuffer.isView(o))handles.add(o.buffer)
+   else for(const child of Object.values(o))collect(child)
+ }
+ collect(packet)
+ return [packet,[...handles]]
+}
+export function groveFrom(group,packet){
+ const items={}
+ for(const [key,{g,name,cast,visible,soft,matrix,colors}] of Object.entries(packet)){
+   const geometry=revive(g)
+   const options={vertexColors:geometry.hasAttribute('color'),side:T.DoubleSide}
+   const o=matrix?new T.InstancedMesh(geometry,new T.MeshLambertMaterial(options),matrix.length/16):
+     new T.Mesh(geometry,new T.MeshStandardMaterial({...options,roughness:.96}))
+   if(matrix){
+      o.instanceMatrix=new T.InstancedBufferAttribute(matrix,16)
+      o.instanceColor=new T.InstancedBufferAttribute(colors,3)
+      o.computeBoundingSphere()
+   }
+   o.name=name;o.visible=visible;o.castShadow=cast;o.receiveShadow=true
+   o.userData.soft=soft
+   items[key]=o
+   group.add(o)
+ }
+ const {shade,spray,tips,...rest}=items
+ return {...rest,leaves:{shade,spray:[spray,tips]}}
+}
