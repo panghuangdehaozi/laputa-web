@@ -385,7 +385,10 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
  const phrase=.073*sin(1.137*clock+2.13)+.046*sin(2.42*clock)
  const walk=k*(1.-r)
  const sprint=r*smooth(3.21,6.35,w.pace)*(1.-w.grade)
- const arcSize=(boy?.401:.399)+.557*r+.161*sprint+phrase*k*(1.-.461*r)
+ // Let the elbows drive uphill with the opposite knee. The arm
+ // straightens slightly as it sweeps back alongside the satchel.
+ const stairs=k*w.riser*smooth(.095,.389,w.ramp)
+ const arcSize=stairs*(.102+.069*r)+(boy?.401:.399)+.557*r+.161*sprint+phrase*k*(1.-.461*r)
  for(let s of both){
     const bag=boy&&s>0,lag=s*(follow-stride),near=s*stride
     const trail=s*(w.echo-follow)
@@ -400,8 +403,8 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
     const open=slack+(bag?.132+.093*back:.019)+k*.012+abs(w.twist)*.063+.164*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
-    const position=(bag?.076:.069)-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
-    const elbow=(bag?.414:boy?.303:.268)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
+    const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
+    const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
     n['arm'+s].rotation.set(position,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
     n['hand'+s].rotation.set(.097+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
@@ -587,7 +590,7 @@ export function balance(w,goal,dt){
  // point of full extension; the shin can then cross a stair nose without
  // a one-frame change in the height of the head.
  const press=w.riser*smooth(.084,.481,w.ramp)*smooth(.341,1.66,w.pace)*(1.-float)
- y-=press*(boy?.051:.067)
+ y-=press*(boy?.033:.038)
  let ceiling=y+.12
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
@@ -617,9 +620,14 @@ export function balance(w,goal,dt){
     if(difference<-.035){
        const lead=smooth(.18,.876,f.air.progress)
        const descent=smooth(.086,.39,-w.ramp)*stairs
-       const nextHip=(next-w.at.y)*10+m.seat*unit-.067-.011*r+(.086+.017*r)*descent
-       const bend=ground+m.seat*unit-.194-.027*r
-       y=lerp(y,min(y,max(bend,nextHip)),lead*smooth(.043,.199,-difference))
+       // At the edge of a landing the filtered floor starts to move
+       // before heel strike. Keep the leg flexed through that last
+       // fraction of travel instead of lifting it back up at the lip.
+       const firstDrop=stairs*smooth(.12,.18,(f.air.from.y-next)*10)
+       const margin=w.riser*max(descent,firstDrop)*smooth(.043,.115,-difference)
+       const nextHip=(next-w.at.y)*10+m.seat*unit-.067-.011*r+(.086+.017*r)*descent-.13*margin
+       const bend=ground+m.seat*unit-.194-.027*r-.07*margin
+       y=lerp(y,min(y,max(bend,nextHip)),lead*max(margin,smooth(.043,.199,-difference)))
     }
  }
  const floor=w.at.y*10
@@ -632,11 +640,14 @@ export function balance(w,goal,dt){
  if(dt>0){
     const oldSpeed=firstContact?
        min(w.balance.velocity,-jump.pressure*(1.58-.692*r)):w.balance.velocity
-    const desired=clamp((world-prior)*39,-2.373,2.276)
+    // Carry the descending floor velocity as a feed-forward term. A
+    // pure spring would sit behind a runner by most of the next riser.
+    const down=w.riser*smooth(.123,.436,-w.ramp)*smooth(.62,2.17,w.speed)*(1.-float)
+    const desired=clamp((world-prior)*39+down*min(0,w.levelSpeed)*10,-2.373-1.05*down,2.276)
     const velocity=blend(oldSpeed,desired,41,dt)
     world=softMin(prior+velocity*dt,floor+ceiling,.005)
  }
- const velocity=dt?clamp((world-prior)/dt,-2.687,2.71):0
+ const velocity=dt?clamp((world-prior)/dt,-2.687-.715*stairs,2.71):0
  y=world-floor
  for(const [i,s] of both.entries()){
     const f=w.feet[i],target=foot[i].goal

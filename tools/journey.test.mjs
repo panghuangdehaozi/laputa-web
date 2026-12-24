@@ -83,3 +83,51 @@ test('Walk and run climb real stair flights at different tempos with a second tr
     if(run)assert.ok(high>=4,'still matching every riser '+high)
  }
 })
+
+test('Uphill runners swing both arms past the waist and clear a stair without a high kick',async()=>{
+ const b=slopes[0],az=b.l+(3*b.L+.08)/b.r
+ for(const boy of [false,true]){
+    const w=await route.enter(boy,9,0,[b.r*Math.sin(az),b.r*Math.cos(az),az*180/Math.PI+90,b.y+3*b.N*b.rise+.055])
+    const {root,link}=w.actor,point=new Vector3()
+    const at=name=>root.worldToLocal(link[name].getWorldPosition(point)).multiplyScalar(.1)
+    const hands=[[],[]],knees=[]
+    path(2.3,{y:1,run:true},(_,__,i)=>{
+       if(i<42||w.riser<.95)return
+       const hipY=at('hips').y
+       for(const [j,s] of [-1,1].entries()){
+          hands[j].push(at('hand'+s).z)
+          knees.push(at('knee'+s).y-hipY)
+       }
+    })
+    assert.ok(knees.length>100)
+    for(const depth of hands){
+       const far=Math.max(...depth),near=Math.min(...depth)
+       assert.ok(near<0&&far-near>.32,'short uphill arm stroke '+JSON.stringify({boy,near,far}))
+    }
+    assert.ok(Math.max(...knees)<.09,'knee too high on the main staircase '+Math.max(...knees))
+ }
+})
+
+test('A downhill stop after handing over the controls never drops the body a whole tread',async()=>{
+ const b=slopes[0],az=b.l+(3*b.L-.08)/b.r
+ for(const boy of [false,true]){
+    const w=await route.enter(boy,9,0,[b.r*Math.sin(az),b.r*Math.cos(az),az*180/Math.PI-90,b.y+3*b.N*b.rise+.055])
+    path(3.7,{y:1,run:true})
+    path(1.2)
+    path(2.1,{y:1})
+    const friend=route.friend
+    route.change(friend.actor)
+    assert.equal(route.hero,friend)
+    assert.equal(route.friend,w)
+    let y=friend.balance.world
+    const check=(hero,buddy,i)=>{
+       assert.ok(!hero.leap&&!buddy.leap&&hero===friend&&buddy===w)
+       assert.ok(Math.abs(hero.balance.world-y)<.07,'sudden step at '+i+' '+(hero.balance.world-y))
+       assert.ok(hero.at.distanceTo(buddy.at)<.48)
+       y=hero.balance.world
+    }
+    path(3.2,{y:1,run:true},check)
+    path(1.6,{},check)
+    for(const who of [friend,w])assert.ok(!who.active&&who.feet.every(f=>!f.air))
+ }
+})

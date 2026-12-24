@@ -154,8 +154,8 @@ export function pair(wardrobe){
    if(d>.7||gap<.67||w.speed>.26)waiting=false
    if(d<.36&&w.speed<.12&&gap>.77)waiting=true
    const hurry=run||d>1.25||(other.hurry&&d>.52)
-   const pace=min(hurry?7.064:1.48,w.speed+d*1.93,d*(hurry?5.3:3.46))
-   const amount=waiting?0:clamp(pace/(hurry?stairs?3.47:other.boy?6.78:6.48:other.boy?1.486:1.397),0,1)
+   const pace=min(hurry?7.064:stairs?1.65:1.48,w.speed+d*1.93,d*(hurry?5.3:3.46))
+   const amount=waiting?0:clamp(pace/(hurry?stairs?3.47:other.boy?6.78:6.48:stairs?other.boy?1.627:1.566:other.boy?1.486:1.397),0,1)
    const pivot=waiting&&abs(wrap(axis-other.heading))>.32
    const input={amount:pivot?.43:amount,heading:waiting?axis:atan2(dx,dz),pivot,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,

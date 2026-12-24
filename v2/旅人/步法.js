@@ -252,8 +252,8 @@ function motor(w,input,dt){
    // A running stride clears two ordinary risers. A short landing
    // carries its momentum on into the next flight.
    const steep=smooth(.48,.84,abs(stairsHere?.grade??broad))
-   const tread=input.run?(boy?3.58:3.41)-.51*steep+.18*incline:(boy?1.48:1.407)-.096*steep
-   const interval=input.run?(boy?.199:.207)+.014*steep:(boy?.318:.333)
+   const tread=input.run?(boy?3.58:3.41)-.51*steep+.18*incline:(boy?1.627:1.566)-.129*steep
+   const interval=input.run?(boy?.199:.207)+.014*steep:(boy?.311:.321)
    const carry=lerp(1,input.catchUp||1,.64)
    let target=lerp(rush,tread*carry,max(grip,grade))*desire*(1.-.974*reverse)
    // Read the distance to a solid obstacle before the next stride.
@@ -377,8 +377,8 @@ function launch(w,f,gather=false){
    duration*=1-.187*grade
    // The upper foot should already be carrying weight when the
    // opposite heel passes the nosing. Leave the descent clock alone.
-   const upFlight=w.hurry?smooth(.116,.363,w.slope):0
-   duration=lerp(duration,w.hurry?.284-.019*upFlight:.294,w.riser)
+   const upFlight=smooth(.116,.363,w.slope)
+   duration=lerp(duration,w.hurry?.284+.022*upFlight:.294+.063*upFlight,w.riser)
    duration=lerp(duration,.196,turning)
    if(gather){duration=clamp(.171+.196*f.mark.distanceTo(w.at)*M,.175,.272);f.gathered=true}
    f.air={from:f.mark.clone(),fromYaw:f.yaw,base:f.pitch,fromRoll:f.roll,
@@ -426,7 +426,7 @@ function nominate(w,f,motion,u){
    const touchdown=max(.0,speed+accel*stop)
    const edge=max(w.grade,smooth(.074,.419,abs(w.slope)))
    const lead=min(.237-.031*running+.064*smooth(3.62,6.62,touchdown),.454*touchdown*max(.091,2*period-air.duration))*
-        (1-edge*lerp(.198,.407,smooth(.086,-.35,w.slope)))
+        (1-edge*lerp(.198,.407,smooth(.086,-.35,w.slope))-.162*w.riser*smooth(.117,.359,w.slope)*(1.-running))
    const d=min((speed+.5*accel*stop)*stop+lead,(w.room+.015)*M)
    const amount=air.gather?0:clamp(touchdown*1.069)
    const aiming=clamp(w.turn*.094+w.guide*.392,-.55,.55)
@@ -536,7 +536,30 @@ function nominate(w,f,motion,u){
 // backwards step immediately after touchdown.
 function stopOnTread(w,f,a,t){
    const other=w.feet[f.s>0?0:1]
-   if(t>.56||a.gather||!a.target||other.air||w.speed>2.24||abs(w.guide)>.195)return
+   if(a.gather||!a.target||abs(w.guide)>.195)return
+   // A sprint can already be aiming two treads down when the key is
+   // released. Recompute the braking reach even in double suspension.
+   // Otherwise the ankle stops at the lip, still targeting the floor
+   // below, and drops a full step the moment the heel rolls flat.
+   if(t<.78&&w.flight&&w.riser>.58&&w.ramp<-.08){
+      const dir=ahead(w.heading)
+      const dt=min((1.-t)*a.duration,w.speed/12)
+      const distance=dt*(w.speed-6*dt)
+      const aheadOfStop=mark=>mark.clone().sub(w.at).dot(dir)*M-distance
+      if(aheadOfStop(a.target.mark)>.267){
+         const q=w.at.clone().addScaledVector(dir,(distance+.066)/M)
+             .addScaledVector(across(w.heading),f.s*restWidth(w.boy)/M)
+         q.y=w.level+(distance+.066)*w.slope/M
+         matchTread(w,q,a.target.yaw)
+         const step=foothold(w,q,a.target.yaw,true)
+         if(aheadOfStop(step.mark)>-.124&&step.mark.y>a.target.mark.y+.013&&stableStep(w,step)){
+            a.target=step;a.seated=true
+            a.braking={from:a.curve?.mark.clone()??step.mark.clone(),since:t}
+            return
+         }
+      }
+   }
+   if(t>.56||other.air||w.speed>2.24)return
    const support=other.mark
    const hill=bank(w,a.target,other)
    if(!hill&&(w.speed>1.78||abs(support.y-w.at.y)>.006||abs(a.target.mark.y-support.y)<.009))return
@@ -615,7 +638,12 @@ function swing(w,f,motion,dt){
    // Clear the stone with the knee first. The boot should already be
    // slowing horizontally when its sole settles onto the next tread.
    const ascent=climbing*w.riser*(a.gather||a.first?0:1)
-   const brake=.073*ascent*smooth(.205,.931,t)
+   // On long uphill strides the rear foot crosses *several* risers.
+   // Hold it behind the hip until the next edge clears, then set it
+   // down as the body reaches the higher tread. Moving it to full height
+   // too early pins the knee against the chest through half the swing.
+   const bound=ascent*smooth(.39,.688,rise)
+   const brake=(.073*ascent-.111*bound)*smooth(.205,.931,t)
    const k0=smooth(.154*climbing*riserGrip+tuck,1.-.138*descending*riserGrip,t+brake),shock=sin(PI*t)**2
    // A little less speed through toe release, then fold and sweep through
    // the line of support. Separate the first step and turn-in-place.
@@ -628,7 +656,7 @@ function swing(w,f,motion,dt){
    // On descent let the toe reach out, then accept the weight on the heel.
    const shortDrop=descending*(1.-smooth(.236,.373,-rise))
    const dropStart=.111+.091*descending+shortDrop*(a.gather?.318:.174)
-   f.mark.y=lerp(a.from.y,mark.y,rise>0?smooth(.006,.917-.142*climbing-.56*tuck,t):smooth(dropStart,.998,t))
+   f.mark.y=lerp(a.from.y,mark.y,rise>0?smooth(.006,.917-.142*climbing-.56*tuck+.166*bound,t):smooth(dropStart,.998,t))
    const rough=clamp(.72*a.grade+.561*w.riser+.665*climbing+.433*descending)
    // The sole rocks through late support. Keep clearance small as the
    // ankles pass and let the heel reach ahead only once the thigh slows.
@@ -649,8 +677,8 @@ function swing(w,f,motion,dt){
    const tipUp=(.049+.034*edge)*smooth(.0,.329,t)*(1.-smooth(.279,.635,t))
    // A short vertical set-down follows toe clearance. It has no effect
    // on the landing mark, the stride frequency or the length of a step.
-   const clear=ascent*(.027+.011*running)*smooth(.527,.759,t)*(1.-smooth(.782,.994,t))
-   f.lift=clear+shock*(stepHeight+.014*w.inWater+.046*climb*smooth(.403,.738,rise))+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
+   const clear=ascent*(.025+.009*running-.016*bound)*smooth(.527,.759,t)*(1.-smooth(.782,.994,t))
+   f.lift=clear+shock*(stepHeight+.014*w.inWater+.013*climb*smooth(.403,.738,rise))+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
    const travel=ahead(w.heading),side=across(w.heading)
    f.mark.addScaledVector(side,s*shock*(.00053+.00019*(1.-step)+.00042*running))
    // A foot leaving the ground folds behind the thigh. Keep a live arc
@@ -842,7 +870,7 @@ function kick(w,motion,dt){
    // shoulder from the opposite thigh, allowing the wrist to trail behind.
    const sprint=w.running*smooth(3.32,6.28,w.pace)*(1.-w.grade)
    const carrier=-w.side*cos(w.cycle+.578+.271*w.running-.638*sprint)
-   const range=(.788-.066*w.running+.067*sprint)*w.strength*(1.-.369*w.grade)
+   const range=(.788-.066*w.running+.067*sprint)*w.strength*(1.-.369*w.grade+.327*w.riser)
    const rise=clamp(w.phase*3.01)
    const step=lerp(w.stride+.324*(w.stride-w.follow),range*carrier,
      (.358+.527*w.running)*rise*Number(w.active))
