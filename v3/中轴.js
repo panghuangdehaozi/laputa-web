@@ -31,7 +31,7 @@ function belowRim(top,bottom,r){
 }
 export const machinery=belowRim(12,56,48)
 export const coreLevel=belowRim(62,138,96)
-export const crystal={x:axis[0],z:axis[1],y:(coreLevel.floor+coreLevel.ceiling)/2,r:12,h:32}
+export const crystal={x:axis[0],z:axis[1],y:(coreLevel.floor+coreLevel.ceiling)/2,r:12,h:32,angle:.33}
 export const visitor={eye:1.45,keeper:3.44} // Walking camera and conservative standing clearance.
 
 // Walkable inspection deck in the second chamber. Its coordinates are

@@ -3,8 +3,11 @@ import {unitM,groundM,shrine} from '../中轴.js'
 import {pigments} from './林色.js'
 import {meadowWindow} from './野花.js'
 import {gateways,portalView,passage} from './门景.js'
+import {rain} from './积水.js'
+import {butterflies} from './花间.js'
+import {pollen} from './浮尘.js'
 
-const sunVector=new T.Vector3(-104,159,89).normalize()
+const sunVector=new T.Vector3(-104,100,23).normalize()
 const darkVector=new T.Vector3(-.23,.61,-.77).normalize()
 function daylight(room,q,tex,env){
  const {scene}=room
@@ -22,10 +25,12 @@ function daylight(room,q,tex,env){
  sun.shadow.bias=-.00023
  Object.assign(sun.shadow.camera,{left:-109,right:109,top:109,bottom:-109,near:7,far:445})
  sun.shadow.camera.updateProjectionMatrix()
- scene.fog=new T.FogExp2(0x76babc,.0043)
+ scene.fog=new T.FogExp2(0x68b8b3,.0039)
  scene.background=new T.Color(0x92cbe2)
- scene.add(sun,sun.target,fill)
- return {sun,fill,dusk:null,meadow:meadowWindow(room)}
+ const life=butterflies(room.flowers)
+ scene.add(sun,sun.target,fill,life.flock)
+ pollen(scene,env.uTime)
+ return {sun,fill,dusk:null,life,meadow:meadowWindow(room)}
 }
 
 // Reproject the existing per-character depth stamp onto the flagstones.
@@ -65,10 +70,10 @@ function shade(env){
  return floor
 }
 
-export function interiorLight(gl,stage,travel,target,lens,tex,outer){
+export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street){
  const {wardrobe,cast,env}=stage
  const cam=new T.PerspectiveCamera()
- const door=gateways(gl,stage,target)
+ const door=gateways(gl,stage,target,pick)
  const crossing=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
  const sole=shade(env)
  const shadows=footing(cast)
@@ -91,37 +96,52 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
       // Project both ends of a view ray onto the earth along the sun.
       // Integrate a tapered cylinder only up to the nearest solid surface.
       // The bands are tied to the glass dome, so a turning head doesn't drag them.
-      const vec2 sun=vec2(.654,-.56);
-      float shaft(vec2 a,vec2 v,float v2,float reach,vec2 center,float radius){
+      float tipHeight;
+      const vec2 sun=vec2(1.04,-.23);
+      // All rays are fixed to small gaps in the canopy. Intersect each
+      // shaft with the finite visible ray. An oblique view shortens the
+      // illuminated length and the light ends cleanly on the first surface.
+      float shaft(vec2 a,vec2 v,float v2,float reach,vec2 center,float r){
          vec2 off=center-a;
-         float u=clamp(dot(off,v)/v2,0.,1.);
+         float u=dot(off,v)/v2;
          vec2 d=off-v*u;
-         float h=dot(d,d)/(radius*radius);
-         float body=max(.0,1.-h);
-         return (body*body+.1*max(0.,1.-.14*h))*min(1.,reach/radius*.35)*smoothstep(.0,.13,u);
+         float h=dot(d,d)/(r*r);
+         float span=sqrt(v2)/r;
+         float along=smoothstep(-.65,.83,u*span)*smoothstep(-.67,.89,(1.-u)*span);
+         float rise=clamp(u,0.,1.)*reach;
+         float height=mix(viewer.y,tipHeight,clamp(u,0.,1.));
+         float filament=1.-smoothstep(.0,.038,h);
+         float solid=.86*(1.-smoothstep(.0,1.,h))+.61*filament;
+         float haze=.154*(1.-smoothstep(.0,6.7,h));
+         float falloff=smoothstep(-.68,r+.6,height)*(1.-smoothstep(38.,75.,height));
+         return (solid+haze)*along*falloff*smoothstep(1.3,8.1,rise)*smoothstep(.24,.81,sqrt(v2)/reach);
       }
       vec3 shafts(vec3 c){
          float depth=texture2D(depthMap,tex).r;
          vec4 m=transform*vec4(vec3(tex,depth)*2.-1.,1.);
          vec3 delta=m.xyz/m.w-viewer;
-         float reach=min(length(delta),99.);
+         float reach=clamp(length(delta),.01,117.);
          vec3 b=viewer+normalize(delta)*reach;
+         tipHeight=b.y;
          vec2 a=viewer.xz+viewer.y*sun;
          vec2 v=b.xz+b.y*sun-a;
-         float v2=dot(v,v)+.0001;
-         float t=clock*.37;
-         float k=shaft(a,v,v2,reach,vec2(-17.,57.),4.8)*.57
-            +shaft(a,v,v2,reach,vec2(-15.1,56.8),1.14)*.53
-            +shaft(a,v,v2,reach,vec2(-13.3,56.6),.49)*.29
-            +shaft(a,v,v2,reach,vec2(-26.8,64.1),1.5)*.4
-            +shaft(a,v,v2,reach,vec2(-32.2,71.3),3.7)*.84
-            +shaft(a,v,v2,reach,vec2(-35.,73.8),.84)*.49
-            +shaft(a,v,v2,reach,vec2(-38.,76.8),1.47)*.41
-            +shaft(a,v,v2,reach,vec2(-45.,86.6),6.4)*.61
-            +shaft(a,v,v2,reach,vec2(-48.,89.2),1.14)*.48
-            +shaft(a,v,v2,reach,vec2(-68.,98.),3.1)*.61;
-         k*=smoothstep(2.,17.,reach)*(.91+.09*sin(t))*(1.-smoothstep(17.,44.,viewer.y));
-         return c+mix(vec3(.168,.204,.15),vec3(.374,.213,.077),hour)*k*(1.-min(c,vec3(1.)));
+         float v2=dot(v,v)+.0001,t=clock*.37;
+         float k=shaft(a,v,v2,reach,vec2(-7.1,53.9),3.82)*.36
+            +shaft(a,v,v2,reach,vec2(-9.15,55.05),.39)*.31
+            +shaft(a,v,v2,reach,vec2(-9.4,55.87),.22)*.27
+            +shaft(a,v,v2,reach,vec2(-20.8,65.1),2.73)*.47
+            +shaft(a,v,v2,reach,vec2(-22.6,66.47),.76)*.42
+            +shaft(a,v,v2,reach,vec2(-28.8,70.1),.29)*.32
+            +shaft(a,v,v2,reach,vec2(-31.9,63.7),1.26)*.6
+            +shaft(a,v,v2,reach,vec2(-32.4,64.35),.26)*.39
+            +shaft(a,v,v2,reach,vec2(-40.8,76.3),6.36)*.44
+            +shaft(a,v,v2,reach,vec2(-36.7,75.1),1.13)*.43
+            +shaft(a,v,v2,reach,vec2(-41.3,77.),.49)*.32
+            +shaft(a,v,v2,reach,vec2(-51.,89.2),2.3)*.32
+            +shaft(a,v,v2,reach,vec2(-60.,99.),4.7)*.45;
+         k*=(.94+.06*sin(t))*(1.-smoothstep(17.,44.,viewer.y));
+         vec3 swatch=mix(vec3(.227,.29,.191),vec3(.371,.23,.091),hour);
+         return c+swatch*(1.-exp(-k))*(1.-min(c,vec3(1.)));
       }
       void main(){
         vec3 c=texture2D(sceneColor,tex).rgb;
@@ -137,6 +157,29 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
  }))
  pane.frustumCulled=false
  post.add(pane)
+ // The door blends through an offscreen texture and then presents to
+ // the canvas. Start both programs before the visitor reaches the sill.
+ // The air view of the water court may be needed on the first step out.
+ let warm=false,heart=false
+ function prepare(eye,room){
+   const previous=gl.getRenderTarget()
+   try{
+      if(!warm){
+         warm=true
+         gl.setRenderTarget(crossing)
+         gl.compile(post,lens)
+         street.compile()
+         gl.compile(room.scene,eye)
+         gl.setRenderTarget(null)
+         gl.compile(post,lens)
+      }
+      if(!heart&&travel.rooms.ready('heart')){
+         heart=true
+         gl.setRenderTarget(target)
+         gl.compile(travel.rooms.get('heart').scene,eye)
+      }
+   }finally{gl.setRenderTarget(previous)}
+ }
  return function inside(state,eye,q){
    const w=state.traveller,id=w?.nav?.room
    const fraction=passage(w)
@@ -152,10 +195,19 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
    }
    const room=travel.rooms.get(id||'grove')
    const dark=id==='heart'
+   if(dark)heart=true
+
    travel.rooms.advance(state.dt||0)
    air.value=state.reduceMotion?0:env.uTime.value
    if(dark){
       room.kit.airTime.value=air.value
+      const paper=room.kit.stone.uniforms
+      paper.barkAtlas.value=tex.bark
+      paper.stoneAtlas.value=tex.tile
+      paper.printed.value=1
+      const relief=paper.slab.value
+      env.uWriting.value.set(relief.x/unitM,(relief.y+groundM+paper.origin.value.y)/unitM,relief.z/unitM,room.kit.active.value)
+      room.source.star.material.opacity=.056+.13*room.kit.active.value
       room.kit.foot.value.copy(w.at).multiplyScalar(unitM)
       room.kit.foot.value.y-=groundM
       room.kit.foot.value.sub(room.kit.stone.uniforms.origin.value)
@@ -164,13 +216,15 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
    const prior=gl.shadowMap.needsUpdate
    if(!dark){
      const light=room.light??=daylight(room,q,tex,{...env,uTime:air})
+     if(!warm||!heart&&travel.rooms.ready('heart'))prepare(eye,room)
+     light.rain??=rain(gl,room,cast,tex,{...env,uTime:air})
      if(light.dusk!==!!state.dusk){
         light.dusk=!!state.dusk
         light.sun.color.setHex(state.dusk?0xffbf76:0xfff3cf)
         light.fill.color.setHex(state.dusk?0xded8fa:0xe5f7ff)
         light.sun.intensity=state.dusk?2.29:2.63
         light.fill.intensity=state.dusk?1.09:1.32
-        room.scene.fog.color.setHex(state.dusk?0xd7a18e:0x76babc)
+        room.scene.fog.color.setHex(state.dusk?0xd7a18e:0x68b8b3)
         gl.shadowMap.needsUpdate=light.sun.shadow.needsUpdate=true
      }
    }
@@ -184,6 +238,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
    cam.updateMatrixWorld()
    if(!dark){
       room.light.meadow(cam.position)
+      room.light.life.update(air.value)
       world.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse)
       eyeM.copy(cam.position)
       uniforms.density.value=target.depthTexture?1:0
@@ -212,6 +267,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
       gl.render(room.scene,cam)
       gl.autoClear=false
       gl.render(cast,eye)
+      if(!dark)room.light.rain(cam,eye,q)
       gl.autoClear=prev
       if(overlap){
          // The only extra colour buffer is needed during the shared
@@ -235,47 +291,102 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer){
  }
 }
 
-// Soft contact under the second actor and the much heavier guide. These
-// three shadows move independently of the static canopy's depth map.
+// Contacts and oblique, soft-edged silhouettes share one draw. Project
+// each link after posing, so a raised foot and a waving arm move the shade
+// independently. No second skinning or shadow atlas is needed.
 function footing(cast){
- const spots=new T.Group(),world=new T.Vector3()
  const paper=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2)
- const stain=new T.ShaderMaterial({
+ const ink=new T.InstancedBufferAttribute(new Float32Array(48),1)
+ paper.setAttribute('ink',ink)
+ const spots=new T.InstancedMesh(paper,new T.ShaderMaterial({
    transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
-   vertexShader:`varying vec2 st;
-     void main(){st=uv-.5;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+   vertexShader:`attribute float ink;
+     varying float alpha;
+     varying vec2 st;
+     void main(){
+       alpha=ink;st=uv-.5;
+       gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+     }`,
    fragmentShader:`varying vec2 st;
-     void main(){float r=dot(st,st);
-       gl_FragColor=vec4(.003,.009,.021,.49*exp(-17.*r)+.13*exp(-37.*r));}`
- })
- const marks=Array.from({length:7},()=>{
-   const o=new T.Mesh(paper,stain)
-   o.renderOrder=3;spots.add(o);return o
- })
+     varying float alpha;
+     void main(){
+       float r=dot(st,st);
+       float a=alpha>0.?alpha*exp(-18.*r):-alpha*(1.-smoothstep(.02,.231,r));
+       gl_FragColor=vec4(.004,.012,.024,a);
+     }`
+ }),48)
+ spots.instanceMatrix.setUsage(T.DynamicDrawUsage)
+ spots.renderOrder=3;spots.frustumCulled=false;spots.visible=false
  cast.add(spots)
- spots.visible=false
+ const world=new T.Vector3(),a=world.clone(),b=a.clone(),m=new T.Matrix4()
+ function dab(x,y,z,r,w,angle,strength){
+    const s=Math.sin(angle),c=Math.cos(angle),i=spots.count++
+    spots.setMatrixAt(i,m.set(c*r,0,s*w,x, 0,1,0,y+.00056, -s*r,0,c*w,z, 0,0,0,1))
+    ink.setX(i,strength)
+ }
  function place(hero,other,robot){
-   for(const m of marks)m.visible=false
-   let n=0
-   function stamp(p,r,w,a=.38){
-      const m=marks[n++]
-      const y=hero.nav.probe(p.x,p.z,p.y,.016,.097)
-      if(!Number.isFinite(y)||p.y-y>.039)return
-      m.visible=true
-      m.position.set(p.x,y+.0006,p.z);m.scale.set(r,1,w);m.rotation.y=a
+   spots.count=0
+   const height=p=>hero.nav.probe(p.x,p.z,p.y,.016,.097)
+   function stamp(p,r,w,angle=.38){
+      const y=height(p)
+      if(Number.isFinite(y)&&p.y-y<.039)dab(p.x,y,p.z,r,w,angle,.59)
+   }
+   function local(p,joint,body){
+      p.setFromMatrixPosition(joint.matrixWorld)
+      if(body)p.applyMatrix4(body.matrixWorld)
+      else{p.y+=groundM;p.divideScalar(unitM)}
+      return p
+   }
+   function shadow(p,n,body){
+      const y=height(p)
+      if(!Number.isFinite(y)||Math.abs(y-p.y)>.09)return
+      const shade=body?.246:.268
+      function project(out,bone){
+         local(out,n[bone],body)
+         const h=Math.max(0,out.y-y)
+         out.x+=h*.84;out.z-=h*.198
+      }
+      function bone(from,to,width,opacity=1){
+         project(a,from);project(b,to)
+         const x=b.x-a.x,z=b.z-a.z
+         dab((a.x+b.x)*.5,y,(a.z+b.z)*.5,width,width*.71+Math.hypot(x,z)*1.34,
+            Math.atan2(x,z),-shade*opacity)
+      }
+      if(body){
+         bone('hips','head',.063)
+         bone('head','head',.054)
+         for(const side of ['-1','1']){
+            bone('leg'+side,'knee'+side,.033)
+            bone('knee'+side,'shoe'+side,.027)
+            bone('arm'+side,'hand'+side,.018,.67)
+         }
+      }else{
+         bone('hip','trunk',.096)
+         bone('trunk','head',.149)
+         bone('head','head',.086)
+         for(const i of ['-1','1']){
+            bone('thigh'+i,'shin'+i,.049)
+            bone('shin'+i,'foot'+i,.047)
+            bone('sleeve'+i+'_0','sleeve'+i+'_4',.049)
+            bone('sleeve'+i+'_4','hand'+i,.043)
+         }
+      }
    }
    if(other){
       for(const foot of other.feet)stamp(foot.mark,.042,.067,other.heading)
       stamp(other.at,.156,.136)
+      if(other.actor)shadow(other.at,other.actor.link,other.actor.root)
    }
    stamp(hero.at,.138,.143)
    robot.root.updateMatrixWorld(true)
    for(const o of [robot.root,robot['foot-1'],robot.foot1]){
-      world.setFromMatrixPosition(o.matrixWorld);world.y+=groundM;world.divideScalar(unitM)
+      local(world,o)
       const body=o===robot.root
       stamp(world,body?.34:.081,body?.32:.145,robot.root.rotation.y)
+      if(body)shadow(world,robot)
    }
    spots.visible=true
+   spots.instanceMatrix.needsUpdate=ink.needsUpdate=true
  }
  return {place,hide(){spots.visible=false}}
 }

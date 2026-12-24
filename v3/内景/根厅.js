@@ -91,6 +91,50 @@ function soffit(b){
    b.tube(Array.from({length:49},(_,j)=>at(j*tau/48,0,H,R)),[W,W],trim,6,96,1,0)
  }
 }
+// The outer shell is deep enough to see the reverses of old door leaves.
+// Some are barred over. Others carry surviving parts of the bronze wheel.
+function iris(b,a,y,z,r,gap=0){
+ const atFace=(i,radius,d=0)=>at(a,radius*cos(i),y+radius*sin(i),z+d)
+ const ring=(radius,w,color,f,c,d)=>{
+    const n=1+Math.ceil((c-f)*6)
+    b.tube(Array.from({length:n},(_,i)=>atFace(f+i*(c-f)/(n-1),radius,d)),[w,w],color,6,n+1,3,.023)
+ }
+ const brass=0x968259
+ ring(r,.192,0x53635f,0,tau,0)
+ ring(r*.88,.109,brass,gap,tau-.37*gap,-.082)
+ ring(r*.296,.162,0x8f805e,0,tau,-.28)
+ for(let i=0;i<12;i++){
+    const f=i*tau/12
+    if(f!==0&&f<gap)continue
+    const q=i%3===0
+    const p=atFace(f,r*(q?.55:.76),-.19)
+    const w=q?.18:.109
+    b.emit(new T.BoxGeometry(r*(q?.417:.138),w,w).rotateZ(f).rotateY(a).translate(...p),q?brass:0x697365)
+ }
+ b.beam(at(a,0,y,z),at(a,0,y,z-.517),r*.251,0x435453,r*.184,8)
+ b.beam(at(a,0,y,z-.49),at(a,0,y,z-.59),r*.143,0x759896,r*.093,4)
+}
+
+function jamb(b,r,base,h,wide,depth){
+ for(const s of [-1,1])for(const face of [-1,1]){
+    const x=s*wide,z=r+face*(depth/2+.02)
+    for(const dx of [-.49,.49]){
+       const a=[x+dx,base+.68,z],u=[x+dx,base+h-.61,z]
+       b.beam(a,u,.164,0x767969,.143,8)
+    }
+    for(const [v,span,d] of [[.37,1.56,.087],[.524,1.44,.176],[.762,1.29,.159],
+       [h-.87,1.42,.113],[h-.59,1.44,.26],[h-.395,1.54,.099]]){
+       b.box([x,base+v,z],[span,d,.49],0x63685d)
+    }
+    b.box([x,base+h*.48,z],[.72,h*.67,.123],0x222f30)
+    b.box([x,base+h*.48,z+face*.075],[.138,h*.57,.11],0x917953)
+    for(const c of [.27,.48,.69]){
+       const size=c===.48?.465:.28
+       b.emit(new T.BoxGeometry(size,size,.096).rotateZ(PI/4).translate(x,base+h*c,z+face*.173),0x808476)
+    }
+ }
+}
+
 function shell(group,kit){
  const b=batch(),R=rng(1534)
  const spans=24
@@ -122,6 +166,27 @@ function shell(group,kit){
        }
      }
      box(b,a,0,11.7,r-1.89,7.4,7.4,1.3,0x17242a)
+     const key=(j*17+Math.floor(j*.57))%7
+     if(key<3){
+        const y=key===0?1.1:-5.7
+        iris(b,a,y,r-2.67,5.49,key*.61)
+        for(const s of [-1,1])for(let i=0;i<3;i++){
+           box(b,a,s*(2.1+i*1.46),y-14-i,r-2,.57,15-i*2,.52,0x526866)
+        }
+     }else if(key>3){
+        for(let i=-2;i<=2;i++){
+           const tall=31.33+5.4*cos(i*.81+j)+3.8*sin(1.32*j+i*.31)
+           box(b,a,i*2.34,12.-tall/2,r-2.63,1.49,tall,1.11,0x475557)
+           box(b,a,i*2.34,12.-tall/2,r-3.19,.36,tall-1.65,.19,0x84704f)
+        }
+     }
+     if(j%4!==1){
+        for(const s of [-1,1]){
+           const x=s*5.98
+           b.beam(at(a,x,low,90.54),at(a,x,10,90.54),.86,0x374849,.643,8)
+           for(const h of [low+6,-14,9.51])box(b,a,x,h,90.21,1.68,.68,1.14,0x736b58)
+        }
+     }
    }
    arch(b,a,r-2,base,passage?deck+6.3:10.9,passage?6.4:7.3,2.17,4.66,0x48545b)
    const angle=a+PI/spans
@@ -156,35 +221,77 @@ function shell(group,kit){
  for(const side of [-1,1])b.box([side*6.96,deck+6,102],[1.02,13.3,14],0x213038)
  b.box([0,deck+13.7,102],[14,1.45,14],0x3f4d4a)
  b.box([0,deck+6.65,109],[14,13.3,1.4],0x172932)
+ // At the head of the bridge the old seal faces visitors on their way
+ // back. Restrict the relief to the last metre, behind the arrival pad.
+ for(const s of [-1,1]){
+    b.box([s*3.21,deck+6.49,108.19],[6.34,13,.41],0x34474a)
+    for(const x of [.21,4.87,5.37,5.99]){
+       b.box([s*x,deck+5.89,107.96],[.16,11.84,.17],0x827455)
+    }
+    for(const y of [.37,.86,4.25,7.8,8.34]){
+       b.box([s*3.08,deck+y,107.905],[6.1,.23,.214],0x5f6c69)
+       for(const x of [3.92,5.11])b.beam([s*x,deck+y,107.88],[s*x,deck+y,107.64],.137,0xb0935c,.074,6)
+    }
+ }
+ iris(b,0,deck+4.28,107.49,3.13)
+ jamb(b,93,deck,6.3,7.485,4.66)
  for(const z of [102,107])arch(b,0,z,deck,deck+6.2,5.8,1.04,1.24,0x556061,11)
  return add(group,b,kit.stone,'半球内壁 · 门洞与沉降石室')
 }
 
+// Clip each corner independently. A bed immediately below the worn
+// rim also carries a foot placed exactly on a seam between two stones.
+function flagstone(b,left,right,front,back,R){
+ const u=R(.027,.156),v=R(.023,.225),w=R(.031,.116),e=R(.033,.24)
+ const a=left+.006,c=right-.006,d=front+.006,f=back-.006
+ const outline=[[a,d+u],[a,f-e],[a+e,f],[c-w,f],[c,f-w],[c,d+v],[c-v,d],[a+u,d]]
+ const x=(a+c)*.5,z=(d+f)*.5
+ const color=[0x596967,0x74807b,0x888c7f,0x697672,0x6c787a][Math.floor(R(0,5))]
+ const y=deck+R(-.003,.003)
+ for(const [rise,inset,light] of [[-.19,0,.43],[-.052,0,.42],[-.01,.009,.69],[0,.019,1.45],[0,.045,1.01]]){
+    for(const [i,j] of outline)b.point([i+Math.sign(x-i)*inset,y+rise,j+Math.sign(z-j)*inset],color,light*R(.79,1.16))
+    if(rise>-.19)b.strip(8)
+ }
+ const q=b.point([x,y,z],color)
+ for(let i=0;i<8;i++)b.faces.push(q,q-8+i,q-8+(i+1)%8)
+}
+
+function waymark(stone,glow,x,z,R){
+ // A few sections of lost brass work remain in the mortar.
+ const tint=R(0,1)<.56?0x847856:0x586b59
+ const disk=(w,y,c,b=stone)=>b.beam([x,deck-.017,z],[x,deck+y,z],w,c,w,8)
+ disk(.33,.008,0x1f3034)
+ disk(.28,.012,tint)
+ disk(.246,.014,0x34403d)
+ glow.box([x,deck+.017,z],[.14,.006,.14],0x91aea1,.785)
+ for(const s of [-1,1])for(let j=0;j<3;j++){
+    if(j>0&&R(0,1)<.25)continue
+    stone.box([x,deck+.005,z+s*(.36+.107*j)],[.417-.113*j,.012,.046],tint)
+ }
+}
+
 function gallery(group,kit){
  const floor=batch(),trim=batch(),gold=batch(),R=rng(649)
+ const wear=rng(821)
  const rim=0x626764
  // Slim bridge, ending in a broad, broken octagonal landing.
  for(let i=0;i<30;i++){
    const z=19.5+3*i,w=deckWidth(z)
-   const n=Math.max(3,Math.round(w*.49))
+   const n=Math.max(5,Math.round(w*.79))+(i%3===1?1:0)
    let left=-w
-   floor.box([0,deck-1.275,z],[w*2,2.53,3],0x27323a)
+   floor.box([0,deck-1.275,z],[w*2,2.53,3],0x304345)
    for(let k=0;k<n;k++){
-     const right=k===n-1?w:((k+1)/n*2-1)*w+R(-.69,.69)
-     floor.box([(left+right)*.5,deck-.16,z],[right-left-.028,.32,2.966],
-       [0x657578,0x6c7a7c,0x77827e,0x647175][Math.floor(R(0,4))])
+     const right=k===n-1?w:((k+1)/n*2-1)*w+R(-.46,.46)
+     const split=wear(0,1)<.48
+     const cut=split?z+wear(-.51,.54):z+1.5
+     flagstone(floor,left,right,z-1.5,cut,wear)
+     if(split)flagstone(floor,left,right,cut,z+1.5,wear)
      left=right
    }
    for(const s of [-1,1]){
      trim.box([s*(w-.26),deck+.067,z],[.53,.21,2.969],rim)
      if(i%2===0)trim.box([s*(w-.41),deck-1.67,z],[1.14,4.33,.92],0x414d52)
-     trim.box([s*2.35,deck+.006,z],[.19,.014,2.965],0x434e52)
-     trim.box([s*2.17,deck+.009,z],[.048,.019,2.966],0xcaa372)
-     gold.box([s*2.35,deck+.017,z],[.026,.016,2.95],0x37777a)
-     if(i%3===1){
-       for(let u=0;u<3;u++)trim.box([s*(2.57+.19*u),deck+.008,z],[.086,.018,.93-u*.22],0xd6ac72)
-       gold.box([s*2.35,deck+.037,z],[.14,.025,.14],0xb9bd93,PI/4)
-     }
+     if([4,9,15,17,21,26].includes(i))waymark(trim,gold,s*2.8,z,wear)
      if(i>1&&i<10){
        const x=s*R(9,w-1)
        for(let j=0;j<5;j++)trim.box([x+R(-1,1),deck+.018,z+R(-1.3,1.28)],[R(.04,.38),R(.05,.22),R(.1,.39)],0x514e46,R(0,3))
@@ -192,12 +299,20 @@ function gallery(group,kit){
    }
  }
  arch(trim,0,73,deck,deck+8.6,5.17,1.7,3.1,0x657173,13)
+ jamb(trim,73,deck,8.6,6.02,3.1)
  for(const s of [-1,1]){
    for(const z of [57,71,75,88]){
      const x=s*(z===88?6.3:5.47)
      trim.box([x,deck+1,z],[1.28,2.24,1.46],0x273339)
      trim.box([x,deck+2.18,z],[1.42,.28,1.58],0x627174)
-     for(let i=0;i<3;i++)gold.box([x,deck+1.68-i*.2,z+.74],[.48,.067,.024],0x658782)
+     trim.box([x,deck+.27,z],[1.46,.37,1.64],0x455551)
+     trim.box([x,deck+2.39,z],[1.24,.17,1.33],0x344345)
+     for(const d of [-1,1]){
+        const p=[x,deck+1.49,z+d*.735]
+        for(const [b,r,c,t] of [[trim,.314,0x886f48,.03],[trim,.263,0x132121,.055],[gold,.097,0x72a8ab,.067]]){
+           b.emit(new T.BoxGeometry(r,r,t).rotateZ(PI*.25).translate(...p),c)
+        }
+     }
    }
  }
  // Shadowed supports under the bridge, drawn from their own spring line.
@@ -222,13 +337,18 @@ function tablet(group,kit){
    const p=at(a,u,y,d)
    b.emit(new T.BoxGeometry(width,height,thick).rotateZ(tilt).rotateY(a).translate(x+p[0],deck+p[1],z+p[2]),col)
  }
- const dark=0x141f21,bronze=0x9b8359
- for(const [y,dx,dy,d,c] of [[.09,1.42,.18,3.55,0x303c40],[.24,1.26,.13,3.08,bronze],
+ const dark=0x1d2523,bronze=0x907453
+ for(const [y,dx,dy,d,c] of [[.09,1.42,.18,3.55,0x303c40],[.24,1.26,.13,3.08,0x48483c],
    [.37,1.24,.22,3.05,0x35444a],[.55,1.15,.21,2.72,0x19282a],
-   [.69,1.12,.07,2.65,bronze],[(h+.72)/2,1,h-.72,2.2,dark],[h,.98,.035,2.14,0x647477]]){
+   [.69,1.12,.07,2.65,0x685740],[(h+.72)/2,1,h-.72,2.2,dark],[h,.98,.035,2.14,0x647477]]){
    place(block,0,y,0,w*dx,dy,d,c)
  }
  for(const s of [-1,1]){
+   for(const [u,v] of [[1.33,.52],[1.68,.35]]){
+     place(block,s*u,.423,0,.205,.46,2.76,0x4b524b)
+     place(ink,s*u,v,1.398,.119,.122,.049,bronze,PI/4)
+   }
+   place(ink,s*1.569,4.016,1.144,.081,.71,.06,bronze)
    place(block,s*(w/2-.143),(h+.74)*.5,1.112,.126,h-.86,.056,0x475050)
    place(ink,s*(w/2-.23),(h+.74)*.5,1.13,.022,h-1.06,.023,bronze)
    place(ink,s*(w/2+.006),2.71,0,.026,3.64,1.83,0x293238)
@@ -238,29 +358,68 @@ function tablet(group,kit){
    }
  }
  for(const y of [.92,3.32,h-.18])place(ink,0,y,1.118,w-.48,.025,.02,bronze)
- function mark(x,y,len,tilt,thickness=.022){
-   place(ink,x,y,1.111,len+.024,thickness+.044,.02,0x03090e,tilt)
-   place(light,x,y,1.127,len,thickness,.016,0xffcb72,tilt)
+ const hue=[0xd9b276,0xbc8e57,0xf0cb8d,0xdda660]
+ const M=rng(7132)
+ function mark(x,y,len,tilt,thickness=.019,gold=0xedb576){
+   place(ink,x,y,1.111,len+.026,thickness+.031,.02,0x03090e,tilt)
+   place(light,x,y,1.126,len,thickness,.015,gold,tilt)
  }
- for(let row=0;row<7;row++)for(let col=0;col<10;col++){
-   const x=-1.205+col*.268+R(-.013,.013),y=3.1-row*.327+R(-.01,.01)
-   const u=R(0,1)<.5?1:-1
-   mark(x-.048*u,y,.197,PI/2)
-   mark(x,y+.078*u,.127,0)
-   if(R(0,1)<.7)mark(x+.044*u,y-.038,.10,PI/2)
-   if(R(0,1)<.47)mark(x,y-.084,.115,0)
-   if(R(0,1)<.54)mark(x+.005,y+.009,.122,PI/4*u)
-   if(R(0,1)<.44)mark(x-.082*u,y-.019,.046,PI/2,.016)
+ const cuts=[
+    '0c 02 68 9e','06 24 6a8 7d','148 179 79','0a2 1d bd','147c 67 2b',
+    '279 761 8b','208 c6 8e ba','3a5 4d 02','1364 7ec','1d 35 c8 9b',
+    '3c 172 8d 67','215 5b9 03','06d2 45','02 1d 65 7b','086 5d 6c',
+    '1b 739 8e','0d 14 74 5e','23d 425 ab','21a 30 5c','1358a6 4d'
+ ]
+ function rune(x,y,s,k,hand){
+    const key=cuts[Math.floor(M(0,cuts.length))]
+    const v=M(.75,1.23),d=M(.72,1.24),t=hue[Math.floor(M(0,hue.length))]
+    const pair=i=>{
+       const code=parseInt(i,16)
+       const h=(2-Math.floor(code/3))*.045*d
+       return [(code%3-1)*s*.061*v+h*hand,h*k]
+    }
+    for(const line of key.split(' ')){
+       let [a,b]=pair(line[0])
+       for(let j=1;j<line.length;j++){
+          const [c,d]=pair(line[j])
+          mark(x+(a+c)/2,y+(b+d)/2,Math.hypot(c-a,d-b)+.01,Math.atan2(d-b,c-a),M(.014,.023),t)
+          a=c;b=d
+       }
+    }
  }
- for(let i=0;i<8;i++){
-   const a=i*PI/4
-   mark(.404*cos(a),3.905+.404*sin(a),.317,a+PI/2,.029)
-   mark(.244*cos(a),3.905+.244*sin(a),.148,a,.023)
+ // The rows are cut as short groups with lost strokes and changes of hand.
+ const rows=[[3,4,3],[4,5],[2,3,4],[3,4,3],[5,3],[4,2,3],[2,3]]
+ for(let i=0;i<rows.length;i++){
+   const line=rows[i],advance=i===6?.193:.239
+   const y=3.048-i*.313
+   let left=-.5*((line.reduce((a,n)=>a+n,0)-1)*advance+(line.length-1)*.128)
+   for(const run of line){
+      for(let j=0;j<run;j++){
+         const x=left+R(-.017,.017),v=y+R(-.013,.014)
+         const s=R(0,1)<.5?1:-1,k=R(.8,1.16)
+         const hand=M(-.12,.12)
+         rune(x,v,s,k,hand)
+         left+=advance
+      }
+      left+=.128
+   }
+ }
+ // Joined copper wings and a small raised gem, echoed on the reverse.
+ for(let i=0;i<24;i++){
+   const a=i*PI/12
+   place(ink,.438*cos(a),3.89+.438*sin(a),1.142,.136,.049,.084,bronze,a+PI/2)
+   if(i%3===0)mark(.274*cos(a),3.89+.274*sin(a),.137,a,.021)
  }
  for(const s of [-1,1]){
-   for(let i=0;i<4;i++)mark(s*(.97+.074*i),3.76+i*.1,.605-.114*i,0,.026)
+    for(let i=0;i<5;i++){
+       const a=.122*i+.077,w=.602-i*.081
+       place(ink,s*(.908+.061*i),3.825+.094*i,1.15,w,.057,.073,bronze,s*a)
+       mark(s*(.686+.114*i),3.812+.08*i,.086,s*a,.017)
+    }
+    for(const y of [2.531,1.61])place(ink,s*1.37,y,1.12,.079,.081,.031,bronze,PI*.25)
  }
- place(light,0,3.905,1.147,.148,.148,.072,0x85faff,PI/4)
+ place(ink,0,3.89,1.128,.243,.243,.048,bronze,PI*.25)
+ place(light,0,3.89,1.153,.173,.173,.09,0x69e9fe,PI/4)
  // A relief on the back is visible when looking towards the entrance.
  for(const s of [-1,1]){
    place(ink,s*1.39,2.69,-1.133,.043,3.26,.07,bronze)
@@ -307,6 +466,8 @@ export function rootHall(group,heart,packet){
  const ordinary=[roots.material,facet.material]
  function show(inside){
    group.visible=inside
+   // The refractive pass draws its own softened edges.
+   heart.outline.visible=!inside
    roots.material=inside?kit.wood:ordinary[0]
    facet.material=inside?kit.gem:ordinary[1]
  }

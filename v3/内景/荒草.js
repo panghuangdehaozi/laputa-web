@@ -65,9 +65,12 @@ function meadowMaterial({active:powerUp,airTime,foot,stone}){
     void main(){
       vec3 base=instanceMatrix[3].xyz;
       vec3 p=(instanceMatrix*vec4(position,1.)).xyz;
-      float t=color.r;
+      // Each husk follows the tip of its own stem even at full bend.
+      float t=color.b>1.?1.:color.r;
       float ripple=.21*sin(base.x*1.06+base.z*.83+.53*airTime)+.13*sin(base.z*2.7+base.x*.67-.91*airTime);
-      p.x+=ripple*t*t;
+      float airy=.51+.43*sin(base.x*.78+base.z*.59+.6*airTime);
+      p.x+=ripple*t*t*(.56+.47*airy);
+      p.z+=t*t*.089*sin(.73*base.x+.87*base.z+airTime*1.09);
       // Rushes part in the narrow space between the walker and the eye.
       // Keep their roots still and leave tall grass beyond the walker.
       vec2 sight=cameraPosition.xz-origin.xz-foot.xz;
@@ -79,13 +82,13 @@ function meadowMaterial({active:powerUp,airTime,foot,stone}){
       p.y=mix(p.y,base.y+.12*(p.y-base.y),bend);
       p.xz+=away*inversesqrt(dot(away,away)+.07)*bend*t*t*.78;
       float tint=.5+.5*sin(base.x*39.4+base.z*19.51);
-      float light=.388+.806*exp(-.00043*dot(p.xz,p.xz))*(.55+.51*powerUp);
+      float light=.473+.811*exp(-.00047*dot(p.xz,p.xz))*(.45+.61*powerUp);
       vec3 root=vec3(.017,.055,.061);
-      vec3 peak=mix(vec3(.066,.263,.249),vec3(.327,.531,.319),tint);
+      vec3 peak=mix(vec3(.091,.337,.301),vec3(.476,.567,.277),tint);
       vec3 c=mix(root,peak,pow(t,1.17)*(.72+.3*color.b));
-      c*=.9+.125*color.g+.28*ripple;
-      c+=vec3(.048,.16,.2)*t*t*light;
-      if(color.b>1.)c=mix(vec3(.27,.34,.223),vec3(.72,.796,.498),tint)*t;
+      c*=.81+.174*color.g+.14*ripple+.34*airy;
+      c+=vec3(.051,.186,.28)*t*t*light*(.66+.37*color.g);
+      if(color.b>1.)c=mix(vec3(.46,.51,.218),vec3(1.,.877,.524),tint)*color.r;
       vec3 world=(modelMatrix*vec4(p,1.)).xyz;
       float d=length(cameraPosition-world);
       float gold=powerUp*exp(-.28*length(base.xz-vec2(${sanctum.console.x.toFixed(2)},${sanctum.console.z.toFixed(2)})));
@@ -154,6 +157,16 @@ export function overgrowth(group,kit){
    [-4.02,71.5,1.81,5.43,1.58,47],[4.01,76.6,1.43,4.3,1.62,36],
    [-4.63,87.7,1.23,4.8,.97,31],[4.67,88.44,1.63,5.22,1.45,38]
  ])drift(...p)
+ for(const s of [-1,1]){
+    for(let i=0;i<31;i++){
+       const z=R(24,45),x=s*(R(4.66,8.47)+cos(.87*z))
+       plant(x,z,R(1.59,3.12),3)
+    }
+ }
+ for(let i=0;i<77;i++){
+    const a=R(-1.2,1.34)
+    plant(slab.x+2.41*sin(a),slab.z+2.18*cos(a),R(.19,.54),0)
+ }
  for(let i=0;i<128;i++){
    const z=18.18+3*Math.floor(R(1,24))+R(-.08,.09)
    plant(R(-4.8,4.8),z,R(.14,.46),0)

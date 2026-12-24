@@ -5,7 +5,7 @@ import {rng} from '../../v2/造型.js'
 // Link actual knots on the collar. The paths wind over different faces,
 // not a single plane through the opening. Coordinates are stone-local.
 export function weave(group,kit,heart){
- const b=batch(),R=rng(438265)
+ const b=batch({bark:true}),R=rng(438265)
  const anchor=(i,y)=>{
    const a=heart.lines[i].find(p=>Math.abs(p[1]-gem.y-y)<.001)
    return [a[0]-gem.x,y,a[2]-gem.z]

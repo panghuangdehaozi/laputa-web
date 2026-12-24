@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {rng} from '../../v2/造型.js'
-import {shrine,hall,memorial,distanceToPath} from '../中轴.js'
+import {shrine,hall,memorial,distanceToPath,stations,stepAt} from '../中轴.js'
 import {batch,PI,tau,cos,sin,abs,max,min,hypot,atan2} from './造型.js'
+import {bank} from './积水.js'
 
 const {floor}=Math
 const {clamp}=T.MathUtils
@@ -29,6 +30,7 @@ export function canopy(group){
  const q=batch(),R=rng(5031),clusters=[],spray=[],wisps=[]
  function mass([x,y,z],[w,h,d],color,seed){
    const outside=y>134
+   const over=y>66&&!outside
    const n=outside?10:9
    const jolt=w*.16
    for(let j=0;j<lathe.length;j++){
@@ -50,10 +52,10 @@ export function canopy(group){
    const list=w>4.7?spray:wisps
    const N=outside?7:w>3.5?12:8
    for(let i=0;i<N;i++){
-     const a=tau*i/N+seed+R(-.21,.21),t=R(-.66,.74)
+     const a=tau*i/N+seed+R(-.21,.21),t=over&&i%2?R(-1.08,-.78):R(-.66,.74)
      const rad=.91-.39*t*t,reach=R(1.18,2.12)*w*(outside?.61:1)
      const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
-     const b=outside?R(.74,1.37):i%3?R(-.11,.61):R(.7,1.14)
+     const b=over?R(1.1,1.96):outside?R(.74,1.37):i%3?R(-.11,.61):R(.7,1.14)
      list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
    }
  }
@@ -119,35 +121,36 @@ function fern(){
 }
 function shape(kind){
  const r=rng(442+kind),q=batch(),bloom=kind===1
- const n=bloom?4:7
+ const n=bloom?3:8
  for(let i=0;i<n;i++){
     const a=i*2.38,t=r(.18,1),ht=r(.77,1.16)*(1-.56*t*t)
-    const l=t*.78,b=bloom?.099:r(.013,.038)
+    const l=t*.97,b=bloom?.088:r(.019,.057)
     const x=bloom?0:r(-.42,.42),z=bloom?0:r(-.42,.42)
-    const steps=3
+    const steps=bloom?3:2
     for(let j=0;j<=steps;j++){
        const u=j/steps,w=b*(.005+(1.-u)*(.73+1.17*u))
        const reach=l*(.36*u+.64*u*u)
        const y=ht*(u-.19*u*u*u*t)*(bloom?.67:1)-.014
        const px=x+reach*cos(a),pz=z+reach*sin(a)
        const h=a+u*.53
-       q.point([px-w*sin(h),y,pz+w*cos(h)],bloom?0x478747:0x58a15c,.19+u*.8)
-       q.point([px+w*sin(h),y,pz-w*cos(h)],0xa3cc58,.28+u*.72)
+       q.point([px-w*sin(h),y,pz+w*cos(h)],bloom?0x478747:0x28935d,.19+u*.8)
+       q.point([px+w*sin(h),y,pz-w*cos(h)],i%2?0x93c95e:0x72b975,.28+u*.72)
        if(j)q.strip(2,false)
     }
  }
  if(bloom){
    const x=.127
-   q.beam([0,0,0],[x,.96,0],.016,0x80a649,.009,3)
-   const c=q.point([x,.955,0],0xffcb45)
-   for(let i=0;i<6;i++){
-     const a=i*tau/6
-     const petal=(d,w,v,col)=>q.point([x+d*cos(a)+w*sin(a),.97+d*cos(a)*.32+v,d*sin(a)-w*cos(a)],col)
-     const p=petal(.058,0,.003,0xffd353)
-     petal(.143,.078,.036,0xfffee0)
-     petal(.213,0,.038,0xfffdf3)
-     petal(.143,-.078,.036,0xffffec)
-     q.faces.push(p,p+1,p+2,p+2,p+3,p,p+3,c,p,p,c,p+1)
+   q.tube([[0,0,0],[.119,.63,-.041],[x,.965,0]],[.017,.012,.009],0x77a34c,3,3)
+   const c=q.point([x,.995,0],0xfcb329)
+   for(let i=0;i<5;i++){
+     const a=i*tau/5
+     const petal=(d,w,v,col)=>q.point([x+d*cos(a)+w*sin(a),.97+(d*cos(a)+w*sin(a))*.58+v,d*sin(a)-w*cos(a)],col)
+     const p=petal(.049,0,.003,0xffd353)
+     petal(.12,.087,.067,0xfffee0)
+     petal(.197,.048,.082,0xfffdfa)
+     petal(.201,-.037,.076,0xfffdf4)
+     petal(.124,-.083,.051,0xfffce8)
+     q.faces.push(p,p+1,p+2,p+2,p+3,p,p+3,p+4,p,p+4,c,p,p,c,p+1)
    }
  }
  return q.geometry()
@@ -171,15 +174,51 @@ export function glade(group,meadow,n){
      const s=R(.085,.244)*size*(along<1.05?.31:1)
      const y=at(x,z)
      stalks.push([x,y,z,s*1.23,s,s*1.23,R(0,tau),0,j%3?0xe1ffce:0xfff69f])
-     if(near&&j<7&&i%3===0&&along>1.15){
+     if(j<(near?7:4)&&i%(near?3:2)===0&&along>1.15){
        const h=R(.163,.37)*size
        flowers.push([x,y,z,h,h,h,R(0,tau),0,petal])
      }
-     if(j<2&&along>7&&(!inner||v>89||hypot(x,z)<67)){
+     if(j<2&&along>6&&(!inner||v>87||hypot(x,z)<67)){
        const f=R(.25,1.06)*size
        ferns.push([x,y,z,f,f,f,R(0,tau),0,0xc3dbb8])
      }
    }
+ }
+ // Bands of woodruff drift along either edge of the footpath. Tufts
+ // retreat to tiny shoots at the centre; low leaves remain underfoot.
+ const spread=rng(3816)
+ for(let i=0;i<318;i++){
+   const s=spread(stations.forest+5,stations.end+1)
+   const [a,,b]=stepAt(s),[c,,d]=stepAt(s-1)
+   const angle=atan2(a-c,b-d),side=i%2?1:-1
+   const r=spread(1.22,7.6),x0=a+side*r*cos(angle),z0=b-side*r*sin(angle)
+   const k=spread(.54,1.15),tint=petals[floor(spread(0,petals.length))],light=i%5?0xfcffef:tint
+   const patch=.6+.55*cos(s*.47)+.33*sin(.91*s+side)
+   for(let j=0;j<18;j++){
+      const x=x0+spread(-1.73,1.73),z=z0+spread(-1.52,1.52)
+      if(hypot(x/hall.rx,z/hall.rz)>.962)continue
+      const y=at(x,z),w=distanceToPath(x,z)
+      const h=spread(.083,.258)*k*(.41+.72*clamp(w-1,0,1))
+      stalks.push([x,y,z,h*1.43,h,h*1.43,spread(0,tau),0,j%2?0xdcffdd:0xffedb8])
+      if(w>1.14&&j<5*patch){
+        const q=spread(.136,.343)*k
+        flowers.push([x,y,z,q,q,q,spread(0,tau),spread(-.21,.2),light])
+      }
+   }
+ }
+ // Soft masks at the foot of each buttress break up the junction
+ // between bark and soil. Do not fill the space occupied by the guide.
+ for(let i=0;i<820;i++){
+    const a=spread(0,tau),r=spread(60,83),x=r*sin(a),z=r*cos(a)
+    if(distanceToPath(x,z)<5.2)continue
+    const [u,,v]=shrine(3.8,0,65)
+    if(hypot(x-u,z-v)<4.8)continue
+    const y=at(x,z),q=spread(.38,1.46)
+    ferns.push([x,y,z,q,q,q,spread(0,tau),0,i%2?0xb5e4cb:0xd5e098])
+    for(let j=0;j<4;j++){
+      const b=spread(.11,.44)
+      stalks.push([x,y,z,b*1.72,b,b*1.72,spread(0,tau),0,0xcaf2be])
+    }
  }
  // Small colonies of white flowers nestle around the two flanking roots.
  for(const s of [-1,1])for(let i=0;i<116;i++){
@@ -187,10 +226,32 @@ export function glade(group,meadow,n){
    const r=R(.16,.33)
    flowers.push([x,at(x,z),z,r,r,r,R(0,tau),0,i%5?0xfffbec:0xf5d588])
  }
+ for(let i=0;i<1160;i++){
+    const [x,,z]=shrine(spread(-5.55,4.12),0,spread(59.57,64.42)),d=bank(x,z)
+    if(d<1.01||d>1.21)continue
+    const y=at(x,z),r=spread(.09,.25)*(.78+.44*cos(x*3.42+z*.41))
+    stalks.push([x,y,z,r*1.46,r,r,spread(0,tau),0,0xb1dda5])
+    if(i%6===0)flowers.push([x,y,z,r,r,r,spread(0,tau),0,0xfffbec])
+    else if(i%7===2)ferns.push([x,y,z,r*2,r*2,r*2,spread(0,tau),0,0xbdeda9])
+ }
+ // On the shaded side small clusters follow the hollows between the
+ // roots, leaving some of the hummocks as uninterrupted green.
+ for(let i=0;i<278;i++){
+    const a=1.39+3.5*(i+spread(0,1))/278,d=spread(71,90)+3.35*cos(14*a)
+    const u=d*sin(a),v=d*cos(a),h=spread(.19,.35),c=i%6?0xfffbee:0xc2cfff
+    for(let j=0;j<13;j++){
+       const x=u+spread(-2.06,2.06),z=v+spread(-1.16,1.16)
+       const t=h*spread(.53,1.19),y=at(x,z),phi=spread(0,tau)
+       stalks.push([x,y,z,t,t*.8,t,phi,0,0xcceba9])
+       if(j<6)flowers.push([x,y,z,t,t,t,phi,0,c])
+       else if(j===6)ferns.push([x,y,z,t*2,t*2,t*2,phi,0,0xc1e1b4])
+    }
+ }
+ const dry=rows=>rows.filter(([x,,z])=>bank(x,z)>.99)
  return {
-   tufts:instances(group,'sward',shape(0),stalks),
-   flowers:instances(group,'woodruff',shape(1),flowers),
-   ferns:instances(group,'underleaf',fern(),ferns)
+   tufts:instances(group,'sward',shape(0),dry(stalks)),
+   flowers:instances(group,'woodruff',shape(1),dry(flowers)),
+   ferns:instances(group,'underleaf',fern(),dry(ferns))
  }
 }
 
@@ -231,4 +292,4 @@ export function meadowWindow({tufts,flowers,ferns}){
     for(const update of patches)update(x*cell,z*cell)
  }
 }
-export const sight={sward:25,underleaf:36,woodruff:48}
+export const sight={sward:22,underleaf:31,woodruff:43}

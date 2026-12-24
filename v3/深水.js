@@ -52,6 +52,7 @@ export function chamber(gl,TEX,env,empty,resize,opening){
  }
  return {
     lens:freeLens(masonry),
+    compile:()=>gl.compile(scene,wetEye),
     watch(w){
        if(w?.swim)shared.swimmer.value.set(w.at.x,w.at.z,w.swim)
        else shared.swimmer.value.z=0

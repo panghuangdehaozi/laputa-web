@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {wells} from './门厅.js'
 import {sight} from './野花.js'
 import {gate,shrine,memorial,groundM} from '../中轴.js'
 
@@ -8,34 +9,55 @@ const details=`
  varying vec3 vSite;
  varying vec3 vPlane;
  uniform sampler2D paint,wash;
- uniform float clock;
+ uniform float clock,evening;
  vec3 ink(vec2 p){return texture2D(wash,p).rgb;}
  float grain(vec3 rgb){return dot(rgb,vec3(.23,.65,.12));}
  vec3 dappling(vec3 p){
-    vec2 uv=p.xz+p.y*vec2(.654,-.56);
+    vec2 uv=p.xz+p.y*vec2(1.04,-.23);
     vec3 sky=ink(uv*.011+vec2(-.17,.26));
     vec3 fine=ink(uv*.059+sky.rr*.033+vec2(sin(clock*.26),cos(clock*.34))*.0021);
     float h=.76*sky.r+.2*sky.g+.32*fine.g+.31*fine.b;
     float sun=smoothstep(.718,.942,h),gold=smoothstep(.96,1.08,h);
     return mix(vec3(.41,.55,.75),vec3(1.26,1.23,1.02),sun)+gold*vec3(.29,.22,.054);
  }
+ vec3 canopy(vec3 p){
+    vec2 s=p.xz+p.y*vec2(1.04,-.23);
+    vec3 a=ink(s*.026+vec2(-.31,.4)),b=ink(s*.134+a.br*.117+.002*vec2(sin(.39*clock),cos(.43*clock)));
+    float sweep=.5+.5*sin(.42*s.y+.13*s.x+.72*cos(.37*s.x)+.45*a.g);
+    float breakUp=a.r*.32+a.g*.19+b.g*.31+.36*sweep;
+    float shaft=smoothstep(.56,.77,breakUp);
+    vec3 c=mix(vec3(.21,.38,.63),vec3(1.12,1.04,.94),shaft);
+    return c+vec3(.58,.31,.016)*smoothstep(.64,.85,breakUp+.18*(b.b-.53));
+ }
 `
 const grass=`
- varying float vTrail;
+ varying float vTrail,vRoot;
  void colour(inout vec3 c,vec3 p){
     vec2 s=p.xz;
-    vec3 stain=ink(s*.018);
-    vec3 tint=texture2D(paint,s*.24+stain.rr*.047).rgb;
-    vec3 sprout=texture2D(paint,s.yx*.068+vec2(.04,.9)).rgb;
-    float tufts=.56*grain(tint)+.44*grain(sprout);
-    c=mix(vec3(.015,.104,.092),vec3(.22,.49,.119),smoothstep(.04,.51,tufts+.27*(stain.r-.48)));
+    vec3 stain=ink(s*.018),wet=ink(s*.067+stain.rr*.145);
+    vec2 uv=s+stain.gb*.76;
+    vec3 leaf=texture2D(paint,uv*.205).rgb;
+    vec3 sprout=texture2D(paint,mat2(.67,.74,-.74,.67)*uv*.057+vec2(.04,.9)).rgb;
+    float blade=.71*grain(leaf)+.29*grain(sprout);
+    float tufts=smoothstep(.063,.413,blade+.18*stain.g+.06*wet.r-.115);
+    float damp=smoothstep(.16,.65,.62*stain.r+.53*wet.g-.08);
+    vec3 blue=vec3(.009,.081,.067),fern=vec3(.04,.223,.106);
+    vec3 glade=mix(blue,fern,.18+.51*damp+.31*tufts);
     float ring=length(s);
-    float wear=1.-smoothstep(.6,2.7,vTrail+stain.g*1.41-stain.b);
-    c=mix(c,vec3(.41,.492,.177)*(.62+tufts),wear*.46);
-    c=mix(c,c*vec3(.25,.62,.83),smoothstep(88.,121.,ring));
-    c*=mix(vec3(.088,.228,.36),vec3(1.),smoothstep(51.,69.,ring+stain.g*3.));
-    c*=mix(.79,1.,smoothstep(-.18,.09,stain.b-.5));
-    c*=dappling(p)*vec3(1.27,1.15,1.26);
+    float wear=1.-smoothstep(.57,2.53,vTrail+stain.g*1.05-wet.b);
+    c=mix(glade,vec3(.158,.294,.106)*(.57+.47*blade),wear*(.33+stain.b*.46));
+    float lawn=smoothstep(52.,72.,ring+stain.g*1.7);
+    c*=mix(vec3(.18,.4,.59),vec3(1.),lawn);
+    c*=mix(vec3(1.),vec3(.32,.61,.84),smoothstep(94.,129.,ring));
+    float opening=smoothstep(.31,.73,stain.r*.49+wet.r*.49+wet.b*.17);
+    vec3 key=mix(vec3(.67,.93,1.04),vec3(1.56,1.34,.82),opening);
+    c*=key*mix(.69,1.24,tufts);
+    float sun=smoothstep(.58,.78,wet.r*.45+stain.g*.21+stain.r*.52+.071*tufts);
+    c+=vec3(.11,.119,.019)*sun*lawn*tufts;
+    c*=mix(vec3(.39,.66,.86),vec3(1.),smoothstep(.21,.53,wet.g+.14*blade));
+    c*=mix(vec3(.49,.99,1.18),vec3(1.04,.82,.94),evening)*canopy(p);
+    c+=vec3(.002,.012,.017)*(1.-smoothstep(74.,96.,ring));
+    c*=mix(vec3(1.),vec3(.213,.402,.57),smoothstep(.0,1.,vRoot+.19*(wet.b-.5)));
  }
 `
 const bark=`
@@ -64,12 +86,65 @@ const bark=`
     c*=dappling(p)*vec3(.91,.95,.95);
  }
 `
+const oldBark=`
+ varying float shade,coat;
+ varying vec2 alongRoot;
+ void colour(inout vec3 c,vec3 p){
+   vec3 N=normalize(vPlane);
+   vec2 trunk=vec2(p.x+.12*p.z,p.y);
+   vec3 stain=ink(vec2(p.x-.71*p.z,p.y)*vec2(.034,.012));
+   vec2 slip=vec2(.31*sin(p.y*.49+.64*p.z)+.4*stain.g,.19*stain.r);
+   vec2 scale=vec2(.11,.05);
+   vec3 a=texture2D(paint,(trunk+slip)*scale).rgb;
+   vec3 b=texture2D(paint,(vec2(p.z+.12*p.x,p.y)-slip)*scale).rgb;
+   vec3 patchy=ink((trunk+vec2(-p.z,.31*p.z)+slip)*vec2(.164,.049));
+   vec2 along=alongRoot*vec2(.85,.061)+vec2(.036*sin(alongRoot.y*.97)+.079*stain.g,.097*patchy.b);
+   vec3 grooves=texture2D(paint,along).rgb;
+   float printed=step(.001,alongRoot.x);
+   float bright=grain(mix(mix(a,b,smoothstep(.3,.91,abs(N.x))),grooves,.67*printed))+.06*(patchy.b-.5);
+   float crease=smoothstep(.205,.617,shade+.16*(.5-bright)-.091*stain.r);
+   float grainy=smoothstep(.03,.25,bright);
+   float cambium=smoothstep(.18,.37,bright+.09*patchy.g);
+   // Old wood in cool hollows, sun-bleached ridges and green upper lips.
+   vec3 deep=vec3(.009,.017,.026);
+   vec3 wood=mix(vec3(.037,.032,.039),vec3(.214,.153,.099),.25+grainy*.53+cambium*.16);
+   float speck=.59*stain.r+.39*stain.g+.37*patchy.g+.22*patchy.b-.15;
+   float crest=smoothstep(-.24,.45,N.y);
+   float base=1.-smoothstep(.32,3.6,p.y+patchy.g-.4);
+   float moss=smoothstep(.794,1.034,speck+.22*crest+.14*(1.-smoothstep(.5,8.,p.y))-.13*crease+.48*coat+.17*base);
+   vec3 velvet=mix(vec3(.009,.056,.046),vec3(.105,.236,.058),.03+.62*patchy.g+.28*grainy);
+   wood=mix(wood,velvet,moss);
+   wood*=1.+printed*(.41*grainy-.21+.07*sin(74.*along.x+2.*stain.r));
+   wood*=.94+.56*(stain.b-.51)+.29*(patchy.g-.5);
+   float lit=dot(N,vec3(-.825,.482,.296));
+   float turn=smoothstep(-.65,.24,lit+bright*.17);
+   float ridge=smoothstep(.35,.77,lit+.28*(grainy-.6));
+   float dawn=smoothstep(.37,.64,stain.r*.39+patchy.r*.25+ink((p.xz+p.y*vec2(1.05,-.32))*.017).r*.46);
+   float bough=smoothstep(.31,.75,.45+.31*sin(.24*p.x+.17*p.z+.31*p.y+.85*stain.r)+.29*(stain.g-.5));
+   float key=(.12+.88*dawn)*(.49+.63*smoothstep(-.12,.81,sin(.14*p.x-.07*p.y+.26*p.z+stain.g)));
+   vec3 dim=mix(deep,wood*vec3(.324,.46,.621),.18+.86*turn);
+   vec3 sun=mix(vec3(1.93,1.91,1.22),vec3(2.41,1.15,.4),evening);
+   vec3 hue=dim+wood*sun*(.16*turn+ridge*.97)*key*(.29+.77*bough);
+   hue+=vec3(.064,.083,.063)*ridge*cambium*key;
+   hue=mix(hue,deep*(.38+.24*patchy.g),.91*crease);
+   vec2 throat=vec2(dot(p.xz,vec2(.9703,.242)),dot(p.xz,vec2(-.242,.9703)));
+   hue*=mix(.52,1.,smoothstep(51.,63.,throat.y+abs(throat.x)*.6)+smoothstep(12.,20.,abs(throat.x))*.29);
+   hue*=mix(vec3(.21,.35,.41),vec3(1.),smoothstep(.0,1.6,p.y+.11*patchy.g));
+   hue=mix(hue,velvet*vec3(.13,.26,.39),.84*smoothstep(.25,.81,coat+.36*(patchy.g-.45)));
+   float age=smoothstep(-.29,.21,sin(p.x*.15-.09*p.z+.16*p.y)+stain.r*1.86-1.);
+   float shadeLine=smoothstep(.36,.82,stain.g*.32+patchy.r*.57+.19*age+.15*stain.b);
+   hue=mix(hue*vec3(.21,.32,.53),hue,shadeLine);
+   c=hue*mix(vec3(1.),vec3(1.14,.77,.68),evening);
+ }
+`
 const leaf=`
  void colour(inout vec3 c,vec3 p){
+    if(c.r>.75){c*=2.8;return;}
     vec2 s=(p.xz+vec2(-.36,.89)*p.y)*.06;
     vec3 t=ink(s);
+    c*=mix(vec3(1.),vec3(.56,.98,1.38),smoothstep(76.,123.,length(p.xz)));
     float bud=smoothstep(.36,.72,t.r*.67+t.g*.33);
-    c*=mix(vec3(.29,.68,.81),vec3(1.1,1.18,.86),bud);
+    c*=mix(vec3(.29,.68,.81),vec3(1.24,1.53,.91),bud);
     c*=mix(vec3(.32,.64,.83),vec3(1.),smoothstep(-.02,.88,vPlane.y));
     c*=.74+.62*t.b;
  }
@@ -78,89 +153,157 @@ const blade=`
  void colour(inout vec3 c,vec3 p){
     float light=smoothstep(50.,71.,length(p.xz));
     vec3 pattern=dappling(p);
-    c*=mix(vec3(.39,.61,.64),vec3(1.06,1.31,1.28),light)*mix(vec3(.84),pattern,.7);
-    c*=mix(.68,1.,smoothstep(.0,.11,p.y));
+    c*=mix(vec3(.31,.53,.61),vec3(.68,1.17,1.54),light)*mix(vec3(.84),pattern,.61);
+    c*=mix(vec3(1.),canopy(p),.76);
+    c*=mix(.53,1.,smoothstep(.0,.16,p.y));
  }
 `
 const stone=`
  uniform vec3 lintel;
+ float windowLight(vec2 floorPlan,float y,vec3 bay){
+    float span=4.15+floorPlan.x;
+    float u=floorPlan.y-bay.x-.308*span;
+    float b=y+.572*span;
+    float upper=bay.z+sqrt(max(.0,bay.y*bay.y-u*u));
+    float softness=.064+.058*abs(span);
+    float frame=1.-smoothstep(bay.y-softness,bay.y+softness,abs(u));
+    frame*=smoothstep(1.22-softness,1.22+softness,b)*(1.-smoothstep(upper-softness,upper+softness,b));
+    return frame*(1.-.61*step(1.,bay.y)*(1.-smoothstep(.0,.27+.037*span,abs(u))));
+ }
  void colour(inout vec3 c,vec3 p){
-    vec2 along=mat2(.9992,-.039989,.039989,.9992)*(p.xz-lintel.xz);
+    vec2 along=mat2(.9992,.039989,-.039989,.9992)*(p.xz-lintel.xz);
     vec3 n=abs(normalize(vPlane));
     vec2 uv=mix(vec2(along.x*.72-along.y*.87,-p.y),along,smoothstep(.35,.78,n.y));
-    vec3 paper=ink(uv*.021);
-    vec3 block=texture2D(paint,uv*.091+paper.gg*.008).rgb;
-    float face=smoothstep(.23,.54,n.y);
-    float outer=smoothstep(6.,22.,-along.y)+smoothstep(1.,4.,along.y);
-    float nearFloor=1.-smoothstep(-.17,.87,p.y);
-    float aged=paper.r*.47+paper.g*.26+paper.b*.23+.13*nearFloor;
-    float green=smoothstep(.62,.75,aged+.31*outer)*smoothstep(1.15,4.2,abs(along.x));
-    c=mix(c,vec3(.16,.279,.14),.78*green);
-    c*=vec3(.39,.64,.91)+vec3(.87,.57,.31)*paper.g;
-    c*=pow(max(block,vec3(.01)),vec3(.48))*vec3(1.19,1.36,1.81);
-    c*=mix(.66,1.12,face);
-    c*=mix(.46,1.,smoothstep(-.1,1.28,p.y+.18*paper.g)+face);
-    c*=.86+.36*cos(along.y*.727+.73);
-    float sky=smoothstep(39.,57.,-along.y)+1.-smoothstep(2.,13.,-along.y);
-    c*=mix(vec3(.6,.76,.94),vec3(1.42,1.39,1.17),sky);
- }
-`
+    vec3 paper=ink(uv*.037),speck=ink(uv*.181+paper.bg*.07);
+    vec3 block=texture2D(paint,uv*.091+paper.gg*.018).rgb;
+    float d=-along.y,u=abs(along.x);
+    float face=smoothstep(.35,.79,n.y);
+    float outer=smoothstep(36.,61.,d)+1.-smoothstep(1.,8.,d);
+    float nearFloor=1.-smoothstep(-.17,.93,p.y);
+    float aged=.48*paper.r+.32*paper.g+.39*speck.g+.21*nearFloor;
+    float green=smoothstep(.82,1.018,aged+.13*outer)*smoothstep(1.52,4.09,u);
+    bool glass=c.r>3.;
+    c=mix(c,vec3(.07,.181,.082),.8*green);
+    c*=vec3(.47,.69,.91)+vec3(.69,.59,.29)*paper.g;
+    c*=pow(max(block,vec3(.01)),vec3(.417))*vec3(1.43,1.54,1.83);
+    c*=mix(.74,.95,face);
+    c*=mix(.36,1.,smoothstep(-.1,1.62,p.y+.22*paper.g)+face*.6);
+    c*=mix(vec3(.49,.62,.86),vec3(1.42,1.48,1.07),outer);
+    if(d>6.&&d<46.&&u<6.){
+       float blend=smoothstep(6.,12.,d)*(1.-smoothstep(39.,46.,d))*(1.-smoothstep(5.54,6.,u));
+       vec3 base=c;
+       float station=d-${wells[0].d.toFixed(4)};
+       float t=clamp(floor((station-.15*(4.15+along.x))/${(wells[1].d-wells[0].d).toFixed(4)}+.5),0.,2.);
+       float offset=station-t*${(wells[1].d-wells[0].d).toFixed(4)};
+       vec3 bay=vec3(d-offset,${wells[0].r.toFixed(3)},4.13);
+       if(t==1.)bay.yz=vec2(${wells[1].r.toFixed(3)},3.59);
+       float wash=1.-smoothstep(.0,3.32,abs(offset-.15*(4.15+along.x))*.76+.24*abs(p.y-3.));
+       float light=windowLight(vec2(along.x,d),p.y,bay);
+       light*=.34+.66*smoothstep(.32,.73,.63*paper.r+.36*speck.g);
+       vec3 sun=mix(vec3(1.,.91,.551),vec3(1.27,.58,.19),evening);
+       c*=mix(vec3(.68,.85,1.),vec3(1.51,1.66,1.38),wash);
+       c+=sun*(.066+c)*light*3.92;
+       c=mix(base,c,blend);
+       if(glass)c=mix(vec3(.27,.82,.61),sun*1.72,smoothstep(1.2,4.5,p.y+1.89*speck.g-1.21*paper.r));
+    }
+    if(d>39.&&d<76.){
+       vec3 exitTint=mix(vec3(.51,.72,.83),dappling(p),smoothstep(46.,57.,d));
+       c*=mix(vec3(1.),exitTint,smoothstep(39.,46.,d)*(1.-smoothstep(68.,76.,d)));
+    }
+ }`
 const metal=`
  uniform vec3 rim;
  void colour(inout vec3 c,vec3 p){
-    vec2 uv=vec2(dot(p.xz-rim.xz,vec2(.9703,.242)),p.y);
-    vec3 a=ink(uv*vec2(.117,.035)),b=ink(uv*.41);
-    float erosion=.68+.31*a.g+.35*b.b;
-    c*=erosion;
-    float oxide=smoothstep(.38,.84,.39*a.r+.28*a.g+.35*b.g);
-    float raised=smoothstep(.023,.138,dot(p.xz-rim.xz,vec2(-.242,.9703)));
-    c=mix(c,vec3(.033,.113,.106),(.41+.37*raised)*oxide);
-    c*=.69+.88*max(0.,vPlane.y)+.42*max(0.,vPlane.x);
-    c*=mix(vec3(.73,.93,1.),vec3(.67,.78,.66),raised);
-    c+=vec3(.087,.098,.068)*raised*smoothstep(.63,.96,vPlane.y);
-    c*=mix(.24,1.,smoothstep(-.5,1.6,p.y));
-    c*=mix(vec3(.76,.9,.95),vec3(1.17),smoothstep(.36,.82,a.r+.05*b.g));
+    vec3 N=normalize(vPlane);
+    vec2 diff=p.xz-rim.xz;
+    vec2 uv=vec2(dot(diff,vec2(.9703,.242)),p.y);
+    float z=dot(diff,vec2(-.242,.9703));
+    vec3 a=ink(uv*vec2(.119,.033)),b=ink(uv*vec2(.29,.103)+a.bg*.023);
+    float stain=.39*a.r+.28*a.g+.34*b.g;
+    float raised=smoothstep(.035,.114,z);
+    float lip=smoothstep(-.08,.8,dot(N,vec3(-.69,.702,.15)));
+    float cut=smoothstep(.012,.146,grain(c));
+    float edge=1.-smoothstep(1.34,2.46,abs(uv.x)+.44*a.g);
+    float sun=smoothstep(.11,.89,.45+.54*cos(uv.x*1.68+p.y*.81+.73*b.g)+.54*(a.g-.5));
+    float worn=smoothstep(.45,.76,stain+.16*(1.-edge)+.31*(1.-smoothstep(.2,3.6,p.y)));
+    float relief=mix(.29,1.,lip)*raised;
+    vec3 block=c*vec3(.53,.83,.91)*(.47+.43*cut);
+    vec3 patina=mix(vec3(.018,.064,.067),vec3(.17,.28,.125),smoothstep(.63,.91,stain+.27*b.b));
+    block=mix(block,patina*cut,.66*worn);
+    block*=.62+.31*a.g+.39*b.b+.16*sin(.3*b.r+p.y*.29);
+    block*=.43+.71*edge;
+    block*=.67+.47*sun+sun*smoothstep(5.35,11.,p.y)*.33;
+    block*=1.-.72*raised;
+    block+=vec3(.016,.051,.076)*relief;
+    block+=vec3(.151,.218,.207)*smoothstep(.54,.93,lip)*raised*(.31+.53*sun);
+    block*=mix(.39,1.,smoothstep(.0,1.98,p.y));
+    block*=mix(.39,1.,smoothstep(.0,1.15,11.61-p.y-a.g*.21));
+    c=block;
  }
 `
-
+// The glade is walkable through soft brush. Thin only the foliage which
+// sits along the short segment from the eye to the traveller. The stable
+// screen-door test keeps depth writes and the shared canopy shadow intact.
+function clearSight(s){
+ s.fragmentShader='uniform vec4 walker;\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    #include <clipping_planes_fragment>
+    if(walker.w>.5&&vViewPosition.z<9.){
+       vec3 target=walker.xyz*10.+vec3(0.,${(1-groundM).toFixed(3)},0.);
+       vec3 focus=-(viewMatrix*vec4(target,1.)).xyz;
+       float z=vViewPosition.z;
+       float r=length(vViewPosition.xy-focus.xy*(z/max(.1,focus.z)));
+       float block=(1.-smoothstep(1.51,2.88,r))*smoothstep(-.65,.23,focus.z-z);
+       // Looking into the crown places the walker below the image.
+       // Cut a little deeper into the brush next to the camera in that case.
+       float up=smoothstep(.4,.87,-viewMatrix[1][2]);
+       float fade=max(block,1.-smoothstep(1.56+4.65*up,2.97+5.8*up,z));
+       if(fade>fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))))discard;
+    }
+ `)
+}
 export function pigments(room,tex,env){
- const uniforms={clock:env.uTime,wash:{value:tex.field},
+ const uniforms={clock:env.uTime,evening:env.uHour,wash:{value:tex.field},
    lintel:{value:new T.Vector3(gate.x,0,gate.z)},rim:{value:new T.Vector3(...shrine(0,0,memorial.face))}}
  function layer(mesh,key,slab,detail,flex=''){
     const mat=mesh.material
     const plant=mesh.isInstancedMesh
-    const luminous=plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
-      'outgoingLight+=diffuseColor.rgb*(.27+.17*smoothstep(4.3,9.,vSite.y));':
-      key==='ivy'?'outgoingLight+=diffuseColor.rgb*.47;':''
+    const luminous=key==='bole'?
+      'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
+      'outgoingLight=outgoingLight*.41+diffuseColor.rgb*(.28+.14*smoothstep(4.3,9.,vSite.y));':
+      key==='arch'?'if(vColor.r>3.)outgoingLight=diffuseColor.rgb;':key==='ivy'?'outgoingLight=diffuseColor.rgb*.44+outgoingLight*.79;':''
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,uniforms,{paint:{value:tex[slab]},walker:env.uWalker})
       const trail=key==='grass'
       s.vertexShader=`
         uniform float clock;
+        ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
         uniform vec4 walker;
         varying vec3 vSite,vPlane;
-        ${trail?'attribute float trail;varying float vTrail;':''}
+        ${trail?'attribute float trail,cover;varying float vTrail,vRoot;':''}
       `+s.vertexShader.replace('#include <begin_vertex>',`
         #include <begin_vertex>
         vPlane=normal;
+        ${key==='bole'?'shade=shelter;coat=lichen;alongRoot=fibre/vec2(65535.,32.);':''}
         vSite=position;
-        ${trail?'vTrail=trail;':''}
+        ${trail?'vTrail=trail;vRoot=cover;':''}
         #ifdef USE_INSTANCING
           vSite=(instanceMatrix*vec4(position,1.)).xyz;
           vPlane=normalize(mat3(instanceMatrix)*normal);
         #endif
         ${flex}
       `)
-      s.fragmentShader=details+detail+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader=details+detail+'\n'+s.fragmentShader.replace('#include <color_fragment>',`
          #include <color_fragment>
          colour(diffuseColor.rgb,vSite);
       `).replace('#include <opaque_fragment>',luminous+'\n#include <opaque_fragment>')
+    if(key==='foliage')clearSight(s)
     }
     mat.customProgramCacheKey=()=>'grove-'+key
     mat.needsUpdate=true
  }
  layer(room.grass,'grass','meadow',grass)
- for(const mesh of [room.stems,room.trunk])layer(mesh,'wood','bark',bark)
+ layer(room.stems,'wood','bark',bark)
+ layer(room.trunk,'bole','bark',oldBark)
  for(const mesh of [room.aperture,room.arch,room.wall])layer(mesh,'arch','tile',stone)
  layer(room.tablet,'memorial','tile',metal)
  layer(room.ivy,'ivy','field',leaf)
@@ -168,7 +311,7 @@ export function pigments(room,tex,env){
  for(const mesh of [room.flowers,room.tufts,room.ferns]){
    const flowers=mesh===room.flowers
    const end=sight[mesh.name]
-   layer(mesh,mesh.name,'field',flowers?blade.replace('float light=', 'if(c.r>.58){c*=1.94;return;} float light='):blade,`
+   layer(mesh,mesh.name,'field',flowers?blade.replace('float light=', 'if(c.r>.58){c*=.82+.66*canopy(p);return;} float light='):blade,`
       vec2 u=vSite.xz;
       vec2 sep=u-walker.xz*10.;
       float sweep=sin(dot(u,vec2(.37,-.51))+clock*1.53)+.58*sin(clock*2.7+u.x*1.36);
@@ -189,7 +332,8 @@ function sprays(m,tex,env){
  mat.alphaTest=.58
  mat.alphaToCoverage=false
  mat.onBeforeCompile=s=>{
-   Object.assign(s.uniforms,{clock:env.uTime})
+   Object.assign(s.uniforms,{clock:env.uTime,walker:env.uWalker})
+   clearSight(s)
    s.vertexShader='uniform float clock;\n'+s.vertexShader.replace('#include <uv_vertex>',`
       #include <uv_vertex>
       vec2 id=instanceMatrix[3].xz;

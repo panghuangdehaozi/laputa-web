@@ -71,7 +71,7 @@ export async function run(){
  if(online)for(const url of Object.values(IMAGES))URL.revokeObjectURL(url)
  report(10,'砌筑城垣')
  const gl=renderer(canvas,hi)
- const ready=hi?null:prepare(gl,tex)
+ const ready=hi&&!playback?null:prepare(gl,tex)
  const stage=lighting(gl,tex,hi&&!playback)
  if(warm&&!hi){
     stage.wardrobe.load(boy).catch(()=>{})
@@ -82,7 +82,7 @@ export async function run(){
  const group=early?await loadWorld(early,ready,gl,tex):building?await building:generate()
  if(!group)return
  if(!hi){report(87,'引入天光');await step()}
- const clear=await ready
+ let clear=await ready
  const scene=studio(canvas,group,hi&&!playback,tex,gl,stage,hi)
  if(warm&&hi)scene.wardrobe.load(boy).catch(()=>{})
  if(!hi){report(94,'点亮云海');await step()}
@@ -92,6 +92,9 @@ export async function run(){
    render(i,size=1300,over={}){
      const s={...views[i],...over,albumStill:true}
      scene.draw(s,size,over.height||size)
+     // In a live capture, the first plate may be inside. Keep the city
+     // programs warm until an exterior eye owns them.
+     if(clear&&!s.traveller?.nav.room){clear();clear=null}
      return canvas.toDataURL('image/jpeg',.97).split(',')[1]
    }}
  }else{await reveal(scene);clear?.()}

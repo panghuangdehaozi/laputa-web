@@ -71,7 +71,8 @@ function assemble(group,packet){
       index[i*4]=links.getX(i);weights[i*4]=1
       c.setRGB(glaze.getX(i),glaze.getY(i),glaze.getZ(i),T.SRGBColorSpace)
       const type=glaze.getW(i)
-      if(type<3){c.r*=.76;c.g*=1.09;c.b*=1.12}
+      if(type<1.1){c.r*=.356;c.g*=.59;c.b*=.85}
+      else if(type<3){c.r*=.79;c.g*=.97;c.b*=1.12}
       c.toArray(tint,i*3)
     }
     g.setAttribute('skinIndex',new T.Uint16BufferAttribute(index,4))
@@ -83,14 +84,30 @@ function assemble(group,packet){
  mat.onBeforeCompile=s=>{
     s.vertexShader='attribute vec4 glaze; varying vec4 ox;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
-      ox=vec4(position,glaze.w);`)
+      ox=vec4(position,glaze.w);
+      if(glaze.w>5.9){
+         transformed.xz+=position.xz*.033;
+         transformed.y+=.013*sin(position.x*14.+position.z*9.)+.01;
+      }`)
     s.fragmentShader='varying vec4 ox;\n'+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 q=ox.xyz;
-      if(ox.w<3.)diffuseColor.rgb*=.81+.092*cos(q.y*21.+sin(12.*q.x))+.074*sin(q.x*109.+q.z*73.);
+      if(ox.w<1.1){
+         float streak=.5+.5*cos(q.x*37.+sin(7.*q.y)+q.z*27.);
+         float scar=.47*sin(q.x*109.+q.z*73.)+.29*cos(q.y*41.+q.x*25.);
+         diffuseColor.rgb*=.58+.19*streak+.19*scar;
+         diffuseColor.rgb+=vec3(.003,.016,.019)*smoothstep(.52,.83,streak+scar);
+      }
+      if(ox.w>5.9){
+         float tip=smoothstep(.53,.96,q.y+.07*sin(18.*q.x+q.z*27.));
+         diffuseColor.rgb*=mix(vec3(.16,.71,.891),vec3(.79,1.74,1.24),tip);
+      }
     `).replace('#include <opaque_fragment>',`
-      if(abs(ox.w-4.)<.1)outgoingLight+=vec3(1.,.117,.019);
-      else outgoingLight+=diffuseColor.rgb*.146;
+      if(abs(ox.w-4.)<.1)outgoingLight+=diffuseColor.rgb*1.74;
+      else {
+         outgoingLight+=diffuseColor.rgb*(ox.w>5.9?.39:.124);
+         if(ox.w<1.1)outgoingLight+=vec3(.014,.027,.032)*pow(1.-max(.0,normal.z),3.);
+      }
       #include <opaque_fragment>`)
  }
  const rig=new T.SkinnedMesh(g,mat)

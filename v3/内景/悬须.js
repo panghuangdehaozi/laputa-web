@@ -7,7 +7,7 @@ import {rng} from '../../v2/造型.js'
 // offsets are local to the stone. Smaller forks take their start from
 // a sampled parent, including those that creep across the stone deck.
 export function runners(group,kit,primary){
- const R=rng(61213),b=batch(),moss=batch(),shadow=batch()
+ const R=rng(61213),b=batch({bark:true}),moss=batch(),shadow=batch()
  const {deck}=sanctum,side=coreLevel.r
  const cap=coreLevel.ceiling-crystal.y,base=coreLevel.floor-crystal.y
  const pick=a=>a[Math.floor(R(0,a.length))]
@@ -146,6 +146,32 @@ export function runners(group,kit,primary){
    const creep=[foot[4],edge(1.93,.45,1.59+k),edge(1.46,.30,1.71+k),
       edge(.91,.21,1.79+k),edge(.34,.081,1.88+1.9*k),edge(-.68+7*k,.04,2.42+k)]
    trail(creep,[.078,.062,.043,.038,.025,.003],6,90-j,true)
+ }
+ // One family follows a crack up the exposed corner and forks at the cap.
+ // The middle stays free for the raised writing and the player's hand.
+ const twig=rng(7613)
+ for(const s of [1,-1]){
+    const x=s*1.69
+    const trace=(u,y,d)=>edge(x+s*u,y,d)
+    for(let i=0;i<(s===1?6:3);i++){
+       const d=twig(-.13,.112),h=twig(.72,1.14)
+       const line=[
+          trace(1.67,.028,1.86+i*.19),trace(.98,.115,1.33),trace(.68,.35,1.5),
+          trace(.12,.71,1.21),trace(-.16,h,1.18),trace(d-.22,1.38,1.16),
+          trace(d,2.08,.97),trace(.037,2.98,1.04),trace(.063,3.55,.77+d),
+          trace(.01,4.49,1.05+d),trace(-.21,4.73,1.07),trace(-.64,4.71,.75),
+          trace(-1.43,4.702,-.38)]
+       for(const [j,p] of line.entries()){
+          p[0]+=twig(-.06,.068);p[2]+=twig(-.07,.076)
+          if(j%3===1&&j<10)p[1]+=twig(-.12,.23)
+       }
+       const n=i===0?line.length:twig(0,1)<.45?11:7
+       const q=twig(.053,.109)
+       b.tube(line.slice(0,n),line.slice(0,n).map((_,j)=>q*(1-j/(n-.84))),i%2?0x80744a:0x526334,6,5*n,i,.119)
+       const w=line[5]
+       b.tube([w,trace(-.31,1.25,1.17),trace(-.36,.99,1.2),trace(-.77,.86,1.13)],
+          [.027,.018,.013,.004],0x776d3e,5,14,i)
+    }
  }
  // Main tributaries run over some of the piers, others have bare stone.
  for(const j of [1,3,4,7,10,11,16,18,21,23]){

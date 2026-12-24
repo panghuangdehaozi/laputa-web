@@ -2,7 +2,33 @@ import * as T from 'three'
 import {rng} from '../../v2/造型.js'
 import {hall,portal,inPortal,distanceToPath} from '../中轴.js'
 import {canopy,glade} from './野花.js'
-import {batch,shaderDetail,tau,sin,cos,max,abs,hypot} from './造型.js'
+import {limbs} from './树身.js'
+import {batch,shaderDetail,tau,sin,cos,max,abs,hypot,atan2} from './造型.js'
+
+const N=242,rows=48
+
+// Rasterise low roots onto the nearby rings of the actual turf once.
+// Ground colour can then follow the toes even in the low shadow preset.
+export function underRoots({grass,trunk}){
+ const p=grass.geometry.attributes.position,q=trunk.geometry.attributes.position
+ const cover=new Uint8Array(p.count)
+ for(let i=0;i<q.count;i++){
+    const y=q.getY(i)
+    if(y<-.25||y>4.4)continue
+    const x=q.getX(i),z=q.getZ(i),u=x/hall.rx,v=z/hall.rz
+    const column=Math.round(N*atan2(u,v)/tau)
+    const row=Math.round(rows*(hypot(u,v)-.24)/.76)
+    for(let j=row-3;j<=row+3;j++){
+       if(j<0||j>rows)continue
+       for(let k=column-3;k<=column+3;k++){
+          const h=j*N+(k+N)%N
+          const d=(p.getX(h)-x)**2+(p.getZ(h)-z)**2+1.39*(p.getY(h)-y)**2
+          if(d<36)cover[h]=max(cover[h],Math.round(255*(1-T.MathUtils.smoothstep(d,1,36))))
+       }
+    }
+ }
+ grass.geometry.setAttribute('cover',new T.Uint8BufferAttribute(cover,1,true))
+}
 
 // Keep the view of the inscription open where the gallery first meets the
 // forest. Only woody stems, stone and the actual terrain stop a traveller.
@@ -14,15 +40,21 @@ export function grove(group,parts={}){
     return (abs(u)<12&&d<74)||distanceToPath(x,z)<9||
       (z>36&&z<100&&x>-70&&x<23)
  }
- const N=218,wear=[]
- for(let j=0;j<=48;j++){
-   const k=.24+j*.76/48
+ const wear=[],{smoothstep}=T.MathUtils
+ for(let j=0;j<=rows;j++){
+   const k=.24+j*.76/rows
    for(let i=0;i<N;i++){
      const [x,,z]=ring(i*tau/N,k)
-     const shadow=.36+.64*T.MathUtils.smoothstep(hypot(x,z),49,73)
-     const lift=clearing(x,z)?0:max(0,k-.61)*(sin(x*.17)+cos(z*.2)+3.1)
+     const d=distanceToPath(x,z),[u,v]=inPortal(x,z)
+     const shadow=.36+.64*smoothstep(hypot(x,z),49,73)
+     // Ease the banks down to the measured flagstones, the guide's
+     // footfalls and the small flat space occupied by the shrine.
+     const bank=smoothstep(d,3.5,10)*smoothstep(hypot(x,z),67,79)*
+       smoothstep(max(abs(u),v-50),10,16)
+     const hummock=.46+.24*sin(.25*x-.09*z)+.18*cos(.23*z+.12*x)+.11*sin(.41*z)
+     const lift=bank*(hummock+max(0,k-.71)*(sin(x*.17)+cos(z*.2)+3.1))
      turf.point([x,-.026+lift,z],0x76ae65,shadow*(1-.37*T.MathUtils.smoothstep(k,.68,.94)))
-     wear.push(distanceToPath(x,z))
+     wear.push(d)
    }
    if(j)turf.strip(N)
  }
@@ -57,33 +89,70 @@ export function grove(group,parts={}){
    const d=R(.8,5.3)
    leaves.mass([x,d*.66,z],[d,d*1.11,d*.92],i%2?0x345b35:0x4a7740,i,1)
  }
- // Sparse overhanging leaves break up the dome without hiding all the blue.
+ // Split each limb at an actual control point. Small off-axis sprays trail
+ // past its tip, leaving a strip of sky between neighbouring branches.
+ const twig=rng(871)
  for(let j=0;j<16;j++){
    const a=tau*j/16+.23
-   if(sin(a)>.31&&cos(a)>.2)continue
-   const q=ring(a,.73,84+sin(j*3)*4)
-   const b=ring(a+.22,.405,89)
-   grove.tube([b,ring(a+.09,.56,85),q],[3.33,1.8,.3],0x69533a,12,16,j)
-   for(let i=0;i<9;i++){
-     const e=ring(a+R(-.123,.15),R(.53,.82),q[1]+R(-1,8))
-     const w=R(4,12)
-     leaves.mass(e,[w,w*.46,w*.9],i%2?0x597a3e:0x3a6436,i,1)
+   if(sin(a)>.31&&cos(a)>.2||j===9||j===14)continue
+   const y=82+sin(j*2.82)*7,t=twig(-.119,.097)
+   const joint=ring(a+.093+t,.52,y-3),elbow=ring(a+t-.051,.59,y-1)
+   grove.tube([ring(a+.24,.31,y+8),ring(a+.14,.447,y),joint,elbow],[4.8,3.2,1.7,1.1],0x69533a,12,18,j)
+   for(let i=0;i<5;i++){
+     const b=a+t+.065*(i-2)+twig(-.031,.031),d=twig(.65,.78),h=y+twig(-4,7)
+     const p=ring(b,d,h),w=twig(5.6,10.3)
+     grove.tube([i>0&&i<4?elbow:joint,ring(b+.041,d-.083,h-5),ring(b-.012,d-.032,h-4),p],[1.18,.64,.35,.056],0x584232,7,12,i,.153)
+     leaves.mass(p,[w,w*.44,w*1.09],i%2?0x597a3e:0x3a6436,b)
+     for(let k=0;k<5;k++){
+        const phi=b+k*2.39,s=w*twig(.31,.69)
+        leaves.mass([p[0]+w*.8*sin(phi),h-w*twig(.15,.43),p[2]+w*.84*cos(phi)],
+          [s,s*.62,s*1.2],k%2?0x537342:0x296553,phi)
+     }
    }
  }
  for(let i=0;i<17;i++){
    const p=portal(-8.9-R(0,7),R(.65,3.75),R(59,64))
    leaves.mass(p,[2.44,2.01,2.2],i%3?0x346340:0x447f45,i,2)
  }
+ // Lower woodland fills the space between the tall columns of foliage.
+ // The gallery still opens onto a continuous stretch of light.
+ const shade=rng(7843)
+ for(let j=0;j<91;j++){
+    const a=(j+shade(-.37,.43))*tau/91
+    const [x,,z]=ring(a,shade(.891,.993)),[u,d]=inPortal(x,z)
+    if(d<83&&abs(u)<13.8)continue
+    const ht=shade(6.9,17.4)+2.1*sin(5*a)
+    for(let i=0;i<3;i++){
+       const w=shade(3.1,7.1),y=ht*(.21+i*.29)
+       leaves.mass([x+shade(-3.2,3.2),y,z+shade(-3.6,3.6)],
+         [1.14*w,w*1.08,w],i===2?0x337e59:i===1?0x176253:0x194b39,a+j*.36+i*1.79)
+    }
+ }
+ for(const [x,z,h,left] of [[-87,84,26,-1],[-42.1,108,21,1],[-34,111,28,1],
+    [-23,107,15,1],[14,93,18,-1],[-92,47,24,-1],[52,73,21,1]]){
+    const lean=shade(1.1,3.3)*left
+    grove.tube([[x,-.6,z],[x+lean*.63,h*.42,z+1.4],[x+lean,h*.8,z-.94],[x,h,z]],
+       [1.13,.53,.42,.08],0x51433a,8,16,h)
+    for(let k=0;k<8;k++){
+       const b=2.39*k+h,w=shade(2.1,5.7)
+       const q=[x+lean+sin(b)*w,h*(.52+.066*k),z+cos(b)*w]
+       grove.tube([[x+lean*.81,h*.51,z+.58],[q[0],q[1]-2,q[2]],q],[.29,.21,.032],0x5d4a39,6,6,k)
+       leaves.mass(q,[w*1.2,.77*w,w],k%2?0x17664a:0x498356,b)
+    }
+    for(let i=0;i<17;i++){
+       const w=shade(.63,3.17)
+       leaves.mass([x+shade(-5,5),w+.36,z+shade(-4,4)],[w*1.08,w,w],i%2?0x246941:0x378147,i)
+    }
+ }
  parts.stems=grove.put(group)
  parts.stems.name='limbs'
  // Under-canopy masses cover the ends of the long boughs from below.
  const buds=rng(481)
- for(let i=0;i<14;i++){
-    const a=i*tau/14+.32
+ for(const [i,arm] of limbs.entries()){
+    const tip=arm.at(-1),a=atan2(tip[0],tip[2])
     for(let j=0;j<9;j++){
-      const d=R(129,183),b=a+R(-.115,.115),w=R(16,31)
-      const x=d*sin(b),z=d*cos(b)
-      const y=167+R(-12,25)
+      const d=R(129,183),b=a+R(-.165,.165),w=R(16,31)
+      const [x,y,z]=j?[d*sin(b),tip[1]+R(-12,16),d*cos(b)]:tip
       leaves.mass([x,y,z],[w*.98,w*.59,w*.89],i%2?0x23533e:0x426538,b,2)
       for(let k=0;k<6;k++){
          const phi=b+k*tau/6,h=w*buds(.19,.53)

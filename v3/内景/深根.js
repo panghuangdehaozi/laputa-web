@@ -36,7 +36,7 @@ export function aroundStone(i,t){
  return [gem.x+sin(ang)*d,gem.y+h,gem.z+cos(ang)*d]
 }
 export function heart(group){
- const bark=batch(),R=rng(37216)
+ const bark=batch({bark:true}),R=rng(37216)
  const at=(a,y,r)=>[axis[0]+sin(a)*r,y,axis[1]+cos(a)*r]
  const lines=[]
  const neck=[
@@ -176,8 +176,9 @@ export function gemstone(group,obj,lines){
    `)
  }
  mesh(crystal,facet,material,false)
- crystal.add(new T.LineSegments(new T.EdgesGeometry(facet),new T.LineBasicMaterial({color:0x9ef5ff})))
- crystal.rotation.y=.33
+ const outline=new T.LineSegments(new T.EdgesGeometry(facet),new T.LineBasicMaterial({color:0x9ef5ff}))
+ crystal.add(outline)
+ crystal.rotation.y=gem.angle
  const light=Array.from({length:96*96},(_,k)=>{
    const r=Math.hypot(k%96-47.5,Math.floor(k/96)-47.5)/48
    return Math.round(255*max(0,1-r)**2.53)
@@ -189,7 +190,7 @@ export function gemstone(group,obj,lines){
  const lamp=new T.PointLight(0x56c8ff,1070,91,2)
  lamp.position.set(gem.x,gem.y+5,gem.z+1)
  group.add(lamp)
- return {roots:obj,crystal,lines,lamp}
+ return {roots:obj,crystal,lines,lamp,outline,star}
 }
 export function cutaway(group){
  const material=new T.MeshBasicMaterial({wireframe:true,color:0x9ba892,transparent:true,opacity:.11,depthWrite:false})

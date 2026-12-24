@@ -41,6 +41,23 @@ export function reframe(state,w,h){
  const s=blend(w/h)
  return {...state,moveX:(state.moveX||0)+pick[0]*s,moveY:(state.moveY||0)+pick[1]*s}
 }
+// A companion trails slightly farther behind during a sprint. On a
+// narrow screen slide the lens towards that shoulder, without moving the
+// camera into masonry or changing the direction of travel. The film
+// offset is preserved by both portal copies and the reflected camera.
+export function partyLens(cam,view,width,other){
+ cam.filmOffset=0
+ if(!other||!view.traveller||cam.aspect>=.94||view.distance<.15)return
+ const a=view.az*Math.PI/180,b=view.el*Math.PI/180
+ const x=other.at.x-view.focus[0],z=other.at.z-view.focus[2]
+ const across=x*Math.cos(a)-z*Math.sin(a)
+ const depth=view.distance-(x*Math.sin(a)+z*Math.cos(a))*Math.cos(b)
+   -(other.at.y+.1-view.focus[1])*Math.sin(b)
+ const half=width/(2*view.distance)
+ const shift=Math.max(0,Math.abs(across)-.62*half*depth)/Math.max(depth,.12)
+ cam.filmOffset=cam.getFilmWidth()*Math.sign(across)*Math.min(shift,.268*half)
+   *blend(cam.aspect,.94,.54)*(1-blend(depth,.21,.05))*nearParty(view.traveller)
+}
 export function framing(state,w,h){
  const i=state.i,aspect=w/h
  if(state.airborne)return Math.min(1,aspect)
@@ -48,7 +65,8 @@ export function framing(state,w,h){
    const native=Math.min(1,aspect)*(1+.157*blend(aspect))
    // Keep the two walkers in a single frame without altering the lens
    // in landscape or making the camera boom clip into a wall.
-   const extra=Math.min(.81,aspect*2.16)-native
+   const lift=state.traveller.nav?.room==='heart'?0:blend(aspect,.94,.54)
+   const extra=Math.min(.81+.09*lift,aspect*(2.16+.25*lift))-native
    return extra>0?native+extra*nearParty(state.traveller):native
  }
  if(i===18)return Math.min(1.69,Math.max(1,1.737/Math.max(1,aspect)))

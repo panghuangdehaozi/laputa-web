@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {rng} from '../../v2/造型.js'
-import {sanctum} from '../中轴.js'
+import {sanctum,shrine,portal,stepAt,stations} from '../中轴.js'
 
 // The blue hollow catches suspended dust. Positions and intensity stay
 // fixed in world space as the camera moves.
@@ -16,12 +16,31 @@ export function motes(group,kit){
    points.push(stone.x+R(-3.3,2.8),deck+R(.28,5.71),stone.z+R(-1.6,3.3))
    color.push(1,.79,.42,R(.11,.29))
  }
+ drift(group,kit.active,kit.airTime,points,color,'微光中的浮尘')
+}
+
+export function pollen(group,time){
+ const R=rng(8303),points=[],color=[]
+ function dust([x,y,z],amount,spread,h){
+    for(let j=0;j<amount;j++){
+       const f=R(.07,.36)
+       points.push(x+R(-spread,spread),y+R(.5,h),z+R(-spread,spread))
+       color.push(1,.92,.61,f)
+    }
+ }
+ for(let i=0;i<3;i++)dust(portal(0,0,16.4+8.91*i),43,3.72,6.32)
+ for(let i=4;i<66;i+=8)dust(stepAt(stations.forest+i),52,6.21,9)
+ dust(shrine(-1,0,66),211,10.6,14)
+ drift(group,{value:1},time,points,color,'窗下的花粉')
+}
+
+function drift(group,powerUp,airTime,points,color,name){
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
  g.setAttribute('mote',new T.Float32BufferAttribute(color,4))
  const material=new T.ShaderMaterial({
    transparent:true,depthWrite:false,blending:T.AdditiveBlending,
-   uniforms:{powerUp:kit.active,airTime:kit.airTime},
+   uniforms:{powerUp,airTime},
    vertexShader:`attribute vec4 mote;varying vec4 tint; uniform float powerUp,airTime;
    void main(){
      float phase=airTime*(.24+.3*mote.w)+position.x*5.43+position.z*.81;
@@ -40,6 +59,6 @@ export function motes(group,kit){
    }`
  })
  const dust=new T.Points(g,material)
- dust.name='微光中的浮尘'
+ dust.name=name
  group.add(dust)
 }

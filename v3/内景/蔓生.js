@@ -1,11 +1,12 @@
 import {rng} from '../../v2/造型.js'
+import {Uint8BufferAttribute} from 'three'
 import {memorial,shrine,portal} from '../中轴.js'
-import {facade,spring,width} from './门厅.js'
+import {facade,spring,width,wells} from './门厅.js'
 import {batch,tau,sin,cos,PI,min,max} from './造型.js'
 
 // Place each small frond around its stalk, not on camera-facing cards.
 function spray(plant,origin,R,scale,shade=false){
- const count=5+Math.floor(R(0,4))
+ const count=4+Math.floor(R(0,4))
  const [x,y,z]=origin
  const green=shade?[0x237054,0x337346,0x4a8339,0x4c914b]:[0x428540,0x91ac42,0x73a840,0x3b8c4b,0x60993b]
  const key=R(0,tau)
@@ -13,7 +14,7 @@ function spray(plant,origin,R,scale,shade=false){
    const a=key+i*2.38,da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
    const l=scale*R(.44,1.09),w=l*R(.125,.29)
    const k=green[Math.floor(R(0,green.length))]
-   const n=6
+   const n=4
    for(let j=0;j<=n;j++){
       const t=j/n,h=a+t*da,u=l*t,r=w*(.001+sin(t*PI)**.76)*(j%2===0?.67:1)
       const px=x+u*sin(h),py=y+u*(rise-t*fall),pz=z+u*cos(h)
@@ -28,7 +29,7 @@ function spray(plant,origin,R,scale,shade=false){
 // the ridges of individual roots, without thousands of scene raycasts.
 function barkSurface(trunk){
  const {position:p}=trunk.geometry.attributes,index=trunk.geometry.index.array
- const N=204,step=.15,u=new Float32Array(p.count*3),depth=new Float32Array(N*N).fill(-24)
+ const N=356,step=.16,u=new Float32Array(p.count*3),depth=new Float32Array(N*N).fill(-24)
  const ca=cos(memorial.angle),sa=sin(memorial.angle)
  for(let j=0;j<p.count;j++){
    const x=p.getX(j),z=p.getZ(j)
@@ -55,50 +56,141 @@ function barkSurface(trunk){
  }
  return (x,y)=>depth[N*max(0,Math.round(y/step))+Math.round(x/step+N/2)]
 }
+// Small starflowers and their angled stalks are part of the same batch
+// as the hanging leaves. The petals turn out towards the glade.
+function bell(q,x,y,z,a,r){
+ const c=q.point([x,y,z],0xffcd59)
+ for(let k=0;k<5;k++){
+    const h=a+tau*k/5,dx=r*cos(h),dy=r*sin(h)
+    const i=q.point([x+dx*.5-dy*.31,y+dy*.49+dx*.29,z-dy*.36],0xfffef5)
+    q.point([x+dx,y+dy,z+r*.21-dy*.47],0xfdfbe7)
+    q.point([x+dx*.5+dy*.31,y+dy*.49-dx*.29,z-dy*.36],0xfff4d8)
+    q.faces.push(c,i,i+1,c,i+1,i+2)
+ }
+}
+
+// Shade-loving ivy spills out of the sills. Keep the stems fixed to
+// the stone and give the leaf tips some thickness in a grazing view.
+function galleryPlants(p){
+ const R=rng(1965)
+ for(const s of [-1,1]){
+    function tendril(u,y,z,len,w,lean){
+       const n=5+Math.floor(6*len),phase=R(0,tau)
+       const site=(x,dy,d)=>portal(s*x,dy,d)
+       let last
+       for(let k=0;k<=n;k++){
+          const t=k/n,a=phase+5*t,b=k%2?1:-1
+          const d=z+t*lean+.12*sin(a),h=y-t*len
+          const x=u-.12*cos(a*1.81)-.16*t
+          const root=site(x,h,d)
+          if(last)p.beam(last,root,.018,0x5b6939,.013,3)
+          last=root
+          const r=R(.68,1.22)*w*(1.-.67*t)
+          const c=k%3?0x396341:0x63873b
+          const i=p.point(root,c,.47)
+          p.point(site(x-r*.2,h-r*.14,d+b*r*.72),c)
+          p.point(site(x-r*.54,h-r*.42,d+b*r*.25),c,1.25)
+          p.point(site(x-r*.31,h-r*.41,d-b*r*.19),c,.7)
+          p.point(site(x-r*.59,h-r*1.2,d+b*r*.47),c)
+          p.faces.push(i,i+1,i+2,i,i+2,i+3,i+1,i+4,i+2,i+2,i+4,i+3)
+       }
+    }
+    for(const {d,r,h} of wells){
+       const u=width(d)
+       for(let j=0;j<8;j++){
+          const z=d+R(-r,r)
+          spray(p,portal(s*(u+R(-.17,.71)),1.27,z),R,R(.14,.57),j%2===0)
+       }
+       for(let j=0;j<(d>21?5:2);j++){
+          const z=d+(j%2?-r:r)*R(.56,1.26)
+          tendril(u-.19,1.29,z,R(.41,1.24),R(.18,.29),R(-.65,.65))
+       }
+       if((d>30&&s>0)||(d<23&&s<0)){
+          for(let i=0;i<9;i++){
+             const a=R(.1,1.85)
+             tendril(u-.201,h+(r+.1)*sin(a),d+(r+.076)*cos(a),R(.89,3.4),R(.18,.42),R(-.56,.42))
+          }
+       }
+    }
+    for(let i=0;i<94;i++){
+       const d=R(20,facade)
+       if(d<36&&R(0,1)<.68)continue
+       const t=(d-20)/(facade-20)
+       const u=width(d)-R(.03,.61)*(.63+t)
+       spray(p,portal(s*u,-.003,d),R,R(.23,.87)*(.32+t),i%4===0)
+    }
+    for(const [d,x,y] of [[38,3.98,7.47],[46,4.4,7.3],[facade-.42,6.1,10.82]]){
+       if(d<42&&s===1)continue
+       for(let i=0;i<12;i++)tendril(x+R(-.45,.16),y+R(-.68,.57),d+R(-.33,.6),R(.67,4.64),R(.26,.57),R(-1.14,.72))
+    }
+ }
+}
+
 export function ivy(group,trunk){
- const R=rng(987),plants=batch()
+ const R=rng(987),plants=batch(),beds=[]
  const bark=barkSurface(trunk)
  const p=(x,y,z)=>shrine(x,y,z+memorial.face)
  function vine(n,len,branch,radius=1){
    let last
    for(let i=0;i<=n;i++){
      const t=i/n,b=branch(t,len*t)
-     if(last)plants.beam(last,b,radius*(.013*(1.-t)+.003),0x385b32,.011*radius,4)
+     if(last&&Math.hypot(...last.map((x,k)=>b[k]-x))<1.47)
+        plants.beam(last,b,radius*(.017*(1.-t)+.003),0x385b32,.011*radius,4)
      last=b
      if(i%2===0||i===n)spray(plants,b,R,radius*(.52-.34*t),i%3===0)
    }
  }
- for(let side of [-1,1]){
-    for(let i=0;i<14;i++){
-      const x=side*R(.61,2.63),y=memorial.height+R(-.11,.04),z=R(.01,.23)
-      const len=R(.13,.73)+(Math.abs(x)>1.9?R(0,1.91):0)
-      vine(6+Math.round(5*len),len,(t,d)=>p(x+.109*sin(i+t*5.2),y-d,z+.083*sin(i-t*3.71)),R(.46,.96))
-    }
-    // Trace the buttresses in three dimensions. The dense offshoots stay
-    // outside the visitor's field of view of the lettering.
-    const clusters=[3.53,5.41,7.11,10.7].map(x=>[x+R(-.39,.39),R(7.31,14.3)])
-    for(let i=0;i<36;i++){
-       const [u,v]=clusters[i%clusters.length]
-       const x=u+R(-.66,.66)
-       const h=v+R(-2.37,3.34)
-       const length=min(h-.71,R(2.37,6.73))
-       const spread=R(-.66,.66)
-       vine(14,length,(t,d)=>{
-          const u=side*max(2.83,x+t*spread+.23*sin(7*t+i))
-          const z=bark(u,h-d)
-          return p(u,h-d,z+.107+.104*sin(t*13))
-       },R(1.03,2.36))
-       if(i%3===1){
-          for(let j=0;j<9;j++){
-             const y=h+R(-1.83,.43),a=side*max(2.93,x+R(-.87,.87))
-             spray(plants,p(a,y,bark(a,y)+.11),R,R(.36,1.19),j<3)
-          }
+ // A sloping swarm of fern rosettes grows from a low cushion. Its
+ // silhouette frays towards the tips instead of ending in a round cap.
+ function pillow(x,y,spread,amount,flower,edge=false){
+    const a=R(-.6,.61),depth=edge?.05:bark(x,y)
+    if(depth< -11)return
+    beds.push([x,y,spread])
+    for(let j=0;j<amount;j++){
+       const ang=2.4*j,t=R(.15,1)*spread
+       const u=x+cos(ang)*t*.92,v=y+sin(ang)*t*.99+a*(u-x)
+       if(!edge&&Math.abs(u)<2.47&&v<11.65)continue
+       const h=edge?.024:bark(u,v)
+       if(!(h>-10)||Math.abs(h-depth)>spread*1.38+1)continue
+       const w=(spread*.14+.087)*R(.56,1.45)
+       const height=(spread-t)*.116+w*.42
+       const pos=p(u,v,h-.084)
+       plants.egg(pos,[w*1.15,1.09*w,height*.89],j%2?0x224f2d:0x386b3c,memorial.angle,0)
+       spray(plants,p(u,v+.19*w,h+height*.61),R,w*R(1.07,2.21),j%3===1)
+       if(flower&&j%3!==0&&Math.abs(u)>2.21){
+          const tip=p(u+R(-.14,.17),v+w*R(.68,1.47),h+height*1.76)
+          plants.beam(pos,tip,.012,0x81ad4f,.007,3)
+          bell(plants,...tip,ang,R(.026,.088))
        }
     }
-    for(let i=0;i<98;i++){
-       const x=R(2.17,10.72)
-       const y=R(.04,.39),d=R(.33,3.81)
-       spray(plants,p(side*x,y,d+.47*(x-2)),R,R(.29,1.24),i%3===1)
+ }
+ for(const side of [-1,1]){
+    for(let i=0;i<13;i++){
+      const x=side*R(.55,2.62),y=memorial.height+R(-.08,.09),z=R(.01,.23)
+      const len=R(.13,.58)+(Math.abs(x)>2.12?R(.27,2.43):0)
+      vine(6+Math.round(4*len),len,(t,d)=>p(x+.109*sin(i+t*5.2),y-d,z+.083*sin(i-t*3.71)),R(.51,.96))
+    }
+    pillow(side*1.38,11.63,.77,17,false,true)
+    const patches=side<0?
+      [[3.33,10.96,1.53],[5.13,13.6,2.53],[6.63,12.72,1.34],[8.15,9.64,1.94],[9.11,10.46,1.12],
+       [3.72,5.47,1.1],[5.21,5.98,1.4],[13.87,15.15,2.9],[18.5,9.74,1.76],[24,18.4,2.24]]:
+      [[3.58,14.4,1.27],[6.11,14.1,1.53],[4.13,9.29,1.63],[5.39,8.72,1.51],[7.1,9.23,1.62],
+       [7.91,4.66,1.14],[10.4,12,2.3],[14.06,8.82,1.41],[16.1,7.37,1.77],[23.6,5.73,1.16]]
+    for(let i=0;i<patches.length;i++){
+       const [x,h,w]=patches[i]
+       pillow(side*x,h,w,37,i<7&&i!==1)
+       for(let j=0;j<(i<7?5:2);j++){
+          const u=x+R(-.76,.76)*w,len=R(.64,2.67)*w,v=h+R(.06,.43)
+          const spread=R(-.66,.66),ang=R(0,tau)
+          vine(11,min(v-.11,len),(t,d)=>{
+             const k=side*max(2.61,u+t*spread+.18*sin(7*t+ang))
+             return p(k,v-d,bark(k,v-d)+.127+.073*sin(t*13))
+          },R(.67,1.57))
+       }
+    }
+    for(let i=0;i<80;i++){
+       const x=R(2.17,10.72),d=R(.33,3.81)
+       spray(plants,p(side*x,.012,d+.47*(x-2)),R,R(.29,1.38),i%3===1)
     }
     for(let i=0;i<24;i++){
       const a=R(.04,PI*.465),w=width(facade)+R(1.54,1.94)
@@ -107,6 +199,22 @@ export function ivy(group,trunk){
       vine(13,max(.48,length),(t,d)=>portal(x+.11*cos(i+t*6),y-d,facade+.09+.51*t),R(.67,1.13))
     }
  }
+ // Fade from fronds to moss in the same places, even when viewed
+ // from below. Do this once in the geometry worker.
+ const pos=trunk.geometry.attributes.position
+ const coat=new Uint8Array(pos.count),sn=sin(memorial.angle),cs=cos(memorial.angle)
+ for(let i=0;i<pos.count;i++){
+   const y=pos.getY(i)
+   if(y>27||pos.getZ(i)<29)continue
+   const x=cs*pos.getX(i)-sn*pos.getZ(i)
+   let t=0
+   for(const [u,v,r] of beds){
+      t=max(t,1-((x-u)**2+.65*(y-v)**2)/((r*1.33+1)**2))
+   }
+   coat[i]=Math.round(t*255)
+ }
+ trunk.geometry.setAttribute('lichen',new Uint8BufferAttribute(coat,1,true))
+ galleryPlants(plants)
  const leaves=plants.put(group,{},false)
  leaves.userData.soft=true
  leaves.name='hangingGarden'

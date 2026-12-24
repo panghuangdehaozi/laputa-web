@@ -53,11 +53,58 @@ function entry(arch){
       flag(s*x,h/2-.1,(d0+d1)*.5,1.582,h+.1,abs(d0-d1)+2.47,j%4?0x8f9476:0xada98c)
       flag(s*x,h+.16,(d0+d1)*.5,1.61,.379,abs(d0-d1)+2.9,0xb4b498)
    }
-   for(const y of [.32,.72,3.65,6.31]){
+   for(const y of [.32,.72,6.31]){
      for(let d=15;d<45;d+=3){
        flag((width(d)-.022)*s,y,d-1.5,.121,y<1?.154:.067,3.01,y<1?0xbaae84:0x989c82)
      }
    }
+ }
+}
+const bayStep=(facade-2.1)/64
+// The light wells go all the way through the lining. Build the spandrels
+// against the same stations as the vault so there are no paper-thin gaps.
+export const wells=[15,25,35].map((i,k)=>({
+   d:2.1+i*bayStep,r:bayStep*(k===1?2:1),h:k===1?3.59:4.13
+}))
+function lightWells(arch,curve){
+ for(const s of [-1,1])for(const {d,r,h} of wells){
+   const w=width(d)
+   const loc=(x,y,z)=>portal(s*(w+x),y,d+z)
+   const stone=(x,y,z,a,b,l,col)=>arch.box(loc(x,y,z),[a,b,l],col,gate.angle)
+   // The cool panes sit a metre back. Moss, the central shaft and
+   // the stone returns travel across them with the player's eye.
+   const glass=new T.Color().setRGB(3.8,4.7,4.4)
+   stone(1.36,3,0,.24,5.8,2*r+.11,glass)
+   stone(.66,.24,0,1.32,1.68,2*r,0x9f9e85)
+   stone(.42,1.17,0,1.72,.22,2*r+.43,0xd9c7a4)
+   stone(-.1,1.01,0,.39,.12,2*r+.23,0x7c7e64)
+   for(const edge of [-1,1]){
+      stone(.67,2.29,edge*(r+.14),1.36,4.68,.28,0x8f9778)
+      const y=h-1.27,u=edge*(r+.056)
+      for(const [b,t,j,col] of [[1.22,.12,.24,0x927c59],[1.28,y,.147,0xc3bd94],[h-.18,.19,.21,0xded8b5]]){
+         arch.beam(loc(-.02,b,u),loc(-.02,b+t,u),j,col,j*.96,9)
+      }
+   }
+   if(r>1.4){
+      arch.beam(loc(.39,1.2,0),loc(.39,h,0),.164,0x858775,.124,12)
+      for(const j of [-1,1]){
+         const pts=Array.from({length:13},(_,i)=>loc(.39,h+r*.5*sin(i*PI/12),r*(j+cos(i*PI/12))*.5))
+         arch.tube(pts,pts.map(()=>.101),0xbfb699,8,16,1,0)
+      }
+   }
+   const arc=(a,dr=0)=>loc(-.02,h+(r+dr)*sin(a),(r+dr)*cos(a))
+   for(let i=0;i<=18;i++){
+      const a=PI*i/18,z=r*cos(a),b=h+r*sin(a)
+      const y=curve(d+z,0)[1]+.003
+      for(const p of [loc(0,y,z),loc(0,b,z),loc(1.36,b,z)])arch.point(p,0x98957c)
+      if(i)arch.strip(3,false)
+   }
+   for(let i=0;i<15;i++){
+      arch.beam(arc(PI*i/15,.082),arc(PI*(i+.986)/15,.082),i===7?.237:.183,
+         i===7?0xb19a60:i%3?0xc4bba3:0xabb198,.182,7)
+   }
+   for(const y of [2.38,3.64,4.39])stone(1.22,y,0,.065,.052,r*2+.04,0x98ac91)
+   for(let z=0;z<r-.25;z+=.52)for(const j of z?[-1,1]:[1])stone(1.2,3.1,j*z,.082,4.26,.048,0xa6bca8)
  }
 }
 export function hallDoor(group){
@@ -67,13 +114,24 @@ export function hallDoor(group){
    return portal(w*cos(a),y+w*sin(a),d)
  }
  for(let i=0;i<=64;i++){
-   const d=2.1+(end-2.1)*i/64
-   for(let j=-1;j<=25;j++){
-     const pt=j===-1||j===25?portal((j<0?1:-1)*width(d),-.6,d):curve(d,PI*j/24)
-     arch.point(pt,0x8c8b76,.55+.095*cos(.79*j)+.127*cos(d))
+   const d=2.1+bayStep*i
+   for(let j=0;j<=24;j++){
+     arch.point(curve(d,PI*j/24),0x8c8b76,.55+.095*cos(.79*j)+.127*cos(d))
    }
-   if(i)arch.strip(27,false,true)
+   if(i)arch.strip(25,false,true)
  }
+ for(let i=0;i<64;i++){
+   const d=2.1+bayStep*i
+   if(wells.some(b=>abs(d+bayStep*.5-b.d)<b.r))continue
+   for(const s of [-1,1]){
+      for(const t of [d,d+bayStep]){
+         arch.point(portal(s*width(t),-.6,t),0x817f66,.72)
+         arch.point(curve(t,s<0?PI:0),0x8c8b76,.71+.094*cos(t))
+      }
+      arch.strip(2,false,s<0)
+   }
+ }
+ lightWells(arch,curve)
  // Return the portal lining up to the original high outer arch.
  for(let i=0;i<=34;i++){
    const a=i*PI/34
@@ -85,7 +143,8 @@ export function hallDoor(group){
  for(const d of [3.9,11.4,20,29,38,46,end-.33]){
    const piers=width(d),base=curve(d,0)[1]
    for(const s of [-1,1]){
-     for(const [y,h,r] of [[.2,.42,.44],[.52,.22,.39],[base/2,base,.28],[base-.1,.26,.43]]){
+     for(const [y,h,r] of [[.2,.42,.44],[.48,.16,.39],[.63,.14,.335],[base/2,base,.28],
+       [base-.53,.08,.326],[base-.31,.34,.36],[base-.1,.17,.46],[base+.035,.09,.41]]){
        arch.beam(portal(s*piers,y-h/2,d),portal(s*piers,y+h/2,d),r,0xb49f7d,r,14)
      }
    }
@@ -106,11 +165,11 @@ export function hallDoor(group){
  arch.box(portal(0,-.55,(end+1.56)/2),[13.6,1.03,end-1.56],0x474433,gate.angle)
  entry(arch)
  const part=arch.put(group)
- const l=new T.PointLight(0xffc583,77,25)
+ const l=new T.PointLight(0xffda9e,49,24)
  l.position.set(...portal(0,5.7,17))
  group.add(l)
- const far=new T.PointLight(0xafeacb,194,28)
- far.position.set(...portal(.3,6.44,46.11))
+ const far=new T.PointLight(0xffecc2,112,26)
+ far.position.set(...portal(-2.3,5.91,51.41))
  group.add(far)
  return part
 }
@@ -142,8 +201,10 @@ export function shell(group){
  const pane=batch()
  for(let k=0;k<=20;k++){
    for(let j=0;j<128;j++){
-     const a=(k-1)*.071
-     pane.point(pt(tau*j/128,k?hall.wall+(hall.apex-hall.wall)*sin(a):7,k?cos(a):1),0xb1efff)
+     const a=(k-1)*.071,phi=tau*j/128
+     const [x,,z]=pt(phi,7),[u,d]=inPortal(x,z)
+     const rim=d<98?7+14*(1-T.MathUtils.smoothstep(abs(u),8,16)):7
+     pane.point(pt(phi,k?hall.wall+(hall.apex-hall.wall)*sin(a):rim,k?cos(a):1),0xb1efff)
    }
    if(k)pane.strip(128)
  }
@@ -168,6 +229,7 @@ export function shell(group){
        #include <colorspace_fragment>
      }`
  }),false)
+ glass.name='skylight'
  glass.renderOrder=-1
  return {wall,glass}
 }
@@ -185,7 +247,7 @@ export function sky(scene){
    }
    void main(){
      vec3 d=normalize(ray);
-     vec3 day=mix(vec3(.89,.945,.815),vec3(.041,.383,.836),smoothstep(-.07,.8,d.y));
+     vec3 day=mix(vec3(.41,.735,.72),vec3(.045,.382,.914),smoothstep(-.14,.68,d.y));
      vec3 dusk=mix(vec3(1.,.52,.182),vec3(.134,.225,.482),smoothstep(.03,.93,d.y));
      float sunset=max(0.,dot(d,normalize(vec3(-.78,.29,.45))));
      dusk+=vec3(.47,.24,.075)*pow(sunset,9.);

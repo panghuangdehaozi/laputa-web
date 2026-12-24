@@ -77,7 +77,7 @@ class Sketch{
  }
 }
 
-function butterfly(){
+export function butterfly(){
  const pts=[],paints=[],index=[]
  const push=(x,y,z,a=-1,b=0)=>{pts.push(x,y,z);paints.push(a,b);return pts.length/3-1}
  const tau=Math.PI*2

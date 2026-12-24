@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {nearLimit} from './造型.js'
 import {portal,world,unitM,groundM,inPortal,gate,southMouth} from '../中轴.js'
 
 // The walker's shoulders take a few steps to pass the deep stone reveal.
@@ -13,6 +14,7 @@ export function passage(w){
  return T.MathUtils.smoothstep(d,-1.32,1.55)
 }
 
+const sx=Math.sin(gate.angle),sz=Math.cos(gate.angle)
 const wall=new T.Frustum(),project=new T.Matrix4()
 const opening=new T.Sphere(new T.Vector3(...world(portal(0,4.8,0))),.586)
 export function portalView(cam,room){
@@ -24,7 +26,7 @@ export function portalView(cam,room){
  if(Math.abs(u)>4+Math.abs(d)*.75)return 0
  cam.updateMatrixWorld()
  const m=cam.matrixWorld.elements
- const facing=m[8]*Math.sin(gate.angle)+m[10]*Math.cos(gate.angle)
+ const facing=m[8]*sx+m[10]*sz
  if((room?-facing:facing)<-.12)return 0
  wall.setFromProjectionMatrix(project.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
  if(!wall.intersectsSphere(opening))return 0
@@ -67,7 +69,7 @@ function screen(parent,inner,texture){
  parent.add(mask)
  return mask
 }
-export function gateways(gl,stage,target){
+export function gateways(gl,stage,target,pick){
  let outer,inner
  const map=new T.WebGLRenderTarget(4,4,{depthBuffer:true})
  const windowCamera=new T.PerspectiveCamera()
@@ -96,11 +98,18 @@ export function gateways(gl,stage,target){
          windowCamera.updateProjectionMatrix()
       }
       windowCamera.updateMatrixWorld()
+      if(outside){
+         // A quick turn can put the parked aircraft in the camera cone
+         // but behind the threshold. Cull it before a material is compiled.
+         nearLimit(windowCamera,sx,0,sz,-(sx*gate.x+sz*gate.z+1.41)/unitM)
+         pick(windowCamera,true)
+      }
       gl.setRenderTarget(map)
       gl.render(outside?scene:room.scene,windowCamera)
       const visibleDoor=outside?inner:outer
       visibleDoor.visible=true
    }finally{
+      if(outside)pick(null)
       gl.setRenderTarget(active)
       cast.visible=visible
       gl.shadowMap.needsUpdate=shadow

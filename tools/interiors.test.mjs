@@ -5,7 +5,7 @@ import {Scene,DirectionalLight,Vector3,PerspectiveCamera,Raycaster} from 'three'
 import {workshop} from '../v2/造型.js'
 import {terrace} from '../v2/上城.js'
 import {oldTree} from '../v2/巨树.js'
-import {framing,arrival} from '../v2/取景.js'
+import {framing,arrival,partyLens} from '../v2/取景.js'
 import {waterLevelAt} from '../v2/旅人/掠水.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {routesIn} from '../v2/旅人/随行.js'
@@ -78,6 +78,44 @@ test('The bridge below the machine hall supports running and jumping inside the 
  assert.ok(Math.abs(here.x-.021)<.002&&Math.abs(here.z-2.46)<.002)
  assert.ok(hall.contact(.535,-11.92,3.4,.1),'the tablet must be solid')
  assert.equal(hall.probe(1.8,7.3,-11.9,.01,.2),-Infinity,'bridge edges stay open')
+})
+
+test('Bark grain turns with each root from the main trunk down to the fine branches',()=>{
+ const {secondary,branches,source}=travel.rooms.get('heart')
+ for(const o of [source.roots,secondary,branches]){
+    const {position,fibre}=o.geometry.attributes
+    assert.equal(fibre?.count,position.count)
+    assert.ok(fibre.array instanceof Uint16Array)
+    assert.ok(!fibre.normalized&&fibre.itemSize===2)
+    const start=fibre.getY(0)
+    let end=1
+    while(fibre.getY(end)===start)end++
+    assert.ok(end>3&&end<36)
+    const arc=(fibre.getY(end)-start)/32
+    assert.ok(arc>0&&arc<41)
+    assert.ok(fibre.getX(2)!==fibre.getX(0))
+ }
+})
+
+test('Worn bridge blocks have beveled corners, a continuous bed and no raised runners across the path',()=>{
+ const {path,edges}=travel.rooms.get('heart')
+ const a=path.geometry.attributes.position
+ const top=sanctum.deck
+ let rim=0
+ for(let i=0;i<a.count;i++){
+    const drop=top-a.getY(i)
+    if(drop>.013&&drop<.103)rim++
+ }
+ assert.ok(rim>360,'no worn edges')
+ const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,.214)
+ for(let k=0;k<216;k++){
+    const z=24+k/3,x=k%3===0?2.35:k%3===1?-2.17:.7
+    ray.ray.origin.set(x,crystal.y+top+.2,z)
+    assert.ok(ray.intersectObject(path,false).length,'uncovered bed at '+z)
+    ray.far=.174
+    assert.equal(ray.intersectObject(edges,false).length,0,'raised obstacle on the bridge')
+    ray.far=.214
+ }
 })
 
 test('Running through the door and back preserves the walker and crosses only once each way',async()=>{
@@ -199,6 +237,82 @@ test('The clearing has grounded wildflowers, a clear memorial and blue sky behin
  assert.equal(ray.intersectObject(room.trunk,false).length,0)
 })
 
+test('Weathering follows the hollows of the old tree, including in the transferred mesh',async()=>{
+ const {transport,revive}=await import('../v3/内景/转运.js')
+ const room=travel.rooms.get('grove')
+ const [body]=transport(room)
+ const {position,shelter,fibre}=revive(body.garden.trunk.g).attributes
+ assert.equal(shelter?.count,position.count,'missing trunk relief')
+ assert.equal(fibre?.count,position.count,'missing grain across the buttresses')
+ assert.ok(fibre.array instanceof Uint16Array&&fibre.itemSize===2)
+ let open=0,dark=0,bends=0,flat=0
+ for(let i=0;i<position.count;i++){
+    if(fibre.getX(i)===0){
+       assert.equal(fibre.getY(i),0,'surface UVs shifted into the plain bark')
+       flat++
+    }else if(position.getY(i)<3&&fibre.getY(i)>25*32)bends++
+    if(position.getY(i)<.4||position.getY(i)>26||position.getZ(i)<25)continue
+    const shade=shelter.getX(i)
+    assert.ok(shade>=0&&shade<=1)
+    if(shade<.26)open++
+    if(shade>.46)dark++
+ }
+ assert.ok(open>450&&dark>450,'no recesses or ridges in lower bole')
+ assert.ok(flat>0&&bends>400,'no grain followed the downward turn at the root')
+})
+
+test('Root shadows follow the feet of the tree beyond the memorial and miss the sunlit path',async()=>{
+ const {transport,revive}=await import('../v3/内景/转运.js')
+ const [body]=transport(travel.rooms.get('grove'))
+ const {position,cover,trail}=revive(body.garden.grass.g).attributes
+ assert.equal(cover?.count,position.count,'need a footprint on the terrain')
+ let dark=0,lit=0
+ for(let i=0;i<position.count;i++){
+    const d=Math.hypot(position.getX(i),position.getZ(i)),shade=cover.getX(i)
+    assert.ok(shade>=0&&shade<=1)
+    if(d>65&&position.getZ(i)<0&&shade>.6)dark++
+    if(d>70&&trail.getX(i)<2&&shade<.04)lit++
+ }
+ assert.ok(dark>80&&lit>28,'expected local shading under roots, open sun on approach')
+})
+
+test('Looking out uses the city visibility index and leaves the next camera untouched',async()=>{
+ const {gateways}=await import('../v3/内景/门景.js')
+ const {compass}=await import('../v2/停机坪.js')
+ const {Frustum,Matrix4}=await import('three')
+ const scene=new Scene(),cast={visible:true},room={scene:new Scene()}
+ const eye=new PerspectiveCamera(71,1.77,.01,270)
+ eye.position.set(...world(portal(0,1.65,32)))
+ // Halfway through a turn, the ordinary camera can see the pad off to
+ // the side. The traveller's view through the stone door cannot.
+ eye.lookAt(...world(portal(38,1.65,0)))
+ eye.updateMatrixWorld()
+ const view=cam=>new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+ const pad=new Vector3().copy(compass)
+ assert.ok(view(eye).containsPoint(pad))
+ const frame={width:1440,height:810},calls=[]
+ const gl={active:frame,shadowMap:{needsUpdate:true},
+    setRenderTarget(out){this.active=out},getRenderTarget(){return this.active},
+    render(s,cam){
+       assert.equal(s,scene)
+       assert.equal(calls[0]?.[0],cam,'entire city submitted without culling')
+       assert.equal(calls[0][1],true)
+       assert.ok(cam.far<eye.far)
+       assert.ok(!view(cam).containsPoint(pad),'the window compiled the parked aircraft behind the wall')
+       const path=new Vector3(...world(portal(0,1.65,-12)))
+       assert.ok(view(cam).containsPoint(path),'missing outdoor path')
+       assert.ok(Math.abs(path.clone().project(eye).x-path.clone().project(cam).x)<1e-6)
+       assert.ok(!cast.visible)
+       throw Error('abort at the window')
+    }}
+ const door=gateways(gl,{scene,cast},frame,(...args)=>calls.push(args))
+ assert.throws(()=>door.look(room,eye,-1),/abort at the window/)
+ assert.equal(calls[1][0],null)
+ assert.ok(cast.visible&&gl.shadowMap.needsUpdate)
+ assert.ok(view(eye).containsPoint(pad))
+ assert.equal(gl.active,frame)
+})
+
 test('Through the south window, the gallery and the outside use the same moving eye',async()=>{
  const {portalView}=await import('../v3/内景/门景.js')
  const cam=new PerspectiveCamera(54,1.64,.013,225)
@@ -214,6 +328,46 @@ test('Through the south window, the gallery and the outside use the same moving 
  assert.equal(look(-23,-27),0)
  assert.equal(look(0,3,'heart'),0)
  assert.equal(look(-80,3),0)
+})
+
+test('The old arch stays legible on return, with no strip of dome glass across the opening',()=>{
+ const {leaves,glass,stems}=travel.rooms.get('grove')
+ const eye=new Vector3(...stepAt(stations.end-12))
+ eye.y=1.6
+ const clear=(a,b,meshes)=>{
+   const v=new Vector3(...b).sub(a)
+   const ray=new Raycaster(a,v.clone().normalize(),0,v.length())
+   const item=ray.intersectObjects(meshes,false)[0]
+   assert.equal(item?.object.name,undefined,'blocked by '+item?.object.name+' at '+item?.point.toArray())
+ }
+ for(const x of [-1.5,0,1.5]){
+   for(const y of [4,9,13])clear(eye,portal(x,y,59.62),[stems,leaves.shade,...leaves.spray])
+   clear(new Vector3(...portal(0,1.52,40)),portal(x,14,59),[glass])
+ }
+})
+
+test('The vaulted passage has deep, enclosed light wells and a clear centre aisle',async()=>{
+ const {arch,ivy}=travel.rooms.get('grove')
+ const {facade,width}=await import('../v3/内景/门厅.js')
+ const ray=new Raycaster(),start=new Vector3(),aim=new Vector3()
+ for(const side of [-1,1]){
+    for(const n of [15,25,35]){
+       const d=2.1+n*(facade-2.1)/64+.32
+       function across(y){
+          start.set(...portal(0,y,d))
+          aim.set(...portal(side,y,d)).sub(start).normalize()
+          ray.set(start,aim)
+          return ray.intersectObject(arch,false)[0]?.distance
+       }
+       const depth=across(2.62)
+       assert.ok(depth>width(d)+.86&&depth<width(d)+2,'open or flat reveal at '+d)
+       assert.ok(across(.68)<width(d)+.05&&across(5.71)<width(d)+.05)
+    }
+    start.set(...portal(1.44*side,1.72,8))
+    aim.set(...portal(1.44*side,1.72,54)).sub(start).normalize()
+    ray.set(start,aim)
+    assert.ok((ray.intersectObjects([arch,ivy],false)[0]?.distance??Infinity)>48)
+ }
 })
 
 test('The garden side of the gate has a crown, returns and an unobstructed opening',()=>{
@@ -279,6 +433,8 @@ test('The gardener waits, leads on planted feet, looks back and parts beside the
 
 test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',async()=>{
  const w=await travel.teleportTo(doorway.destinations[0],false)
+ const camera=new PerspectiveCamera(),focus=new Vector3(),p=new Vector3()
+ let edge=0
  let minimum=9,maximum=0,paired=0
  for(let i=0;i<1090&&!doorway.actionAt(w);i++){
     travel.step(1/30,{y:1,run:true})
@@ -292,7 +448,24 @@ test('An uninterrupted forward run from the real bridge reaches the memorial wit
     maximum=Math.max(maximum,d)
     assert.ok(!other.leap&&!other.swim,'the other walker left the path')
     if(other.speed>.8&&d<.46)paired++
+    const view=travel.frame(1/30,48,false)
+    if(i%8===0){
+       const D=Math.PI/180,yaw=view.az*D,el=view.el*D
+       const span=view.span*framing(view,390,844)
+       focus.fromArray(view.focus)
+       camera.position.set(Math.sin(yaw)*Math.cos(el),Math.sin(el),Math.cos(yaw)*Math.cos(el))
+         .multiplyScalar(view.distance).add(focus)
+       camera.lookAt(focus)
+       camera.updateMatrixWorld()
+       camera.aspect=390/844
+       camera.fov=2*Math.atan(span/(2*view.distance*camera.aspect))/D
+       partyLens(camera,view,span,other)
+       camera.updateProjectionMatrix()
+       p.copy(other.at);p.y+=.1
+       edge=Math.max(edge,Math.abs(p.project(camera).x))
+    }
  }
+ assert.ok(edge<.83,'portrait sprint crops the companion at '+edge)
  assert.equal(doorway.actionAt(w),'descend','missed the tree at '+w.at.toArray())
  assert.ok(paired>240&&minimum>.064&&maximum<1.2,'follow distance '+[paired,minimum,maximum])
  const other=travel.friend,old=other.at.clone()
@@ -397,6 +570,19 @@ test('Visitors at the inscription can see the guide and the companion side by si
  assert.ok(gaze.dot(toVisitor)>.53,'the robot faces away from the visitors')
 })
 
+test('The reverse gate has a recessed pair of leaves and a wheel beyond the arrival point',()=>{
+ const {wall}=travel.rooms.get('heart')
+ const at=(x,y)=>{
+    const ray=new Raycaster(new Vector3(x,crystal.y+sanctum.deck+y,100),new Vector3(0,0,1),0,13)
+    return ray.intersectObject(wall,false)[0]?.distance
+ }
+ const boss=at(0,4.28)
+ for(const x of [-2.12,2.12]){
+    const panel=at(x,2.15)
+    assert.ok(panel>boss+.41&&boss>5.2&&panel<8.38)
+ }
+})
+
 test('Looking up from the bridge always sees the machine floor or the recessed shell',()=>{
  const {wall}=travel.rooms.get('heart')
  wall.updateWorldMatrix(true,false)
@@ -409,6 +595,147 @@ test('Looking up from the bridge always sees the machine floor or the recessed s
        assert.ok(hit?.distance>roof-6,'open sky at '+r+' m')
     }
  }
+})
+
+test('The shallow water by the stele reflects the live eye and excludes the underside of the lawn',async()=>{
+ const {bank,mirror,waterY}=await import('../v3/内景/积水.js')
+ const eye=new PerspectiveCamera(58,1.78,.18,340)
+ const reflected=eye.clone()
+ eye.filmOffset=1.23
+ eye.updateProjectionMatrix()
+ for(const [u,r] of [[0,77],[3.1,67],[-6,71],[-17,82]]){
+    eye.position.set(...shrine(u,2.21,r))
+    eye.lookAt(...shrine(0,1,58))
+    eye.updateMatrixWorld()
+    const guard=.82
+    assert.ok(mirror(eye,reflected,waterY,guard))
+    for(const x of [-2.1,0,1.97]){
+       const sample=new Vector3(...shrine(x,waterY,62))
+       const upright=sample.clone().project(eye),inverted=sample.clone().project(reflected)
+       assert.ok(Math.abs(guard*upright.x-inverted.x)<1e-5&&Math.abs(guard*upright.y+inverted.y)<1e-5,
+          'the reflection should extend beyond the edges, including on a shifted portrait lens')
+       sample.y+=.05
+       assert.ok(sample.clone().project(reflected).z>-1)
+       sample.y-=.1
+       assert.ok(sample.project(reflected).z< -1)
+    }
+ }
+ const {flowers,ferns,tufts,nav}=travel.rooms.get('grove')
+ const [x,,z]=shrine(0,0,62)
+ assert.ok(bank(x,z)<.5)
+ const [sx,,sz]=shrine(0,0,memorial.stop)
+ assert.ok(bank(sx,sz)>1)
+ const h=nav.probe(x/unitM,z/unitM,groundM/unitM,.015,.025)*unitM-groundM
+ assert.ok(h<=waterY&&waterY-h<.038,'the reflection must meet the grass')
+ for(const o of [flowers,ferns,tufts]){
+    const a=o.instanceMatrix.array
+    for(let i=0;i<o.count;i++)assert.ok(bank(a[16*i+12],a[16*i+14])>.95,'a plant grows through the water')
+ }
+})
+
+test('Only planted feet leave ripples, and the low preset skips both reflected passes',async()=>{
+ const {rain}=await import('../v3/内景/积水.js')
+ const room=travel.rooms.get('grove'),cast=new Scene()
+ const eye=new PerspectiveCamera(53,1.78,.18,340)
+ eye.position.set(...shrine(0,2.71,68))
+ eye.lookAt(...shrine(0,0,62))
+ eye.updateMatrixWorld()
+ const hero=eye.clone()
+ hero.position.set(...world(eye.position.toArray()))
+ hero.near/=unitM;hero.far/=unitM
+ hero.updateProjectionMatrix();hero.updateMatrixWorld()
+ const foot=(x,h)=>new Vector3(...world(shrine(x,h,62)))
+ const env={uTime:{value:1},uHour:{value:0},uLSole:{value:foot(0,.01)},uRSole:{value:foot(.2,.13)}}
+ const frame={},submissions=[]
+ let material
+ const gl={active:frame,getRenderTarget(){return this.active},setRenderTarget(t){this.active=t},
+   render(scene){
+      if(scene===room.scene||scene===cast)submissions.push(scene)
+      else material=scene.children[0].material
+   },clear(){}}
+ const draw=rain(gl,room,cast,{},env),high={mirrorScale:1,mirrorHz:30}
+ const prints=()=>material.uniforms.wakes.value.filter(v=>v.w>0).length
+ draw(eye,hero,{mirrorScale:0,mirrorHz:0})
+ assert.equal(prints(),1)
+ assert.equal(material.uniforms.amount.value,0)
+ assert.equal(submissions.length,0)
+ const visible=room.grass.visible
+ env.uTime.value=1.27
+ draw(eye,hero,high)
+ assert.equal(prints(),1,'a resting foot keeps splashing')
+ assert.ok(submissions.length===2&&submissions[0]===room.scene&&submissions[1]===cast)
+ assert.equal(gl.active,frame)
+ assert.equal(room.grass.visible,visible)
+ env.uTime.value+=.01
+ env.uRSole.value.copy(foot(.4,.01))
+ draw(eye,hero,high)
+ assert.equal(prints(),2)
+ assert.equal(submissions.length,2,'the reflection was recomputed inside its refresh interval')
+ env.uTime.value+=.7
+ env.uRSole.value.copy(foot(6,.01))
+ draw(eye,hero,high)
+ assert.equal(prints(),2,'walking on the bank disturbs the pool')
+})
+
+test('The worn path stays open between flowering banks, with understory behind the trunk too',()=>{
+ const {grass,flowers,ferns}=travel.rooms.get('grove')
+ const {position:p,trail}=grass.geometry.attributes
+ let lifted=0
+ for(let i=0;i<p.count;i++){
+   const r=Math.hypot(p.getX(i),p.getZ(i))
+   if(trail.getX(i)<3)assert.ok(Math.abs(p.getY(i))<.075,'step on the guide route')
+   if(p.getZ(i)>45&&r>72&&r<93&&p.getY(i)>.23)lifted++
+ }
+ assert.ok(lifted>80,'lawn is level with both sides of the path')
+ const patch=(o,near)=>{
+    let count=0
+    for(let i=0;i<o.count;i++){
+      const a=o.instanceMatrix.array
+      if(near(a[16*i+12],a[16*i+14]))count++
+    }
+    return count
+ }
+ const back=(x,z)=>z< -53&&Math.hypot(x,z)<96
+ assert.ok(patch(flowers,back)>90&&patch(ferns,back)>45,'abrupt end of growth behind tree')
+ for(const a of [-2.86,-2.22,2.46,3.04]){
+   assert.ok(patch(flowers,(x,z)=>Math.hypot(x-81*Math.sin(a),z-81*Math.cos(a))<13)>45,'bare clearing behind a root')
+ }
+ for(const s of [stations.forest+12,stations.end-30,stations.end-10]){
+    const [u,,v]=stepAt(s)
+    assert.ok(patch(flowers,(x,z)=>Math.hypot(x-u,z-v)<6)>30,'flowers vanish along the trail')
+ }
+})
+
+test('The butterflies rest on real flowers and keep their local flight when the grass is culled',async()=>{
+ const {butterflies}=await import('../v3/内景/花间.js')
+ const {flowers}=travel.rooms.get('grove')
+ const {Matrix4}=await import('three')
+ const {update,flock}=butterflies(flowers)
+ const m=new Matrix4(),position=(i,t)=>{
+    update(t)
+    flock.getMatrixAt(i,m)
+    return new Vector3().setFromMatrixPosition(m)
+ }
+ const anchors=[]
+ for(let i=0;i<flowers.count;i++){
+    flowers.getMatrixAt(i,m)
+    anchors.push(new Vector3(.127,.995,0).applyMatrix4(m))
+ }
+ const original=flowers.count
+ flowers.count=0
+ try{
+    for(let i=0;i<flock.count;i++){
+       let p=position(i,0),top=-Infinity,rest=0
+       for(let j=1;j<540;j++){
+          const q=position(i,j/30)
+          assert.ok(q.distanceTo(p)<.23&&q.y>.01,'jump in flight')
+          if(q.distanceTo(p)<.0002&&anchors.some(f=>f.distanceTo(q)<.034))rest++
+          top=Math.max(top,q.y);p=q
+       }
+       assert.ok(rest>14&&top>1.1)
+       assert.ok(position(i,11).distanceTo(position(i,11))<1e-6)
+    }
+ }finally{flowers.count=original}
 })
 
 test('Ground cover batches keep every nearby tuft and discard far grass as the eye moves',async()=>{
@@ -437,6 +764,23 @@ test('Ground cover batches keep every nearby tuft and discard far grass as the e
    visit(pos)
    assert.equal(r.tufts.instanceMatrix.version,version,'no re-upload for the same cell')
  }
+})
+
+test('The flowering moss breaks up both sides of the niche and stops short of the relief',()=>{
+ const {ivy}=travel.rooms.get('grove')
+ const {position:p,color:c}=ivy.geometry.attributes
+ const {angle,face}=memorial
+ let l=0,r=0
+ for(let i=0;i<p.count;i++){
+   if(c.getX(i)<.75||c.getY(i)<.72||c.getZ(i)<.53||p.getY(i)<3||p.getY(i)>17)continue
+   const u=p.getX(i)*Math.cos(angle)-p.getZ(i)*Math.sin(angle)
+   const d=p.getX(i)*Math.sin(angle)+p.getZ(i)*Math.cos(angle)-face
+   if(Math.abs(u)>11||Math.abs(d)>10)continue
+   assert.ok(Math.abs(u)>1.91||p.getY(i)>10.63,'blossom covers lettering')
+   if(u>0)r++
+   else l++
+ }
+ assert.ok(Math.min(l,r)>90,'no flowers among the roots')
 })
 
 test('Ivy follows both visible buttresses without hanging over the inscription',()=>{
@@ -474,6 +818,48 @@ test('Sprays break up the distant crown beyond the dome and fern stems grow from
  assert.ok(outer>550,'beyond the dome only the coarse canopy shows')
 })
 
+test('An overhead limb never cancels the solid root enclosing a landing point',()=>{
+ const {nav}=travel.rooms.get('grove')
+ const [x,y,z]=world(shrine(-54,0,-44))
+ const base=nav.probe(x,z,y,.115,.142)
+ assert.ok(nav.inWood(x,base+.087,z),'the high fork hid the root from the ground survey')
+ const top=nav.probe(x,z,y,.42,.02)
+ assert.ok(Number.isFinite(top)&&top-base>.2&&!nav.inWood(x,top+.087,z),'the outer surface should carry the traveller')
+})
+
+test('The giant limbs sweep in both directions and their tips disappear inside the crown',async()=>{
+ const {limbs}=await import('../v3/内景/树身.js')
+ const {leaves}=travel.rooms.get('grove')
+ const turns=new Set()
+ assert.ok(limbs?.length,'missing the shared upper branches')
+ for(const arm of limbs){
+   const a=arm[1],p=arm.at(-1)
+   turns.add(Math.sign(p[0]*a[2]-p[2]*a[0]))
+   // A ray rising to the tip must pass the lower fringe of a leaf mass.
+   const ray=new Raycaster(new Vector3(...p),new Vector3(0,-1,0),.01,30)
+   assert.ok(ray.intersectObject(leaves.shade,false).length,'bare tip at '+p)
+ }
+ assert.equal(turns.size,2,'all upper branches spiral the same way')
+})
+
+test('Overhanging boughs show broken sprays of leaves when viewed straight up',()=>{
+ const {leaves}=travel.rooms.get('grove')
+ // The edge of a nearly vertical spray disappears at this angle. Measure
+ // projected area across the inner crown, excluding the distant treetops.
+ let all=0,down=0
+ for(const spray of leaves.spray){
+   const m=spray.instanceMatrix.array
+   for(let i=0;i<m.length;i+=16){
+     if(m[i+13]<68||m[i+13]>110)continue
+     const projected=Math.abs(m[i]*m[i+6]-m[i+2]*m[i+4])
+     const area=Math.hypot(m[i],m[i+1],m[i+2])*Math.hypot(m[i+4],m[i+5],m[i+6])
+     all+=area
+     if(projected>.94*area)down+=projected
+   }
+ }
+ assert.ok(down>all*.2,'looking up reveals only the rounded backs of leaves')
+})
+
 test('The same two children arrive on the bridge and cross the sill without a pop',async()=>{
  for(const boy of [false,true]){
    const w=await travel.teleportTo(doorway.destinations[0],boy)
@@ -500,9 +886,46 @@ test('The same two children arrive on the bridge and cross the sill without a po
  }
 })
 
+test('A queued room reply wins over a watchdog delayed by the first exterior shader compile',async t=>{
+ const {interiors}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const [packet]=transport(travel.rooms.get('heart'))
+ const jobs=[],cache=interiors()
+ let worker,closed=0
+ const saved=[globalThis.Worker,globalThis.WORKSHOP]
+ try{
+    globalThis.WORKSHOP=''
+    globalThis.Worker=class {
+       postMessage(){worker=this}
+       terminate(){closed++}
+    }
+    t.mock.method(globalThis,'setTimeout',fn=>{jobs.push(fn);return jobs.length})
+    const work=cache.prepare('heart')
+    // The timeout task and the message can both be ready when WebGL
+    // returns. Deliver the timeout first as in a busy browser tab.
+    jobs.shift()()
+    assert.equal(closed,0,'discarded the built room and repeated the work synchronously')
+    worker.onmessage({data:packet})
+    const room=await work
+    assert.equal(closed,1)
+    assert.equal(room.nav.room,'heart')
+    assert.equal(room.source.roots.geometry.attributes.position.array,
+       packet.root.attributes.find(([k])=>k==='position')[1])
+    for(const job of jobs)job()
+    assert.equal(closed,1)
+ }finally{
+    for(const [i,k] of ['Worker','WORKSHOP'].entries()){
+       if(saved[i]===undefined)delete globalThis[k]
+       else globalThis[k]=saved[i]
+    }
+ }
+})
+
 test('Every new album view is reachable with the playable cast and the live camera',async()=>{
  const {tour,arrive}=await import('./v3-walk.mjs')
- assert.equal(new Set(tour.map(p=>p.title)).size,12)
+ assert.equal(tour.length,16)
+ assert.equal(new Set(tour.map(p=>p.title)).size,tour.length)
+ assert.deepEqual(tour.slice(12).map(p=>p.entry.room),['grove','grove','grove','heart'])
  for(const plate of tour){
    const frame=await arrive({plate,width:2560,height:1440},{scene:{travel},render:(i,w,frame)=>frame})
    const w=frame.traveller
@@ -557,6 +980,8 @@ for(const [width,height] of windows)test(`Interior arrival keeps the party and b
    const cam=new PerspectiveCamera(2*Math.atan(h/(2*r))/D,width/height,.01,200)
    cam.position.set(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)).multiplyScalar(r).add(focus)
    cam.lookAt(focus);cam.updateMatrixWorld()
+   partyLens(cam,view,h*width/height,travel.friend)
+   cam.updateProjectionMatrix()
    return p.clone().project(cam)
  }
  const [gate,heart]=doorway.destinations

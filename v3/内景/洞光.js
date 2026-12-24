@@ -8,6 +8,8 @@ import {v} from './造型.js'
 const vertex=`
  #ifdef WOOD
  attribute float shelter;
+ attribute vec2 fibre;
+ varying vec2 strand;
  #endif
  uniform vec3 origin;
  varying vec3 p,n,dye;
@@ -19,6 +21,7 @@ const vertex=`
    p=point.xyz-origin;
    #ifdef WOOD
    deep=shelter;
+   strand=vec2(fibre.x/65535.,fibre.y/32.);
    #endif
    n=normalize(mat3(modelMatrix)*normal);
    dye=sqrt(max(color,vec3(0.)));
@@ -30,6 +33,7 @@ const field=`
  varying vec3 p,n,dye;
  #ifdef WOOD
  varying float deep;
+ varying vec2 strand;
  #endif
  float hash(vec3 v){
    v=fract(v*.1031);v+=dot(v,v.zyx+31.32);
@@ -56,7 +60,8 @@ const field=`
    return mix(c,air,mist(d)*.87)+vec3(.015,.098,.167)*haze+.009*(hash(floor(gl_FragCoord.xyy))-.5);
  }`
 const base=`
- uniform sampler2D carpet;
+ uniform sampler2D carpet,barkAtlas,stoneAtlas;
+ uniform float printed;
  void main(){
    vec3 view=cameraPosition-origin-p;
    vec3 V=normalize(view),N=normalize(n);
@@ -76,7 +81,10 @@ const base=`
  #ifdef WOOD
    float flow=.43*p.y+1.3*sin(.24*p.y+.19*p.z);
    float lines=1.05*p.x+.78*p.z+.52*sin(flow)+.28*weather;
-   float stripe=sin(lines*8.8+2.2*sin(2.13*lines)+flow);
+   vec2 uv=vec2(strand.x+.032*sin(strand.y*.83)+.103*weather,strand.y*.091);
+   float fibreInk=texture2D(barkAtlas,uv).g;
+   float flake=texture2D(barkAtlas,uv*2.61+vec2(.43,.1)).g;
+   float stripe=mix(sin(lines*8.8+flow),.4*sin(uv.x*77.+2.*weather)+.73*smoothstep(.017,.23,fibreInk),printed);
    float split=smoothstep(.71,.91,stripe+weather*.67);
    float fleck=smoothstep(.22,.29,weather+.092*sin(p.y*3.));
    float uplight=max(0.,.4+side*.65);
@@ -95,18 +103,39 @@ const base=`
    c+=vec3(.032,.045,.047)*smoothstep(56.,82.,r);
    c+=vec3(.075,.22,.23)*bounce*(1.-cavity)*smoothstep(.13,.45,edge);
    c*=.82+.15*smoothstep(.45,.6,side+weather);
+   float peel=smoothstep(.026,.214,fibreInk*.72+flake*.46);
+   float lichen=smoothstep(.22,.42,weather+.17*max(.0,N.y)+.09*peel);
+   vec3 green=vec3(.19,.39,.21)*(.64+.34*peel)*(.42+.72*bounce)*(1.-.71*cavity);
+   vec3 patina=c*vec3(.99,1.07,1.1)*(.65+.46*peel+.088*stripe);
+   patina=mix(patina,green,lichen*.61);
+   patina+=vec3(.024,.067,.074)*smoothstep(.24,.39,flake)*edge*bounce;
+   c=mix(c,patina,printed);
  #else
    float lightwell=.41+.67*smoothstep(-27.,18.,p.y);
    float facing=max(0.,dot(N,normalize(vec3(-.41,.69,.58))));
    float wallGlow=(.62+.38*cos(atan(p.x,p.z)*11.))*lightwell;
+   vec2 paving=mix(vec2(.43*p.x+.87*p.z,-p.y),p.xz,smoothstep(.41,.8,N.y));
+   vec3 chips=texture2D(stoneAtlas,paving*.082+.012*weather).rgb;
+   float wash=smoothstep(.051,.53,dot(chips,vec3(.37,.48,.15)));
    c=dye*(vec3(.275,.34,.47)+vec3(.16,.29,.29)*wallGlow+.18*facing);
    c+=dye*vec3(.27,.74,.97)*bounce*(.45+lambert);
-   c+=vec3(.075,.15,.21)*edge*(.36+.75*bounce);
+   c+=vec3(.059,.14,.18)*edge*(.34+.69*bounce)*smoothstep(.064,.33,dye.y);
    c+=vec3(.16,.36,.4)*wallGlow*max(0.,nl)*max(0.,dye.g-.14);
-   c+=vec3(.18,.25,.26)*pow(max(dot(N,normalize(L+V)),0.),16.)*bounce;
-   c*=.97+.39*weather+.067*(noise3(vec3(p.x*2.,p.y*.13,p.z*2.))-.5);
+   c+=vec3(.107,.159,.19)*pow(max(dot(N,normalize(L+V)),0.),21.)*bounce;
    vec3 B=slab-p;
-   c+=vec3(1.,.59,.22)*exp(-length(B)*.46)*powerUp*(.24+.32*max(0.,dot(normalize(B),N)));
+   float dB=length(B);
+   float block=smoothstep(2.55,3.61,dB)+1.-smoothstep(.07,.32,height);
+   c*=mix(.97,.66+.54*wash,printed*min(1.,block))+.39*weather+.067*(noise3(vec3(p.x*2.,p.y*.13,p.z*2.))-.5);
+   vec3 script=vec3(.9,.52,.17);
+   c+=script*exp(-dB*.46)*powerUp*(.16+.27*max(0.,dot(normalize(B),N)));
+   if(dB<3.6&&height>.15){
+     float vein=smoothstep(.42,.76,noise3(vec3(p.xz*3.,p.y*.52))+.61*weather);
+     vec3 mould=vec3(.052,.178,.148)*(.76+.49*weather);
+     float verdigris=vein*smoothstep(.14,.64,abs(B.y)*.37+.12*B.x);
+     c=mix(c,mould,verdigris*.7);
+     c*=.88+.35*weather+.07*noise3(p*17.);
+     c+=vec3(.024,.139,.177)*powerUp*exp(-1.51*length(B+vec3(-.37,1.34,1.09)));
+   }
    c+=vec3(.06,.069,.051)*pow(max(0.,nl),1.5)*smoothstep(.21,.31,weather);
    float sx=abs(p.x);
    if(r>50.){
@@ -115,25 +144,35 @@ const base=`
      c*=.92+.13*noise3(vec3(p.xz*1.22,.081*p.y));
    }
    if(abs(height)<.6&&N.y>.7){
-     // Broken streaks on the dark polished parts of the bridge.
+     // Thin capillary stains, fissures and blue reflections only where
+     // the stones are wet. The same joints survive a view at ankle height.
+     vec2 uv=p.xz;
+     float patchy=noise3(vec3(uv*.37,51.18))+.44*weather;
+     float fleck=noise3(vec3(uv*10.4,13.11));
+     float cut=noise3(vec3(uv*1.27,7.43)+weather*.57)+.04*fleck;
+     float notch=(1.-smoothstep(.0,.027+fwidth(cut),abs(cut-.529)))*smoothstep(.61,.93,patchy);
+     float lichen=smoothstep(.57,.86,patchy+.33*(fleck-.5)-.11*notch);
+     float dust=texture2D(carpet,(p.xz+vec2(18.,-16.))/vec2(36.,84.)).r;
+     float tuft=smoothstep(.0,.94,dust+.076*weather);
+     float moss=clamp(.63*lichen+.72*tuft+.13*dust+.17*printed*(1.-wash),0.,1.);
+     c*=vec3(.79,.92,.911)*(.83+.44*weather+.23*(fleck-.5));
+     c=mix(c,vec3(.094,.215,.154)*(.57+.86*fleck+.54*weather),moss);
+     c*=1.01-.56*notch+.118*smoothstep(.61,.75,cut);
      vec3 ray=reflect(-V,N);
      float t=-dot(p.xz,ray.xz)/max(.04,dot(ray.xz,ray.xz));
      vec3 hit=p+ray*max(t,0.);
-     float streak=exp(-.031*dot(hit.xz,hit.xz)-.003*sq(hit.y));
-     float rough=noise3(vec3(p.x*.39,5.,p.z*7.2));
-     c+=vec3(.082,.39,.65)*streak*(.24+.69*rough)*(.78+.3*powerUp);
-     c*=.37+.63*smoothstep(1.94,3.4,length(B.xz));
+     float streak=exp(-.062*dot(hit.xz,hit.xz)-.0029*sq(hit.y));
+     float rough=noise3(vec3(p.x*.76,5.,p.z*8.2));
+     float ice=smoothstep(.36,.61,rough*.37+.68*(1.-patchy)+weather*.07);
+     float depth=smoothstep(.014,.08,dye.r*dye.g);
+     c+=vec3(.12,.43,.51)*streak*depth*(.11+.76*ice)*(.17+.88*powerUp)*(1.-moss);
+     c*=.39+.61*smoothstep(1.72,3.42,length(B.xz));
      float occl=abs(abs(p.x)-11.)+.74*max(0.,abs(p.z-29.)-7.);
-     c*=.48+.52*smoothstep(2.,8.,occl);
-     c*=.73+weather*.74+.15*rough;
+     c*=.49+.51*smoothstep(2.,8.,occl);
      c*=.5+.5*smoothstep(.14,2.,abs(sx-5.34)+.4*abs(p.z-73.));
      float flick=exp(-.31*sq(B.x+sin(p.z*11.)*.19)-.072*sq(B.z));
-     c+=vec3(.39,.18,.039)*powerUp*flick*rough;
-     // Thin deposits in the stone follow the edges of the carved slabs.
-     c*=.77+.23*smoothstep(.0,.12,fract(p.z/3.));
-     float tuft=texture2D(carpet,(p.xz+vec2(18.,-16.))/vec2(36.,84.)).r;
-     float wet=smoothstep(.0,.86,tuft+.48*weather+.17*(rough-.5));
-     c=mix(c,vec3(.026,.084,.076)*(.9+.68*weather),wet*.96);
+     c+=vec3(.47,.18,.039)*powerUp*flick*rough*(.26+.74*ice);
+     c*=.95-.51*tuft;
      c*=.64+.36*smoothstep(.0,2.9,min(abs(5.5-abs(p.x))+.23*max(0.,54.-p.z),5.));
    }
  #endif
@@ -141,54 +180,82 @@ const base=`
  }`
 
 const jewel=`
+ // The far facets of the same octahedron are visible through the near
+ // ones. Work in the turned crystal's own axes, including its taller poles.
+ float exitPlane(vec3 q,vec3 ray,vec3 plane){
+   float r=dot(plane,ray);
+   return r>.00001?max(.0,1.-dot(q,plane))/r:44.;
+ }
+ vec3 localAxes(vec3 p){
+    const float c=${Math.cos(crystal.angle).toFixed(8)},s=${Math.sin(crystal.angle).toFixed(8)};
+    return vec3(c*p.x-s*p.z,p.y,s*p.x+c*p.z);
+ }
  void main(){
    vec3 eye=cameraPosition-origin-p;
    vec3 V=normalize(eye),N=normalize(n);
-   float y=p.y,cut=abs(y)/${(crystal.h/2).toFixed(2)};
-   float strength=.46+(.54+.034*sin(airTime*.93))*powerUp;
-   // Internal bands bend behind the visible facet as the eye moves.
-   vec3 ray=refract(-V,N,.65);
-   float t=clamp(-dot(p.xz,ray.xz)/max(.03,dot(ray.xz,ray.xz)),0.,24.);
-   vec3 body=p+t*ray;
-   float x=length(body.xz),k=body.y;
-   float field=.6*noise3(vec3(p.x*1.6,.16*p.y,2.*p.z))+.4*noise3(p*1.7);
-   float steps=pow(max(0.,cos(2.57*k+.57*sin(k*1.2)+.6*field-.24*sin(airTime*.73))),10.);
-   float width=1.26+2.91*steps+1.1*sin(k*.87);
-   float spine=.85*exp(-x*x*.98)+.93*steps*exp(-pow(x/max(.3,width),4.));
-   float edge=1.-abs(dot(N,V));
-   float shaft=exp(-x*.28);
-   vec3 rgb=dye*vec3(.072,.36,.73)*(.57+.53*field);
-   rgb+=vec3(.002,.078,.22)+vec3(.0,.31,.33)*shaft;
-   rgb*=.78+.23*smoothstep(-15.,10.,p.y)+.14*noise3(p*.37);
-   rgb+=strength*vec3(.13,.63,.99)*spine*(1.-cut*.89);
-   rgb+=vec3(.27,.47,.46)*pow(cut,5.)+vec3(.11,.4,.57)*edge*edge;
-   rgb+=vec3(.09,.22,.24)*smoothstep(.62,.66,field)*(.2+.8*shaft);
-   rgb+=vec3(.09,.24,.27)*exp(-abs(y)*8.);
-   // The engraved panel sends the light upwards through the stone.
+   float y=p.y;
+   vec3 inv=vec3(1./${crystal.r.toFixed(2)},1./${(crystal.h/2).toFixed(2)},1./${crystal.r.toFixed(2)});
+   vec3 q=localAxes(p)*inv;
+   vec3 ray=localAxes(refract(-V,N,.701))*inv;
+   float farSide=44.;
+   for(int j=0;j<8;j++){
+      vec3 face=vec3(j%2,(j/2)%2,j/4)*2.-1.;
+      farSide=min(farSide,exitPlane(q,ray,face));
+   }
+   vec3 farPoint=q+farSide*ray;
+   float t=clamp(-dot(q*vec3(1.,.42,1.),ray)/max(.00001,dot(ray*vec3(1.,.42,1.),ray)),0.,farSide);
+   vec3 glow=q+t*ray;
+   float r=dot(glow.xz,glow.xz)*1.51+.46*glow.y*glow.y;
+   float vein=noise3((q+farPoint)*vec3(8.,4.,8.)+airTime*.016);
+   float f=.68*noise3(q*vec3(28.,13.,28.))+.32*noise3(p*8.);
+   float seam=min(abs(q.y),min(abs(q.x),abs(q.z)));
+   float glint=1.-smoothstep(.0,.029,abs(farPoint.z));
+   float shaft=exp(-7.63*r);
+   float core=exp(-34.*r)*(.84+.14*sin(airTime*.87));
+   float facing=smoothstep(-.46,.86,dot(N,vec3(-.59,.39,.676)));
+   float fresnel=1.-abs(dot(N,V));
+   float side=smoothstep(-.38,.67,farPoint.x-farPoint.z+.6*farPoint.y);
+   float wing=abs(glow.x*.73-glow.y*.65+glow.z*.81+.19*vein);
+   float slant=exp(-wing*15.)*(.21+vein*.68);
+   vec3 deep=vec3(.021,.088,.277)+dye*vec3(.044,.22,.561);
+   vec3 tint=mix(vec3(.0,.14,.341),vec3(.0,.47,.523),side);
+   vec3 rgb=deep*(.56+.41*facing+.29*f)+tint*(.21+.42*vein+.18*glint);
+   rgb+=vec3(.012,.30,.321)*shaft+vec3(.27,.46,.38)*core;
+   rgb+=vec3(.013,.118,.211)*slant+vec3(.11,.49,.63)*fresnel*fresnel;
+   rgb+=vec3(.21,.28,.32)*(1.-smoothstep(.0,.012+fwidth(seam),seam))*(.38+.61*facing);
+   rgb+=vec3(.18,.34,.26)*smoothstep(.67,.88,f)*(.28+.52*shaft);
+   // Light follows the roots upward from the black stone's level.
    float wave=powerUp*2.1-.55-.038*y;
-   rgb*=mix(vec3(.44,.5,.62),vec3(1.),smoothstep(-.15,.94,wave));
-   rgb+=vec3(.14,.38,.48)*exp(-sq((wave-.41)*5.))*(.34+.66*shaft);
-   gl_FragColor=vec4(mix(rgb,vec3(.11,.46,.63),.4*mist(length(eye))),1.);
+   rgb*=mix(vec3(.47,.55,.67),vec3(1.),smoothstep(-.15,.94,wave));
+   rgb+=vec3(.18,.48,.52)*exp(-sq((wave-.41)*4.3))*(.34+.66*shaft);
+   gl_FragColor=vec4(mix(rgb,vec3(.11,.46,.63),.38*mist(length(eye))),1.);
  }`
 const lamps=`
  void main(){
    float d=distance(cameraPosition-origin,p);
-   float a=.95+.05*sin(dot(p,vec3(13.,7.,18.)));
-   float threshold=.67*clamp(length(p-slab)/25.,0.,1.);
-   float ramp=smoothstep(threshold,threshold+.31,powerUp);
-   vec3 day=dye*(.082+.918*ramp)*a;
+   vec3 offset=p-slab;
+   float a=.924+.09*sin(dot(p,vec3(6.,4.,2.)))+.085*sin(1.4*airTime-3.*offset.y+.87*offset.x);
+   float q=distance(offset,vec3(-.37,1.34,1.09));
+   float threshold=.71*clamp(.19*q+.034*abs(offset.x),0.,1.);
+   float ramp=smoothstep(threshold,threshold+.271,powerUp);
+   float front=exp(-sq((powerUp-threshold-.125)*16.));
+   vec3 day=dye*(.091+.909*ramp)*(a+.17*exp(-q*2.));
+   day+=vec3(.17,.46,.55)*front;
    gl_FragColor=vec4(veil(day,d),1.);
  }`
 
 export function lightingKit(){
  const {deck,console:face}=sanctum
  const uniforms={
+   barkAtlas:{value:null},stoneAtlas:{value:null},printed:{value:0},
    carpet:{value:null},origin:{value:v(crystal.x,crystal.y,crystal.z)},powerUp:{value:1},
    slab:{value:v(face.x,deck+face.height*.54,face.z)},deck:{value:deck},airTime:{value:0}
  }
  function material(fragment,defines={}){
-   return new T.ShaderMaterial({uniforms,defines,vertexShader:vertex,
+   const mat=new T.ShaderMaterial({uniforms,defines,vertexShader:vertex,
      fragmentShader:field+fragment,vertexColors:true,side:T.DoubleSide})
+   if(defines.WOOD)mat.defaultAttributeValues.fibre=[0,0]
+   return mat
  }
  return {stone:material(base),wood:material(base,{WOOD:1}),gem:material(jewel),
    lit:material(lamps),active:uniforms.powerUp,airTime:uniforms.airTime,foot:{value:v(0,0,200)}}

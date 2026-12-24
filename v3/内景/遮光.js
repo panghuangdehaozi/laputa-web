@@ -3,7 +3,7 @@ import * as T from 'three'
 // Approximate diffuse visibility from a small, chamber-local depth atlas.
 // Process just the exposed stretch of the tree and smooth across adjacent
 // faces. This is built once; no shadow pass on pan, zoom or movement.
-export function rootExposure(objects){
+export function rootExposure(objects,bole=false){
  const fields=[]
  for(const item of objects){
    const g=item.geometry,a=g.attributes.position
@@ -12,7 +12,7 @@ export function rootExposure(objects){
    const indices=[]
    for(let i=0;i<a.count;i++){
      const x=a.getX(i)+item.position.x,y=a.getY(i)+item.position.y,z=a.getZ(i)+item.position.z
-     if(Math.abs(x)>102||Math.abs(y)>41||Math.abs(z)>102)continue
+     if(bole?x*x+y*y+z*z>154**2:Math.abs(x)>102||Math.abs(y)>41||Math.abs(z)>102)continue
      const k=i*3
      coords[k]=x;coords[k+1]=y;coords[k+2]=z
      indices.push(i)
@@ -34,10 +34,17 @@ export function rootExposure(objects){
         if(v>atlas[d])atlas[d]=v
      }
    }
-   for(const {indices:idx,weight:w,newDepth:h,pixel:px} of fields){
+   for(const {g,indices:idx,weight:w,newDepth:h,pixel:px} of fields){
+     const n=g.attributes.normal
      for(let j=0;j<idx.length;j++){
         const i=idx[j],gap=atlas[px[i]]-h[i]
-        if(gap>1.32)w[i]+=(gap>15?.29:1)/count
+        if(bole){
+           // The massive trunk fills the back hemisphere. A crease is
+           // dark only if its *outward* hemisphere is blocked as well.
+           if(gap<.69)continue
+           const nl=(n.getX(i)*c+n.getZ(i)*s)*r+n.getY(i)*y
+           w[i]+=Math.max(0,nl)*(gap>13?.17:1)*4/count
+        }else if(gap>1.32)w[i]+=(gap>15?.29:1)/count
      }
    }
  }
@@ -52,6 +59,8 @@ export function rootExposure(objects){
      }
      for(let i=0;i<w.length;i++)w[i]=n[i]?work[i]/n[i]:0
    }
-   g.setAttribute('shelter',new T.BufferAttribute(w,1))
+   g.setAttribute('shelter',bole?
+     new T.Uint8BufferAttribute(Uint8Array.from(w,a=>Math.min(255,Math.round(255*a))),1,true):
+     new T.BufferAttribute(w,1))
  }
 }

@@ -4,7 +4,7 @@ import {workshopScript} from '../../v2/线程.js'
 import {unitM,groundM,gate,portal,crystal,sanctum} from '../中轴.js'
 import {southStairs} from '../水系.js'
 import {batch,mesh} from './造型.js'
-import {grove} from './林地.js'
+import {grove,underRoots} from './林地.js'
 import {hallDoor,shell,sky} from './门厅.js'
 import {wood,stele} from './树身.js'
 import {rootHall} from './根厅.js'
@@ -54,10 +54,13 @@ function sanctuary(packet){
  if(!packet){
    grove(hall,garden)
    garden.trunk=wood(hall)
+   underRoots(garden)
    garden.tablet=stele(hall,garden)
  }
  const {grass,trunk,tablet}=garden
- const nav=surveyRoom({name:'grove',box:[-13,13,-14,18],minY:31.68,maxY:43.3},[
+ // The landing test counts oriented intersections overhead. Include the
+ // top of every limb so an upper fork never subtracts a ground root.
+ const nav=surveyRoom({name:'grove',box:[-13,13,-14,18],minY:31.68,maxY:(groundM+192)/unitM},[
    [aperture,'stone'],[arch,'paver'],[wall,'stone'],[grass,'lawn'],
    [garden.stems,'stem'],[trunk,'bark'],[tablet,'stone']
  ],packet?.nav)
@@ -103,7 +106,14 @@ export function interiors(){
    return new Promise((resolve,reject)=>{
       const script=workshopScript(WORKSHOP)
       let worker,done=false
-      const timer=setTimeout(()=>finish(null),16000)
+      // Shader compilation can block the UI thread past the deadline
+      // even with a completed worker reply waiting on the message queue.
+      // Allow for a late event loop, then give the message a turn before
+      // rebuilding. A genuinely stalled worker still has a hard timeout.
+      const deadline=performance.now()+16000
+      let timer=setTimeout(()=>{
+         timer=setTimeout(()=>finish(null),Math.min(6000,180+Math.max(0,performance.now()-deadline)))
+      },16000)
       function finish(packet){
          if(done)return
          done=true

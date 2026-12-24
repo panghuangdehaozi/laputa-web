@@ -28,7 +28,7 @@ import {sward} from './草叶.js'
 import {shoal} from './锦鲤.js'
 import {streamPaint} from './瀑布.js'
 import {airspace} from './航行/空域.js'
-import {framing,reframe} from './取景.js'
+import {framing,reframe,partyLens} from './取景.js'
 import {comparison} from './尺度.js'
 import {arrival} from './北港.js'
 import {retirePaint} from './装箱.js'
@@ -131,6 +131,7 @@ export function lighting(gl,TEX,hi){
  const cast=new T.Group()
  scene.add(cast)
  env.uRoom={value:0}
+ env.uWriting={value:new T.Vector4()}
  const wardrobe=companions(cast,env,gl,rim,hi)
  return {key,rim,scene,cast,env,wardrobe}
 }
@@ -766,7 +767,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return skyway
  }
  const travel=routesIn(object,wardrobe,mooredShip)
- const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u)
+ const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street)
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
  const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
@@ -783,6 +784,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(state.distance){
       walk.fov=2*Math.atan(height/(2*state.distance))/D
       walk.aspect=w/h
+      partyLens(walk,state,width,travel.friend)
    }
    cam.left=-width*.5+moveX;cam.right=width*.5+moveX;cam.top=height*.5+moveY;cam.bottom=-height*.5+moveY
    u.unit.value=width/w/(state.distance||1);u.style.value=state.isolate?2:+state.plain

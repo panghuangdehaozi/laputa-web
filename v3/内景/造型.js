@@ -2,17 +2,35 @@ import * as T from 'three'
 export const v=(...p)=>new T.Vector3(...p)
 export const {sin,cos,PI,abs,atan2,sqrt,min,max,hypot}=Math
 export const tau=PI*2
+
+// Oblique near clipping for the south doorway and the forest pool.
+// The visible side of the plane is positive. Keep X and Y unchanged
+// to register the second pass with the player's lens.
+const clip=new T.Plane(),projected=new T.Vector4()
+export function nearLimit(cam,x,y,z,c){
+ clip.setComponents(x,y,z,c).applyMatrix4(cam.matrixWorldInverse)
+ const n=clip.normal,P=cam.projectionMatrix.elements
+ projected.set((Math.sign(n.x)+P[8])/P[0],(Math.sign(n.y)+P[9])/P[5],-1,(1+P[10])/P[14])
+ const d=n.dot(projected)+clip.constant*projected.w
+ if(d<1e-4)return false
+ P[2]=2*n.x/d;P[6]=2*n.y/d;P[10]=2*n.z/d+1;P[14]=2*clip.constant/d
+ cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert()
+ return true
+}
+
 export function mesh(group,g,m,shadow=true){
  const item=new T.Mesh(g,m)
  item.castShadow=shadow;item.receiveShadow=true
  group.add(item)
  return item
 }
-export function batch(){
+export function batch({bark=false}={}){
  const positions=[],colors=[],faces=[],c=new T.Color()
- function point(p,color,f=1){
+ const fibre=bark?[]:null
+ function point(p,color,f=1,u=0,t=0){
    const i=positions.length/3
    positions.push(...p)
+   if(fibre)fibre.push(u,t)
    c.set(color)
    colors.push(c.r*f,c.g*f,c.b*f)
    return i
@@ -52,9 +70,13 @@ export function batch(){
  }
  function tube(pts,radii,col,n=10,steps=pts.length*5,seed=1,ruffle=.075){
    const curve=new T.CatmullRomCurve3(pts.map(p=>v(...p)))
-   let prev=v(0,0,1)
+   let prev=v(0,0,1),distance=0,anchor=null
    for(let j=0;j<=steps;j++){
      const t=j/steps,p=curve.getPoint(t),axis=curve.getTangent(t)
+     if(fibre){
+        if(anchor)distance+=p.distanceTo(anchor)
+        anchor=p
+     }
      if(abs(prev.dot(axis))>.997)prev.set(1,0,0)
      const b=v().crossVectors(axis,prev).normalize()
      prev.crossVectors(b,axis).normalize()
@@ -64,7 +86,10 @@ export function batch(){
        const a=tau*i/n
        const k=sin(5*a+seed+2.6*t)+.56*cos(a*3-3*t+seed)+.32*sin(9*a+3.7*t)
        const rad=r*(1+ruffle*k)
-       point(p.clone().addScaledVector(prev,rad*cos(a)).addScaledVector(b,rad*sin(a)).toArray(),col,1+ruffle*k*2)
+       // Fold the width coordinate at the back of the branch. No UV
+       // discontinuity or duplicate seam vertices at a grazing angle.
+       point(p.clone().addScaledVector(prev,rad*cos(a)).addScaledVector(b,rad*sin(a)).toArray(),
+         col,1+ruffle*k*2,fibre?Math.round(32768+31100*sin(a+seed)):0,Math.round(distance*32))
      }
      if(j)strip(n)
    }
@@ -76,6 +101,7 @@ export function batch(){
    const g=new T.BufferGeometry()
    g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
    g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+   if(fibre)g.setAttribute('fibre',new T.Uint16BufferAttribute(fibre,2))
    g.setIndex(faces);g.computeVertexNormals()
    return g
  }

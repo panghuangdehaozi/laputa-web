@@ -250,6 +250,7 @@ uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
 uniform float dayEnd,sunTime,upperLeaves,roomLight;
+uniform vec4 writing;
 uniform vec2 wetness;
 uniform vec3 sunDirection;
 uniform mat4 gardenPose;
@@ -294,7 +295,12 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
    if(roomLight>1.5){
       float glow=.36+.64*exp(-.043*dot(world.xz,world.xz));
       float edge=pow(max(0.,1.-abs(dot(normalize(faceNormal),normalize(eye-p)))),2.);
-      return c*vec3(.47,.658,.78)+vec3(.009,.032,.044)+vec3(.049,.31,.433)*edge*glow;
+      vec3 L=writing.xyz-world;
+      vec3 N=normalize(mat3(gardenPose)*faceNormal);
+      float ochre=writing.w*exp(-3.69*length(L))*(.21+.8*max(.0,dot(normalize(L),N))+.57*edge);
+      float blue=.43+.57*writing.w;
+      vec3 shade=c*vec3(.49,.678,.797)+vec3(.008,.024,.038);
+      return shade*(.73+.27*blue)+vec3(.079,.37,.51)*edge*glow*blue+vec3(.66,.337,.072)*ochre;
    }
    if(roomLight>.5){
       float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);
