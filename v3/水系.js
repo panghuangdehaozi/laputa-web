@@ -12,6 +12,7 @@ export function hilltop(u=0,r=0){
  return [u*cos(causeway)+(outpost+r)*sin(causeway),(outpost+r)*cos(causeway)-u*sin(causeway)]
 }
 export const crest=32.526
+export const watchSteps={u:1.286,z:-2.03,n:19,rise:.025,pitch:.101,wide:true}
 export const observatory={u:.857,z:1.523,base:crest-.456}
 
 export const padU=.477,padV=-.52,padY=crest+.049
@@ -20,7 +21,11 @@ export const stairsCut=(u,z)=>max(Math.abs(u-1.286)-.346,Math.abs(z+.887)-1.107)
 export const springCut=(u,z)=>max(Math.abs(u+1.399)-.303,Math.abs(z+.731)-.623)
 export function knoll(u,z){
  const g=smooth((Math.hypot(u,z)-.368)*.471)
- return crest+.016*g+.036*g*sin(2.16*u+.504*z)*cos(2.011*z)+.013*sin(u*5.38-z*3.19)
+ const wild=crest+.016*g+.036*g*sin(2.16*u+.504*z)*cos(2.011*z)+.013*sin(u*5.38-z*3.19)
+ // The grass banks gently against the shallow step of the wind rose.
+ // Keep the same elevation for the stones, grass and character survey.
+ const margin=smooth((Math.hypot(u-padU,z-padV)-.456)/.29)
+ return padY-.017+(wild-padY+.017)*margin
 }
 const [tx,tz]=hilltop(),cs=cos(causeway),sn=sin(causeway)
 export const nearTower=(x,z,r=10)=>(x-tx)**2+(z-tz)**2<r*r

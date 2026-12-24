@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {Group,PerspectiveCamera,Vector3} from 'three'
 import {workshop} from '../v2/造型.js'
 import {arrival} from '../v2/取景.js'
+import {koi,shoal} from '../v2/锦鲤.js'
 import {terrace} from '../v2/上城.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {airspace} from '../v2/航行/空域.js'
@@ -202,6 +203,41 @@ test('The animals crouch under cover until the visitor leaves the flowers too',(
     }
     if(t>11.5)assert.equal(p.run,0)
  }
+})
+
+test('Both travellers independently scatter the litter, including a companion waiting among the flowers',()=>{
+ const sample=colony(),a=family[4]
+ const child=new Vector3(a.x,sill.y,a.z)
+ const w={at:new Vector3(a.x+1,sill.y,a.z),speed:0,companion:child,companionSpeed:3.2}
+ for(let f=0;f<=360;f++){
+    const t=f/30
+    if(f===60)child.set(a.nestX,sill.y,a.nestZ)
+    if(f===240)child.y+=2
+    const p=sample(t,w)[a.i]
+    if(t>1&&t<8.8)assert.equal(p.run,1)
+    if(t>11.5)assert.equal(p.run,0)
+ }
+})
+
+test('Koi avoid the same submerged foot before and after a change of leader',()=>{
+ const world=new Group()
+ koi(world)
+ const move=shoal(world),fish=world.children[0]
+ fish.geometry.computeBoundingBox()
+ const foot=fish.geometry.boundingBox.getCenter(new Vector3())
+ foot.y=32.04
+ const far=foot.clone().add(new Vector3(2,0,2)),dry=foot.clone()
+ dry.y+=.16
+ const simulate=(a,b)=>{
+    move(0,null,far,far)
+    move(.16,null,a,b)
+    return fish.position.clone()
+ }
+ const still=simulate(far,far),first=simulate(foot,far),second=simulate(far,foot)
+ assert(first.distanceTo(still)>.052)
+ assert(second.distanceTo(first)<1e-6)
+ assert(simulate(dry,foot).distanceTo(second)<1e-6)
+ assert(simulate(far,dry).distanceTo(still)<1e-6)
 })
 
 test('A sip creates one wake even when the mirror draws again, and distant cameras stop the rig',()=>{

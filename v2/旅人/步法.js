@@ -227,7 +227,8 @@ function motor(w,input,dt){
    w.ramp=follow(w.ramp,broad,12.7,dt)
    const stairsHere=w.flight=nav.room==='heart'?stairAt(at,w.heading):footing(at,w.heading)
    const grip=stairsHere?.weight||0
-   w.riser=follow(w.riser,grip,19,dt)
+   const wide=stairsHere?.b.wide
+   w.riser=follow(w.riser,wide?.45*grip:grip,19,dt)
    const grade=max(w.grade,w.riser*.911)
    const fast=smooth(1.51,3.48,w.speed)
    const rush=travelSpeed(boy,input.run)*(input.catchUp||1)
@@ -247,12 +248,15 @@ function motor(w,input,dt){
    w.guide=follow(w.guide,clamp(dir,-1,1),18.7,dt)
    w.glance=follow(w.glance||0,w.guide,19.4,dt)
    w.hurry=!!input.run&&desire>.12
-   const incline=clamp((.082+max(-w.slope,-gradient))/.451)
+   const incline=clamp((.082+(wide?-stairsHere.grade:max(-w.slope,-gradient)))/.451)
    // Set pace in metres per second, independently of tread pitch.
    // A running stride clears two ordinary risers. A short landing
    // carries its momentum on into the next flight.
    const steep=smooth(.48,.84,abs(stairsHere?.grade??broad))
-   const tread=input.run?(boy?3.58:3.41)-.51*steep+.18*incline:(boy?1.627:1.566)-.129*steep
+   // On deep steps the slope probe alternates between a flat slab
+   // and its edge. Carry speed over both, without pinning the ankle.
+   const stride=wide?(boy?4.72:4.53):(boy?3.58:3.41)-.51*steep
+   const tread=input.run?stride+.18*incline:(boy?1.627:1.566)-.129*steep
    const interval=input.run?(boy?.199:.207)+.014*steep:(boy?.311:.321)
    const carry=lerp(1,input.catchUp||1,.64)
    let target=lerp(rush,tread*carry,max(grip,grade))*desire*(1.-.974*reverse)

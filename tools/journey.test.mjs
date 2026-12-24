@@ -8,6 +8,7 @@ import {survey} from '../v2/旅人/踏勘.js'
 import {routesIn} from '../v2/旅人/随行.js'
 import {companions,shadowKit} from '../v2/旅人/同行者.js'
 import {compass,atPad,foot} from '../v2/停机坪.js'
+import {westHoist,liftPoint,lift,fromLift} from '../v2/云梯.js'
 import {stoneRoads} from '../v2/阶街.js'
 import {slopes} from '../v2/旅人/梯距.js'
 import {visits,district} from '../v3/水庭漫游.js'
@@ -17,10 +18,12 @@ globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/
 const W=workshop()
 terrace(W)
 stoneRoads(W)
+westHoist(W)
 const city=W.finish()
 for(const m of city.children)m.geometry.computeBoundingBox()
 const upper=survey(city)
-const wardrobe=companions(new Scene(),shadowKit(),{},new DirectionalLight(),false)
+const ink={...shadowKit(),uSun:{value:new Vector3(0,1,0)}}
+const wardrobe=companions(new Scene(),ink,{},new DirectionalLight(),false)
 const route=routesIn(city,wardrobe)
 const path=(seconds,input={},check)=>{for(let i=0;i<Math.round(seconds*60);i++){
  route.step(1/60,input)
@@ -59,6 +62,41 @@ test('A fresh departure puts both travellers on the tower next to two grounded s
  assert.ok(route.hero.at.distanceTo(start)>4.42)
 })
 
+test('The follower has independent sole positions, soft shade and a clean hand-off',async()=>{
+ await route.enter(false,9)
+ for(let swap=0;swap<2;swap++){
+   path(.47,{y:1,run:true})
+   const friend=route.friend
+   wardrobe.accompany(friend)
+   const {x,y,z}=friend.poseAt||friend.at
+   assert.deepEqual(ink.uCompanion.value.toArray(),[x,y,z,1])
+   const left=ink.uCompanionL.value,right=ink.uCompanionR.value
+   assert.ok(left.distanceTo(right)>.008)
+   assert.ok(left.distanceTo(friend.at)<.12&&right.distanceTo(friend.at)<.12)
+   route.change(friend.actor)
+ }
+ wardrobe.accompany(null)
+ assert.equal(ink.uCompanion.value.w,0)
+})
+
+test('A reverse drag after a fast orbit responds on the open tower bridge as well as beside masonry',async()=>{
+ for(const sign of [-1,1]){
+    await route.enter(sign>0,9)
+    path(740/60,{y:1,run:true})
+    let v,prior,back
+    for(let i=-54;i<109;i++){
+       if(i>=0&&i<19)route.orbit(sign*730*3.72/(700*19),0)
+       if(i===78){back=v.az;route.orbit(-sign*.251,0)}
+       route.step(1/60,{})
+       v=route.frame(1/60,37,false,i===-54)
+       if(i>=0)assert.ok(Math.abs(v.az-prior)<3.1&&v.distance>.35)
+       prior=v.az
+    }
+    assert.ok((back-v.az)*sign>7.6,'slow reversal '+[back,v.az])
+    route.exit()
+ }
+})
+
 test('Walk and run climb real stair flights at different tempos with a second traveller',async()=>{
  const b=slopes[0]
  for(const boy of [false,true])for(const run of [false,true]){
@@ -84,12 +122,42 @@ test('Walk and run climb real stair flights at different tempos with a second tr
  }
 })
 
+test('Chase view keeps both runners in frame on open steps and the tower climb',async()=>{
+ const b=slopes[0], az=b.l+(3*b.L+.08)/b.r
+ for(const spawn of [
+    [b.r*Math.sin(az),b.r*Math.cos(az),az*180/Math.PI+90,b.y+3*b.N*b.rise+.055,7,.4],
+    [...hilltop(1.286,.136),causeway*180/Math.PI+180,32.082,-4,.46]
+ ])for(const boy of [false,true]){
+    await route.enter(boy,9,0,spawn)
+    let peak=0
+    path(spawn[3]>31?4.5:6,{y:1,run:true},(hero,buddy,i)=>{
+       const frame=route.frame(1/60,47,false,!i)
+       const a=frame.az*Math.PI/180,e=frame.el*Math.PI/180
+       const {sin,cos}=Math
+       const back=new Vector3(sin(a)*cos(e),sin(e),cos(a)*cos(e))
+       const up=new Vector3(-sin(a)*sin(e),cos(e),-cos(a)*sin(e))
+       for(const actor of [hero,buddy]){
+          const v=actor.at.clone().sub(new Vector3().fromArray(frame.focus))
+          for(const h of [0,.161]){
+             v.y+=h
+             const ndc=v.dot(up)*2*frame.distance/(frame.distance-v.dot(back))/frame.span
+             peak=Math.max(peak,Math.abs(ndc))
+          }
+       }
+    })
+    route.exit()
+    assert.ok(peak<.993,'frame clipped '+JSON.stringify({spawn,boy,peak}))
+ }
+})
+
 test('Uphill runners swing both arms past the waist and clear a stair without a high kick',async()=>{
  const b=slopes[0],az=b.l+(3*b.L+.08)/b.r
  for(const boy of [false,true]){
     const w=await route.enter(boy,9,0,[b.r*Math.sin(az),b.r*Math.cos(az),az*180/Math.PI+90,b.y+3*b.N*b.rise+.055])
-    const {root,link}=w.actor,point=new Vector3()
-    const at=name=>root.worldToLocal(link[name].getWorldPosition(point)).multiplyScalar(.1)
+    // The skeleton is already in metres. Its shader mesh lives in a
+    // separate tree and may still carry a previous shot's world transform.
+    const {link}=w.actor,point=new Vector3()
+    const at=name=>link[name].getWorldPosition(point)
     const hands=[[],[]],knees=[]
     path(2.3,{y:1,run:true},(_,__,i)=>{
        if(i<42||w.riser<.95)return
@@ -132,6 +200,26 @@ test('A downhill stop after handing over the controls never drops the body a who
  }
 })
 
+test('The wide tower stair carries a steady run through its long flat treads in either direction',async()=>{
+ const [x,z]=hilltop()
+ for(const down of [false,true])for(const boy of [false,true]){
+    await route.enter(boy,9,0,[...hilltop(1.286,down?-2.49:.136),
+       causeway*180/Math.PI+(down?0:180),down?32.62:32.082,down?12:-4,.46])
+    const pace=[]
+    path(5.5,{y:1,run:true},(w,buddy)=>{
+       const t=(w.at.x-x)*Math.sin(causeway)+(w.at.z-z)*Math.cos(causeway)
+       if(t< -1.938||t>-.319)return
+       assert.ok(!w.leap&&!buddy.leap)
+       pace.push(w.speed)
+    })
+    const average=pace.reduce((a,b)=>a+b,0)/pace.length
+    const ripple=Math.max(...pace)-Math.min(...pace)
+    assert.ok(average>4.35&&average<5.1&&pace.length>180&&ripple<.29,
+       JSON.stringify({boy,down,average,ripple}))
+    route.exit()
+ }
+})
+
 test('Tower stair descends under the lawn into the sky room and the pair can run back to the open terrace',async()=>{
  const at=(u,z)=>hilltop(u,z)
  const [x,z]=at(1.286,-2.486)
@@ -162,6 +250,52 @@ test('Tower stair descends under the lawn into the sky room and the pair can run
     path(.56,{},check)
     assert.equal(district(w.at),'临云塔')
     assert.ok(w.at.y>32.48&&second.at.y>32.46,'return to roof')
+ }
+})
+
+test('The two passengers keep their own places through a lift turn and a hand-off in midair',async()=>{
+ for(const high of [false,true])for(const boy of [false,true]){
+    const start=liftPoint(0,high?lift.upper:lift.lower,-.938)
+    const w=await route.enter(boy,high?47:46,9,[start.x,start.z,lift.angle*180/Math.PI,start.y+.03,7,.45])
+    const pair=[w,route.friend]
+    for(let i=0;i<240&&!route.aboard;i++)route.step(1/60,{y:1,run:true})
+    assert.ok(route.aboard)
+    path(.76)
+    const bases=pair.map(a=>a.at.clone())
+    assert.ok(await route.ride())
+    let peak=0
+    for(let i=0;i<1160;i++){
+       if(i===476)route.change(pair[1].actor)
+       route.step(1/60,{})
+       assert.equal(route.hero,pair[+(i>=476)])
+       assert.equal(route.friend,pair[+(i<476)])
+       for(const [j,a]of pair.entries()){
+          const [u,z]=fromLift(a.at.x,a.at.z)
+          assert.ok(Math.abs(u)<.49&&z>-.438&&z<.464)
+          assert.ok(Math.abs(a.at.y-w.ferry.height)<.006,'left lift deck')
+          peak=Math.max(peak,Math.hypot(a.at.x-bases[j].x,a.at.z-bases[j].z))
+       }
+    }
+    assert.ok(peak<.035,'passenger circled their friend '+peak)
+    assert.ok(pair.every(a=>!a.ferry.ride&&Math.cos(a.heading-lift.angle)<-.965))
+    assert.equal(route.ground.berth,high)
+    path(2.56,{y:1,run:true})
+    assert.ok(pair.every(a=>fromLift(a.at.x,a.at.z)[1]<-.62))
+    route.exit()
+ }
+})
+
+test('A straight run can still clear either side of the lift doorway after steering on deck',async()=>{
+ for(const high of [false,true])for(const [u,from] of [[-.215,-.086],[.215,-.086],[-.29,-.086],[.29,-.086],[-.38,-.376],[.38,-.376]]){
+    const start=liftPoint(u,high?lift.upper:lift.lower,from)
+    const w=await route.enter(u>0,high?47:46,9,[start.x,start.z,180+lift.angle*180/Math.PI,start.y+.02,7,.45])
+    const guest=route.friend
+    path(2.6,{y:1,run:true},(a,b)=>{
+       assert.equal(b,guest)
+       assert.ok(!a.leap&&!b.leap)
+    })
+    for(const a of [w,guest])assert.ok(fromLift(a.at.x,a.at.z)[1]<-.728,'caught the jamb at '+u)
+    route.exit()
  }
 })
 
@@ -199,5 +333,47 @@ test('Pause on a bench with the other child, swap in place, then get up and leav
     assert.ok(!guest.rest&&!w.rest)
     path(1.6,{amount:1,heading:bench.a},(a,b)=>assert.ok(!a.leap&&!b.leap&&a.at.distanceTo(b.at)<.44))
     assert.ok(bench.local(w.at)[1]>.148)
+ }
+})
+
+test('Both skids can be reached on foot across the wind rose from the flower path and sides',async()=>{
+ const w=await route.enter(false,36)
+ const nose=compass.yaw
+ const approaches=[Math.atan2(compass.x-w.at.x,compass.z-w.at.z),nose+Math.PI/2,nose-Math.PI/2,nose+Math.PI]
+ for(const [j,heading] of approaches.entries()){
+    const d=j===0?1.059:.559
+    if(j){
+       const start=[compass.x-Math.sin(heading)*d,compass.z-Math.cos(heading)*d]
+       await route.teleportTo({layer:'upper',spawn:[...start,heading*180/Math.PI,32.622,6,.475]},!!(j%2))
+    }
+    const h=route.hero
+    const position=()=>Math.hypot(h.at.x-compass.x,h.at.z-compass.z)
+    let closest=10
+    path(j===0?2.37:4.4,{heading,amount:1,run:j===0},()=>{
+       closest=Math.min(closest,position())
+       assert.ok(!h.leap&&!route.friend.leap,'lost contact with the stone ring '+j)
+    })
+    assert.ok(closest<.222,'stranded at the compass rim '+[j,closest])
+    assert.ok(closest>.09&&Math.abs(h.at.y-compass.y+foot.drop)<.017,'foot went under the drum '+[j,closest,h.at.y])
+ }
+})
+
+test('A held boost, released controls and mid-air swaps keep the two gliders together',async()=>{
+ const heading=causeway
+ for(const rate of [30,60]){
+    const w=await route.enter(false,9,0,null,false,{mode:'pilot',pos:[0,46,35.9],bearing:heading})
+    const f=route.friend
+    assert.ok(w.leap?.sailing&&f.leap?.sailing)
+    let maxY=0,separation=0
+    for(let i=1;i<rate*8;i++){
+       const t=i/rate
+       route.step(1/rate,{heading,run:t<4||t>6,amount:t>3.1&&t<4.9?.54:0})
+       if(i===rate*2||i===rate*5)route.change(route.friend.actor)
+       assert.ok(w.leap?.sailing&&f.leap?.sailing)
+       assert.ok(route.friend===f||route.friend===w,'a new character was created in the air')
+       maxY=Math.max(maxY,Math.abs(w.at.y-f.at.y))
+       separation=Math.max(separation,w.at.distanceTo(f.at))
+    }
+    assert.ok(maxY<.16&&separation<.54,'split in flight '+[rate,maxY,separation])
  }
 })

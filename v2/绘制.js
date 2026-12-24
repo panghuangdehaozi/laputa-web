@@ -129,13 +129,13 @@ uniform float uReflect;
 uniform float uKind;
 uniform float uTime;
 uniform float uHour;
-uniform vec4 uWalker,uGlide,uPendant;
+uniform vec4 uWalker,uGlide,uPendant,uCompanion,uCompanionGlide;
 uniform float uScreen,uLeafVein,uCluster,uWalkstone;
 uniform sampler2D uFluidTex,uUnderwaterTex;
 uniform vec4 uFluidWindow;
 uniform vec2 uScreenPixel;
 uniform float uEncoded,uUnderwaterOn;
-uniform vec3 uLSole,uRSole;
+uniform vec3 uLSole,uRSole,uCompanionL,uCompanionR;
 uniform sampler2D uStrideInk;
 uniform sampler2D uStudyFeet;
 uniform float uStudyOn;
@@ -145,6 +145,20 @@ ${skylights}
 float heelShade(vec3 p,vec3 sole){
   vec3 q=(p-sole)*vec3(1.,.95,1.);
   return exp(-dot(q,q)*6271.)*.32+exp(-dot(q,q)*1762.)*.213;
+}
+float bootShade(vec3 p,vec3 N,vec4 bodyAt,vec3 bootA,vec3 bootB,float shade,float ink){
+   float touch=heelShade(p,bootA)+heelShade(p,bootB);
+   vec3 body=bodyAt.xyz-p;
+   float height=clamp(body.y,0.,.14);
+   vec2 ground=body.xz*.94+(.5*(bootA.xz+bootB.xz)-p.xz)*.06;
+   float sky=exp(-dot(ground,ground)/(.00114+.0176*height));
+   float rise=(1.-smoothstep(.103,.187,height))*(1.-smoothstep(.009,.056,-body.y));
+   touch+=rise*smoothstep(.27,.88,N.y)*((.222+.08*shade)*sky/(1.+8.6*height)+.086*ink*shade);
+   if(bodyAt.w>1.){
+     float seat=exp(-dot(p.xz-bodyAt.xz,p.xz-bodyAt.xz)*1626.-132.*abs(p.y-bodyAt.y-.039));
+     touch=mix(touch,.218*touch+.448*seat,bodyAt.w-1.);
+   }
+   return touch;
 }
 float footfall(vec3 p){
    vec3 uv=(uStepMatrix*vec4(p,1.)).xyz;
@@ -817,17 +831,18 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float ink=footfall(p);
       float shade=1.-shadow;
       shadow*=1.-.835*ink;
-      touch=heelShade(p,uLSole)+heelShade(p,uRSole);
-      vec3 body=uWalker.xyz-p;
-      float height=clamp(body.y,0.,.14);
-      vec2 ground=body.xz*.94+(.5*(uLSole.xz+uRSole.xz)-p.xz)*.06;
-      float sky=exp(-dot(ground,ground)/(.00114+.0176*height));
-      float rise=(1.-smoothstep(.103,.187,height))*(1.-smoothstep(.009,.056,-body.y));
-      touch+=rise*smoothstep(.27,.88,N.y)*((.222+.08*shade)*sky/(1.+8.6*height)+.086*ink*shade);
-      if(uWalker.w>1.){
-        float seat=exp(-dot(p.xz-uWalker.xz,p.xz-uWalker.xz)*1626.-132.*abs(p.y-uWalker.y-.039));
-        touch=mix(touch,.218*touch+.448*seat,uWalker.w-1.);
-      }
+      touch=bootShade(p,N,uWalker,uLSole,uRSole,shade,ink);
+   }
+   vec3 mate=uCompanion.xyz-p;
+   if(uWalker.w>.5&&uCompanion.w>.5&&dot(mate,mate)<.179){
+      // The travelling partner shares the sun direction, but has two
+      // independent foot contacts. No second depth pass on the city.
+      vec2 ray=uSun.xz*(.13/max(uSun.y,.38));
+      float t=clamp(dot(mate.xz,ray)/max(.0001,dot(ray,ray)),.0,1.);
+      vec2 k=mate.xz-ray*t;
+      float penumbraBoot=exp(-dot(k,k)*1171.-24.*abs(mate.y))*smoothstep(.35,.74,N.y);
+      touch=max(touch,bootShade(p,N,uCompanion,uCompanionL,uCompanionR,1.-shadow,penumbraBoot));
+      shadow*=1.-.53*penumbraBoot;
    }
    float day=smoothstep(-.16,.78,s+.4*dither);
    float fill=smoothstep(-.7,.58,s);
@@ -1364,15 +1379,19 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       }
       float wake=0.;
       float swimmer=0.;
-      if(uWalker.w>.5){
+      vec2 shoreAt=uWalker.xz;
+      if(uWalker.w>.5)for(int j=0;j<2;j++){
+        vec4 actorAt=j==0?uWalker:uCompanion;
+        if(actorAt.w<.5||dot(p.xz-actorAt.xz,p.xz-actorAt.xz)>.48)continue;
+        vec4 motion=j==0?uGlide:uCompanionGlide;
         // Air from the pendant parts the reflection into two broken,
         // trailing arcs. The centre stays clear enough to see the carp.
-        float breeze=uGlide.w*(1.-smoothstep(.129,.531,abs(p.y-uWalker.y)));
+        float breeze=motion.w*(1.-smoothstep(.129,.531,abs(p.y-actorAt.y)));
         if(breeze>.001){
-           vec2 offset=p.xz-uWalker.xz;
-           float lane=dot(offset,uGlide.xy);
-           float crosswind=dot(offset,vec2(-uGlide.y,uGlide.x));
-           float pace=smoothstep(.21,6.73,uGlide.z);
+           vec2 offset=p.xz-actorAt.xz;
+           float lane=dot(offset,motion.xy);
+           float crosswind=dot(offset,vec2(-motion.y,motion.x));
+           float pace=smoothstep(.21,6.73,motion.z);
            float radius=length(vec2(lane+.044*pace,crosswind*(1.+.432*pace)))+.533*pace*lane;
            float load=breeze*(1.-smoothstep(.097,.439,radius))*(1.-smoothstep(.3,.648,length(offset)));
            float arc=radius*10.9-1.195*uTime+.162*(jitter.g-.49)+.068*sin(34.*crosswind+.93*uTime);
@@ -1382,15 +1401,18 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
            displacement+=offset*vec2(.026,.039)*sin(arc*6.283)*load;
         }
         if(uTarn>.5){
-           vec2 d=p.xz-uWalker.xz;
-           swimmer=smoothstep(.028,.091,p.y-uWalker.y)*(1.-smoothstep(.111,.15,p.y-uWalker.y));
-           if(swimmer>0.&&dot(d,d)<.216){
-              float speed=smoothstep(.1,2.27,uGlide.z);
-              float along=dot(d,uGlide.xy)-.018*speed;
-              float across=dot(d,vec2(-uGlide.y,uGlide.x));
+           vec2 d=p.xz-actorAt.xz;
+           float immersion=smoothstep(.028,.091,p.y-actorAt.y)*(1.-smoothstep(.111,.15,p.y-actorAt.y));
+           if(immersion>0.&&dot(d,d)<.216){
+              if(swimmer<=0.||length(d)<distance(p.xz,shoreAt)){
+                 swimmer=immersion;shoreAt=actorAt.xz;
+              }
+              float speed=smoothstep(.1,2.27,motion.z);
+              float along=dot(d,motion.xy)-.018*speed;
+              float across=dot(d,vec2(-motion.y,motion.x));
               float radius=length(vec2(along,across*.74))+speed*along*.805;
               float wave=radius+.011*(lace.b-.5)+.0026*sin(56.*across+3.64*uTime);
-              float fade=swimmer*(1.-smoothstep(.051,.174,radius))*(1.-smoothstep(.216,.462,length(d)));
+              float fade=immersion*(1.-smoothstep(.051,.174,radius))*(1.-smoothstep(.216,.462,length(d)));
               float ripple=sin(328.*wave-6.41*uTime);
               float rim=1.-smoothstep(.001,.006,abs(wave-.031-.002*ripple));
               float lines=smoothstep(.793,.98,ripple)*smoothstep(.032,.065,wave);
@@ -1447,7 +1469,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          float skim=uReflect*(1.-smoothstep(.012,.382,V.y));
          vec3 glass=echo*mix(vec3(.37,.674,.759),vec3(.519,.744,.786),skim);
          float mirror=.051+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
-         if(swimmer>.001&&uUnderwaterOn>.5&&!isOrthographic&&distance(p.xz,uWalker.xz)<.32){
+         if(swimmer>.001&&uUnderwaterOn>.5&&!isOrthographic&&distance(p.xz,shoreAt)<.32){
             // Refract only the near swimmer's silhouette, never the
             // hidden walking mesh behind this opening into the city.
             vec2 uv=gl_FragCoord.xy*uScreenPixel;
@@ -1455,7 +1477,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float z=readDepth(wet.a)*gl_FragCoord.w;
             vec3 pos=mix(cameraPosition,p,z);
             float layer=p.y-pos.y;
-            float body=(1.-smoothstep(.061,.092,layer))*(1.-smoothstep(.087,.124,length(pos.xz-uWalker.xz)));
+            float body=(1.-smoothstep(.061,.092,layer))*(1.-smoothstep(.087,.124,length(pos.xz-shoreAt)));
             if(z>=1.)deep=mix(deep,wet.rgb*vec3(.71,.944,.96)+.025*deep,
                body*swimmer*.947*exp(-14.1*max(0.,layer)));
          }
@@ -2232,7 +2254,7 @@ export function painter(root,TEX,env){
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uWalkstone:{value:['walkstone','facing','honeyStone'].includes(mat.name)?1:0},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
      shader.uniforms.uTarn={value:mat.name==='tarn'?1:0}
-     shader.vertexShader='attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     shader.vertexShader='attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker,uCompanion;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        bool wildflower=abs(uKind-47.)<.5&&uv.x< -80.;
        if(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5||abs(uKind-28.)<.5||wildflower){
@@ -2264,8 +2286,10 @@ export function painter(root,TEX,env){
            if(blade>.5&&uWalker.w>.5){
               float h=min(.526,max(.0,uv.y));
               float fall=h*pin;
-              vec2 away=position.xz-uWalker.xz;
-              float push=(1.-smoothstep(.034,.134,length(away)))*(1.-smoothstep(.063,.209,abs(position.y-fall-uWalker.y)));
+              vec3 bed=position-vec3(0.,fall,0.);
+              vec3 nearBoot=uCompanion.w>.5&&distance(bed,uCompanion.xyz)<distance(bed,uWalker.xyz)?uCompanion.xyz:uWalker.xyz;
+              vec2 away=position.xz-nearBoot.xz;
+              float push=(1.-smoothstep(.034,.134,length(away)))*(1.-smoothstep(.063,.209,abs(bed.y-nearBoot.y)));
               vec2 sight=position.xz-cameraPosition.xz;
               float clear=1.-smoothstep(.049,.287,length(sight));
               float low=1.-smoothstep(.112,.317,abs(cameraPosition.y-position.y+fall));

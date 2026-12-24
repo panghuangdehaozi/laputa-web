@@ -13,7 +13,7 @@ import {atPad,compass} from '../停机坪.js'
 import {passMast} from '../看云台.js'
 import {nearby,takeSeat,restInput,cameraRest} from './坐憩.js'
 import {benches} from '../木椅.js'
-import {embark,watchPassing,boardView,throughView,moor,onDeck,railAngle,sail,cabinSight} from './云渡.js'
+import {embark,throughGate,watchPassing,boardView,throughView,moor,onDeck,railAngle,sail,cabinSight} from './云渡.js'
 import {fromLift,lift,liftPoint} from '../云梯.js'
 import {V,clamp,smooth,lerp} from './pattern.js'
 import {startGlide} from './跃步.js'
@@ -79,7 +79,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  const company=pair(wardrobe)
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,aligned=false,gazeOffset=0,skyAngle=0
+ let heading=0,framing=0,climb=0,aligned=false,gazeOffset=0,skyAngle=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -240,7 +240,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     look=az;tilt=attitude=pitch*D
     gazeOffset=0
     distance=current=r;level=p.y;fov=51;drift=0
-    slide=side=slope=manual=framing=0;aligned=false
+    slide=side=slope=manual=framing=climb=0;aligned=false
     focus.copy(p);focus.y+=.105
     return w
  }
@@ -388,21 +388,27 @@ export function routesIn(root,wardrobe,mooredShip=null){
     Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
     tilt=attitude=12*D
     heading=look+PI
-    drift=slope=slide=side=framing=gazeOffset=0
+    drift=slope=slide=side=framing=climb=gazeOffset=0
     current=distance
     aligned=false
     manual=.34
     fov=51
  }
+ function aboard(){
+    if(!w||w.leap||!onDeck(w,true))return false
+    const buddy=company.other
+    // Wait for the trailing boot to clear the gate before it closes.
+    return !buddy||!buddy.leap&&onDeck(buddy)&&fromLift(buddy.at.x,buddy.at.z)[1]>-.391
+ }
  async function ride(guide=true){
     if(w?.leap)return false
     if(w&&(w.rest||nearby(w)))return takeSeat(w)
-    if(!w||w.ferry.ride||w.ferry.wait||!onDeck(w,true))return false
+    if(!aboard()||w.ferry.ride||w.ferry.wait)return false
     const who=w
     who.ferry.wait=true
     try{
        if(!cache[+(!nav.berth)])await chart(!nav.berth,true)
-       if(w!==who||!embark(w,guide))return false
+       if(w!==who||!aboard()||!embark(w,guide))return false
        if(guide&&!manual)boardView(w,look,tilt)
        return true
     }finally{who.ferry.wait=false}
@@ -505,6 +511,17 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(abs(x)>.0001){manual=.688;if(w)w.onPath=false}
     if(w?.ferry.view&&abs(x)+abs(y)>.00001)w.ferry.view=null
     if(w.rest&&abs(x)+abs(y)>.0001)w.rest.pan=false
+    // A strong reverse drag cancels the unplayed part of a fast orbit.
+    // Do not fight a guided camera, a wall tangent or the steering axis.
+    if(aligned&&abs(x)>.003&&!w.active&&!w.leap&&!w.rest&&!w.visit&&
+       !w.ferry.ride&&!mount.limit&&abs(slide)<.003&&mount.care<.08){
+       const lag=wrap(look+PI-heading)
+       if(lag*x<0&&abs(lag)>.068&&mount.rate*x<0){
+          look-=lag
+          mount.angle=heading
+          mount.rate=0
+       }
+    }
     look+=panStep(x)
     tilt=clamp(tilt+y,(nav.room?-82:-19)*D,68*D)
  }
@@ -549,7 +566,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null){
           look+=nav.room==='heart'?descentBearing(w,look,fixed):nav.room?gardenBearing(w,look,fixed):arcGuide(w,look,fixed)
        }
-       const heading=input.heading??(look+direction)
+       let heading=input.heading??(look+direction)
+       if(!rate&&abs(dx)<.045&&abs(dy)>.13&&input.heading==null)heading=throughGate(w,heading)
        const motion={heading,amount:input.amount??amount,run:!!input.run,
           pressed:w.jumpBuffer,jump:!!input.jump}
        // Do not immediately run off a returned platform with a held key.
@@ -808,7 +826,20 @@ export function routesIn(root,wardrobe,mooredShip=null){
     framing=adjust?together:follow(framing,together,7.34,dt)
     const watch=w.visit,pan=watch?.pan||0
     const toll=watch?.bell?pan:0,greet=pan-toll
-    const ideal=distance+drift+.084*framing+greet*.102+toll*(1.506-distance)
+    // The second runner is lower and closer to the lens on ascents.
+    // Open the shot once per flight. Coast past individual level treads
+    // and ease back to the player's framing across the next landing.
+    const following=company.other
+    let pair=0
+    if(following&&!w.leap&&!w.rest&&!w.swim&&!pan){
+       const p=following.at
+       const behind=(p.x-at.x)*sin(yaw)+(p.z-at.z)*cos(yaw)
+       const grade=max(smooth(.048,.189,slope),smooth(.009,.043,at.y-p.y))
+       pair=grade*smooth(.021,.124,behind)*smooth(.293,.386,distance)*(1-smooth(.49,.698,distance))*
+            (1-smooth(.36,.57,at.distanceTo(p)))*smooth(-.32,-.084,tilt)*(1-smooth(.4,.77,tilt))
+    }
+    climb=adjust?pair:follow(climb,pair,pair>climb?13.4:3.8,dt)
+    const ideal=distance+drift+.084*framing+.127*climb+greet*.102+toll*(1.506-distance)
     // Slide the aim over the back rail from either side. React before
     // the line of sight reaches a single thin baluster or finial.
     const rear=w.rest?.focus?smooth(-.164,.635,-cos(w.heading-yaw))*w.rest.focus:0
@@ -836,7 +867,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // On long descents the trailing eye must get above the line of
     // nosings. The filtered grade survives individual treads and landings.
     // Leave headroom for a deliberate upward look or a tight zoom.
-    const down=smooth(.08,.38,-slope)*smooth(-.36,-.05,tilt)*(1-smooth(.27,.64,tilt))
+    const down=w.riser*smooth(.08,.38,-slope)*smooth(-.36,-.05,tilt)*(1-smooth(.27,.64,tilt))
     const freeTilt=clamp(tilt-(.494+.483*down)*slope-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
     const tiltRequest=lerp(lerp(lerp(freeTilt,max(freeTilt,.573),rim),.109,greet),.249,toll)
     if(adjust||!aligned)mount.pitch=tiltRequest
@@ -855,7 +886,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
     focus.set(at.x-sin(yaw)*move+wallView.x,level+floatFocus+.0956+.046*rim-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z-cos(yaw)*move+wallView.z)
-    focus.y+=.032*w.swim
+    focus.y+=.032*w.swim-.019*climb
     if(pan){
        const offset=greet*.284
        focus.x+=dx*offset;focus.z+=dz*offset
@@ -1085,7 +1116,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  const api={rooms,prepare,enter,exit,step,frame,ride,respond,teleportTo,onRescue:null,
    ready:(boy,i)=>!!cache[+(startNear(i)[3]<10)]&&wardrobe.cache.has(boy)&&wardrobe.cache.has(!boy),
    get seat(){return w?.leap?null:w?.rest?.b||nearby(w)},
-   get aboard(){return !!w&&!w.leap&&onDeck(w,true)},orbit,center,lens,change,load:wardrobe.load,place,
+   get aboard(){return aboard()},orbit,center,lens,change,load:wardrobe.load,place,
    get hero(){return w},get friend(){return company.other},get facing(){return look},get ground(){return nav}}
  return api
 }

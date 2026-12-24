@@ -1,4 +1,5 @@
 import {aimStep} from '../../v3/内景/地脉.js'
+import {watchSteps,causeway,crest,outpost} from '../../v3/水系.js'
 import {walkLine} from '../看云台.js'
 import {fordFlights} from '../旧渡.js'
 import {passageFlights} from '../过街.js'
@@ -63,8 +64,24 @@ function position(t,az,r){
    if(t.radial)return (r-t.l)/(t.h-t.l)
    return .5+wrap(az-.5*(t.l+t.h))/(t.h-t.l)
 }
+// The watch room has metre-long treads. The adjacent helipad lies at
+// the same height, so distinguish the actual stair in tower coordinates.
+function watchFlight(x,y,z,heading){
+   const b=watchSteps,c=cos(causeway),s=sin(causeway)
+   if(abs(x*c-z*s-b.u)>.36)return
+   const d=x*s+z*c-outpost-b.z
+   const beyond=max(0,-d,d-b.pitch*(b.n-1))
+   if(beyond>.195||abs(y-crest+clamp(d/b.pitch,0,b.n-1)*b.rise)>.063)return
+   const dir=-cos(heading-causeway)
+   const weight=smooth(.55,.92,abs(dir))*(1-smooth(.064,.195,beyond))
+   return {b,dir,weight,pitch:b.pitch,grade:dir*b.rise/b.pitch}
+}
 export function footing(at,heading){
    const {x,y,z}=at
+   if(y>32.006&&y<crest+.07){
+      const tower=watchFlight(x,y,z,heading)
+      if(tower)return tower
+   }
    if(y<12.23||y>32.28)return
    const radius=hypot(x,z)
    if(radius<35.16)return
@@ -90,7 +107,7 @@ export function footing(at,heading){
 // towards the centre of the step can leave the toe in the next riser.
 export function matchTread(w,point,heading){
    const fit=w.flight
-   if(!fit||fit.weight<.765||w.pace<.497)return
+   if(!fit||fit.b.wide||fit.weight<.765||w.pace<.497)return
    if(fit.along!=null)return aimStep(fit,point,heading,w.boy)
    const {b}=fit,r=hypot(point.x,point.z),a=atan2(point.x,point.z)
    const d=position(b,a,r)*b.n*b.L

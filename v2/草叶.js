@@ -106,7 +106,8 @@ export function swardMaterial(TEX,env){
        transformed.xz+=vec2(.39,.132)*t*t*(.78+1.256*ruffle);
        transformed.y*=1.-.073*t*ruffle;
        if(uWalker.w>.5){
-          vec2 away=base-uWalker.xz;
+          vec3 stepAt=uCompanion.w>.5&&distance(placement.xyz,uCompanion.xyz)<distance(placement.xyz,uWalker.xyz)?uCompanion.xyz:uWalker.xyz;
+          vec2 away=base-stepAt.xz;
           float d=length(away);
           // Bend rather than clip the first dozen centimetres in front
           // of a low camera. Keep the clumps at the sides at full height.
@@ -121,7 +122,7 @@ export function swardMaterial(TEX,env){
           float sink=.724*mask;
           transformed.y*=1.-sink*(.621+.364*t);
           transformed.xz+=t*t*vec2(.412,.173)*mask;
-          float push=(1.-smoothstep(.028,.087,d))*t;
+          float push=(1.-smoothstep(.028,.087,d))*t*(1.-smoothstep(.059,.146,abs(placement.y-stepAt.y)));
           transformed.xz+=away/max(.013,d)*push*.87;
           transformed.y*=1.-push*.87;
        }

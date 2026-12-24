@@ -36,7 +36,8 @@ export function cutCloth(boy){
 }
 const v=()=>new T.Vector3(),m=()=>new T.Matrix4()
 export function shadowKit(){
- return {uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uPendant:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
+ return {uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uPendant:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},
+    uCompanion:{value:new T.Vector4()},uCompanionL:{value:v()},uCompanionR:{value:v()},uCompanionGlide:{value:new T.Vector4()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
 }
 // Both puppets use the same light atlas. The fast local pass contains only
 // the active character. The large city maps stay cached while the feet move.
@@ -178,6 +179,19 @@ export function companions(scene,env,gl,rim,hi){
     }
     if(!excludeActor)shadows(crew[0],true)
  }
+ function footing(p,data,where,left,right,glide){
+    const at=data.poseAt||data.at
+    where.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
+    const leap=data.leap?.stage==='air'?data.leap:null
+    const vx=leap?.speedX??0,vz=leap?.speedZ??0
+    const speed=Math.hypot(vx,vz)
+    glide.value.set(speed>.15?vx/speed:Math.sin(data.heading),
+       speed>.15?vz/speed:Math.cos(data.heading),leap?speed:data.speed*data.swim||0,data.stone||0)
+    for(let i=0;i<2;i++){
+       const mark=p.footprints[i],out=i?right:left
+       out.value.set(mark.x,mark.y,mark.z).applyMatrix4(p.root.matrixWorld)
+    }
+ }
  function display(data,dt){
     const p=data?.actor
     if(active&&active!==p){active.root.visible=false;active.mask.visible=false;active=null}
@@ -190,20 +204,13 @@ export function companions(scene,env,gl,rim,hi){
     root.position.copy(at)
     root.rotation.set(0,data.heading,0)
     light(p)
-    env.uWalker.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
+    footing(p,data,env.uWalker,env.uLSole,env.uRSole,env.uGlide)
     const leap=data.leap?.stage==='air'?data.leap:null
     const vx=leap?.speedX??0,vy=leap?.velocity??0,vz=leap?.speedZ??0
-    const speed=Math.hypot(vx,vz)
-    env.uGlide.value.set(speed>.15?vx/speed:Math.sin(data.heading),
-       speed>.15?vz/speed:Math.cos(data.heading),leap?speed:data.speed*data.swim||0,data.stone||0)
     root.localToWorld(jewelWorld.copy(p.uniforms.jewel.value))
     env.uPendant.value.copy(jewelWorld)
     env.uPendant.value.w=p.uniforms.rising.value.w
     shine(data,jewelWorld,dt,vx,vy,vz,data.twist||0,!!data.hurry)
-    for(let i=0;i<2;i++){
-       const mark=p.footprints[i],out=i?env.uRSole:env.uLSole
-       out.value.set(mark.x,mark.y,mark.z).applyMatrix4(root.matrixWorld)
-    }
     const still=!data.active&&!data.leap&&!data.rest&&!(data.swim>.001)&&(data.stone||0)<.01
     if(still&&stillActor===p&&lastLight.equals(p.uniforms.light.value)){
        // Translation changes the footprint transform but not the local depth map.
@@ -219,7 +226,7 @@ export function companions(scene,env,gl,rim,hi){
     const p=data?.actor
     if(guest&&guest!==p&&guest!==active)guest.root.visible=guest.mask.visible=false
     guest=p
-    if(!p||p===active)return
+    if(!p||p===active){env.uCompanion.value.w=0;return}
     p.mask.visible=false
     p.root.visible=true
     p.uniforms.ownShade.value=unshadowed
@@ -227,6 +234,7 @@ export function companions(scene,env,gl,rim,hi){
     p.root.position.copy(data.poseAt||data.at)
     p.root.rotation.set(0,data.heading,0)
     light(p)
+    footing(p,data,env.uCompanion,env.uCompanionL,env.uCompanionR,env.uCompanionGlide)
  }
  return {load,display,cache,aboard,accompany,setQuality}
 }

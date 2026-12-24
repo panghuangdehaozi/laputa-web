@@ -14,6 +14,24 @@ export function onDeck(w,boarding=false){
    const [u,b]=fromLift(x,z)
    return abs(u)<.531&&b<(boarding?.441:.503)&&b>(boarding?-.247:-.508)
 }
+// Approach the opening itself when walking squarely towards the gate.
+// A turn, a sideways step or simply standing by the rail stays manual.
+export function throughGate(w,heading){
+   const {x,y,z}=w.at
+   if(far(x,z)||w.ferry.ride||abs(y-w.ferry.height)>.06||w.leap)return heading
+   const a=heading-lift.angle,fwd=cos(a)
+   if(abs(fwd)<.955)return heading
+   const [u,b]=fromLift(x,z)
+   const run=(-.493-b)/fwd
+   if(run<-.106||run>.753||abs(u)>.436)return heading
+   const cross=u+sin(a)*max(0,run)
+   const shift=clamp(cross,-.089,.089)-cross
+   // A traveller already beside the post must step parallel to the
+   // rail first. Otherwise the normal wall brake can hold both shoes.
+   const limit=1.29-.58*ease(clamp((run-.109)/.15))
+   const aim=clamp(shift/max(.078,run-.066),-limit,limit)
+   return heading+Math.sign(fwd)*aim*ease(clamp((abs(fwd)-.955)/.038))
+}
 // A single local frame for the carriage at each station and on its journey.
 // The lip and the inlaid compass are included, not the space under the car.
 export function carriage(ferry,enclosed){
@@ -124,8 +142,8 @@ export function embark(w,guide=true){
    w.nav=carriage(f,true)
    return true
 }
-export function watchPassing(w,input){
-   const {stance,step}=w.ferry
+export function watchPassing(w,input,delay=0){
+   const {stance}=w.ferry,step=w.ferry.step-delay
    if(!stance)return
    if(input.amount||input.pressed||input.jump){
       w.ferry.stance=null

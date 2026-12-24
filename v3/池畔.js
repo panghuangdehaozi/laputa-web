@@ -51,11 +51,14 @@ export function skim(t,j=0){
 
 // Persist the intention to hide for a while. The threshold for coming
 // back is wider than the threshold for bolting. No tremor at the boundary.
+function distance(p,x,z){
+ return p?hypot(p.x-x,p.z-z,max(0,abs(p.y-sill.y)-.087)):Infinity
+}
 function alarm(m,a,w,t,dt){
- const p=w?.at,dx=p?p.x-a.x:5,dz=p?p.z-a.z:5
- const height=p?max(0,abs(p.y-sill.y)-.087):0
- const d=hypot(dx,dz,height)
- const haste=rise(w?.speed||0,.51,5.61)
+ const one=distance(w?.at,a.x,a.z),two=distance(w?.companion,a.x,a.z)
+ const p=two<one?w.companion:w?.at,dx=p?p.x-a.x:5,dz=p?p.z-a.z:5
+ const d=min(one,two)
+ const haste=rise((two<one?w.companionSpeed:w?.speed)||0,.51,5.61)
  const radius=.154+.071*a.shy+.147*haste
  const near=1-rise(d,radius+.039,radius+.198)
  const step=(goal,current,rate)=>mix(goal,current,exp(-dt*rate))
@@ -71,7 +74,7 @@ function alarm(m,a,w,t,dt){
  }else if(m.start&&p){
     // A walker can step past the ledge and stand in the flowers. Keep
     // the escape route quiet until both ends are clear of their feet.
-    const shelter=hypot(p.x-a.nestX,p.z-a.nestZ,height)
+    const shelter=min(distance(w.at,a.nestX,a.nestZ),distance(w.companion,a.nestX,a.nestZ))
     if(d<radius+.097||shelter<.155)m.wait=max(m.wait,t+1.41)
  }
  if(m.start&&t>m.wait)m.start=null

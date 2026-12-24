@@ -1,6 +1,6 @@
 import {v,polar,PI,TAU,rng,sin,cos,min,max,lerp,abs,hypot,facade} from '../v2/造型.js'
 import {rose} from '../v2/风向盘.js'
-import {padU,padV,padY,causeway as az,outpost as C,smooth,crest as top,knoll as slope,stairsCut as scar,springCut as drain,towerAxis,openGrass,missingTile} from './水系.js'
+import {padU,padV,padY,watchSteps,causeway as az,outpost as C,smooth,crest as top,knoll as slope,stairsCut as scar,springCut as drain,towerAxis,openGrass,missingTile} from './水系.js'
 import {lookout,towerWindow} from './望云室.js'
 import {ivy,rushes} from './野岸.js'
 import {flagstone,splitColumn} from './残石.js'
@@ -267,10 +267,10 @@ function crown(W,R){
  W.lathe(pad,[[.427,-.124],[.413,-.056],[.389,-.034],[.386,-.009],[.365,0],[0,0]],52)
  rose(W,pad.x,pad.z,[az+PI,az-.62],padY)
  // Carry the last tread under the doorway into the watch room.
- for(let j=0;j<19;j++){
-    const y=top-j*.025,z=-2.03+.101*j
+ for(let j=0;j<watchSteps.n;j++){
+    const y=top-j*watchSteps.rise,z=watchSteps.z+watchSteps.pitch*j
     tint(block(R))
-    stone(1.286,z,y-.107,.747,.214,.103)
+    stone(watchSteps.u,z,y-.107,.747,.214,watchSteps.pitch+.002)
  }
  tint('facing')
  stone(1.286,.166,top-.559,.76,.206,.687)

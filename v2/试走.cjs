@@ -34,6 +34,13 @@ async function motion(browser){
    function check(ok,reason){
       if(!ok)throw new Error(reason)
    }
+   async function handOver(w){
+      const next=R.friend,prior=w.at.clone(),place=next.at.clone()
+      R.change(await R.load(!w.boy))
+      check(R.hero===next&&R.friend===w&&w.at.distanceTo(prior)<1e-7&&next.at.distanceTo(place)<1e-7,'Jump while switching')
+      data.switches++
+      return R.hero
+   }
    function frame(w,step=dt,adjust=false){
       const f=R.frame(step,47,false,adjust)
       const track=[...f.focus,...w.at.toArray(),w.measure.y,w.measure.error,w.heading,w.speed,w.look,w.up,
@@ -73,7 +80,7 @@ async function motion(browser){
       }
    }
    for(let who of [false,true]){
-      const w=await R.enter(who,9)
+      let w=await R.enter(who,9)
       if(who){
          // The flat cutting pattern sorts perfectly collinear rows. After the
          // ribbon wraps the shoulder, every sling pivot must still be bound.
@@ -91,12 +98,7 @@ async function motion(browser){
          pose(w,aim,i%6===0?1/40:i%6===3?1/120:dt)
          if(i===66)walk=w.speed
          peak=Math.max(peak,w.speed)
-         if(i===96||i===159){
-            const last=w.at.clone()
-            R.change(await R.load(!w.boy))
-            check(last.distanceTo(w.at)<1e-7,'Jump while switching')
-            data.switches++
-         }
+         if(i===96||i===159)w=await handOver(w)
       }
       data.peaks.push([walk,peak,w.touch])
       check(w.speed<.011&&!w.active&&w.touch>=10,'Stop or footstep error')
@@ -119,7 +121,7 @@ async function motion(browser){
    // Change actor mid-ride. Without input the view follows the rising
    // stonework and turns to the exit. Moving the camera takes precedence.
    for(const [id,mode] of [[46,'auto'],[47,'auto'],[46,'drag'],[47,'quiet']]){
-      const w=await R.enter(id===47,id)
+      let w=await R.enter(id===47,id)
       const old=R.ground.berth
       for(let j=0;j<1036&&!R.aboard;j++)pose(w,{y:1,run:true})
       for(let j=0;j<42;j++)pose(w)
@@ -129,7 +131,11 @@ async function motion(browser){
       check(done&&!await R.ride(),'Call lock')
       let crossed=0,manual=0,steep=0,peak=0,prev=start
       for(let i=0;i<1150;i++){
-         if(i===476){R.change(await R.load(!w.boy));data.switches++}
+         if(i===476){
+            check(Math.hypot(anchor.x-w.at.x,anchor.z-w.at.z)<.0002,'Drift before hand-off')
+            w=await handOver(w)
+            anchor.copy(w.at)
+         }
          if(i===301&&mode==='drag'){
             R.orbit(.327,-.021)
             manual=R.facing
@@ -163,7 +169,7 @@ async function motion(browser){
    // stand. The original position on the front apron is recoverable.
    data.rests=0
    for(let who of [false,true])for(let i of [23,48,53]){
-      const w=await R.enter(who,i)
+      let w=await R.enter(who,i)
       check(R.seat&&await R.ride(),'No seat '+i)
       let turn=0
       for(let j=0;j<469;j++){
@@ -175,7 +181,11 @@ async function motion(browser){
       let prior=frame(w),start=w.at.clone()
       for(let j=0;j<240;j++){
          R.orbit(Math.PI/120,0)
-         if(j===134){R.change(await R.load(!w.boy));data.switches++}
+         if(j===134){
+            w=await handOver(w)
+            check(w.rest&&w.poseAt,'Companion did not sit '+i)
+            start=w.at.clone()
+         }
          const f=pose(w)
          check(f.distance>.285&&Math.abs(f.el-prior.el)<2.47,'Camera caught in seat '+i)
          check(w.measure.error<.019,'Seat reach '+i)
@@ -314,7 +324,7 @@ async function motion(browser){
    // boots must settle on the bank without a sustained high knee.
    data.meadow=[]
    for(const boy of [false,true])for(const [walk,strafe,distance] of [[68,28,27.6],[88,70,30.93],[88,26,27.6],[68,74,28.71]]){
-      const w=await R.enter(boy,0)
+      const w=await R.enter(boy,0,0,[8.949,19.62,184.64,32.053,6.2])
       frame(w,dt,true)
       for(let j=0;j<walk;j++)pose(w,{y:1})
       for(let j=0;j<31;j++)pose(w)
@@ -768,7 +778,20 @@ async function cliffs(browser){
        report.canals++
        R.exit()
     }
-    check(report.wetSteps===14&&report.toeFirst>0,'Incomplete water entries '+JSON.stringify(report))
+    check(report.wetSteps===14,'Incomplete water entries '+JSON.stringify(report))
+    // Changing the stride changes which foot lands first on the short
+    // apron. Keep all fourteen crossings and add a full run-up that puts
+    // the leading foot underwater before the centre has left dry land.
+    {
+       const w=await R.enter(false,9,0,[20.2+1.641+.36,-14,270,32.10])
+       const stepIn=firstWetStep(w,32.075,p=>p.x<20.2+1.641-.2)
+       for(let i=0;i<62;i++){
+          R.step(1/30,{heading:Math.PI*1.5,amount:1,run:true})
+          stepIn()
+       }
+       check(report.wetSteps===15&&report.toeFirst>0,'Missing toe splash before immersion')
+       R.exit()
+    }
     for(const [x,z,bed] of [[20.2,-14,32.042],[17.3,19.65,32.035]]){
        const w=await R.enter(false,9,0,null,false,{mode:'pilot',pos:[x,32.89,z],bearing:0})
        const start=w.at.clone()
@@ -826,7 +849,7 @@ async function cliffs(browser){
        }
        scene.draw(R.frame(1/30),480,270)
        const spray=scene.object.parent.getObjectByName('涉水飞沫')
-       check(!w.waterEvents.length&&spray.visible&&spray.geometry.attributes.position.count===96,'Missing spray')
+       check(!w.waterEvents.length&&!R.friend.waterEvents.length&&spray.visible&&spray.geometry.attributes.position.count===96,'Missing spray')
        for(let j=0;j<32;j++)R.step(1/30,{})
        scene.draw(R.frame(1/30),480,270)
        check(!spray.visible,'Lingering spray')
@@ -935,8 +958,14 @@ async function cliffs(browser){
        }
        R.exit()
        const rider=await R.enter(view===27,view,0,null,true,{mode:'pilot',pos:[x,5.6,-38.4],bearing:0})
-       for(let i=0;i<460&&rider.leap;i++)R.step(1/60,{run:true})
-       check(!rider.leap&&rider.at.y>2.83&&/^ship/.test(rider.nav.surface()),'Glided through hull '+view)
+       const companion=R.friend
+       for(let i=0;i<460&&(rider.leap||companion.leap);i++)R.step(1/60,{run:true})
+       for(const actor of [rider,companion]){
+          const p=actor.at
+          const contact=actor.nav.probe(p.x,p.z,p.y,.007,.013)
+          check(!actor.leap&&p.y>2.83&&Math.abs(contact-p.y)<.009&&/^ship/.test(actor.nav.surface()),
+             'Glided through hull '+[view,p.toArray(),contact,actor.nav.surface()])
+       }
        R.exit()
        const empty=await R.enter(false,view,0,null,false)
        check(empty.nav.probe(x,-34,1.25,.04,.05)===-Infinity&&!empty.nav.contact(x+.59,1.252,-34,.03),'Gangway collider remained')
@@ -945,7 +974,8 @@ async function cliffs(browser){
     }
     const crew=await study.scene.outfit(),flight=study.navigation()
     flight.take(true)
-    const status=flight.status(),w=await R.enter(false,9,0,null,false,status)
+    const status=flight.status()
+    let w=await R.enter(false,9,0,null,false,status)
     check(w.leap?.sailing&&Math.hypot(w.at.x,w.at.z)<=56.0001,'Outer glide envelope')
     const nose=flight.plane.at.clone().set(0,0,1).applyQuaternion(flight.plane.rotation)
     check(nose.x*Math.sin(w.heading)+nose.z*Math.cos(w.heading)>.9,'Reversed nose')
@@ -953,6 +983,7 @@ async function cliffs(browser){
     const before=flight.plane.at.clone()
     for(const actor of [crew[1],crew[0],crew[1]]){
        R.change(actor)
+       w=R.hero
        flight.cruiseOnly(1/60)
        R.step(1/60,{})
        study.scene.draw({...R.frame(1/60),plane:flight.plane},592,333)
@@ -963,8 +994,8 @@ async function cliffs(browser){
        check(scene.object.parent.getObjectByName('浮空飞行石').visible===!!w.boy,'Wrong stone on swap')
        const other=crew.find(p=>p!==actor)
        check(actor.root.visible&&actor.root.position.equals(w.at)&&actor.mask.visible,'Walker displaced')
-       check(other.root.visible&&other.root.position.equals(flight.plane.at)&&!other.mask.visible,'Passenger shadow stole atlas')
-       check(other.uniforms.padSeat.value.w===1&&actor.uniforms.padSeat.value.w===0,'Rig conflict')
+       check(R.friend.actor===other&&other.root.visible&&other.root.position.equals(R.friend.at)&&!other.mask.visible,'Wrong partner or shadow owner')
+       check(R.friend.leap?.sailing&&other.uniforms.padSeat.value.w===0&&actor.uniforms.padSeat.value.w===0,'Both travellers should glide')
     }
     function checkStoneBrightness(){
        // Render the two optical layers by themselves. Perspective must
@@ -1021,11 +1052,12 @@ async function cliffs(browser){
     const aircraft=scene.object.parent.getObjectByName('双人鼓翼机')
     const apron=study.navigation(),dtPad=1/60
     const foot=await R.enter(false,36,0)
-    for(let i=0;i<151;i++)R.step(dtPad,{y:1,run:true})
+    const toPad=Math.atan2(compass.x-foot.at.x,compass.z-foot.at.z)
+    for(let i=0;i<151;i++)R.step(dtPad,{amount:1,heading:toPad,run:true})
     const paintPad=(extra={})=>scene.draw({...R.frame(dtPad,14,false,true),plane:apron.plane,...extra},672,378)
     paintPad()
     const {x:xPad,z:zPad}=compass,distPad=w=>Math.hypot(w.at.x-xPad,w.at.z-zPad)
-    const blocked=()=>!!foot.nav.contact(xPad,32.064,zPad)
+    const blocked=()=>!!foot.nav.contact(xPad,compass.y-.083,zPad)
     check(parked.some(m=>m.visible)&&blocked(),'The empty pad has a collider')
     check(parked.length===6,'Missing parked airframe parts')
     for(const part of parked){
@@ -1038,10 +1070,10 @@ async function cliffs(browser){
        Math.cos(phase-rest.phase)>.999999&&Math.abs(power-rest.power)<.001&&fold.every((v,i)=>Math.abs(v-rest.fold[i])<.0001)
     check(distPad(foot)>.126&&distPad(foot)<.221,'Cannot approach cockpit')
     const waiting=crew.find(p=>p!==foot.actor)
-    check(waiting.root.visible&&waiting.uniforms.padSeat.value.w===1&&distPad({at:waiting.root.position})<1e-5,
+    check(waiting.root.visible&&waiting.uniforms.padSeat.value.w===0&&waiting.root.position.distanceTo(R.friend.at)<.006,
        'Companion missing on first approach')
     R.exit()
-    // A real G on foot mounts only the traveller. The two feet leave
+    // G mounts both travellers in the same airframe. The two feet leave
     // the metal tread before it retracts. Neither a fast departure nor
     // an immediate cancellation may leave the aircraft in the air.
     report.boardings=0
@@ -1115,7 +1147,7 @@ async function cliffs(browser){
           check(apron.status().gap>=0&&distPad(apron.plane)<.012,'Unsafe launch')
        }
     }
-    check(apron.plane.at.y>32.45&&!blocked(),'Launch left a phantom airframe')
+    check(apron.plane.at.y>compass.y+.28&&!blocked(),'Launch left a phantom airframe')
     const rider=await R.enter(false,36,3,null,false,apron.status())
     apron.releaseToCruise()
     check(rider.leap?.sailing&&distPad(rider)>.31,'Dropped through the wing')
@@ -1131,14 +1163,14 @@ async function cliffs(browser){
     check(apron.plane.parked&&blocked()&&!rider.leap&&!rider.nav.contact(rider.at.x,rider.at.y,rider.at.z,.025),'Missing or blocked return')
     check(!scene.object.parent.getObjectByName('飞行石流光').visible,'Residual light after landing')
     for(const actor of [rider.actor,crew[0],crew[1]]){
-       if(rider.actor!==actor)R.change(actor)
+       if(R.hero.actor!==actor)R.change(actor)
        R.step(dtPad,{})
        paintPad()
        const other=crew.find(p=>p!==actor)
        check(parked.some(m=>m.visible)&&!aircraft.visible,'Wrong airframe at rest')
-       check(actor.root.visible&&actor.root.position.distanceTo(rider.at)<.04,'Missing walker on pad')
-       check(other.root.visible&&other.root.position.distanceTo(apron.plane.at)<1e-5&&
-          other.uniforms.padSeat.value.w===1,'Seat emptied on touchdown or swap')
+       check(actor.root.visible&&actor.root.position.distanceTo(R.hero.at)<.04,'Missing walker on pad')
+       check(other.root.visible&&other.root.position.distanceTo(R.friend.at)<.006&&
+          !R.friend.leap&&other.uniforms.padSeat.value.w===0,'Companion left aboard on touchdown or swap')
     }
     R.exit()
     // Fly into the gallery from the side, then turn sharply toward
@@ -1186,7 +1218,7 @@ async function cliffs(browser){
     // Run from the garden to the tower. A rapid 730 px horizontal drag
     // cannot force the boom overhead or leave a dead band on the way back.
     for(const sign of [-1,1]){
-       const w=await R.enter(sign>0,0)
+       const w=await R.enter(sign>0,0,0,[8.949,19.62,184.64,32.053,6.2])
        for(let i=0;i<740;i++)R.step(1/60,{y:1,run:true})
        let v,prior,highest=0,nearest=1,change=0,back
        for(let i=-54;i<109;i++){
@@ -1206,7 +1238,7 @@ async function cliffs(browser){
        R.exit()
     }
     const remote=await R.enter(false,9,0,null,false,{mode:'free',eye:[96,24,-9],viewA:0})
-    check(Math.hypot(remote.at.x-8.949,remote.at.z-19.62)<.15,'Far view')
+    check(distPad(remote)<1.22&&remote.at.y>32.46,'A distant camera should return to the tower')
     check(remote.nav.inWood(6.4241,47.37,-5.1874),'Buried branch accepted')
     R.exit()
     // Take a real running jump into gaps at four different parts of the
@@ -1215,7 +1247,7 @@ async function cliffs(browser){
        [-25.18693,39.99617,147.8,12.64287],[32.70515,34.10461,223.8,12.63073],
        [32.95569,-33.88908,315.8,12.652],[28.81594,-37.41826,322.4,12.6316]]
     for(const [k,where] of edges.entries()){
-       const w=await R.enter(!!(k%2),49,1,where)
+       let w=await R.enter(!!(k%2),49,1,where)
        let light=0,contact=0,velocity=0,tracking=0
        for(let j=0;j<522;j++){
           R.step(1/30,{y:j<46?1:0,run:true,jump:j>8&&j<26})
@@ -1224,7 +1256,7 @@ async function cliffs(browser){
              check(a.velocity<0&&a.velocity>=-9.51,'Unexpected thrust')
              velocity=Math.min(velocity,a.velocity)
              if(w.actor.uniforms.rising.value.w>.74)light++
-             if(j===118&&k===0)R.change(await R.load(true))
+             if(j===118&&k===0){R.change(await R.load(true));w=R.hero}
           }
           if(a?.sailing&&w.at.y<1.62){
              const v=R.frame(1/30,37,false,!tracking)
@@ -1241,6 +1273,8 @@ async function cliffs(browser){
        check(light>212&&velocity< -7.5,'Stone or glow failed')
        check(tracking>10&&contact===1&&w.nav.berth&&w.at.y>1.23&&w.at.y<1.28,'Lower deck '+k)
        standing(w,'Lower deck '+k)
+       check(R.friend.nav.berth&&!R.friend.leap&&w.at.distanceTo(R.friend.at)<.39,'Partner missed deck '+k)
+       standing(R.friend,'Other walker on deck '+k)
        report.landings++
        R.exit()
     }
@@ -1501,6 +1535,7 @@ async function cliffs(browser){
        [[1.2469,11.83813,-8.714,47.68514],false,77,'tower13_verdigris']]){
        const w=await R.enter(boy,21,0,where),p=w.at.clone()
        let sailed=false,view
+       const follower=R.friend
        for(let j=0;j<490;j++){
           const {x,z}=w.at
           R.step(1/30,{y:j<n?1:0,jump:j>=7&&j<23,run:true})
@@ -1514,7 +1549,8 @@ async function cliffs(browser){
           const eye=w.at.clone().fromArray(view.focus)
           const shins=w.at.clone();shins.y+=.028
           eye.x+=d*Math.sin(az)*Math.cos(el);eye.y+=d*Math.sin(el);eye.z+=d*Math.cos(az)*Math.cos(el)
-          check(w.nav.sight(shins,eye,.012)>eye.distanceTo(shins)-.003,'Landing hidden by wood')
+          check(w.nav.sight(shins,eye,.012)>eye.distanceTo(shins)-.003,'Landing hidden by wood '+n)
+          check(follower===R.friend&&!follower.leap&&follower.at.distanceTo(w.at)<.33,'Companion missed the fork '+n+' at '+follower.at.toArray())
        }
        standing(w,'Tree crossing')
        w.nav.probe(w.at.x,w.at.z,w.at.y,.004,.01)
@@ -1563,7 +1599,7 @@ async function cliffs(browser){
         [.9,-25.617,5,32.174],[-16.212,-23.089,5,32.174]]){
        for(const boy of [false,true]){
           const w=await R.enter(boy,31,4,where),start=w.at.clone()
-          let wood=0,stuck=0
+          let wood=0,stuck=0,stem=false
           // On the northern ridges the approach includes a downhill
           // grade and a second ascent after the first root.
           const north=where[1]<0
@@ -1572,10 +1608,24 @@ async function cliffs(browser){
              const {x,y,z}=w.at
              w.nav.probe(x,z,y,.004,.014)
              if(w.nav.surface()==='roots')wood++
-             if(i>19&&w.speed<.13)stuck++
              if(north)check(!w.leap&&!w.nav.inWood(x,y+.08,z),'Lost bark support '+where)
+             if(i>19&&w.speed<.13){
+                // Faster runners reach a trunk just after the second crest.
+                // Check the real obstruction and that we can back away.
+                if(where[0]===7.22&&w.at.distanceTo(start)>1.72&&w.nav.contact(x,y,z,.05)?.wall==='garden_stem'){
+                   check(!w.nav.contact(x,y,z,.031),'Entered the trunk')
+                   stem=true
+                   break
+                }
+                stuck++
+             }
           }
           check(!w.leap&&wood>(north?99:71)&&stuck<4&&w.at.distanceTo(start)>(north?1.:.87),'Stopped on a slope '+where)
+          if(stem){
+             const end=w.at.clone()
+             for(let j=0;j<94;j++)R.step(1/60,{y:j>7?-1:0})
+             check(!w.leap&&w.at.distanceTo(end)>.10,'Cannot leave the trunk')
+          }
           report.wood++
           R.exit()
        }

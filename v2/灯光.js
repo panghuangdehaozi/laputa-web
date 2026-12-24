@@ -80,17 +80,20 @@ function waterSplash(scene,env,field){
  points.frustumCulled=false;points.visible=false;points.renderOrder=11
  scene.add(points)
  let cursor=0,until=-Infinity,owner=null,last=-Infinity
- function update(w,time,scale){
-    if(owner!==w||time<last){
+ function update(w,time,scale,friend){
+    // Switching the lead preserves droplets that are still in flight.
+    if((owner!==w&&owner!==friend)||time<last){
        launch.array.fill(0)
        launch.needsUpdate=true
-       cursor=0;owner=w;until=-Infinity
+       cursor=0;until=-Infinity
     }
-    last=time
-    const queue=w?.waterEvents
+    owner=w;last=time
     let dirty=false
-    while(queue?.length){
-       const e=queue.shift()
+    const a=w?.waterEvents,b=friend?.waterEvents
+    while(a?.length||b?.length){
+       // Drain each step at its original location, even as the pair
+       // alternate along the bank or one of them lands in the water.
+       const e=(a?.length?a:b).shift()
        field.hit(e)
        if(e.strength<.25)continue
        const n=Math.round((e.landing?30+9*e.landing:6+10*e.strength)*scale)
@@ -829,8 +832,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    env.uBell.value=state.traveller?.bellTime??-100
    lights.update(state,quality.particleScale)
    echo.update(state.traveller,palm)
-   splash.update(state.traveller,env.uTime.value,quality.particleScale)
-   moveFish(env.uTime.value,env.uSkim.value,state.traveller?.at)
+   splash.update(hero,env.uTime.value,quality.particleScale,hero&&travel.friend)
+   moveFish(env.uTime.value,env.uSkim.value,hero?.at,hero?.companion)
    creatures(env.uTime.value,cam,state)
    littleOnes(env.uTime.value,cam,state)
    mist.visible=!state.clay

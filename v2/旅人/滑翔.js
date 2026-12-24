@@ -1,4 +1,4 @@
-import {smooth,lerp} from './pattern.js'
+import {smooth,lerp,clamp} from './pattern.js'
 
 const {min,max,sqrt,exp,cos,sin,abs}=Math
 const G=16.8
@@ -49,7 +49,14 @@ export function descend(w,input,dt){
       j.flare=ease(j.flare||0,ready,ready>(j.flare||0)?9.7:5.29,dt)
       const stream=clear*smooth(1.18,2.88,distance)
       const below=smooth(0,3.68,.87-prior)*smooth(.48,2.63,j.coast)
-      const target=lerp(lerp(input.run?fast:slow,input.run?20.3:16.9,stream),29.4,below)
+      // Share the pilot's descent command, including a held boost when
+      // both sticks are idle. The floor probe and landing flare stay local
+      // to each pair of feet, e.g. over different decks of the ship.
+      const lead=input.glideLead?.leap
+      if(lead?.sailing)j.coast=lead.coast||0
+      j.stream=lead?.stream??lerp(lerp(input.run?fast:slow,input.run?20.3:16.9,stream),29.4,below)
+      const offset=lead?.sailing?(prior-input.glideLead.at.y)*10+lead.velocity*dt:0
+      const target=j.stream+clamp(1.67*offset,-j.stream*.64,3.65)
       // Float into the air stream before settling into a steady glide.
       // This is drag, not a second jump. Downward speed stays negative.
       const lift=smooth(0,.155,j.open)*(1.-smooth(.169,.693,j.open))

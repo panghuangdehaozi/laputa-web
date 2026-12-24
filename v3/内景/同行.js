@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {walker,wrap} from '../../v2/旅人/步法.js'
-import {transport,moor,onDeck} from '../../v2/旅人/云渡.js'
+import {transport,moor,onDeck,watchPassing} from '../../v2/旅人/云渡.js'
 import {joinSeat} from '../../v2/旅人/坐憩.js'
 import {startGlide} from '../../v2/旅人/跃步.js'
 import {station} from './向导.js'
@@ -29,8 +29,29 @@ export function gardenBearing(w,look,dt){
 // a parapet or aiming at the opposite bank of a pool.
 export function pair(wardrobe){
  let other=null,last=null,axis=0,waiting=false,side=1,stuck=0
- let narrow=0,probe=0,jump=null,tap=0,held=0,returns=0
- const pos=new T.Vector3(),trail=[]
+ let narrow=0,probe=0,jump=null,tap=0,held=0,returns=0,overGap=false
+ const pos=new T.Vector3(),trail=[],branch=new T.Vector3()
+ let perched=false,search=0,turning=false
+ // For a steep fork the second clear spot may be ahead or behind the
+ // leader. Aim at real bark on that same limb before the feet flare.
+ function findBranch(w,y){
+    const {nav,at}=w,b=other.at
+    let best=Infinity
+    for(const r of [.111,.081,.146]){
+       for(let j=0;j<16;j++){
+          const angle=j*Math.PI/8
+          const x=at.x+r*sin(angle),z=at.z+r*cos(angle)
+          const floor=nav.probe(x,z,y,.093,.1)
+          if(!Number.isFinite(floor)||!nav.onWood())continue
+          const cost=hypot(b.x-x,b.z-z)+abs(floor-y)*1.27+abs(.116-r)*.69
+          if(cost>=best||nav.contact(x,floor,z,.037)||!nav.safe(x,z,floor,.014))continue
+          if(b.y>floor+.064&&nav.probe(x,z,b.y,.004,b.y-floor+.01)>floor+.038)continue
+          best=cost
+          branch.set(x,floor,z)
+       }
+    }
+    return best<Infinity
+ }
  function position(w,r,lag){
     pos.copy(w.at)
     pos.x+=(cos(axis)*r*side-sin(axis)*lag)/unitM
@@ -39,7 +60,7 @@ export function pair(wardrobe){
     return Number.isFinite(pos.y)&&!w.nav.contact(pos.x,pos.y,pos.z,.05)
  }
  function history(w){
-    last=w;axis=w.heading;stuck=narrow=probe=tap=held=0
+    last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=narrow=probe=tap=held=0
     returns=w.returns||0;jump=w.leap
     waiting=true;trail.length=0
     trail.push(w.at.clone())
@@ -58,6 +79,7 @@ export function pair(wardrobe){
     moor(other)
     other.paired=true
     w.companion=other.at;other.companion=w.at
+    w.companionSpeed=0;other.companionSpeed=w.speed
  }
  function glide(w,velocity){
     if(!other)return
@@ -80,7 +102,6 @@ export function pair(wardrobe){
  function lift(w,dy){
     // Both sets of sole contacts ride the same moving floor.
     if(!other)return
-    if(w.ferry.ride&&!onDeck(other)&&other.ferry!==w.ferry)reset(w,other.actor)
     other.ferry=w.ferry
     other.nav=w.nav
     transport(other,dy)
@@ -95,7 +116,19 @@ export function pair(wardrobe){
       other.nav=w.nav
       if(!w.ferry.ride)moor(other)
    }
+   w.companionSpeed=other.speed;other.companionSpeed=w.speed
    if(!dt)return
+   if(w.ferry.ride){
+      // Feet belong to the moving planks. Each passenger turns in place
+      // towards the passing wall, then the gate, without orbiting the other.
+      const motion={heading:other.heading,amount:0,run:false}
+      watchPassing(other,motion,other.boy?.12:.19)
+      other.step(motion,dt)
+      axis=w.heading;turning=false;waiting=true;narrow=0
+      if(!overGap)trail.length=0
+      overGap=true
+      return
+   }
    if((w.rest||other.rest)&&joinSeat(other,w.rest,dt)){
       if(!w.rest){axis=w.heading;waiting=false;probe=0}
       return
@@ -106,24 +139,34 @@ export function pair(wardrobe){
    const airborne=w.leap?.stage==='air'||other.leap?.stage==='air'
    // Record only actual, traversed ground. Limit the history to the last
    // few metres, even after a long turn in place.
-   if(w.ferry.ride){trail.length=0;trail.push(a.clone())}
+   // A jump leaves no walkable breadcrumb between branches. Forget
+   // the take-off point as soon as the leader catches the far side.
+   const left=w.leap?.stage==='air'
+   if(overGap&&!left){trail.length=0;trail.push(a.clone())}
    else if(!w.leap&&a.distanceToSquared(trail.at(-1))>.0016){
       trail.push(a.clone())
       if(trail.length>24)trail.shift()
    }
+   overGap=left
    if(w.leap&&w.leap!==jump&&!w.leap.stepOff&&!w.leap.sailing&&w.leap.stage==='load'){
       jump=w.leap;tap=clamp(gap/max(w.speed,5)*.45,.067,.188)
    }
    let pressed=false
    if(tap>0&&(tap-=dt)<=0){pressed=true;held=jump?.cut ? .08 : .34}
    if(held>0)held-=dt
-   axis+=clamp(wrap(w.heading-axis),-dt*4.1,dt*4.1)
+   // On a quick about-face the old shoulder offset swings across the
+   // leader. Turn on the spot together before chasing a new position.
+   const turn=abs(wrap(w.heading-w.wish))
+   if(airborne||w.rest||w.ferry.ride||!w.asked||gap>2.85||turn<.35)turning=false
+   else if(turn>1.91&&gap<2.27&&w.speed<2.56)turning=true
+   const pan=dt*(turning?7.36:4.1)
+   axis+=clamp(wrap(w.heading-axis),-pan,pan)
    const run=w.speed>2.13,dx0=cos(axis),dz0=-sin(axis)
    const forward=(a.x-b.x)*(-dz0)+(a.z-b.z)*dx0
    const lateral=(b.x-a.x)*dx0+(b.z-a.z)*dz0
    if(side*lateral<-.032&&gap<2.45)side=-side
    const stairs=w.riser>.21||other.riser>.27
-   const edge=onDeck(w)||w.ferry.ride||w.rest
+   const edge=onDeck(w)||w.rest
    const door=Math.abs(a.x+7)<.73&&Math.abs(a.z-15.84)<1.48&&Math.abs(a.y-32.06)<.33
    const offset=edge?1.21:1.45,lag=edge?.14:run?.57:.25
    if((probe-=dt)<=0&&!airborne&&!stairs&&!door){
@@ -136,7 +179,16 @@ export function pair(wardrobe){
       }
    }
    narrow=max(0,narrow-dt)
-   if(sailing||airborne||edge||stairs||door||narrow<=0){
+   // Cut across the same opening before spreading out in free air.
+   // A side-by-side target can sit back on the lip of a cross-beam.
+   const clearLip=w.leap?.sailing&&w.leap.stage==='air'&&!other.leap?.sailing&&b.y>a.y+.023
+   if(clearLip){
+      pos.copy(a)
+      const forward=.071/max(.024,hypot(a.x-b.x,a.z-b.z))
+      pos.x+=(a.x-b.x)*forward
+      pos.z+=(a.z-b.z)*forward
+      waiting=false
+   }else if(sailing||airborne||edge||stairs||door||narrow<=0){
       pos.copy(a)
       pos.x+=(dx0*offset*side+dz0*lag)/unitM
       pos.z+=(dz0*offset*side-dx0*lag)/unitM
@@ -154,16 +206,29 @@ export function pair(wardrobe){
          pos.copy(a);pos.x+=dz0*.128;pos.z-=dx0*.128
       }
    }
+   const canopy=a.y>34.26&&!w.nav.room&&!w.nav.berth
+   const approach=canopy&&w.speed<.59&&other.leap?.stage==='air'&&
+      (!left||w.leap.sailing)
+   if(!approach){perched=false;search=0}
+   else if((search-=dt)<=0){
+      search=.124
+      const h=w.nav.probe(a.x,a.z,a.y,.015,.83)
+      perched=Number.isFinite(h)&&w.nav.onWood()&&findBranch(w,h)
+   }
+   if(perched)pos.copy(branch)
    const dx=pos.x-b.x,dz=pos.z-b.z,d=hypot(dx,dz)*unitM
-   if(d>.7||gap<.67||w.speed>.26)waiting=false
-   if(d<.36&&w.speed<.12&&gap>.77)waiting=true
+   if(d>.7||gap<.67||w.speed>.26||perched)waiting=false
+   if(!clearLip&&!perched&&d<.36&&w.speed<.12&&gap>.77)waiting=true
+   // Do not abandon a foothold on a fork to seek a side-by-side
+   // position over thin air. Wait until the leader starts moving.
+   if(canopy&&!airborne&&gap<2.74&&gap>.61&&w.speed<.31)waiting=true
    const hurry=run||d>1.25||(other.hurry&&d>.52)
    const pace=min(hurry?7.064:stairs?1.65:1.48,w.speed+d*1.93,d*(hurry?5.3:3.46))
    const amount=waiting?0:clamp(pace/(hurry?stairs?3.47:other.boy?6.78:6.48:stairs?other.boy?1.627:1.566:other.boy?1.486:1.397),0,1)
-   const pivot=waiting&&abs(wrap(axis-other.heading))>.32
-   const input={amount:pivot?.43:amount,heading:waiting?axis:atan2(dx,dz),pivot,run:hurry,
+   const pivot=turning||waiting&&abs(wrap(axis-other.heading))>.32
+   const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting?axis:atan2(dx,dz),pivot,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,
-      pressed,jump:held>0}
+      pressed,jump:held>0,glideLead:w.leap?.sailing&&w.leap.stage==='air'?w:null}
    other.step(input,dt)
    // Recovery is reserved for different storeys, a missed landing or a
    // glider far outside the follow camera. Ordinary turns keep both rigs.

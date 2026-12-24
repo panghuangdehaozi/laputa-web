@@ -180,7 +180,9 @@ export function shoal(root){
  })
  const shift=v(),sample={p:v(),heading:0}
  let last=-Infinity
- return (seconds,waves,visitor)=>{
+ const wet=p=>p&&p.y>=32.0349&&p.y<=32.075
+ return (seconds,waves,first,second)=>{
+    const a=wet(first)?first:null,b=wet(second)?second:null
     const dt=seconds-last,reset=dt<0||dt>1
     last=seconds
     let n=0
@@ -190,8 +192,8 @@ export function shoal(root){
        let heading=sample.heading
        if(reset)fish.dx=fish.dz=fish.turn=0
        let tx=0,tz=0
-       if(visitor&&visitor.y>=32.0349&&visitor.y<=32.075&&
-          (visitor.x-f.x)**2+(visitor.z-f.z)**2<(f.limit+.31)**2){
+       const visitor=b&&(!a||(p.x-b.x)**2+(p.z-b.z)**2<(p.x-a.x)**2+(p.z-a.z)**2)?b:a
+       if(visitor&&(visitor.x-f.x)**2+(visitor.z-f.z)**2<(f.limit+.31)**2){
           const dx=p.x-visitor.x,dz=p.z-visitor.z,d=Math.hypot(dx,dz)
           if(d<.55){
              // Choose a passing side in the fish's local frame, including
@@ -212,7 +214,9 @@ export function shoal(root){
        const x=p.x+fish.dx-f.x,z=p.z+fish.dz-f.z
        const scale=min(1,f.limit/Math.max(.001,Math.hypot(x,z)))
        p.x=f.x+scale*x;p.z=f.z+scale*z
-       if(waves&&visitor&&f.bank!=null&&n<4&&Math.abs(p.x-visitor.x)<1.96&&Math.abs(p.z-visitor.z)<1.96){
+       if(waves&&f.bank!=null&&n<4&&
+          (first&&Math.abs(p.x-first.x)<1.96&&Math.abs(p.z-first.z)<1.96||
+           second&&Math.abs(p.x-second.x)<1.96&&Math.abs(p.z-second.z)<1.96)){
            waves[n++].set(p.x,p.z,sin(heading),cos(heading))
         }
        o.rotation.y=heading-origin.heading
