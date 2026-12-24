@@ -1,3 +1,4 @@
+import {aimStep} from '../../v3/内景/地脉.js'
 import {walkLine} from '../看云台.js'
 import {fordFlights} from '../旧渡.js'
 import {passageFlights} from '../过街.js'
@@ -90,6 +91,7 @@ export function footing(at,heading){
 export function matchTread(w,point,heading){
    const fit=w.flight
    if(!fit||fit.weight<.765||w.pace<.497)return
+   if(fit.along!=null)return aimStep(fit,point,heading,w.boy)
    const {b}=fit,r=hypot(point.x,point.z),a=atan2(point.x,point.z)
    const d=position(b,a,r)*b.n*b.L
    const k=floor(d/b.L),local=d-k*b.L

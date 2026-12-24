@@ -1,4 +1,5 @@
 import {Vector3} from 'three'
+import {harbourGate,wing,spiral,engine,sea} from './地脉.js'
 import {gate,unitM,inPortal,southMouth,world,shrine,memorial,crystal,sanctum,deckWidth,route,corridor} from '../中轴.js'
 
 const {min,max,PI}=Math
@@ -32,12 +33,12 @@ export function actionAt(w){
    return Math.abs(y-meadowY)<.22&&Math.hypot(x-stoneX,z-stoneZ)<1.95?'descend':''
  }
  if(Math.abs(y-deck)>.19)return ''
- if(z>9.42)return 'ascend'
+ if(z>9.42&&z<10.5&&Math.abs(x)<.64)return 'ascend'
  return Math.hypot(x-slabX/unitM,z-slabZ/unitM)<.91?'console':''
 }
 export function roomTitle(w){
  const {x,y,z}=w.at
- if(w.nav.room==='heart')return z>7.35?'中枢石门':'飞行石中枢'
+ if(w.nav.room==='heart')return wing(w.at)
  if(w.nav.room==='grove'){
    if(Math.hypot(x-stoneX,z-stoneZ)<2.41)return '巨树之下'
    const [u,d]=inPortal(x*unitM,z*unitM)
@@ -49,6 +50,13 @@ export function roomTitle(w){
 // Hysteresis keeps a step on the sill from flipping rooms twice. Never
 // reset the skeleton or its phase when walking through the shared doorway.
 export function threshold({x,y,z},room){
+ if(harbourGate(x,y,z)){
+    const r=Math.hypot(x,z)
+    if(r>28.87&&r<30.31){
+       if(!room&&r<29.59)return 'heart'
+       if(room==='heart'&&r>29.76)return 'dock'
+    }
+ }
  if(room==='heart'||!southMouth(x,y,z))return
  const [u,d]=inPortal(x*unitM,z*unitM)
  if(Math.abs(u)>2.48)return
@@ -65,6 +73,22 @@ export function recovery(w){
     return {chart:nav,spot:new Vector3(meadowX,nav.probe(meadowX,meadowZ,meadowY),meadowZ),heading:PI+memorial.angle}
  }
  if(w.at.y>deck-1.26)return
+ // The winding stair crosses the final bridge in plan. Use the height
+ // and side of the last planted foot to avoid skipping an entire tier.
+ const p=w.lastFlight
+ if(p){
+    const upper=sea(engine),low=p.y<deck+.16&&Math.abs(p.x)<.64
+    const a=Math.atan2(Math.abs(p.x),spiral.z/unitM-p.z),s=p.x<0?-1:1
+    const r=spiral.r/unitM,t=min(1,max(0,(a-spiral.a)/(PI-spiral.a*2)))
+    const h=low?deck:upper+(deck-upper)*t
+    const x=low?0:s*r*Math.sin(a)
+    const z=low?min(19.1,max(10.94,p.z)):(spiral.z/unitM-r*Math.cos(a))
+    const y=nav.probe(x,z,h,.063,.078)
+    if(Number.isFinite(y)&&nav.safe(x,z,y,.072)&&!nav.contact(x,y,z,.068)){
+       const heading=low?PI:s*(PI*.5-a)+(w.outbound?PI:0)
+       return {chart:nav,spot:new Vector3(x,y,z),heading}
+    }
+ }
  const z=max(2.5,min(9.89,w.leapStartZ??w.at.z))
  for(const dz of [0,.23,-.23,.46,-.46,1,-1]){
     const v=z+dz,limit=deckWidth(v*unitM)/unitM-.21

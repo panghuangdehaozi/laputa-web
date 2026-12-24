@@ -1,0 +1,135 @@
+import * as T from 'three'
+import {batch,mesh,sin,cos,PI} from './造型.js'
+import {longStair,stoneEngine,wheelRoom} from './机房.js'
+import {treasury} from './宝库.js'
+import {lampKit} from './铜灯.js'
+import {revive} from './转运.js'
+import {crystal} from '../中轴.js'
+import {dock,engine,deck,spoke,spiral,descent,rim} from './地脉.js'
+
+const sides=[-1,1]
+const path=0x8b8b77,limestone=0x766c5a,iron=0x303b42,bronze=0x8c7650
+const slab=(b,x,y,z,w,h,d,c,a=0)=>b.box([x,y-h/2,z],[w,h,d],c,a)
+function arc(b,a,r,y,w,h,d,c,side=1){
+ b.box([side*r*sin(a),y-h/2,-r*cos(a)],[w,h,d],c,-side*a)
+}
+function gallery(b){
+ // Seven bays have the same 12 degree pitch as the actual outside
+ // arches. End stops are behind their stone returns, never in the mouths.
+ const step=spoke/12
+ for(let i=-42;i<42;i++){
+    const a=(i+.5)*step
+    arc(b,a,283,dock,5.37,2.37,35,path)
+    arc(b,a,283,dock+52,5.38,3,37,iron)
+    if(Math.abs(i+.5)>9)arc(b,a,265.7,dock+51,5.14,51.8,2.3,limestone)
+    if(Math.abs((Math.abs(i+.5)+6)%12-6)>3)arc(b,a,299.37,dock+51,5.44,52,1.24,iron)
+ }
+ for(const s of sides){
+    arc(b,spoke*3.5,282.49,dock+51,2.5,52,37.4,iron,s)
+    slab(b,s*42.6,dock+49,-231.63,1.87,50,75.5,limestone)
+    slab(b,s*25.12,dock+47,-200,34.77,48,3,iron)
+ }
+ slab(b,0,dock,-231.64,84,3.2,75.36,path)
+ slab(b,0,dock+50,-231.64,86.71,2.6,75.36,iron)
+ slab(b,0,dock+49,-200,18,28,3,iron)
+}
+function greatStairs(b){
+ const {z,end,n,half}=descent
+ const length=(end-z)/n,high=(dock-engine)/n
+ for(let i=0;i<n;i++){
+   const y=dock-(i+1)*high,c=z+(i+.5)*length
+   slab(b,0,y,c,half*2,.86,length+.003,i%10?0x6d7973:0x9c946b)
+ }
+ const angle=Math.atan((dock-engine)/(end-z))
+ const lengthM=Math.hypot(end-z,dock-engine)+1
+ const h=(engine+dock)*.5,k=(end+z)*.5
+ for(const s of sides){
+   slab(b,s*(half+.55),dock+19,k+2,1.36,dock-engine+22,end-z+9,iron)
+   slab(b,s*half,dock+20,z-2,1,21,5.8,iron)
+ }
+ b.emit(new T.BoxGeometry(16,1.59,lengthM).rotateX(angle).translate(0,h+19.07,k),iron)
+}
+function machine(b){
+ // The 96 m drum on the first level sits directly above the stone.
+ // Both aligned chancels have a lintel, a real opening and a level sill.
+ slab(b,0,engine,-50.5,14.4,1.18,11.06,iron)
+ slab(b,0,engine,75.74,13,1.73,62.5,iron)
+ for(const s of sides){
+    slab(b,7.2*s,engine+14.7,-51,1.32,15.1,12.1,iron)
+    slab(b,6.52*s,engine+17,74.43,1.03,17.5,59.6,iron)
+ }
+ slab(b,0,engine+15.4,-52,16,2,12,iron)
+ slab(b,0,engine+17.4,74,14,1.78,60,iron)
+ b.beam([0,engine-1.19,0],[0,engine,0],47.48,iron,47.48,72)
+ b.beam([0,engine+44,0],[0,engine+45,0],49,iron,49,72)
+ for(let j=0;j<64;j++){
+    const a=(j+.5)*PI/32
+    const h=Math.abs(sin(a))<.172?29:46
+    arc(b,a,47.36,engine+45,4.93,h,1.52,j%3?0x485157:0x3a4349)
+ }
+}
+function well(b){
+ const {z,r,half,n,a}=spiral
+ const turn=(PI-2*a)/n,span=turn*(r+half)+.006,high=(engine-deck)/n
+ const radial=(s,m,d,y,w,h,l,c)=>slab(b,s*d*sin(m),y,z-d*cos(m),w,h,l,c,-s*m)
+ slab(b,0,engine,z-r,11.72,2.36,11.8,iron)
+ slab(b,0,deck,z+r,11.72,2.36,12.8,iron)
+ slab(b,0,deck,146.5,11.83,1.89,78,iron)
+ for(const s of sides){
+    // The landing ends on the radial joint of the very first riser.
+    // A rectangular overlap hides several steps and launches a runner.
+    for(let k=0;k<16;k++){
+       const t=a-turn*(k+.5)
+       radial(s,t,r,engine,span,2.3,2*half,iron)
+       radial(s,PI-t,r,deck,span,2.3,2*half,iron)
+    }
+    for(let i=0;i<n;i++){
+       const t=a+turn*(i+.5),y=engine-(1+i)*high
+       radial(s,t,r,y,span,2.3,2*half,i%9?0x697878:bronze)
+       for(const k of sides)radial(s,t,r+k*(half-.36),y+1.29,span,3.77,.78,iron)
+    }
+    for(const y of [engine+1.37,deck+1.37]){
+       const top=y>0
+       slab(b,0,y,z+(top?-r+5:r+5.61),15,1.51,1,bronze)
+       slab(b,s*7.3,y,z+(top?-r-5.34:r-5.44),3.2,1.56,1,iron)
+    }
+    slab(b,s*5.54,deck+1.24,146.5,.84,2.12,78.7,iron)
+    for(let j=0;j<48;j++){
+       const phi=(j+.5)*PI/48
+       if(j>1)radial(s,phi,48.8,engine+23,3.39,114,1.78,iron)
+    }
+ }
+ slab(b,0,deck-22,z,99,2,99,0x18272f)
+ slab(b,0,engine+23,z,99,1.8,99,iron)
+}
+
+export function lowerCity(scene,packet){
+ const palace=new T.Group()
+ palace.position.y=crystal.y
+ scene.add(palace)
+ const solids=[],courses=[]
+ const kit=lampKit()
+ function record(geometry,name,mode,wall){
+    const item=mesh(palace,geometry,kit.material(mode),false)
+    item.name=name
+    if(wall)solids.push([item,'stone'])
+    if(wall===2)item.visible=false
+    courses.push({item,name,mode,wall})
+ }
+ if(packet?.courses)for(const {g,name,mode,wall} of packet.courses)record(revive(g),name,mode,wall)
+ else for(const [name,build,finish] of [['港内回廊',gallery,treasury],['沉降长阶',greatStairs,longStair],['机房',machine,stoneEngine],['旋阶',well,wheelRoom]]){
+    const floor=batch()
+    build(floor)
+    record(floor.geometry(),name,0,1)
+    if(!finish)continue
+    const parts={}
+    for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','contact'])parts[k]=batch({bark:k==='moving'||k==='script'})
+    finish(parts)
+    let key=0
+    for(const [k,b] of Object.entries(parts)){
+       if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:0)
+       key++
+    }
+ }
+ return {palace,solids,courses,updatePalace:kit.update}
+}

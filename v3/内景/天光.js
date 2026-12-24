@@ -160,7 +160,37 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
  // The door blends through an offscreen texture and then presents to
  // the canvas. Start both programs before the visitor reaches the sill.
  // The air view of the water court may be needed on the first step out.
- let warm=false,heart=false
+ let warm=false,heart=false,arcade
+ function northernGallery(state,eye,fraction){
+    const p=eye.position
+    const near=fraction<1&&p.y>-.65&&p.y<12.5&&p.z< -16.6&&Math.abs(p.x)<29
+    if(near&&!travel.rooms.ready('heart'))travel.rooms.approach('heart')
+    const ready=travel.rooms.ready('heart')
+    if(!ready)return
+    const room=travel.rooms.get('heart')
+    if(near&&!arcade){
+       // The interior is in metres. Keep one transform for the exterior
+       // view, sharing all the gallery buffers and programs with the room.
+       arcade=new T.Group()
+       arcade.scale.setScalar(1/unitM);arcade.position.y=groundM/unitM
+       const facade=room.palace.clone(false)
+       for(const {item,name,wall} of room.courses){
+          if(wall!==2&&(name.startsWith('港内回廊')||name.startsWith('沉降长阶')))facade.add(item.clone())
+       }
+       arcade.add(facade)
+       stage.scene.add(arcade)
+    }
+    if(arcade)arcade.visible=near
+    env.uArcade.value=+near
+    const w=state.traveller
+    if(w?.nav.room==='heart'){
+       // The wheel opens on approach from either side of the old seal.
+       const distance=p=>Math.hypot(p.at.x,p.at.y+11.92,p.at.z-10.79)
+       const r=Math.min(distance(w),travel.friend?distance(travel.friend):Infinity)
+       room.seal.position.y=13.76*(1-T.MathUtils.smoothstep(r,.53,2.35))
+    }
+    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value)
+ }
  function prepare(eye,room){
    const previous=gl.getRenderTarget()
    try{
@@ -183,6 +213,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
  return function inside(state,eye,q){
    const w=state.traveller,id=w?.nav?.room
    const fraction=passage(w)
+   northernGallery(state,eye,fraction)
    const overlap=fraction>0&&fraction<1
    outer.doorMix.value=0
    door.reset()

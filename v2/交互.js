@@ -123,6 +123,7 @@ let framingChanged=false,fromCraft=false
 const controls=motionInput({resume(){if(!running)winds(true)},swap,ride,center:recenter})
 const map=atlas(()=>model.book,travelTo,canTravel,p=>{
  if(p.id==='grove'||p.room==='heart')model.travel.rooms.approach(p.id)
+ if(p.id==='dock'||p.id==='vault')model.travel.rooms.approach('heart')
 })
 let minimap,showFPS=false,ambient=true,score=true,restSince=0,quiet=false
 let nextBanner=0
@@ -150,7 +151,7 @@ function cloudReturn(){
  notice('微风将你送回了安全石台')
 }
 function canTravel(p){
- return p.fastTravel&&(p.vista||model.book.seen.has(p.id)||p.id==='dock'&&!!model.arrival)
+ return p.fastTravel&&(p.vista||p.id==='meadow'||model.book.seen.has(p.id)||p.id==='dock'&&!!model.arrival)
 }
 async function travelTo(p){
  if(headingOut||!canTravel(p))return
@@ -201,7 +202,7 @@ function readout(){
  if($('compass').hidden||isClean())return
  const hero=currentHero()
  minimap(hero,model.camera,!hiking,map.trail)
- const layer=hero.nav.room==='heart'?'半球二层':hero.nav.room==='grove'?'上层圣域':
+ const layer=hero.nav.room==='heart'?(hero.at.y>.91?'北港内城':hero.at.y>=-5.7?'半球一层':'半球二层'):hero.nav.room==='grove'?'上层圣域':
    hero.nav.berth||hero.at.y<10?'北港下城':hero.at.y<25?'中城街巷':'上层庭院'
  const location=(hiking?lastPlace:'小蜜蜂')+' · '+layer
  if($('location').textContent!==location)$('location').textContent=location

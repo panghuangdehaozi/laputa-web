@@ -1,0 +1,447 @@
+import {rng} from '../../v2/造型.js'
+import {PI,sin,cos,abs,tau,min,max} from './造型.js'
+import {stone,lathe,arch,hoop,shaft} from './铸件.js'
+import {dock,engine,deck,spiral,descent} from './地脉.js'
+
+const steps=[-1,1],azur=0x53dde4,jade=0x4faaaa,amber=0xf1ad61
+const dark=0x25343a,ash=0x5f7576,gray=0x819192,band=0x698179,gilt=0xc49b5e,verdigris=0x497875
+const rim=(a,r,y,z=0)=>[sin(a)*r,y,z+cos(a)*r]
+const disk=(b,x,y,z,r,h,c,n=24)=>b.beam([x,y,z],[x,y+h,z],r,c,r,n)
+const block=(b,a,r,y,w,h,d,c,z=0)=>b.box(rim(a,r,y,z),[w,h,d],c,a)
+
+// The square-cut script is built out of interlocking rails. Each relief
+// has a dark recessed outline and a much narrower coloured inlay.
+function seal({aged:b,lamp:l},[x,y,z],width,sign=1,a=0,seed=0,bright=true){
+ const C=cos(a),S=sin(a)
+ const point=(u,v,d)=>[x+width*(u*C+d*S),y+width*v,z+width*(-u*S+d*C)]
+ const stroke=(u,v,p,q,t=.046,inlay=bright)=>{
+    const w=abs(p-u)+t,h=abs(q-v)+t
+    const box=(b,c,i,d)=>b.box(point((u+p)/2,(v+q)/2,d*sign),[(w-i)*width,(h-i)*width,.018*width],c,a)
+    box(b,dark,0,0)
+    box(inlay?l:b,inlay?azur:verdigris,t*.49,.011)
+ }
+ stroke(-.31,-.4,-.31,.32)
+ stroke(-.31,.32,.31,.32)
+ stroke(.31,.32,.31,-.23)
+ stroke(-.15,-.22,.31,-.22)
+ stroke(-.15,-.22,-.15,.11)
+ if(seed%2===0){
+    stroke(-.15,.11,.12,.11)
+    stroke(.12,.11,.12,-.059)
+    stroke(.12,-.059,.041,-.059)
+ }else{
+    stroke(-.15,.11,-.04,.11)
+    stroke(.11,.065,.11,-.31)
+ }
+ if(seed%3!==1)stroke(-.31,-.39,.156,-.39)
+ stroke(.18,.412,.32,.412,.037,false)
+}
+// Neither an arch nor the conduits seated above it can mask the next
+// landing. Attach a sconce only every other bay to leave pools of shade.
+function sconce(parts,x,h,z,a,warm=false){
+ const {aged:b,lamp:l,mist:m}=parts
+ const C=cos(a),S=sin(a)
+ const pt=(u,v,d)=>[x+C*u+S*d,h+v,z-S*u+C*d]
+ b.box(pt(0,0,-.06),[.73,2.47,.46],dark,a)
+ for(const k of steps){
+    b.box(pt(k*.293,0,.256),[.093,1.96,.18],gilt,a)
+    b.box(pt(0,k*.91,.163),[.76,.212,.57],band,a)
+ }
+ const c=warm?amber:azur
+ l.box(pt(0,0,.224),[.42,1.78,.118],c,a)
+ for(let i=-1;i<=1;i++)b.box(pt(0,i*.39,.34),[.591,.062,.073],dark,a)
+ shaft(m,pt(0,2.1,.32),pt(0,-1.8,.55),.81,1.29,warm?0x130901:0x041218)
+}
+export function longStair(p){
+ const {stone:q,aged:b,lamp:l,mist:m,contact:f}=p
+ const {z,end,n,half:w}=descent
+ const span=end-z,H=dock-engine,dy=H/n,dp=span/n
+ const point=(i,x,d=0)=>[x,dock-i*dy+d,z+i*dp]
+ const R=rng(209)
+ // Warm keys at the top, then inlaid blue studs, in pairs on opposing
+ // treads. Narrow side ledges follow the slope of the real staircase.
+ for(const s of steps){
+    for(const off of [0,.76]){
+       const x=s*(w-.73+off)
+       b.beam(point(0,x,.54),point(n,x,.54),.43,ash,.43,6)
+       f.beam(point(0,x,.36),point(n,x,.36),.54,dark,.54,5)
+    }
+    const x=s*(w-.73)
+    b.beam(point(0,x,.943),point(n,x,.943),.089,gilt,.089,6)
+    for(let i=0;i<n;i+=3){
+       l.beam(point(i+.5,x,1.02),point(i+2.85,x,1.02),.039,i<43?amber:jade,.039,5)
+       const k=point(i+1,x*.57,.011)
+       k[2]-=dp*.5
+       b.box(k,[.61,.028,.32],i%12?band:gilt)
+       k[1]+=.018
+       if(i%12===0)l.box(k,[.19,.013,.164],i<43?amber:azur)
+    }
+    for(let j=0;j<10;j++){
+       const k=30*j
+       const [x,H,z]=point(k+15,s*6.92)
+       const hanging=([1,4,6,8].includes(j)&&s===1)||([0,3,5,8].includes(j)&&s===-1)
+       if(hanging){
+          // Deeply recessed windows. The mill-race is visible beyond
+          // the bars while the wall behind it stays perfectly dark.
+          for(let t=-2;t<=2;t++){
+             const line=z+t*1.87
+             const y=H+3-t*.86
+             const c=j<2?0xbe925c:t%2?0x267580:0x5597a0
+             b.box([s*6.98,y+4.2,line],[.226,13.4,1.861],0x152229)
+             b.box([s*6.69,y+4.9,line-.876],[.69,13.88,.39],ash)
+             b.box([s*6.68,y+10.273,line],[.73,1.78,1.879],band)
+             l.box([s*6.84,y+3.63,line],[.063,9.5,.22+t*.05],c)
+             if((t+j)%2===0)shaft(m,[s*6.47,y+7.17,line],[-s*R(.32,2.42),y-5.6,line+R(1.3,4.7)],.68,3.68,j<2?0x130e04:0x020914)
+          }
+       }else{
+          const knot=R(.69,1.03)
+          b.box([x,H+8.67,z],[.77,16.1,6.93],dark)
+          for(const t of steps){
+             b.box([x-.41*s,H+8.66,z+t*3.97],[.28,16.4,.18],band)
+             b.box([x-.37*s,H+8.66,z+t*2.83],[.13,16.4,.24],verdigris)
+          }
+          seal(p,[x-.407*s,H+7.61,z],5.73*knot,1,-s*PI/2,j,j===5||j===9)
+       }
+       if((j+s)%3===0){
+          const pts=[point(k+6,s*.12,18.91),point(k+6.12,s*3.16,16.7),point(k+8,s*4.47,13.3),point(k+12,s*5.42,10.08),point(k+21,s*6.58,7.22),point(k+27,s*7.28,4.4)]
+          b.tube(pts,[.78,.54,.62,.37,.33,.12],0x50483b,9,24,j,.098)
+          for(let i=0;i<5;i++){
+             const v=pts[1+i%3]
+             b.tube([v,[v[0]+R(-.71,.48),v[1]-2.7,v[2]+.54],[v[0]+R(-1,1.1),v[1]-5.27,v[2]+1.46]], [.107,.054,.006],0x547264,5,9)
+          }
+       }
+    }
+ }
+ for(let j=0;j<=10;j++){
+    const i=j*30,[,Y,Z]=point(i,0)
+    const tall=j===10?5.34:8.31
+    const hue=j%2?gray:band
+    arch(q,0,Y-1.11,Z,5.61,1.26,tall+1.11,1.84,hue,0,17)
+    b.box([0,Y+tall+6.26,Z],[3.48,2.44,2.44],dark)
+    seal(p,[0,Y+tall+6.29,Z-1.234],2.42,-1,0,j,j%3===0)
+    for(const s of steps){
+       f.box([s*6.292,Y+4,Z],[1.33,10,1.85],0)
+       stone(q,[s*6.19,Y-1.066,Z],1.59,3.35,2.14,ash,0,.13)
+       for(const v of [2.15,tall-.27,tall+.477])b.box([s*6.237,Y+v,Z],[1.64,.23,2.22],v>2.2?dark:gilt)
+       sconce(p,s*5.629,Y+4.33,Z-.2,-s*PI/2,j<2)
+    }
+ }
+}
+
+// The unused high bits carry a stone's index. All six faces rise as a
+// single body, and the double-cut lines remain sharp at a child's height.
+function tablet(b,[x,y,z],w,h,d,c,a,code){
+ const C=cos(a),S=sin(a),size=[w/2,h/2,d/2]
+ const trim=Math.min(.22,w*.054,h*.054,d*.12)
+ for(let j=0;j<3;j++)for(const sign of steps){
+    const corners=[[1,1],[-1,1],[-1,-1],[1,-1]]
+    for(let k=0;k<2;k++){
+       for(const [u,v] of corners){
+          const pt=[0,0,0],i=(j+1)%3,m=(j+2)%3
+          pt[j]=sign*(size[j]-trim*(1-k))
+          pt[i]=u*(size[i]-k*trim)
+          pt[m]=v*(size[m]-k*trim)
+          const [X,Y,Z]=pt
+          const U=2048+(k?1990:2039)*u,V=2048+(k?1990:2039)*v
+          const t=b.point([x+X*C+Z*S,y+Y,z-X*S+Z*C],c,k?.94:.48,code*4096+U,V)
+          if(k===1&&u===1&&v===-1){
+             b.strip(4)
+             b.faces.push(t-3,t-2,t-1,t-1,t,t-3)
+          }
+       }
+    }
+ }
+}
+// The paving is continuous. A ring with a descending centre allows the
+// viewer to read the weight of the suspended blocks directly overhead.
+function annulus(q,x,y,z,r,w,c,n=64){
+ for(const d of [r,r+w])for(let j=0;j<n;j++){
+    const t=tau*j/n
+    q.point([x+d*sin(t),y,z+d*cos(t)],c,.89+.093*cos(t*7.1))
+ }
+ q.strip(n)
+}
+function mosaic(p){
+ const {stone:q,aged:b,lamp:l}=p,y=engine
+ for(const r of [5.79,9.11,12.76,25.8,28.4,36.7,40.71]){
+    annulus(b,0,y+.018,0,r,.64,dark,96)
+    for(const off of [.07,.42])annulus(b,0,y+.026,0,r+off,.091,gilt,96)
+    annulus(l,0,y+.031,0,r+.21,.053,r<6?azur:jade,96)
+ }
+ for(let i=0;i<24;i++){
+    const a=i*PI/12,t=(i+.5)*PI/12
+    for(const k of [6.18,13.08,28.67,37.01]){
+       const s=k<14?.78:1.53
+       block(b,t,k,y+.044,s,.023,s,dark)
+       block(b,t,k,y+.061,s*.69,.018,s*.69,verdigris)
+       if(k>14&&i%3)continue
+       block(l,t,k,y+.08,s*.172,.021,s*.174,k<14?azur:jade)
+    }
+    if(i%3===0){
+       block(b,a,19.57,y+.015,.275,.034,12.27,gilt)
+       block(b,a,33.12,y+.018,.33,.036,7.83,band)
+    }
+    for(const k of steps){
+       const start=b.point(rim(a,i%3?3.76:5.61,y+.057),i%3?verdigris:gilt)
+       b.point(rim(a+k*.179,1.83,y+.057),k===1?ash:dark)
+       b.point(rim(a,.99,y+.057),dark)
+       b.faces.push(start,start+1,start+2)
+    }
+ }
+ disk(q,0,y+.016,0,1.13,.054,dark)
+ annulus(l,0,y+.083,0,.79,.12,azur,36)
+ disk(b,0,y+.07,0,.58,.043,gilt,8)
+ for(const s of steps){
+    for(const [z,d] of [[-46.3,17.98],[75.38,74.22]]){
+       b.box([s*3.1,y+.015,z],[.34,.036,d],band)
+       for(let j=0;j<d/2-1;j++)l.box([s*3.1,y+.037,z-d*.5+1.54+j*2],[.095,.018,1.19],jade)
+    }
+ }
+}
+export function stoneEngine(p){
+ const {stone:q,aged:b,lamp:l,moving:m,script:v,mist:air,contact:f}=p
+ const R=rng(1277),y=engine
+ mosaic(p)
+ const tones=[0x536660,0x435d60,0x6f8178,0x556f74]
+ // Heavy staggered registers hug the inside of the dome. Leave through
+ // openings at the two meridians of the north-south approach.
+ for(let row=0;row<5;row++){
+    const r=43.21-row**2*.59,n=[32,32,32,28,24][row]
+    for(let i=0;i<n;i++){
+       const a=(i+.5*(row%2))*tau/n,d=R(3,5.5)
+       if(row<2&&abs(sin(a))*r<10.79)continue
+       const h=7.98,R0=r+(row===0?0:R(-1.39,.98)),w=2*(r-3.42)*Math.tan(PI/n)-.231
+       const X=rim(a,R0,y+row*8.84+4.16)
+       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,i%14+1)
+       if(!row)f.box(X,[w,8.32,d],0,a)
+       if(row<4){
+          block(b,a,r-.12,y+row*8.84+8.61,w+.83,.49,7.42,band)
+          if(i%3===1)block(l,a,r-3.9,y+row*8.84+8.59,w*.59,.088,.135,jade)
+       }
+    }
+ }
+ // Smaller registers standing around a clear processional way. The
+ // broken keys lie furthest from the load-bearing reliefs.
+ for(const s of steps){
+    for(let i=0;i<7;i++){
+       const a=s*(.51+i*(PI-1.02)/6),r=i%3?32.1:31.913
+       const H=i%3===1?11.6:i%3===2?6.33:17.11
+       const base=rim(a,r,y)
+       stone(q,base,6.13,1.18,6.47,ash,a,.14)
+       f.box(rim(a,r,y+H*.5),[6.03,H,6.31],0,a)
+       tablet(v,rim(a,r,y+H*.5+.57),5.47,H-1.18,5.97,tones[(i+1)%4],a,12-i)
+       block(b,a,r,y+H,5.98,.39,6.22,gilt)
+       block(l,a,r,y+H+.22,4.289,.047,4.38,0x317675)
+    }
+    for(let i=0;i<5;i++){
+       const a=s*(.71+.428*i),r=18.8+R(-1.52,1.34),count=i%2?2:1
+       stone(q,rim(a,r,y),6.85,.77,6.98,band,a,.18)
+       f.box(rim(a,r,y+3*count),[6.84,6*count,6.98],0,a)
+       for(let k=0;k<count;k++)tablet(v,rim(a,r,y+3.5+k*5.56),5.79,5.42,5.79,tones[2-(i%3)],a,3*i+1)
+       const top=y+5.56*count+.7
+       block(b,a,r,top,5.92,.39,5.35,ash)
+       for(let k=-1;k<=1;k++)block(l,a+k*.026,r,top+.213,.166,.076,3.96,jade)
+    }
+ }
+ // Counterweights suspended in an uneven double ring. The oldest bank
+ // is off-centre. Light catches its underside before its lettering.
+ for(let i=0;i<10;i++){
+    const a=i*tau/10+.24,r=11.6+R(-.49,.69),low=R(9.14,14.35)
+    tablet(m,rim(a,r,y+low+3.53),5.688,7.51,5.53,tones[(2*i+1)%4],a,i+1)
+    tablet(m,rim(a,r+.43,y+low+9.58),5.02,4.12,5.33,tones[i%4],a,i+1)
+    const tip=rim(a,r,y+low+11.19)
+    b.beam(tip,rim(a,r*1.5,y+38.61),.381,verdigris,.659,7)
+    if(i%2===0)shaft(air,rim(a,r*.72,y+39.83),rim(a,r*.74,y-.1),1.811,6.7,0x02111a)
+ }
+ tablet(m,[0,y+18.24,0],10.1,10.28,10.1,tones[2],.21,14)
+ for(let j=0;j<4;j++){
+    const H=y+28.67+j*4.08,r=9.43+j*5.31
+    lathe(b,[0,H,0],[[0,r-.5],[.39,r],[1.21,r],[1.5,r+.81],[3.99,r+.81]],ash,32)
+    hoop(l,[0,H+.71,0],r+.023,.083,azur,48,true)
+    for(let i=0;i<24;i++)block(q,i*tau/24,r+1.21,H+2.62,r*.191,2.29,2.9,tones[i%4])
+ }
+ // A matching door lets the second room read as a destination instead
+ // of a black rectangle at the end of a dark hall.
+ for(const s of steps){
+    const z=40.28*s
+    arch(q,0,y,z,6.012,2.12,9.01,3.66,gray,0,23)
+    for(const t of steps){
+       const x=7.234*t
+       stone(b,[x,y,z],2.62,3.12,4.31,band)
+       f.box([x,y+6,z],[2.58,12,4.17],0)
+       sconce(p,x,y+4.9,z-s*1.88,s===1?PI:0,true)
+       tablet(v,[x*1.76,y+8,z],6.32,16.06,4.64,ash,0,t===s?8:11)
+       f.box([x*1.76,y+8,z],[6.32,16.06,4.64],0)
+    }
+    seal(p,[0,y+15.43,z-s*1.94],2.21,-s,0,4)
+ }
+ for(let j=0;j<5;j++){
+    const z=52.11+j*12.263
+    arch(q,0,y,z,4.83,1.18,7.21,1.822,band)
+    for(const s of steps){
+       f.box([s*5.4,y+4,z],[1.23,8,1.82],0)
+       sconce(p,s*5.34,y+4,z-1.01,PI,j===0)
+       tablet(v,[5.89*s,y+6.05,z-5.16],7.12,11.38,.52,ash,PI/2,j+s+3)
+       b.box([s*5.69,y+.29,z-5.16],[.71,.58,10.38],band)
+    }
+ }
+ for(const k of [-1,1]){
+    b.tube([[k*22,y+46,-18],[k*28,y+37,-9],[k*32,y+23,9],[k*39,y+12,8],[k*44,y+1.12,4]],
+       [3.1,2.41,1.89,1.3,.27],0x453d2b,11,34,k,.128)
+ }
+}
+
+// Both half-turns end on the same bridge. The brass cap threads around
+// the outside, and the inspection lights alternate inside the turn.
+function rails(p){
+ const {r,a,z,n,half}=spiral
+ const {aged:b,lamp:l}=p
+ const pos=(s,t,d,h)=>[s*d*sin(t),h,z-d*cos(t)]
+ for(const s of steps)for(const side of steps){
+    const d=r+side*(half-.36)
+    const path=(u,h)=>pos(s,a+(PI-2*a)*u,d,engine-(engine-deck)*u+h)
+    // The cap is not used to resolve steps, so a continuous rake can
+    // rest on the risers without vibrating the running camera.
+    const curve=Array.from({length:43},(_,i)=>path(i/42,1.249))
+    b.tube(curve,[.147,.147],side<0?gilt:gray,6,78,0,0)
+    for(let i=0;i<n;i+=9){
+       const q=path(i/n,1.334)
+       const u=-s*(a+(PI-2*a)*i/n)
+       b.box(q,[.29,.235,.73],band,u)
+       if(i%18===0||side<0)l.box([q[0],q[1]+.123,q[2]],[.143,.034,.42],side<0?azur:amber,u)
+       if(i%36===0&&i){
+          const H=1.17+(side<0?.0:.68)
+          const top=path(i/n,H+1.27)
+          b.beam(q,top,.334,ash,.216,7)
+          const from=path(i/n,H+1.261)
+          l.beam(from,path(i/n,H+1.83),.181,side<0?azur:amber,.151,8)
+          b.beam(path(i/n,H+1.83),path(i/n,H+2.06),.27,gilt,.03,8)
+       }
+    }
+ }
+ for(const s of steps){
+    for(let i=0;i<=12;i++){
+       const v=112+i*5.76
+       const x=s*5.54
+       b.box([x,deck+1.259,v],[.96,.187,4.61],band)
+       l.box([x,deck+1.365,v],[.093,.066,3.97],jade)
+       if(i%3===1){
+          stone(b,[x,deck+1.24,v],.69,1.05,.7,gilt)
+          l.box([x,deck+2.518,v],[.39,.61,.39],amber)
+          b.box([x,deck+2.862,v],[.614,.16,.613],verdigris)
+       }
+    }
+ }
+}
+function axle(p,z){
+ const {aged:b,stone:q,gold:g,lamp:l,mist:m}=p
+ // The bearings are supported from the ceiling. There is no second
+ // crystal in the shaft, only a worn bronze counterweight and its drum.
+ lathe(b,[0,0,z],[[8,.03],[10,2.19],[11.87,3.8],[12,5.17],[14.75,5.11],[16.45,4.45],[21,4.51],
+    [22.3,7.77],[24,8.2],[28,8.2],[32.67,5.12],[34,4.82],[35.83,10.87],[37,12.32],[44.83,12.27],
+    [46.7,10.88],[48.13,9.1],[49.4,9.36],[50.11,12],[52,13.2],[54.5,13.2],[60,16.81],[62,24.17],[66.5,25.08]],0x6e725b,40)
+ for(const [y,r] of [[13.8,5.13],[21.7,6.65],[26.22,8.32],[34.47,6.28],[36.77,12.3],[43.72,12.31],[46.52,11.03],[51.1,12.63],[60.39,18.1]]){
+    for(const h of [-.42,.46])hoop(b,[0,y+h,z],r,.176,band,48,true)
+    hoop(l,[0,y,z],r+.085,.111,y===43.72?amber:jade,54,true)
+ }
+ for(let i=0;i<32;i++){
+    const a=i*PI/16
+    const s=i%2
+    block(q,a,12.64,40.3,1.96,5.84,1.43,s?ash:band,z)
+    block(b,a,13.45,40.72,.969,4.84,.28,dark,z)
+    block(l,a,13.61,s?41.91:39.5,.286,s?1.36:1.63,.095,s?jade:amber,z)
+    block(b,a,8.66,24.82,1.276,3.79,1.27,s?band:gilt,z)
+    block(g,a,9.21,24.82,1.16,.52,.32,gilt,z)
+    if(s){
+       block(q,a,14.13,53.1,2.41,4.44,4.87,band,z)
+       b.beam(rim(a,11.49,34.17,z),rim(a,5.06,15.06,z),.64,gray,.217,6)
+       b.beam(rim(a,9.78,31.38,z),rim(a,6.89,33.61,z),.278,gilt,.71,7)
+       b.beam(rim(a,15.141,54.02,z),rim(a,32.24,65.74,z),.53,verdigris,1.32,6)
+    }
+ }
+ // A few vanes of the oldest gear have slipped from the circle.
+ for(let i=0;i<20;i++){
+    if(i===3||i===13||i===14)continue
+    const a=i*tau/20
+    block(b,a,13.67,35.48,2.1,2.67,4.17,gilt,z)
+    block(q,a,15.68,35.11,2.43,3.52,1.53,ash,z)
+    block(l,a,16.479,35.21,.844,.212,.127,jade,z)
+ }
+ for(const r of [16.53,17.31,17.98])hoop(b,[0,35.77,z],r,.24,verdigris,60,true)
+ for(let i=0;i<5;i++){
+    const a=tau*i/5
+    shaft(m,rim(a,3.1,14.26,z),rim(a,5.2,deck-10,z),1.4,7.34,0x010e14)
+ }
+}
+export function wheelRoom(p){
+ const {stone:q,aged:b,mist:m,lamp:l,script:v}=p
+ const {z}=spiral,R=rng(1621)
+ axle(p,z)
+ rails(p)
+ // The wall between the upper door and the lower wheel hides the gap
+ // between the two levels when looking across the turn.
+ b.box([0,18.27,104.1],[15.19,49.86,1.24],dark)
+ b.box([0,60.97,104.1],[15.4,9.86,1.24],dark)
+ b.box([0,-31.12,104.1],[15.4,23.63,1.24],dark)
+ for(const s of steps){
+    b.box([s*7.46,7.63,103.716],[1.65,114.51,3.61],band)
+    for(let j=0;j<4;j++)tablet(v,[s*3.422,2.09+j*10.88,104.93],6.339,10.42,.573,0x496169,0,4+j)
+ }
+ for(let i=1;i<28;i++){
+    const a=PI+tau*i/28
+    const tall=R(.7,1.6)
+    for(let j=0;j<5;j++){
+       const h=deck-11.28+j*19.93
+       tablet(v,rim(a,47.39,h,z),8.076,18.34,1.89,0x43595d,a,(i+3*j)%15)
+       block(b,a,46.65,h+9.512,10.623,1.26,2.97,band,z)
+    }
+    const t=a+PI/28
+    block(q,t,46.473,11.09,1.863,108.2,3.53,ash,z)
+    block(b,t,44.614,11.39,.921,106.83,.53,dark,z)
+    if(i%4!==0){
+       const y=R(11,41)
+       block(l,t,44.29,y,.233,24*tall,.147,i%5===0?amber:jade,z)
+    }
+    if(i%3===0){
+       const d=rim(a,39.87,62.75,z)
+       shaft(m,d,rim(a+.17,31.4,-20,z),1.32,7.32,i===18?0x130a02:0x02121e)
+    }
+    if(i%4===1){
+       b.beam(rim(a,46.1,64.34,z),rim(a,20.32,62.26,z),1.74,band,1.2,7)
+       b.beam(rim(a,43.8,58.58,z),rim(a,26.41,62.44,z),.81,ash,.68,6)
+    }
+ }
+ for(const s of steps){
+    for(let j=0;j<5;j++){
+       const a=s*(PI*.29+j*.334),r=23.86+R(-1.78,1.17)
+       const x=r*sin(a),Z=z+r*cos(a)
+       const d=R(.59,1.42)
+       b.beam([x,deck-22,Z],[x,65.79,Z],d,0x5c5949,d*.823,9)
+       for(const h of [-25,-9,3,31,54.52]){
+          disk(b,x,h,Z,d*1.42,1.84,band,12)
+          disk(l,x,h+1,Z,d*1.464,.141,j%2?azur:jade,12)
+       }
+       if(j%2){
+          const path=[[x,67,Z],[x+s*2.5,54.54,Z-3],[x-s*2.49,41.9,Z+3],[x+s*1.2,32,Z+1.3],
+             [x-s*3.34,17,Z-1.26],[x-s*1.6,5,Z+6],[x+s*2.12,-12,Z+4.7],[x+s*8,-26,Z+5.73]]
+          b.tube(path,[1.781,1.219,1.856,1.327,.91,.847,.98,.417],0x605437,11,64,j,.14)
+          for(let k=0;k<3;k++){
+             const t=path[k+2]
+             b.tube([t,[t[0]+R(1,3)*s,t[1]-4.17,t[2]-.82],[t[0]+R(4,7)*s,t[1]-11.66,t[2]+2.61],[t[0]+s*5.8,t[1]-19.22,t[2]+3.46]],
+                [.36,.29,.17,.025],0x514928,7,23,k,.12)
+          }
+       }
+    }
+    // Long, swept portal locks and a quiet blue crown on the lower side.
+    stone(q,[6.202*s,deck,111.88],1.98,14.82,3.34,ash)
+    sconce(p,s*5.811,deck+4.651,113.669,0)
+    b.beam([5.42*s,deck+14.61,111.88],[5.42*s,deck+23.53,111.88],.52,band,.163,6)
+ }
+ arch(b,0,deck,112.821,5.48,1.97,7.48,2.49,ash)
+ for(let i=0;i<3;i++){
+    const y=deck+15.62+i*.48
+    b.box([0,y,112.17],[9.71-i*.48,.46,4.16],i===2?gilt:band)
+ }
+ l.tube(Array.from({length:27},(_,j)=>[5.82*cos(j*PI/26),deck+7.472+5.82*sin(j*PI/26),114.093]),[.083,.083],0x5ec3c7,6,36,0,0)
+ for(let j=0;j<7;j++)annulus(b,0,deck-21.736,z,2.42+4.778*j,2.16,band)
+}

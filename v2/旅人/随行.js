@@ -1,5 +1,6 @@
 import {site} from '../园丁.js'
 import {interiors} from '../../v3/内景/筑室.js'
+import {descentBearing} from '../../v3/内景/地脉.js'
 import {threshold,recovery} from '../../v3/内景/门径.js'
 import {pair,gardenBearing} from '../../v3/内景/同行.js'
 import {southMouth} from '../../v3/中轴.js'
@@ -340,6 +341,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(!nav.room&&!nav.berth&&Math.abs(w.at.x+7)<1.69&&w.at.z>13&&w.at.z<23&&Math.abs(w.at.y-32.06)<.95){
        rooms.approach('grove')
     }
+    if(nav.berth&&w.at.z< -20&&Math.abs(w.at.x)<24)rooms.approach('heart')
     if(nav.room==='grove'&&hypot(w.at.x+1.33,w.at.z-5.33)<3.86)rooms.approach('heart')
     if(nav.room)return
     if(w&&!w.ferry.ride&&!nav.berth&&!cache[1]&&!queue[1]&&w.at.y<18.5)chart(true,false).catch(()=>{})
@@ -380,6 +382,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(input.amount)w.arrival=wrap(input.heading-look)
     else w.arrival=null
     moor(w)
+    w.onPath=w.outbound=false
     level=w.level;look=spot.heading
     distance=clamp(distance,.353,.41)
     Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
@@ -476,6 +479,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(!w.ferry?.ride)nav=w.nav
        w.dockScale=prior.dockScale
        w.onPath=prior.onPath
+       w.depthIndex=prior.depthIndex
+       w.outbound=prior.outbound
        w.gaze=prior.gaze;prior.gaze=null
        if(prior.rest)prior.rest.rising=true
        if(w.at.distanceTo(prior.at)>.57)aligned=false
@@ -542,7 +547,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
        manual=max(0,manual-fixed)
        if(rate||abs(dx)>.115){manual=.371;w.onPath=false}
        if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null){
-          look+=nav.room?gardenBearing(w,look,fixed):arcGuide(w,look,fixed)
+          look+=nav.room==='heart'?descentBearing(w,look,fixed):nav.room?gardenBearing(w,look,fixed):arcGuide(w,look,fixed)
        }
        const heading=input.heading??(look+direction)
        const motion={heading,amount:input.amount??amount,run:!!input.run,
@@ -562,12 +567,18 @@ export function routesIn(root,wardrobe,mooredShip=null){
        }else w.step(motion,fixed)
        const door=threshold(w.at,nav.room)
        if(door){
-          nav=w.nav=door==='outside'?cache[0]:rooms.get(door).nav
-          w.onPath=door==='grove'&&!manual&&abs(wrap(look-PI))<.27
+          nav=w.nav=door==='outside'?cache[0]:door==='dock'?obtainDock():rooms.get(door).nav
+          w.onPath=!manual&&(door==='grove'&&abs(wrap(look-PI))<.27||
+             door==='heart'&&abs(w.at.x)<.64&&abs(wrap(look))<.35)
+          w.depthIndex=0;w.outbound=false
           w.inWater=w.swim=0
           if(!nav.room)tilt=max(tilt,-19*D)
        }
-       if(nav.room==='heart'&&!w.leap)w.leapStartZ=w.at.z
+       if(nav.room==='heart'&&!w.leap){
+          w.leapStartZ=w.at.z
+          if(w.at.z>10.52)(w.lastFlight??=V()).copy(w.at)
+          else w.lastFlight=null
+       }
        if(rooms.ready('grove'))rooms.get('grove').guide.update(w,fixed,company.other)
        falling(motion)
        company.follow(w,fixed)
@@ -822,7 +833,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
           rim=max(rim,lift*smooth(-.06,.562,front)*(1.-smooth(.061,.246,gap)))
        }
     }
-    const freeTilt=clamp(tilt-.494*slope-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
+    // On long descents the trailing eye must get above the line of
+    // nosings. The filtered grade survives individual treads and landings.
+    // Leave headroom for a deliberate upward look or a tight zoom.
+    const down=smooth(.08,.38,-slope)*smooth(-.36,-.05,tilt)*(1-smooth(.27,.64,tilt))
+    const freeTilt=clamp(tilt-(.494+.483*down)*slope-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
     const tiltRequest=lerp(lerp(lerp(freeTilt,max(freeTilt,.573),rim),.109,greet),.249,toll)
     if(adjust||!aligned)mount.pitch=tiltRequest
     else{
@@ -1056,7 +1071,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const together=landmark.room==='grove'||landmark.id==='grove'
     const interior=landmark.room||(together?'grove':null)
     const [actor,outer]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true),
-       wardrobe.load(!boy),interior&&rooms.prepare(interior)])
+       wardrobe.load(!boy),interior?rooms.prepare(interior):landmark.layer==='dock'&&landmark.z< -21&&rooms.prepare('heart')])
     if(run!==attempt)return null
     const surface=landmark.room?rooms.get(landmark.room).nav:outer
     const old=nav

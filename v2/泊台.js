@@ -2,8 +2,8 @@ import {ferns} from './长阶.js'
 import * as T from 'three'
 import {sin,cos,lerp,v,polar,TAU,PI,rng} from './造型.js'
 
-// Behind the three ship berths is the inner lip of an open circular well.
-// Keep the approach lanes and the interior expansion volume free.
+// The northern bays now lead onto the covered walk. End the balustrade
+// against the two jambs instead of fencing off those seven entrances.
 export function wharf(W){
  const {group,tint,box,arc,cyl,beam,lathe,put,raw}=W
  const R=rng(85236)
@@ -11,6 +11,7 @@ export function wharf(W){
  const fern=rng(82351)
  const rim=29.026,segments=360
  for(let j=0;j<30;j++){
+    if(j>=12&&j<=18)continue
     const ang=(j-.5)*TAU/30,end=ang+TAU/30
     tint('dockSlate')
     arc(rim,.192,ang+.00016,end-.00016,1.235,1.272,12)

@@ -82,7 +82,8 @@ function soffit(b){
    if(j%4===0){
       const reach=(r-16)*.5
       box(b,a,0,y-1.29,11+reach,1.35,.92,reach*2,trim)
-      box(b,a,0,y-1.1,r+8.2,3.54,9.62,16.7,slate)
+      // The two axial ribs pass UNDER the working floor of the machine room.
+      box(b,a,0,y-(j%48?1.1:5.52),r+8.2,3.54,9.62,16.7,slate)
       box(b,a,0,y-2.55,r-3,.91,.68,3.26,0x738782)
    }
  }
@@ -220,6 +221,12 @@ function shell(group,kit){
  // The tunnel continues beyond the southern opening.
  for(const side of [-1,1])b.box([side*6.96,deck+6,102],[1.02,13.3,14],0x213038)
  b.box([0,deck+13.7,102],[14,1.45,14],0x3f4d4a)
+ jamb(b,93,deck,6.3,7.485,4.66)
+ for(const z of [102,107])arch(b,0,z,deck,deck+6.2,5.8,1.04,1.24,0x556061,11)
+ return add(group,b,kit.stone,'半球内壁 · 门洞与沉降石室')
+}
+function partition(group,kit){
+ const b=batch()
  b.box([0,deck+6.65,109],[14,13.3,1.4],0x172932)
  // At the head of the bridge the old seal faces visitors on their way
  // back. Restrict the relief to the last metre, behind the arrival pad.
@@ -234,9 +241,31 @@ function shell(group,kit){
     }
  }
  iris(b,0,deck+4.28,107.49,3.13)
- jamb(b,93,deck,6.3,7.485,4.66)
- for(const z of [102,107])arch(b,0,z,deck,deck+6.2,5.8,1.04,1.24,0x556061,11)
- return add(group,b,kit.stone,'半球内壁 · 门洞与沉降石室')
+ // The descending party approaches from the reverse of the old wheel.
+ // Skin both faces of the same moving slab, including the brass locks.
+ const rim=batch()
+ for(const s of [-1,1]){
+    b.box([s*3.24,deck+6.51,109.81],[6.39,12.91,.32],0x335455)
+    for(const x of [.242,4.6,5.11,6.1]){
+       b.box([s*x,deck+6.56,110.02],[.15,12.34,.27],0x8d7e59)
+    }
+    for(const y of [.61,1.25,9.36,10.21,12.41]){
+       b.box([s*3.22,deck+y,110.08],[6.33,.265,.204],0x7f825d)
+       for(const k of [1.31,4.16,5.56])b.beam([s*k,deck+y,110.15],[s*k,deck+y,110.41],.153,0xb0935c,.119,8)
+    }
+    rim.box([s*4.857,deck+5.327,110.066],[.06,7.52,.058],0x73d2d5)
+ }
+ const cy=deck+5.3
+ iris(b,PI,cy,-110.28,3.64)
+ for(let i=0;i<16;i++){
+    const t=i*PI/8
+    const p=[cos(t)*2.76,cy+sin(t)*2.76,110.49]
+    rim.emit(new T.BoxGeometry(.32,.113,.056).rotateZ(t).translate(...p),i%2?0x6aaeb6:0x95ffff)
+ }
+ rim.beam([0,cy,110.838],[0,cy,111.032],.368,0x71e6fa,.186,6)
+ const door=add(group,b,kit.stone,'飞行石前的轮门')
+ add(door,rim,kit.lit,'轮门 · 蓝色嵌线')
+ return door
 }
 
 // Clip each corner independently. A bed immediately below the worn
@@ -450,7 +479,7 @@ function tablet(group,kit){
 
 export function rootHall(group,heart,packet){
  group.position.set(gem.x,gem.y,gem.z)
- const kit=lightingKit(),wall=shell(group,kit)
+ const kit=lightingKit(),wall=shell(group,kit),seal=partition(group,kit)
  const {path,edges}=gallery(group,kit),buttons=tablet(group,kit)
  const tangle=packet?attach(group,kit,Object.fromEntries(Object.entries(packet.tangle).map(([k,g])=>[k,revive(g)]))):runners(group,kit,heart.lines)
  const secondary=tangle.roots
@@ -471,5 +500,5 @@ export function rootHall(group,heart,packet){
    roots.material=inside?kit.wood:ordinary[0]
    facet.material=inside?kit.gem:ordinary[1]
  }
- return {show,kit,path,edges,buttons,wall,tangle,secondary,branches,plants}
+ return {show,kit,path,edges,buttons,wall,seal,tangle,secondary,branches,plants}
 }

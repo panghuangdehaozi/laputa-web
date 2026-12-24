@@ -1,0 +1,294 @@
+import * as T from 'three'
+import {engine} from './地脉.js'
+import {crystal,groundM} from '../中轴.js'
+
+// Both cameras see the same baked metre space. Stone, gilding and the
+// thin pools of lamplight have separate responses to the grazing view.
+const vertex=`
+ varying vec3 p,n,dye,ray;
+ uniform float hour,powerUp,awake;
+ #if MODE == 5 || MODE == 7
+    attribute vec2 fibre;
+    varying vec2 letters;
+ #endif
+ void main(){
+    p=position;
+    n=normal;
+    dye=sqrt(max(color,vec3(.0)));
+    #ifdef USE_INSTANCING
+       p=(instanceMatrix*vec4(p,1.)).xyz;
+       n=normalize(mat3(instanceMatrix)*n);
+       #ifdef USE_INSTANCING_COLOR
+          dye*=sqrt(max(instanceColor,vec3(0.)));
+       #endif
+    #endif
+    #if MODE == 5 || MODE == 7
+       letters=fibre/4096.;
+    #endif
+    #if MODE == 5
+       float q=floor(letters.x)*3.32;
+       p.y+=.31*sin(hour*.33+q)+(.68+.14*sin(q))*(.36*powerUp+.68*awake);
+    #endif
+    vec4 view=modelViewMatrix*vec4(p,1.);
+    mat3 frame=mat3(modelViewMatrix);
+    ray=(-view.xyz*frame)/dot(frame[0],frame[0]);
+    gl_Position=projectionMatrix*view;
+ }`
+const fragment=`
+ varying vec3 p,n,dye,ray;
+ uniform float hour,powerUp,printed,awake;
+ #if MODE == 5 || MODE == 7
+    varying vec2 letters;
+ #endif
+ uniform sampler2D tile;
+ uniform vec3 walkerA,walkerB;
+ float sq(float x){return x*x;}
+ float saturate01(float x){return clamp(x,0.,1.);}
+ float hash2(vec2 a){
+    vec3 v=fract(a.xyx*vec3(.1031,.103,.0973));v+=dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+ }
+ float weather(vec2 a){
+    vec2 i=floor(a),f=fract(a);f=f*f*(3.-2.*f);
+    return mix(mix(hash2(i),hash2(i+vec2(1.,0.)),f.x),
+               mix(hash2(i+vec2(0.,1.)),hash2(i+1.),f.x),f.y);
+ }
+ float foot(vec3 w){
+    vec3 d=p-w;
+    return exp(-3.4*dot(d.xz,d.xz)-2.8*sq(d.y))*.67+
+       exp(-1.34*sq(d.x-.31)-.59*sq(d.z-.53)-12.*sq(d.y))*.47;
+ }
+ #if MODE == 7 || MODE == 5
+ // Engraved face coordinates travel with the stone. The second cut
+ // catches reflected light along just one side of the groove.
+ float rule(vec2 p,vec2 a,vec2 b){
+    return max(abs(p.x-(b.x+a.x)*.5)-.5*abs(b.x-a.x),abs(p.y-(b.y+a.y)*.5)-.5*abs(b.y-a.y));
+ }
+ float knot(vec2 uv,float code){
+    vec2 q=uv;
+    if(mod(code,2.)>.5)q=q.yx;
+    if(code==1.||code==4.||code==7.||code==12.||code==14.){
+       vec2 f=abs(q-.5)*2.;
+       float d=max(f.x,f.y);
+       float cut=min(abs(d-.91),abs(d-.826));
+       if(mod(code,3.)<1.5){
+          f=abs(f.yx-.37);
+          cut=min(cut,abs(f.x+f.y-.258));
+          cut=min(cut,abs(max(f.x,f.y)-.367));
+          cut=min(cut,max(abs(f.y-.366),f.x-.41));
+       }else{
+          cut=min(cut,abs(max(abs(f.x-.368),f.y)-.332));
+          cut=min(cut,abs(max(abs(f.x-.37),f.y)-.246));
+          cut=min(cut,abs(max(abs(f.x-.362),f.y)-.136));
+       }
+       return cut;
+    }
+    if(mod(code,4.)>1.5)q.x=1.-q.x;
+    vec2 u=q*2.-1.;
+    float border=max(abs(u.x),abs(u.y));
+    float cut=min(abs(border-.88),abs(border-.96))*1.2;
+    vec2 a=fract(q*2.);
+    if(q.x>.5)a.x=1.-a.x;
+    if(q.y>.5)a.y=1.-a.y;
+    cut=min(cut,rule(a,vec2(.22,.2),vec2(.22,.77)));
+    cut=min(cut,rule(a,vec2(.22,.2),vec2(.86,.2)));
+    cut=min(cut,rule(a,vec2(.4,.77),vec2(.22,.77)));
+    cut=min(cut,rule(a,vec2(.4,.77),vec2(.4,.39)));
+    cut=min(cut,rule(a,vec2(.4,.39),vec2(.65,.39)));
+    cut=min(cut,rule(a,vec2(.65,.39),vec2(.65,.67)));
+    cut=min(cut,rule(a,vec2(.84,.391),vec2(.84,.84)));
+    cut=min(cut,rule(a,vec2(.84,.84),vec2(.56,.84)));
+    if(mod(code,3.)>.5)cut=min(cut,rule(a,vec2(.56,.84),vec2(.56,1.01)));
+    if(mod(code,4.)<.5)cut=min(cut,rule(a,vec2(.86,.2),vec2(1.01,.2)));
+    cut=min(cut,abs(abs(u.x)+abs(u.y)-.117));
+    return cut;
+ }
+ #endif
+ float seam(float u,float width){
+    float line=abs(fract(u+.5)-.5);
+    float aa=clamp(fwidth(u),.0004,.23);
+    return (1.-smoothstep(width,width+aa,line))*min(1.,width*2./aa);
+ }
+ void main(){
+    vec3 V=normalize(ray),N=normalize(n);
+    if(dot(N,V)<0.)N=-N;
+    float dist=length(ray);
+    float rim=pow(1.-saturate01(dot(N,V)),2.);
+    float vault=1.-smoothstep(-208.,-169.,p.z);
+    float well=smoothstep(88.,109.,p.z);
+    float stair=smoothstep(-207.,-190.,p.z)*(1.-smoothstep(-68.,-47.,p.z));
+    float r=length(p.xz);
+    float sun=exp(-.00031*sq(r-293.))*(.57+.29*sin(p.x*.93+.18*p.y)+.14*cos(p.z*.51));
+    float amber=exp(-.025*sq(abs(p.x)-8.9)-.047*sq(mod(p.z+5.,18.)-9.)-.027*sq(p.y-115.));
+    float hole=exp(-.008*sq(p.x-.24*(p.y-112.)+.082*(p.z+239.))-.0015*sq(p.z+239.));
+    float radial=length(p.xz-vec2(0.,151.));
+    float engineGlow=1.-smoothstep(15.,63.,r);
+    vec3 abyss=vec3(.035,.089,.137);
+    vec3 ambient=mix(abyss,vec3(.079,.105,.122),vault);
+    float beam=exp(-.0009*sq(p.x)-.00024*sq(p.z+251.));
+    float tide=.47+.28*powerUp+.26*awake;
+    float hollow=exp(-.0016*sq(radial));
+    vec3 haze=ambient+vault*(vec3(.142,.139,.092)*beam+vec3(.14,.199,.189)*sun);
+    haze+=vec3(.02,.153,.204)*tide*(engineGlow+.67*hollow);
+    #if MODE == 3
+       float soft=smoothstep(.65,6.4,dist)*(1.-smoothstep(58.,156.,dist));
+       gl_FragColor=vec4(dye*soft,1.);
+       return;
+    #endif
+    #if MODE == 2
+       float warm=step(dye.b,dye.r);
+       float signal=mix(.63+.272*powerUp+.21*awake+.08*sin(p.y*.29+hour*.84),1.03+.047*cos(hour*3.9+p.x),warm);
+       gl_FragColor=vec4(mix(dye*signal,haze,.53*smoothstep(18.,110.,dist)),1.);
+       return;
+    #endif
+    vec3 L=normalize(mix(
+       mix(vec3(-.49,.66,-.54),vec3(-p.x,16.,151.-p.z),well),
+       vec3(-.4,.83,-.27),vault));
+    float nd=dot(N,L),side=max(dot(N,vec3(.51,.18,.67)),0.);
+    float diffuse=.21+.19*max(0.,nd)+.27*smoothstep(.1,.19,nd)+.16*smoothstep(.51,.72,nd);
+    vec2 st=abs(N.y)>.71?p.xz:vec2(p.x*.79+p.z*.7,-p.y);
+    float clouds=weather(st*.41);
+    float grain=weather(st*vec2(3.4,.76)+clouds*.28);
+    float patina=clouds*.41+grain*.37+.22*weather(st*29.);
+    float water=.5+.5*sin(p.x*.53+p.z*.26+sin(p.z*.971)*.17+hour*.15);
+    float hot=exp(-.057*sq(abs(p.x)-5.7)-.069*sq(mod(p.z+2.,13.8)-6.9));
+    vec3 gold=vec3(1.,.68,.29);
+    vec3 ice=vec3(.076,.48,.66)*tide;
+    vec3 glow=gold*vault*(.49*amber+.405*hole)+ice*((.61+.17*water)*engineGlow+.24*hollow+.49*hot*stair);
+    float spot=exp(-.00185*sq(p.z+231.)-.0045*sq(abs(p.x)-17.));
+    float tileGold=exp(-.017*sq(abs(p.x)-9.4)-.0026*sq(p.z+235.));
+    vec3 c;
+    #if MODE == 6
+       // Individual stamped coins break up the smooth silhouette of
+       // each aggregate. Keep the stamped rings stable at a distance.
+       vec2 xz=p.xz+vec2(.022,.031)*p.y;
+       vec2 uv=xz*vec2(7.22,8.39);
+       uv.x+=.48*mod(floor(uv.y),2.);
+       vec2 cell=floor(uv);
+       float rnd=hash2(cell);
+       float j=hash2(cell+13.);
+       vec2 q=fract(uv)-.5+.12*(vec2(rnd,j)-.5);
+       float d=length(q*vec2(.93,1.12));
+       float edge=1.-smoothstep(.4,.53,d);
+       float mint=1.-smoothstep(.015,.052,abs(d-.34));
+       float fine=1.-smoothstep(.053,.157,fwidth(xz.y)+fwidth(xz.x));
+       float lights=.29+.66*diffuse+.034*side+.11*amber+.11*hole;
+       float spec=pow(max(0.,dot(normalize(L+V),N)),17.);
+       float flake=pow(max(.0,dot(normalize(L+V),normalize(N+vec3(rnd-.51,.07,j-.5)))),36.);
+       vec3 flood=vec3(.625,.354,.081)*lights+dye*.083;
+       vec3 item=mix(vec3(.38,.189,.067),vec3(.945,.579,.106),rnd);
+       if(j<.13)item=vec3(.63,.37,.23);
+       if(j>.951)item=vec3(.81,.721,.48);
+       item*=lights*(.71+.63*edge)+.17*q.y+.33*mint;
+       item+=vec3(1.,.89,.55)*flake*.789;
+       c=mix(flood,item,fine*.94);
+       c+=vec3(.225,.141,.046)*spec+rim*vec3(.164,.105,.058);
+       c*=.52+.7*patina+.18*clouds;
+       c+=vec3(.126,.074,.023)*smoothstep(.47,.62,grain);
+    #elif MODE == 1
+       vec3 reflection=reflect(-V,N);
+       float k=reflection.y+.091*(patina-.5);
+       float glint=pow(saturate01(dot(N,normalize(V+L))),38.);
+       float ribbon=smoothstep(.37,.48,k)*(1.-smoothstep(.64,.71,k));
+       float band=smoothstep(.73,.77,.94*abs(reflection.x)+.23*reflection.z);
+       float tarnish=smoothstep(.62,.87,patina);
+       c=dye*(vec3(.34,.24,.21)+vec3(.92,.8,.61)*diffuse+.17*side);
+       c*=.5+.383*patina+.117*spot;
+       c*=.86+.24*max(.0,k)+.25*smoothstep(.29,.36,k);
+       c+=dye*(.24*band+.47*ribbon)*(.69+diffuse*.34);
+       c+=vec3(1.,.95,.7)*glint*.67+rim*(vec3(.1,.104,.072)+.19*dye);
+       c=mix(c,vec3(.091,.238,.188),tarnish*.69);
+       c*=mix(vec3(.49,.74,.83),vec3(1.),vault);
+       c+=dye*glow*.47;
+    #else
+       float tint=dot(texture2D(tile,st*.071+patina*.008).rgb,vec3(.34,.5,.16));
+       float stone=mix(.51,smoothstep(.044,.46,tint),printed);
+       float up=smoothstep(.49,.72,N.y);
+       float stripe=exp(-.17*sq(mod(p.x+p.z*.21,9.)-4.5));
+       float edge=smoothstep(.446,.62,grain-.12*clouds);
+       vec3 base=mix(vec3(.234,.417,.53),vec3(.384,.447,.469),vault);
+       vec3 source=mix(vec3(.48,.74,.87),vec3(1.,.84,.56),vault);
+       float skylight=(.18+.89*sun+.17*spot+.082*stripe)*vault;
+       float reflected=.31*side+.127*rim;
+       c=dye*(base*(.41+reflected+diffuse*.68)+source*(diffuse*skylight+.17*side)+glow*(.47+diffuse*.83));
+       c*=.54+.478*patina+.27*stone+.055*edge;
+       #if MODE == 0
+          float t=st.y*.39,offset=.49*hash2(vec2(floor(t),38.));
+          float mortar=max(seam(t,.0029),seam(st.x*.26+offset,.0027));
+          c*=1.-.37*mortar-.13*seam(t-.006,.002);
+          c+=vec3(.048,.063,.058)*seam(t+.007,.0027);
+          float silt=smoothstep(.58,.73,.67*patina+.33*weather(st*.2-3.));
+          c=mix(c,vec3(.095,.192,.119)*(.54+diffuse+.22*stone),silt*.52*vault);
+          float polish=smoothstep(.15,.64,stone+.25*grain)*up;
+          c+=polish*(vec3(.085,.294,.34)*water*(engineGlow*.75+.43*hollow)+
+             vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
+          c*=1.-.69*saturate01(foot(walkerA)+foot(walkerB));
+          c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
+       #else
+          c+=rim*ice*.23+glow*.11;
+       #endif
+       #if MODE == 5 || MODE == 7
+          if(letters.y>.0){
+             vec2 uv=vec2(fract(letters.x),letters.y);
+             float code=floor(letters.x);
+             float aa=clamp(length(fwidth(uv)),.003,.052);
+             float glyph=knot(uv,code);
+             float cut=1.-smoothstep(.013,.013+aa,glyph);
+             float edge=1.-smoothstep(.013,.013+aa,knot(uv+vec2(.005,-.012),code));
+             vec2 bevel=2.*abs(uv-.5);
+             float wear=smoothstep(.7,1.,max(bevel.x,bevel.y));
+             float live=.21*powerUp+.73*awake;
+             float phase=sin(.098*p.y+code*3.8-hour*.83);
+             vec3 tint=mix(vec3(.102,.181,.158),vec3(.117,.287,.31),smoothstep(-.04,.87,phase));
+             c*=.76+.146*patina+.25*wear;
+             c+=edge*tint*.645;
+             c=mix(c,c*.25+tint*.047,cut);
+             c+=cut*tint*(.085+1.62*live*smoothstep(-.2,.89,phase));
+             c=mix(c,c*vec3(.657,.826,.96),.39+.45*weather(st*.21));
+             c+=tint*step(.5,code)*.134+vec3(.037,.056,.051)*(1.-wear);
+          }
+       #endif
+       c+=vec3(.01,.026,.039)+rim*vec3(.037,.065,.065);
+    #endif
+    c+=.066*gold*hole+.068*ice*hollow;
+    c=mix(c,haze,smoothstep(4.,131.,dist)*.86);
+    gl_FragColor=vec4(c,1.);
+ }`
+export function lampKit(){
+ const uniforms={
+    hour:{value:0},awake:{value:0},powerUp:{value:1},printed:{value:0},tile:{value:null},
+    walkerA:{value:new T.Vector3()},walkerB:{value:new T.Vector3()}
+ }
+ const store=new Map()
+ function material(mode){
+    if(!store.has(mode)){
+       const smoke=mode===3
+       const m=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms,
+          vertexColors:true,defines:{MODE:mode},side:T.DoubleSide,
+          // The outdoor pass stores sky coverage in alpha. Shafts add light
+          // to masonry, but must never turn an open patch of sky opaque.
+          transparent:smoke,depthWrite:!smoke,blending:smoke?T.CustomBlending:T.NormalBlending,
+          blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
+       m.name='内城 · '+['石','金','灯','尘','铜','悬石','金砂','铭板'][mode]
+       store.set(mode,m)
+    }
+    return store.get(mode)
+ }
+ function update(state,friend,atlas,light){
+    uniforms.hour.value=state.reduceMotion?0:state.time||0
+    uniforms.powerUp.value=light
+    uniforms.tile.value=atlas
+    uniforms.printed.value=+!!atlas
+    const contact=(q,w)=>{
+       if(!w){q.set(0,1e3,0);return}
+       q.copy(w.poseAt||w.at).multiplyScalar(10);q.y-=groundM+crystal.y
+    }
+    contact(uniforms.walkerA.value,state.traveller)
+    contact(uniforms.walkerB.value,state.traveller&&friend)
+    const a=uniforms.walkerA.value,b=uniforms.walkerB.value
+    const proximity=q=>Math.hypot(q.x,q.y-engine,q.z)
+    // Light runs ahead as either traveller crosses the central inlay.
+    uniforms.awake.value=1-T.MathUtils.smoothstep(Math.min(proximity(a),proximity(b)),5,25)
+ }
+ return {material,update,uniforms}
+}

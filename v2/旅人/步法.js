@@ -1,3 +1,4 @@
+import {stairAt} from '../../v3/内景/地脉.js'
 import {waterDepthAt,waterLevelAt,rippleSlots} from './掠水.js'
 import {afloat} from '../../v3/浮水.js'
 import {prepareLeap,airborne,leaveLedge,travelSpeed} from './跃步.js'
@@ -224,7 +225,7 @@ function motor(w,input,dt){
    const gradient=lerp(near,broad,stairs*.72)
    w.grade=follow(w.grade,smooth(.09,.423,max(abs(gradient),abs(broad)*1.19,abs(w.slope)*.836)),14.96,dt)
    w.ramp=follow(w.ramp,broad,12.7,dt)
-   const stairsHere=w.flight=footing(at,w.heading)
+   const stairsHere=w.flight=nav.room==='heart'?stairAt(at,w.heading):footing(at,w.heading)
    const grip=stairsHere?.weight||0
    w.riser=follow(w.riser,grip,19,dt)
    const grade=max(w.grade,w.riser*.911)

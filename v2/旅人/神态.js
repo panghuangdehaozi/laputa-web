@@ -15,6 +15,7 @@ import {site} from '../园丁.js'
 import {compass} from '../鼓翼机.js'
 import {corbeilles} from '../花境.js'
 const {sin,cos,PI,abs,sqrt,max,min,atan2,hypot,exp}=Math
+const indoors=[]
 const softMin=(x,y,r)=>min(x,y)-max(0,r-abs(x-y))**2/(4*r)
 const blend=(a,b,s,dt)=>b+(a-b)*exp(-s*dt)
 const arc=(time,a,b,c,d)=>smooth(a,b,time)*(1.-smooth(c,d,time))
@@ -83,7 +84,7 @@ export function attention(w,dt){
    let side=(w.boy?-.261:.327)*(high-near)*(beat%3===1?-.874:1)+.068*sin(t*1.432)+.032*sin(t*.674)
    let up=.173*high-.079*near+.026*sin(2.181*t)-.016*cos(1.255*t)
    let best=0,across=0,height=0,bank=-1,edge=0
-   for(let [x,z,y,L,weight,r=0,signal] of sights){
+   for(let [x,z,y,L,weight,r=0,signal] of w.nav.room?indoors:sights){
       if(abs(w.at.y-y)>1.47)continue
       if(signal==='star'&&abs(w.at.x-x)<L){
          const bead=movingStar(t,w.lookingStar??=V())
@@ -151,6 +152,42 @@ export function attention(w,dt){
    const stable=move*(1-.817*w.running)
    side+=landmark
    up+=nod-.104*max(w.grade,w.riser)*stable
+   // The second gaze answers a beat later. Keep the actor's independent
+   // breathing, blink and torso balance, and yield to the next footfall.
+   if(!w.leap&&!w.visit&&!w.rest&&!ferry?.ride&&w.riser<.24&&w.swim<.12){
+      const {x,y,z}=w.at
+      const gaze=(dx,dz)=>atan2(cos(a)*dx-sin(a)*dz,sin(a)*dx+cos(a)*dz)
+      const gap=w.boy?.29:0
+      const friend=w.companion
+      if(friend&&u>1.1&&!w.settle&&best<.4){
+         const dx=friend.x-x,dz=friend.z-z,theta=gaze(dx,dz)
+         const pulse=arc((u+(w.boy?.28:-.37))%16.3,1.73,2.39,3.21,4.17)
+         const interest=pulse*(1-smooth(1.69,2.52,abs(theta)))*(1-smooth(.231,.398,hypot(dx,dz)))
+         side=lerp(side,clamp(.5*theta,-.653,.653),interest)
+         up=lerp(up,(w.boy?-.062:.062)+.038*sin(3.9*u),interest)
+      }
+      const guide=w.nav.keeper
+      if(guide){
+         const dx=guide.x*.1-x,dz=guide.z*.1-z,theta=gaze(dx,dz),d=hypot(dx,dz)
+         const turn=(1-smooth(.43,.93,d))*(1-smooth(.89,1.95,abs(theta)))*(1-.76*w.running)
+         const wait=arc((u+gap)%13.5,.06,.71,4.6,6.22)
+         const notice=turn*(.58+.42*wait)
+         side=lerp(side,clamp(.82*theta,-.71,.71),notice)
+         up=lerp(up,min(.468,atan2(.182,max(.066,d))*.93)+.027*sin(t*1.82),notice)
+      }
+      if(w.nav.room==='heart'){
+         const engine=abs(y+5.6)<.17&&abs(z)<4.1
+         const stone=y< -11.41&&z<9.41
+         if(engine||stone){
+            const theta=gaze(-x,-z),d=hypot(x,z)
+            const pause=arc((u+gap)%14.12,.27,1.26,3.44,4.89)
+            const draw=(1-smooth(.72,1.67,abs(theta)))*(1-.93*w.running)
+            const seek=draw*(.2+.77*pause)
+            up=lerp(up,(engine?.56:min(.42,atan2(1.86,d)))+.023*cos(1.3*t),seek)
+            side=lerp(side,clamp(theta,-.62,.62)+.049*sin(1.4*t),seek)
+         }
+      }
+   }
    if(w.visit){
       const {amount,face,bell}=w.visit,delta=face-a
       side=lerp(side,clamp(atan2(sin(delta),cos(delta))*.76,-.68,.68),amount)

@@ -8,6 +8,9 @@ import {portal,world,unitM,groundM,inPortal,gate,southMouth} from '../中轴.js'
 export function passage(w){
  if(!w)return 0
  const {x,y,z}=w.at,id=w.nav.room
+ // Keep the actual ship and quay behind the visitors through the
+ // seven arches. The change of light takes place inside the deep lintel.
+ if(id==='heart'&&y>.18&&z< -17.5)return T.MathUtils.smoothstep(z,-21.68,-20.16)
  if(id==='heart'||!southMouth(x,y,z))return id?1:0
  const [u,d]=inPortal(x*unitM,z*unitM)
  if(Math.abs(u)>2.48)return id?1:0

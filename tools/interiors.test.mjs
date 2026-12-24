@@ -588,16 +588,22 @@ test('Returning to the stone or swapping leads does not summon the gardener',asy
 })
 
 test('The reverse gate has a recessed pair of leaves and a wheel beyond the arrival point',()=>{
- const {wall}=travel.rooms.get('heart')
+ const {seal}=travel.rooms.get('heart')
+ // The moving wheel isn't part of the static navigation mesh. Update
+ // its transform explicitly before testing either relief offscreen.
+ seal.updateWorldMatrix(true,true)
  const at=(x,y)=>{
     const ray=new Raycaster(new Vector3(x,crystal.y+sanctum.deck+y,100),new Vector3(0,0,1),0,13)
-    return ray.intersectObject(wall,false)[0]?.distance
+    return ray.intersectObject(seal,false)[0]?.distance
  }
  const boss=at(0,4.28)
  for(const x of [-2.12,2.12]){
     const panel=at(x,2.15)
     assert.ok(panel>boss+.41&&boss>5.2&&panel<8.38)
  }
+ const back=(x,y)=>new Raycaster(new Vector3(x,crystal.y+sanctum.deck+y,115),new Vector3(0,0,-1),0,13)
+    .intersectObject(seal,false)[0]?.distance
+ assert.ok(back(0,5.3)+.41<back(2.28,3.62),'the lower bridge should see a recessed lock as well')
 })
 
 test('Looking up from the bridge always sees the machine floor or the recessed shell',()=>{
@@ -1026,4 +1032,21 @@ for(const [width,height] of windows)test(`Interior arrival keeps the party and b
    }
    assert.ok(screen(new Vector3(0,groundM/10+crystal.y/10,0)).x>-.94,'crystal left the frame')
  }
+})
+
+test('Both visitors look up at the keeper from the real paving and follow its current position',async()=>{
+ const {guide,nav}=travel.rooms.get('grove')
+ const [x,,z]=world(guide.bones.root.position.toArray())
+ const w=await travel.teleportTo({room:'grove',spawn:[x,z-.31,0,32.06,7,.46]},false)
+ for(let i=0;i<128;i++)travel.step(1/60)
+ assert.ok(guide.speed<.06)
+ assert.ok(w.up>.224&&travel.friend.up>.18,'a stone path cannot be more interesting than the gardener '+[w.up,travel.friend.up])
+ assert.equal(nav.keeper,guide.bones.root.position)
+})
+test('A pair pauses under the suspended machinery without moving their feet',async()=>{
+ const w=await travel.teleportTo({room:'heart',spawn:[0,-1.13,0,-5.6,8,.54]},false)
+ const a=w.at.clone(),b=travel.friend.at.clone()
+ for(let i=0;i<126;i++)travel.step(1/60)
+ assert.ok(w.up>.256&&travel.friend.up>.24,'no response to the hovering weights')
+ assert.ok(w.at.distanceTo(a)<.003&&travel.friend.at.distanceTo(b)<.024)
 })

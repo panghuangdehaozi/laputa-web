@@ -1,6 +1,6 @@
 import {plan,principal,harbour} from './旅图.js'
 import {landmarks,crystals} from './见闻.js'
-import {insideChart} from '../../v3/内景/罗盘.js'
+import {insideChart,lowerSheet} from '../../v3/内景/罗盘.js'
 const {PI,atan2,hypot,abs}=Math
 const tau=2*PI
 export function compass(book,open,onChange){
@@ -15,7 +15,7 @@ export function compass(book,open,onChange){
     c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()
  }
  function paint(hero,camera,pilot,route){
-    const {at,heading}=hero,{x,y,z}=at,room=hero.nav.room,port=!room&&(hero.nav.berth||y<10),layer=room||port
+    const {at,heading}=hero,{x,y,z}=at,room=hero.nav.room,port=lowerSheet(hero)||!room&&y<10,layer=room||port
     const size=Math.round(canvas.clientWidth*Math.min(devicePixelRatio,2))
     if(!size)return
     const m=camera.matrixWorld.elements
@@ -36,10 +36,11 @@ export function compass(book,open,onChange){
     const px=(x-ox)*scale,pz=(z-oz)*scale
     c.save();c.rotate(turn)
     c.save();circle(0,0,66,'#dce7d9');c.clip()
-    if(room&&follow)insideChart(c,room,-ox*scale,-oz*scale,scale,true)
+    if(room&&follow)insideChart(c,room,-ox*scale,-oz*scale,scale,true,at)
     else{
        const base=bases[+port]??=plan(port,false,512)
        c.drawImage(base,(-56-ox)*scale,(-56-oz)*scale,112*scale,112*scale)
+       if(room==='heart')insideChart(c,room,0,0,scale,false,at)
        for(const [,u,v] of port?harbour:principal)circle((u-ox)*scale,(v-oz)*scale,1.12,'#644522')
     }
     let nearest=null,best=Infinity

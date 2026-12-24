@@ -7,6 +7,7 @@ import {batch,mesh} from './造型.js'
 import {grove,underRoots} from './林地.js'
 import {hallDoor,shell,sky} from './门厅.js'
 import {wood,stele} from './树身.js'
+import {lowerCity} from './深宫.js'
 import {rootHall} from './根厅.js'
 import {heart,gemstone} from './深根.js'
 import {revive,transport,groveFrom} from './转运.js'
@@ -79,12 +80,13 @@ function chamber(packet){
  const sanctuary=rootHall(hall,source,packet)
  sanctuary.show(true)
  const {path,edges,buttons,wall,secondary,branches}=sanctuary
+ const below=lowerCity(scene,packet)
  const y=(crystal.y+groundM+sanctum.deck)/unitM
- const nav=surveyRoom({name:'heart',box:[-3,3,-.6,11.2],minY:y-1.6,maxY:y+3.6},[
+ const nav=surveyRoom({name:'heart',box:[-21,21,-31.6,20.51],minY:y-1.6,maxY:7},[
    [path,'paver'],[edges,'stone'],[wall,'stone'],[source.roots,'bark'],
-   [secondary,'stem'],[branches,'stem'],...buttons.map(o=>[o,'stone'])
+   [secondary,'stem'],[branches,'stem'],...below.solids,...buttons.map(o=>[o,'stone'])
  ],packet?.nav)
- return {scene,nav,source,hall,...sanctuary}
+ return {scene,nav,source,hall,...sanctuary,...below}
 }
 
 export function assembleRoom(name,packet){

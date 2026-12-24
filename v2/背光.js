@@ -1,11 +1,12 @@
 import * as T from 'three'
-// Only the light scattered just past the open stone lip. The interior
-// remains empty both in navigation and in the exported scene.
+// Keep the distant blue well in the unoccupied bays. At walking range
+// the furnished arcade shares this opening with the airship quay.
 export function twilight(scene,env,cloud){
+ const arcade=env.uArcade={value:0}
  const veil=new T.Mesh(new T.CylinderGeometry(29.589,29.589,8.421,160,1,true),
     new T.ShaderMaterial({
     side:T.FrontSide,depthWrite:true,
-    uniforms:{dust:{value:cloud},uTime:env.uTime,uHour:env.uHour},
+    uniforms:{arcade,dust:{value:cloud},uTime:env.uTime,uHour:env.uHour},
     vertexShader:`
        varying vec3 world;
        void main(){
@@ -17,7 +18,7 @@ export function twilight(scene,env,cloud){
     fragmentShader:`
        varying vec3 world;
        uniform sampler2D dust;
-       uniform float uTime,uHour;
+       uniform float uTime,uHour,arcade;
        // Resolve suspended dust in world space at different depths. The
        // floor and upper jambs occlude the first layer with real geometry.
        vec3 air(vec3 p,float floorY,vec2 tangent,float gate){
@@ -116,6 +117,7 @@ export function twilight(scene,env,cloud){
           // discontinuity behind solid masonry, away from the dock axis.
           const float stepA=6.28318530718/30.;
           float sector=floor(atan(-world.x,-world.z)/stepA+.5);
+          if(arcade>.5&&dock&&abs(sector)<3.5)discard;
           float angle=sector*stepA;
           vec2 t=vec2(-cos(angle),sin(angle));
           float side=abs(dot(world.xz,t));

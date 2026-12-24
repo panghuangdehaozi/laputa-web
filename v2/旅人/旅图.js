@@ -13,8 +13,9 @@ import {towers,ponds,roads} from '../庭院.js'
 import {basins,hilltop} from '../../v3/水系.js'
 import {visits} from '../../v3/水庭漫游.js'
 import {destinations} from '../../v3/内景/门径.js'
-import {insideChart} from '../../v3/内景/罗盘.js'
-const waypoints=[...visits,...destinations]
+import {insideChart,lowerSheet,underBridge} from '../../v3/内景/罗盘.js'
+import {berthEntry} from '../../v3/内景/地脉.js'
+const waypoints=[...visits,...destinations,berthEntry]
 import {streets} from '../阶街.js'
 import {middleLine,lowerWay} from '../过街.js'
 import {chime,ford} from '../旧渡.js'
@@ -377,7 +378,7 @@ export const principal=[westGate,
 ]
 export const harbour=[westGate,['引灯道',...radial(36.37,-111*D),1],
  ['北港泊岸',0,-38.44,1],['下城拱廊',-39.33,5.74,1],['东门',34.154,34.154,1],
- ['西南断口',-32.23,32.26,1],['西门',-47.705,7.56,2],['三联港门',0,-30.72,1],
+ ['西南断口',-32.23,32.26,1],['西门',-47.705,7.56,2],['宝库大门',0,-28.94,1],['王家宝库',0,-22.8,1],['沉降长阶',0,-14.8,2],['回旋石阶',3.89,15.67,1],
  ['临云长廊',0,43.36,1],['东侧残垣',43.682,18.013,2]
 ]
 // Some engraved labels use a shorter name than the journal.
@@ -385,7 +386,7 @@ const labels=new Map(landmarks.map(p=>[p.name,p.id]))
 const vistaLabels=new Map(waypoints.map(p=>[p.name,p.id]))
 vistaLabels.set('大树','heart')
 labels.set('园丁','keeper');labels.set('鼓翼机','hangar')
-function annotate(c,W,H,points,port,zoom,book,placed,areas){
+function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
  const {circle}=drawing(c)
  c.lineCap=c.lineJoin='round';c.textAlign='center';c.textBaseline='middle'
  const density=clamp(min(W,H)/611,.751,1.086)
@@ -403,7 +404,8 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas){
     occupied.push([x-l-4,y-h-4,x+l+4,y+h+4])
     return true
  }
- for(let [name,x,z,p] of port?harbour:principal){
+ const places=port?[...harbour,...(below?[['飞行石中枢',0,0,1],['中枢石门',0,10.8,2]]:[['巨石机房',0,0,1],['引光廊',0,7.91,2]])]:principal
+ for(let [name,x,z,p] of places){
     const id=labels.get(name)
     if(id&&!book.seen.has(id))continue
     const mark=markers.get(id||vistaLabels.get(name))
@@ -508,10 +510,10 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  const c=sheet.getContext('2d',{alpha:false})
  const pressed=new Map()
  let zoom=1,du=0,dv=0,space=0,dx=0,dz=0,art=null,port=false,hero=null
- const trackIndex=w=>w.nav.room==='grove'?2:w.nav.room==='heart'?3:+w.nav.berth
- let route=[],tracks=[[],[],[],[]],ticket=0,returns=0
+ const trackIndex=w=>w.nav.room==='grove'?2:w.nav.room==='heart'?3+(+underBridge(w.at)):+w.nav.berth
+ let route=[],tracks=[[],[],[],[],[]],ticket=0,returns=0
  function begin(w){
-    tracks=[[],[],[],[]];route=tracks[trackIndex(w)];returns=w.returns||0
+    tracks=[[],[],[],[],[]];route=tracks[trackIndex(w)];returns=w.returns||0
     route.push([w.at.x,w.at.z,true])
  }
  function record(w){
@@ -532,7 +534,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     card.hidden=true
     delete card.dataset.stop
     for(const p of [...landmarks,...waypoints]){
-       if(!canTravel(p)||port!==(p.layer==='dock'))continue
+       if(!canTravel(p)||port!==(p.layer==='dock')&&!(port&&p.id==='heart'&&below()))continue
        const b=document.createElement('button')
        b.className='windMark';b.dataset.landmark=p.id
        b.title=p.name;b.setAttribute('aria-label',p.name+' · 乘风传送')
@@ -554,8 +556,9 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     marks.querySelector('[data-landmark="'+card.dataset.stop+'"]')?.focus({preventScroll:true})
     request()
  }
+ const below=()=>hero?.nav.room==='heart'&&underBridge(hero.at)
  function layer(){
-    $('mapTitle').textContent=port?'北港与下城':'拉普达漫游图'
+    $('mapTitle').textContent=!port?'拉普达漫游图':hero.nav.room!=='heart'?'北港与下城':below()?'黑色半球 · 第二层':'宝库与巨石机房'
     $('mapLayer').textContent=port?'上城':'北港'
     art=plan(port,hero.dockScale,matchMedia('(pointer:coarse)').matches?1792:2688)
     pins()
@@ -580,8 +583,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     c.imageSmoothingEnabled=true
     c.imageSmoothingQuality='high'
     c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
-    const here=port===hero.nav.berth
-    if(here&&hero.nav.room&&zoom>1.5)insideChart(c,hero.nav.room,dx,dz,space,false)
+    const here=port===lowerSheet(hero)
+    if(port||here&&hero.nav.room&&zoom>1.5)insideChart(c,port?'heart':hero.nav.room,dx,dz,space,false,hero.at)
     if(here)footprint(c,points,tracks[trackIndex(hero)],hero)
     const ctl=$('mapTools'),left=ctl.offsetLeft,top=ctl.offsetTop
     const tools=[left-5,top-5,left+ctl.offsetWidth+5,top+ctl.offsetHeight+5]
@@ -654,8 +657,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        c.fillStyle=lit?'#ffc650':'#63f3ff';c.strokeStyle='#126562';c.lineWidth=2
        c.fillRect(-4,-4,8,8);c.strokeRect(-4,-4,8,8);c.restore()
     }
-    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[+port]:null,points)
-    annotate(c,W,H,points,port,zoom,book,placed,note?[tools,note]:[tools])
+    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[trackIndex(hero)]:null,points)
+    annotate(c,W,H,points,port,zoom,book,placed,note?[tools,note]:[tools],below())
     if(here)compassNeedle(c,hero,points,density)
     $('chartPlus').disabled=zoom>5.99
     $('chartMinus').disabled=zoom<1.01
@@ -672,19 +675,19 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     if(x!==null){
        du+=(x-u)*(1-before/zoom)/space
        dv+=(y-v)*(1-before/zoom)/space
-    }else if(before===1&&hero&&hero.nav.berth===port){du=hero.at.x;dv=hero.at.z}
+    }else if(before===1&&hero&&lowerSheet(hero)===port){du=hero.at.x;dv=hero.at.z}
     request()
  }
  function home(){zoom=1;du=dv=0;request()}
  function locate(){
     if(!hero)return
-    if(port!==hero.nav.berth){port=hero.nav.berth;layer()}
+    if(port!==lowerSheet(hero)){port=lowerSheet(hero);layer()}
     du=hero.at.x;dv=hero.at.z;zoom=max(2.86,zoom);request()
  }
  function show(R,who,place,center=false){
     if(!R?.hero||dialog.open)return
     book=getBook()
-    hero=R.hero;port=R.ground.berth
+    hero=R.hero;port=lowerSheet(hero)
     const progress=$('progressText')
     progress.textContent='已寻访 '+book.seen.size+' / 20 处风景　飞行石共鸣 '+book.lit.size+' / 10'
     const views=book.seen.size===landmarks.length,stones=book.lit.size===crystals.length
@@ -695,7 +698,6 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     }
     $('mapArea').textContent=who+' · '+place
     $('mapDistance').textContent='本段走过 '+round(hero.distance).toLocaleString('zh-CN')+' 米'
-    $('mapTitle').textContent=port?'北港与下城':'拉普达漫游图'
     sheet.setAttribute('aria-label',who+'正位于'+place+'。拖动查看路线，滚轮或双指缩放。')
     dialog.showModal()
     layer()
@@ -764,5 +766,5 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     }else return
     e.preventDefault()
  })
- return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[]]}}
+ return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[],[]]}}
 }

@@ -86,7 +86,7 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
  // The upper forks have steep saddles. The clearance for shins must
  // follow the slope limit so a supporting branch does not push sideways.
  const woodGrade=height=>height>fineTop?.195:.311
- const fine=grid(room?5:berth?2.78:3.5,room?2:berth?1.:1.28,lower,fineTop,cached?.fine,room?.box)
+ const fine=grid(room?.name==='heart'?3.35:room?5:berth?2.78:3.5,room?.name==='heart'?1.35:room?2:berth?1.:1.28,lower,fineTop,cached?.fine,room?.box)
  const wide=grid(room?1:.5,room?.8:.33,lower,upper,cached?.wide,room?.box),levels=[fine,wide]
  const position=[],index=[],names=[],wood=[]
  const section=berth&&!cached&&root.children.some(o=>o.userData.source==='quay')?quaySection():null
@@ -530,5 +530,5 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     }
     return target
  }
- return {packet,setShip,berth,set keeper(p){keeper=p},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ return {packet,setShip,berth,set keeper(p){keeper=p},get keeper(){return keeper},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

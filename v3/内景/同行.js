@@ -57,6 +57,7 @@ export function pair(wardrobe){
     other=walker(w.nav,actor,pos,axis,w.clock)
     moor(other)
     other.paired=true
+    w.companion=other.at;other.companion=w.at
  }
  function glide(w,velocity){
     if(!other)return
