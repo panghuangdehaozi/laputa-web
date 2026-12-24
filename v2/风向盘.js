@@ -2,10 +2,10 @@ import {compass,aircraftScale as k,foot} from './停机坪.js'
 import {TAU,v,polar,rng,PI} from './造型.js'
 // A flat wind rose let into the stone at a fork. The brass needles point
 // north. Lapis markers are set only in the directions of outgoing paths.
-export function rose(W,x,z,exits){
+export function rose(W,x,z,exits,base=32.061){
  const {tint,put,cyl,beam,raw}=W
  const R=rng((Math.abs(x*8418-z*15471)*113)|0)
- const shade=R()<.429,base=32.061
+ const shade=R()<.429
  const point=(d,a,h=0)=>polar(d,a,base+h,x,z)
  const disk=(r,h,depth,N=72)=>cyl(v(x,base+h-depth*.5,z),r,r,depth,N)
  function band(low,high,a0,a1,y,n){

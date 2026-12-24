@@ -11,7 +11,7 @@ const {x:slabX,z:slabZ}=sanctum.console
 // The bridge is narrower than the terrace, so keep well inside its rim.
 export const consoleBearing=(x,z)=>180-Math.atan2((slabX-3.28)/unitM-x,z-(slabZ+4.6)/unitM)*180/PI
 export function nearParty(w){
- if(w.nav?.room)return 1
+ if(w.paired||w.nav?.room)return 1
  if(!w.at)return 0
  const {x,y,z}=w.at
  const margin=max(Math.abs(x-headX)-.89,Math.abs(y-meadowY)-.47,z-headZ-.42,14.28-z)

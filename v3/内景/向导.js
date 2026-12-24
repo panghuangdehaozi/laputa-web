@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {gardenerSculpt,anchorLeg} from '../../v2/园丁.js'
-import {route,lengths,stations,stepAt,shrine,memorial,unitM,groundM} from '../中轴.js'
+import {route,lengths,stations,stepAt,shrine,portal,memorial,unitM,groundM} from '../中轴.js'
 const {cos,sin,abs,min,max,PI,hypot,atan2,sqrt,exp}=Math
 const tau=PI*2
 import {revive} from './转运.js'
@@ -25,35 +25,25 @@ export function station(at){
  }
  return {s,d:sqrt(d)}
 }
-const start=stations.door+10.3,finish=stations.end+7.28
-const partAt=stations.end-22
-const resting=shrine(4.79,0,memorial.face+10.16)
-const facing=memorial.angle-.687
-function path(s){
- const p=v(...stepAt(s))
- p.lerp(v(...stepAt(s-3.4)).lerp(v(...stepAt(s+3.4)),.5),.52)
- if(s>partAt){
-   // Peel off on the right so both visitors can see the inscription.
-   const t=clamp((s-partAt)/(finish-partAt),0,1)
-   const end=v(...resting)
-   const turn=v(...shrine(-2.4,0,71.94))
-   const first=stepAt(partAt)
-   p.set(...first).lerp(turn,t).lerp(turn.lerp(end,t),t)
- }
- return p
-}
+// A measured out-and-back route. Its clock belongs to the keeper, never
+// to an arrival point, a selected player, or the opening of a door.
+const patrol=new T.CatmullRomCurve3([
+  portal(2.32,0,21.6),portal(2.48,0,36),portal(2,0,52),portal(2.58,0,60.8),
+  shrine(-38.2,0,108.8),shrine(-28,0,94.3),shrine(-15,0,84.6),
+  shrine(-5,0,77.8),shrine(2.08,0,73.36),shrine(4.34,0,66.58)
+].map(p=>v(...p)))
+patrol.arcLengthDivisions=2048
+const finish=patrol.getLength()
 function track(s){
- const p=path(s),d=path(min(finish,s+1.21)).sub(path(s-1.21))
- const axis=atan2(d.x,d.z)
- const offset=-1.21*(1.-smoothstep(s,stations.end-14,finish))
- p.x+=offset*cos(axis);p.z-=offset*sin(axis)
- return {p,axis}
+ const p=patrol.getPointAt(clamp(s/finish,0,1))
+ const d=patrol.getPointAt(min(1,(s+.65)/finish)).sub(patrol.getPointAt(max(0,(s-.65)/finish)))
+ return {p,axis:atan2(d.x,d.z)}
 }
 
-function assemble(group,packet){
+function assemble(group,packet,asleep=false){
  // Workshop positions are already expressed in the local frame of each
  // joint. Identity inverse binds preserve the sculpt's metal panel seams.
- const {body,joints}=packet?{joints:packet.joints,body:{geometry:revive(packet.body)}}:gardenerSculpt()
+ const {body,joints}=packet?{joints:packet.joints,body:{geometry:packet.rig?.geometry||revive(packet.body)}}:gardenerSculpt()
  const g=body.geometry,{links,glaze}=g.attributes
  const bones={},bind=[],list=[]
  for(const {name,parent,pt} of joints){
@@ -71,7 +61,7 @@ function assemble(group,packet){
       index[i*4]=links.getX(i);weights[i*4]=1
       c.setRGB(glaze.getX(i),glaze.getY(i),glaze.getZ(i),T.SRGBColorSpace)
       const type=glaze.getW(i)
-      if(type<1.1){c.r*=.356;c.g*=.59;c.b*=.85}
+      if(type<1.1){c.r*=.51;c.g*=.72;c.b*=.9}
       else if(type<3){c.r*=.79;c.g*=.97;c.b*=1.12}
       c.toArray(tint,i*3)
     }
@@ -80,42 +70,72 @@ function assemble(group,packet){
     g.setAttribute('color',new T.Float32BufferAttribute(tint,3))
     g.deleteAttribute('links')
  }
- const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.82,metalness:.09,side:T.DoubleSide})
+ const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,metalness:.14,side:T.DoubleSide})
+ // All oxidation is sampled in each machined part's resting coordinates.
+ // A spot of verdigris moves with its plate, even when the arm curls.
+ mat.defines={HUSK:+asleep}
  mat.onBeforeCompile=s=>{
     s.vertexShader='attribute vec4 glaze; varying vec4 ox;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       ox=vec4(position,glaze.w);
       if(glaze.w>5.9){
-         transformed.xz+=position.xz*.033;
-         transformed.y+=.013*sin(position.x*14.+position.z*9.)+.01;
+        transformed.xz+=position.xz*.017;
+        transformed.y+=.009*sin(position.x*14.+position.z*9.)+.009;
       }`)
-    s.fragmentShader='varying vec4 ox;\n'+s.fragmentShader.replace('#include <color_fragment>',`
+    s.fragmentShader=`
+      varying vec4 ox;
+      float crust(vec2 p){
+        vec2 f=fract(p),i=floor(p); f=f*f*(3.-2.*f);
+        vec4 k=dot(i,vec2(1.,113.))+vec4(0.,1.,113.,114.);
+        vec4 n=fract(sin(k)*43758.535);
+        return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
+      }
+    `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 q=ox.xyz;
-      if(ox.w<1.1){
-         float streak=.5+.5*cos(q.x*37.+sin(7.*q.y)+q.z*27.);
-         float scar=.47*sin(q.x*109.+q.z*73.)+.29*cos(q.y*41.+q.x*25.);
-         diffuseColor.rgb*=.58+.19*streak+.19*scar;
-         diffuseColor.rgb+=vec3(.003,.016,.019)*smoothstep(.52,.83,streak+scar);
-      }
+      vec2 uvStone=vec2(q.x+.74*q.z,q.y-.43*q.z)*12.;
+      float chips=crust(uvStone*11.);
+      float wear=.50*crust(uvStone*.53)+.29*crust(uvStone*1.93)+.13*crust(uvStone*5.)+.08*chips;
       if(ox.w>5.9){
-         float tip=smoothstep(.53,.96,q.y+.07*sin(18.*q.x+q.z*27.));
-         diffuseColor.rgb*=mix(vec3(.16,.71,.891),vec3(.79,1.74,1.24),tip);
+         float tip=smoothstep(.5,1.02,q.y+.06*sin(18.*q.x+q.z*27.));
+         diffuseColor.rgb*=mix(vec3(.32,.44,.41),vec3(.77,1.05,.93),tip)*(.55+.92*wear);
+      }else if(ox.w<2.9){
+         float metal=step(.019,diffuseColor.g);
+         float rust=smoothstep(.58,.69,wear)*metal;
+         float fleck=smoothstep(.76,.93,chips)*smoothstep(.56,.68,wear);
+         float lip=pow(1.-min(1.,abs(vNormal.z)),3.);
+         vec3 patina=vec3(.055,.128,.098);
+         #if HUSK == 1
+            diffuseColor.rgb*=vec3(.46,.55,.78);
+            diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.086,.044,.024),.69*smoothstep(.44,.59,wear)*metal);
+            patina=vec3(.043,.102,.035);
+            rust=smoothstep(.507,.66,wear)*metal;
+         #endif
+         diffuseColor.rgb*=.69+.55*wear+.12*chips;
+         diffuseColor.rgb=mix(diffuseColor.rgb,patina,rust*.63);
+         diffuseColor.rgb+=metal*(vec3(.028,.032,.022)*lip+vec3(.12,.084,.044)*fleck);
       }
+      #if HUSK == 1
+         if(abs(ox.w-4.)<.11)diffuseColor.rgb=vec3(.012,.006,.006);
+      #endif
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor=ox.w>5.9?.94:ox.w>2.91&&ox.w<3.1?.31:.49+.37*wear;
     `).replace('#include <opaque_fragment>',`
-      if(abs(ox.w-4.)<.1)outgoingLight+=diffuseColor.rgb*1.74;
-      else {
-         outgoingLight+=diffuseColor.rgb*(ox.w>5.9?.39:.124);
-         if(ox.w<1.1)outgoingLight+=vec3(.014,.027,.032)*pow(1.-max(.0,normal.z),3.);
-      }
+      #if HUSK == 0
+         if(abs(ox.w-4.)<.11)outgoingLight+=diffuseColor.rgb*1.27;
+      #endif
+      outgoingLight+=diffuseColor.rgb*(ox.w>5.9?.27:.20);
+      if(ox.w<2.)outgoingLight+=vec3(.013,.029,.037)*pow(1.-max(.0,normal.z),3.);
       #include <opaque_fragment>`)
  }
  const rig=new T.SkinnedMesh(g,mat)
  rig.add(bones.root)
  rig.bind(new T.Skeleton(list,bind),new T.Matrix4())
- rig.frustumCulled=false
+ rig.frustumCulled=asleep
+ rig.castShadow=asleep
  rig.receiveShadow=true
- rig.name='园丁'
+ rig.name=asleep?'树下 · 留守者':'园丁'
  group.add(rig)
  return {rig,bones,joints}
 }
@@ -152,8 +172,9 @@ export function gardener(group,nav,packet){
  const {bones,rig,joints}=assemble(group,packet)
  const {root,hip}=bones
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
- const api={bones,rig,joints,update,get speed(){return speed},get station(){return s}}
- let visitor=null,s=0,goal=0,speed=0,yaw=0,turn=0,t=0,look=0,tilt=0,idle=0
+ const api={bones,rig,joints,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
+ let s=4.8,goal=finish,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
+ let greet=false,waiting=0,shoulder=1
  let next=0,swing=null,strength=0,shift=0,lean=0,signal=0
  const atHeight=(x,z)=>{
    const h=nav.probe(x/unitM,z/unitM,groundM/unitM,.046,.1)
@@ -171,52 +192,54 @@ export function gardener(group,nav,packet){
    f.yaw=heading
    f.angle=0
  }
- function reset(w){
-   const {s:visitorAt}=station(w.at)
-   s=goal=clamp(visitorAt+7.42,start,finish)
-   t=w.clock||0;turn=look=tilt=speed=strength=shift=lean=signal=idle=next=0
-   yaw=track(s).axis-(s===start?1.55:0)
-   if(s===finish)yaw=facing
-   for(let i=0;i<2;i++)plant(feet[i],stepTo(i,s,yaw),yaw)
-   swing=null;visitor=w
- }
- function update(w,dt){
-   if(visitor!==w)reset(w)
+ function update(w,dt,other){
    t+=dt
-   const {s:along,d:away}=station(w.at)
-   if(away<10.3)goal=max(goal,along>stations.end-8.3?finish:min(finish,along+7.46))
-   const gap=max(0,goal-s)
-   const swingIn=1-smoothstep(abs(wrap(track(s).axis-yaw)),.33,1.23)
-   const desired=min(2.12,gap*1.26)*(s>finish-3?1:swingIn)
-   speed=toward(speed,desired,dt*(desired>speed?2.13:3.38))
-   s=min(finish,s+speed*dt)
+   const dx=p=>p.at.x*unitM-root.position.x,dz=p=>p.at.z*unitM-root.position.z
+   const range=p=>!p||abs(p.at.y*unitM-groundM)>4?Infinity:hypot(dx(p),dz(p))
+   const visitor=range(other)<range(w)?other:w
+   const distance=range(visitor)
+   if(distance<4.86)greet=true
+   if(distance>7.25)greet=false
+   const gap=abs(goal-s)
+   if(gap<.016&&!greet){
+      waiting+=dt
+      if(waiting>(goal?7.8:3.6)){goal=goal?0:finish;waiting=0}
+   }
+   const direction=goal?1:-1
+   const axis0=track(s).axis+(goal?0:PI)
+   const forward=1-smoothstep(abs(wrap(axis0-yaw)),.3,1.04)
+   const pace=(1.46+.133*sin(s*.29)+.074*sin(s*.91))*forward
+   const desired=greet?0:min(pace,gap*2.45)
+   speed=toward(speed,desired,dt*(desired>speed?1.94:3.34))
+   s=toward(s,goal,speed*dt)
    const {p,axis}=track(s)
-   const x=w.at.x*unitM-p.x,z=w.at.z*unitM-p.z
-   const a=atan2(x,z),distance=hypot(x,z)
-   const atEnd=smoothstep(s,finish-2.8,finish)
-   const wait=smoothstep(idle,.38,1.89)*(1-smoothstep(distance,9.,17.))
-   const glance=wrap(a-axis)
-   const stop=s<start+.15&&gap<.14
-   const glanceSide=s<start+4?-1:1
-   // Keep one winding direction while turning to look over a shoulder.
-   const target=axis+(stop?glanceSide*min(1.78,abs(glance)):atEnd*wrap(facing-axis))
-   turn=chase(turn,clamp(wrap(target-yaw)*3.41,-1.63,1.63),7.41,dt)
+   const straight=axis+(goal?0:PI)
+   const a=visitor?atan2(dx(visitor),dz(visitor)):straight
+   const end=smoothstep(waiting,.56,2.32)
+   const target0=straight+end*wrap((goal?memorial.angle-2.6:PI*.48)-straight)
+   // A planted foot anchors a turn. Keep the same shoulder leading if
+   // a visitor circles behind the keeper during the turn.
+   const delta=wrap(a-yaw)
+   if(!greet||abs(delta)<2.45)shoulder=delta>0?1:-1
+   const gaze=abs(delta)>2.79?shoulder*abs(delta):delta
+   const attend=greet?smoothstep(idle,.08,.87):0
+   const angle=wrap(target0-yaw)
+   const target=lerp(abs(angle)>2.94?direction*abs(angle):angle,gaze*.78,attend)
+   turn=chase(turn,clamp(target*2.94,-1.44,1.44),7.41,dt)
    yaw+=turn*dt
    idle=speed<.11?idle+dt:0
-   const attend=max(wait,.54*atEnd,.77*(1-smoothstep(s,start,start+4)))
-   const difference=wrap(a-yaw)
-   const aim=abs(difference)>2.57?1.11*glanceSide:clamp(difference,-1.22,1.22)
-   look=chase(look,aim*attend,3.61,dt)
-   tilt=chase(tilt,atan2(1.7,max(1.2,distance))*attend,2.7,dt)
-   signal=chase(signal,(1.-atEnd)*wait*.73*(.71+.23*sin(idle*1.68)),2.55,dt)
-   strength=chase(strength,clamp(speed*.51,0,1),5.43,dt)
+   look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
+   tilt=chase(tilt,greet?atan2(1.7,max(1.2,distance)):end*.27,2.7,dt)
+   const greeting=attend*smoothstep(idle,.65,1.8)*(1-smoothstep(idle,3.4,6.4))
+   signal=chase(signal,.71*greeting+.28*end,2.55,dt)
+   strength=chase(strength,clamp(speed*.64,0,1),5.43,dt)
    if(!swing){
       // The landing point is fixed at lift-off. A change of mind can
       // shorten the following stride, never slide the planted sole.
       const f=feet[next]
       const duration=lerp(.412,.354,smoothstep(speed,.35,2.1))
       const expected=speed+.64*min(max(0,desired-speed),2.13*duration)
-      const advance=min(goal,s+expected*duration*1.42)
+      const advance=toward(s,goal,expected*duration*1.42)
       const direction=yaw+turn*duration*.73+wrap(track(advance).axis-axis)*.51
       const dst=stepTo(next,advance,direction)
       if(dst.distanceTo(f.p)>.084||abs(wrap(direction-f.yaw))>.24){
@@ -252,6 +275,9 @@ export function gardener(group,nav,packet){
    for(const f of feet)anchorLeg(bones,f.side,f.local,wrap(f.yaw-yaw),f.angle)
    return api
  }
- update({at:v(route[4][0]/unitM,groundM/unitM,route[4][2]/unitM)},0)
+ root.position.copy(track(s).p)
+ nav.keeper=root.position
+ for(let i=0;i<2;i++)plant(feet[i],stepTo(i,s,yaw),yaw)
+ update(null,0)
  return api
 }

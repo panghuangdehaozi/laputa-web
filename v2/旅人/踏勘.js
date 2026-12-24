@@ -296,11 +296,13 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     return winding>0
  }
  const normal={x:0,z:0,depth:0,wall:''}
+ let keeper
  function contact(x,y,z,r=.033,preview=false,toe=false){
     if(x< -48.05&&z>9.53&&z<11.979){
        const hit=stop.contact(x,y,z,r)
        if(hit)return hit
     }
+    // Clipping the terrain first keeps a passing keeper from masking a wall.
     let best=r*r,cx=0,cz=0,wall=-1
     if(berth?y>1.09&&y<1.552:y>31.963){
        for(let i=0;i<posts.length;i++){
@@ -341,7 +343,14 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
        }
        if(pos!==neg){best=0;wall=id}
     })
-    if(wall<0)return null
+    if(wall<0){
+       if(!keeper||y>32.399||y<31.9)return null
+       const u=x-keeper.x*.1,v=z-keeper.z*.1,d=hypot(u,v)
+       if(d>=.058+r)return null
+       normal.x=u/max(.00001,d);normal.z=v/max(.00001,d)
+       normal.depth=.058+r-d;normal.wall='keeper'
+       return normal
+    }
     const d=sqrt(best)
     normal.x=d<1e-8?0:cx/d;normal.z=d<1e-8?0:cz/d
     normal.depth=r-d;normal.wall=names[wall>>>20]
@@ -521,5 +530,5 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     }
     return target
  }
- return {packet,setShip,berth,room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ return {packet,setShip,berth,set keeper(p){keeper=p},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

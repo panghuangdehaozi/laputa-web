@@ -108,7 +108,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' visits the to
    await page.waitForTimeout(700)
    const go=async (id,room)=>{
       if(mobile)await tap('#compass')
-      else await key('l')
+      else await key('m')
       await page.locator('#atlas').waitFor()
       const mark='[data-landmark="'+id+'"]'
       assert.equal(await page.locator(mark).count(),1,'Missing map destination '+id)

@@ -1,12 +1,14 @@
+import {hilltop,padU,padV,padY,causeway} from '../v3/水系.js'
 // The compass rose, grounded skids, boarding and first flight pose
 // all use this frame. The nose of both meshes is local +Z.
 export const aircraftScale=.84
 export const rest={phase:1.015,power:.004,fold:[.343,.377],steer:0,control:0}
 export const foot={half:.0788*aircraftScale,reach:.109*aircraftScale,drop:.0992*aircraftScale}
-export const compass={x:17.96,y:32.07122+foot.drop,z:10.93,yaw:-2.196}
+const [padX,padZ]=hilltop(padU,padV)
+export const compass={x:padX,y:padY+.01022+foot.drop,z:padZ,yaw:causeway+Math.PI+.243}
 
 // The map, the current location and G agree on the same boarding area.
-export const apronRadius=2.35
+export const apronRadius=1.66
 export function atPad(p,radius=apronRadius){
    return p&&Math.abs(p.y-compass.y)<.265&&
       (p.x-compass.x)**2+(p.z-compass.z)**2<radius*radius

@@ -10,7 +10,7 @@ const yUp=V(0,1,0),down=V(0,-1,0),clamp=T.MathUtils.clamp
 const hipY=1.515,femur=.68,tibia=.645
 const torsoY=1.945,shoulderY=.747
 const axis=[r90,0,0]
-const armWidth=[.107,.115,.121,.127,.124,.119,.106]
+const armWidth=[.137,.141,.149,.152,.147,.136,.119]
 const cuffHeights=[.324,.223,.223,.223,.224,.219,.221]
 const chest=[
  [0,0,0],[0,.258,.242],[.008,.288,.247],[.021,.301,.256],[.094,.349,.286],
@@ -30,7 +30,7 @@ function shellR(y){
   }
   return [.095,.093]
 }
-function chestPoint(a,y,overshoot=.001){
+export function chestPoint(a,y,overshoot=.001){
    const [x,z]=shellR(y)
    return [sin(a)*(x+overshoot),y,cos(a)*(z+overshoot)]
 }
@@ -89,14 +89,16 @@ function chestShell(b){
      }
    })
  }
- // A recessed amber heart under coloured glass, with two nested bezels.
- b.place([0,.711,.404],[-.242,0,0],()=>{
-   const shape=[[-.037,.031],[0,.04],[.037,.031],[.031,-.007],[.013,-.032],[0,-.044],[-.016,-.032],[-.031,-.007]]
-   b.plaque(shape,-.01,.013,.007,groove)
-   b.plaque(shape,.004,.007,.0016,gold)
-   b.plaque(shape.map(([x,y])=>[x*.811,y*.827]),.012,.005,.0018,0x9e3c1f)
-   b.ball(0,.005,.02,.023,.026,.011,ruby)
-   b.ball(-.004,.011,.03,.011,.015,.004,glow(0xffda72))
+ // Enamel signal recessed below the bronze, a worn triangle inside
+ // two bevels. The small bright line is the exposed edge of the glass.
+ b.place([0,.702,.403],[-.218,0,0],()=>{
+   const shape=[[-.046,.025],[-.039,.036],[.037,.036],[.046,.023],[.039,.006],[.012,-.032],[0,-.041],[-.014,-.031],[-.041,.007]]
+   b.plaque(shape,-.014,.022,.006,groove)
+   const inner=f=>shape.map(([x,y])=>[x*f,y*f])
+   b.plaque(inner(.9),.004,.007,.003,dull)
+   b.plaque(inner(.784),.011,.004,.002,glow(0x9d1920))
+   b.plaque(inner(.48),.016,.003,.002,glow(0xda322d))
+   b.ball(-.008,.011,.022,.009,.004,.002,glow(0xffcb92))
  })
  b.fine(()=>{
    patina(b)
@@ -108,7 +110,7 @@ function chestShell(b){
  })
 }
 function head(b){
- const bronze=[0xad896b,1.256],maskAlloy=[0xdbb780,1.339]
+ const bronze=[0x73634a,1.256],maskAlloy=[0xe7be78,1.339]
  b.node('head','trunk',0,1.072,0)
  // The helmet is a spun, gently sloping bell, wider along its lower edge.
  b.shell([[-.009,0],[-.009,.156,.163,-.018],[-.002,.181,.182,-.016],
@@ -132,19 +134,28 @@ function head(b){
  }
  b.plaque(mask,.19,.018,.011,groove)
  b.plaque(mask,.206,.018,.0056,maskAlloy)
- for(let [x,y,r] of [[-.097,.146,.042],[.083,.187,.063]]){
+ for(let [x,y,r] of [[-.097,.146,.045],[.083,.187,.069]]){
    b.place([x,y,.226],null,()=>{
      b.rod([0,0,-.005],[0,0,.013],r*1.08,groove,r*1.06,26)
      b.ring([0,0,.014],r*.958,r*.958,r*.092,enamel)
      b.rod([0,0,.012],[0,0,.015],r*.826,0x281f16,r*.798,26)
      b.ring([0,0,.016],r*.647,r*.647,r*.071,dull)
-     b.ball(0,0,.017,.58*r,.58*r,r*.266,lacquer(0x10282a),null,20,12)
+     b.ball(0,0,.017,.638*r,.638*r,r*.26,lacquer(0x0e191a),null,20,12)
      b.ring([0,0,.028],r*.413,r*.413,r*.032,lacquer(0x976534))
-     b.ball(-r*.11,.176*r,.031,r*.166,r*.123,.0035,glow(0xffefbf))
-     b.ball(r*.232,-r*.19,.032,r*.061,r*.057,.003,glow(0xceeedc))
+     b.ball(-r*.25,.252*r,.032,r*.102,r*.071,.0031,glow(0xcab992))
+     b.ball(r*.232,-r*.19,.034,r*.034,r*.027,.002,glow(0x74959d))
    })
  }
- for(let y of [.118,.177])b.ball(-.021,y,.228,.011,.011,.0048,groove,null,12,7)
+ for(let y of [.119,.174]){
+   b.ball(-.021,y,.228,.014,.014,.0048,groove,null,12,7)
+   b.ball(-.021,y,.231,.01,.01,.006,glow(0xc83933),null,12,7)
+   b.ball(-.024,y+.004,.236,.003,.0034,.002,glow(0xffc6a6),null,7,4)
+ }
+ b.rod([-.011,.064,.161],[-.011,.064,.232],.016,groove,.013,13)
+ for(let i=0;i<3;i++){
+    const z=.171+.006*i
+    b.rod([-.027,.016+i*.011,z],[.006,.016+i*.011,z],.0024,groove,.0024,8)
+ }
  b.fine(()=>{
    for(let i=0;i<4;i++){
      let y=.04+.009*i
@@ -253,10 +264,10 @@ function mossGarden(b){
  }
  b.at('trunk')
  for(let sign of sides){
-    const start=sign===1?.547:.642,end=sign===1?2.761:2.559
+    const start=sign===1?.259:.362,end=sign===1?2.943:2.883
     const edge=s=>{
       let a=s*PI,f=s*tau*3.3+sign*2.1
-      return .908-.157*Math.pow(max(0,sin(a)),.48)-.109*Math.pow(max(0,sin(f)),3)-.018*sin(f*3.7)-.009*cos(f*6.2)
+      return .898-.172*Math.pow(max(0,sin(a)),.48)-.109*Math.pow(max(0,sin(f)),3)-.018*sin(f*3.7)-.009*cos(f*6.2)
     }
     const anchor=(s,t,o=0)=>{
       let h=T.MathUtils.lerp(edge(s),.944+.006*cos(s*19.),t)
@@ -293,6 +304,22 @@ function mossGarden(b){
           for(let t=0;t<3;t++)tuft(p,u(.019,.061),u(0,tau),tint)
        })
     }
+ }
+ // A continuous cushion over each socket, broken at the front into
+ // softer clumps, joins the steep shell to the joint at arm's length.
+ for(const s of sides){
+    const edge=(f,t)=>{
+       const a=f*tau,r=.143*(1-t)
+       const x=.574*s+r*sin(a),z=r*cos(a)
+       const k=.009*sin(7*a+2*t)+.006*cos(13*a-t)
+       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t,z]
+    }
+    b.patch(7,31,edge,moss(0x61783d))
+    for(let j=0;j<23;j++){
+       const p=edge(u(),u(.04,.69)),r=u(.012,.039)
+       b.ball(...p,r,r*.62,r*.87,moss(colors[floor(u(0,4))]),null,6,4)
+    }
+    b.ball(.445*s,.849,0,.115,.065,.125,moss(0x587432),[0,0,s*.16],17,8)
  }
  // Trailing pennywort. Each creeping stem is wrapped to the actual chest
  // profile, so the roots stay seated while the body turns and bows.

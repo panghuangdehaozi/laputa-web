@@ -149,7 +149,7 @@ export function watchPassing(w,input){
 // Lift the support marks as one rigid group. Movement relative to the deck
 // is still solved by the walking and turn logic at 120 Hz. It stays usable
 // while the camera is being orbited, or the active traveller changes.
-function transport(w,delta){
+export function transport(w,delta){
    w.at.y+=delta;w.level+=delta
    w.balance.world+=10*delta
    for(const f of w.feet){

@@ -377,7 +377,7 @@ async function join(destination=null,departing=false){
     gesture.clear()
     map.begin(actor);inform()
     if(departing){
-       // Paint the meadow under the departing mist, before the first tick.
+       // Paint the tower under the departing mist, before the first tick.
        framingChanged=true;draw()
     }else{
        winds(true)
@@ -385,9 +385,6 @@ async function join(destination=null,departing=false){
        explore()
     }
     if(!ready&&!web)arrive(run)
-    // The second passenger can be tailored while the first is exploring.
-    const travel=model.travel
-    setTimeout(()=>{if(run===party&&!backup)travel.load(!actor.boy).catch(()=>{})},940)
  }catch(e){
     if(run!==party)return
     console.error(e)
@@ -1096,7 +1093,7 @@ function keys(){
    if(map.dialog.open)return
     if(web&&!guide.hidden){
       if(k==='h'&&!e.repeat||k==='escape')webGuide(false)
-      if(k==='m'&&!e.repeat)music()
+      if(k==='n'&&!e.repeat)music()
       return
     }
     if(gallery.open||guide.open){
@@ -1113,7 +1110,7 @@ function keys(){
    }
    if(k==='tab'&&(hiking||nav.mode==='pilot')){if(!e.repeat)lock()}
    else if(k==='k'&&!e.repeat)save()
-   else if(k==='m'&&!e.repeat)music()
+   else if(k==='n'&&!e.repeat)music()
    else if(k==='g'&&!backup&&!e.repeat)takeControl()
    else if(k==='p'&&!backup&&!e.repeat){
       if(hiking&&nav.enterStreet(model.travel.hero.gaze?.sample,innerWidth,innerHeight))leave()
@@ -1121,7 +1118,7 @@ function keys(){
       else if(hiking||headingOut)leave()
       else join()
    }
-   else if(k==='l'&&!e.repeat)openMap()
+   else if(k==='m'&&!e.repeat)openMap()
    else if((hiking||web)&&k==='b'&&!e.repeat)$('listen').click()
    else if(hiking&&k==='t'){if(!e.repeat)ride()}
    else if(hiking&&controls.down(e)){}

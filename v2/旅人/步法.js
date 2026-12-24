@@ -1,7 +1,7 @@
 import {waterDepthAt,waterLevelAt,rippleSlots} from './掠水.js'
 import {afloat} from '../../v3/浮水.js'
 import {prepareLeap,airborne,leaveLedge,travelSpeed} from './跃步.js'
-import {footing,matchTread,beatMatch} from './梯距.js'
+import {footing,matchTread} from './梯距.js'
 import {noticeVisitor} from '../凝望.js'
 import {T,V,unit,both,smooth,clamp,lerp,maxRise} from './pattern.js'
 import {ahead,across,groundRadius,rollSole} from './shoes.js'
@@ -70,7 +70,7 @@ function reachable(w,step){
    // riser allowances from toe, heel and the previous guessed height.
    // Over a known flight the swing predicts a second tread a fraction
    // of a second before the root clears the first one.
-   const stepHeight=w.flight&&w.speed>.474&&w.riser>.292?.0452:maxRise+.0004
+   const stepHeight=w.flight&&w.speed>.474&&w.riser>.292?.0452+.013*smooth(1.8,3.2,w.speed):maxRise+.0004
    return abs(q.y-p.y)<stepHeight+max(0,d-.025)*(w.riser>.26?.74:.495)
 }
 function stableStep(w,step){
@@ -229,7 +229,7 @@ function motor(w,input,dt){
    w.riser=follow(w.riser,grip,19,dt)
    const grade=max(w.grade,w.riser*.911)
    const fast=smooth(1.51,3.48,w.speed)
-   const rush=travelSpeed(boy,input.run)
+   const rush=travelSpeed(boy,input.run)*(input.catchUp||1)
    const reverse=smooth(1.02,2.18,abs(dir))
    // A quick reversal loads the near leg first. Avoid turning a sprint
    // sideways in one frame, or forcing a minimum turning circle at rest.
@@ -247,14 +247,14 @@ function motor(w,input,dt){
    w.glance=follow(w.glance||0,w.guide,19.4,dt)
    w.hurry=!!input.run&&desire>.12
    const incline=clamp((.082+max(-w.slope,-gradient))/.451)
-   const tread=input.run?(boy?2.082:1.986)-.166*incline:(boy?1.039:.982)-.046*incline
-   const fastStep=boy?.209:.218
-   const walkStep=boy?.337:.35
-   const interval=input.run?fastStep:walkStep
-   const cadence=stairsHere?clamp(stairsHere.pitch*10/interval,.786,input.run?1.926:1.138):tread
-   const ratio=desire>.972?beatMatch(w,stairsHere,interval):1
-   w.beatScale=follow(w.beatScale??1,ratio,18.,dt)
-   let target=lerp(lerp(rush,tread,grade),cadence*w.beatScale,grip)*desire*(1.-.974*reverse)
+   // Set pace in metres per second, independently of tread pitch.
+   // A running stride clears two ordinary risers. A short landing
+   // carries its momentum on into the next flight.
+   const steep=smooth(.48,.84,abs(stairsHere?.grade??broad))
+   const tread=input.run?(boy?3.58:3.41)-.51*steep+.18*incline:(boy?1.48:1.407)-.096*steep
+   const interval=input.run?(boy?.199:.207)+.014*steep:(boy?.318:.333)
+   const carry=lerp(1,input.catchUp||1,.64)
+   let target=lerp(rush,tread*carry,max(grip,grade))*desire*(1.-.974*reverse)
    // Read the distance to a solid obstacle before the next stride.
    // The brake is based on available space, so holding a key at a wall
    // also leaves both feet planted. Keep stairs on the normal tread solver.
@@ -332,7 +332,8 @@ function motor(w,input,dt){
       guide+=.115*height(nav,at.x+s*dx*.283,at.z+s*dz*.283,g,.028)
    }
    const rate=21.8+w.running*6
-   const goal=guide+w.slope*w.speed*.00742
+   const gradeAhead=lerp(w.slope,w.ramp,.72*w.riser)
+   const goal=guide+gradeAhead*w.speed*.00742
    w.levelSpeed+=((goal-w.level)*rate*rate-1.86*rate*w.levelSpeed)*dt
    w.level+=w.levelSpeed*dt
    const walk=w.boy?.352:.367
@@ -344,7 +345,7 @@ function motor(w,input,dt){
    // cadence changes the reach and timing of the loose foot, never a planted one.
    const beat=w.clock+(boy?1.467:0.)
    const passage=.574*sin(1.518*beat+.27*sin(2.81*beat))+.31*sin(3.05*beat-.74)+.116*sin(6.17*beat+.121)
-   w.cadence=1.+(.039-.015*w.running)*passage*(1.-grip)
+   w.cadence=1.+(.039-.015*w.running)*passage*(1.-.58*grip)
    const pivot=clamp(abs(w.turn)*.19)*(1.-smooth(.42,2.,w.speed))
    let period=lerp(walk+.107*(1.-smooth(.11,1.28,w.pace)),run,w.running)
    period*=w.cadence*(1.-grade*(.142+.133*w.running))
@@ -352,7 +353,7 @@ function motor(w,input,dt){
    // too far under the pelvis. Keep the tread rhythm on stairs.
    const curveBeat=smooth(1.007,2.606,abs(w.turn))*(1.-smooth(.312,.67,abs(w.guide)))
    period*=1.-.129*curveBeat*(1.-w.running)
-   period=lerp(period,interval,grip*smooth(.514,.978,desire))
+   period=lerp(period,interval*w.cadence,grip*smooth(.514,.978,desire))
    period=lerp(period,.195,max(pivot,w.transfer,.924*abs(w.guide)*(1.-smooth(1.11,2.93,w.speed))))
    if(!desire&&w.speed<.42)period=.271
    w.period=follow(w.period,period,13.7,dt)
@@ -376,7 +377,7 @@ function launch(w,f,gather=false){
    // The upper foot should already be carrying weight when the
    // opposite heel passes the nosing. Leave the descent clock alone.
    const upFlight=w.hurry?smooth(.116,.363,w.slope):0
-   duration=lerp(duration,w.hurry?.252-.032*upFlight:.289,w.riser)
+   duration=lerp(duration,w.hurry?.284-.019*upFlight:.294,w.riser)
    duration=lerp(duration,.196,turning)
    if(gather){duration=clamp(.171+.196*f.mark.distanceTo(w.at)*M,.175,.272);f.gathered=true}
    f.air={from:f.mark.clone(),fromYaw:f.yaw,base:f.pitch,fromRoll:f.roll,
@@ -490,11 +491,12 @@ function nominate(w,f,motion,u){
       }
    }
    const opposite=w.feet[s>0?0:1]
-   // On stairs aim for the next tread before reaching over two risers.
+   // Under light pressure ease back to a single step. At running
+   // speed retain the farther landing selected by the moving ankle.
    // Once a tread is selected, don't exchange it for the neighbouring step
    // in the last few frames just because the projected toe crossed a joint.
    const support=opposite.air?.target?.mark||opposite.mark
-   if(w.riser>.468&&w.flight&&abs(picked.mark.y-support.y)>.024&&speed>.372){
+   if(w.riser>.468&&w.flight&&abs(picked.mark.y-support.y)>.024&&speed>.372&&speed<1.16){
       const {pitch}=w.flight
       const pull=clamp(pitch,.024,.044)
       const q=picked.mark.clone().addScaledVector(forward,-pull)
@@ -647,7 +649,7 @@ function swing(w,f,motion,dt){
    // A short vertical set-down follows toe clearance. It has no effect
    // on the landing mark, the stride frequency or the length of a step.
    const clear=ascent*(.027+.011*running)*smooth(.527,.759,t)*(1.-smooth(.782,.994,t))
-   f.lift=clear+shock*(stepHeight+.014*w.inWater)+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
+   f.lift=clear+shock*(stepHeight+.014*w.inWater+.046*climb*smooth(.403,.738,rise))+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
    const travel=ahead(w.heading),side=across(w.heading)
    f.mark.addScaledVector(side,s*shock*(.00053+.00019*(1.-step)+.00042*running))
    // A foot leaving the ground folds behind the thigh. Keep a live arc

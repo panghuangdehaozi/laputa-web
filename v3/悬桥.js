@@ -1,5 +1,6 @@
 import {v,polar,PI,TAU,rng,sin,cos,min,max,lerp,abs,hypot,facade} from '../v2/造型.js'
-import {causeway as az,outpost as C,smooth,crest as top,knoll as slope,stairsCut as scar,springCut as drain,towerAxis,openGrass,missingTile} from './水系.js'
+import {rose} from '../v2/风向盘.js'
+import {padU,padV,padY,causeway as az,outpost as C,smooth,crest as top,knoll as slope,stairsCut as scar,springCut as drain,towerAxis,openGrass,missingTile} from './水系.js'
 import {ivy,rushes} from './野岸.js'
 import {flagstone,splitColumn} from './残石.js'
 const sx=sin(az),cz=cos(az)
@@ -243,6 +244,11 @@ function crown(W,R){
     }
  }
  const stone=(x,z,y,w,h,d,angle=0)=>box(local(x,z,y),w,h,d,az+angle)
+ // Seat the wind rose on a shallow stone drum alongside the path.
+ const pad=local(padU,padV,padY)
+ tint('walkstone')
+ W.lathe(pad,[[.427,-.124],[.413,-.056],[.389,-.034],[.386,-.009],[.365,0],[0,0]],52)
+ rose(W,pad.x,pad.z,[az+PI,az-.62],padY)
  // Open flight to the old, as yet sealed service door.
  for(let j=0;j<19;j++){
     const y=top-j*.025,z=-2.03+.101*j

@@ -39,7 +39,7 @@ async function gallery(mobile){
     const wait=ms=>p.waitForTimeout(ms)
     const goTo=async id=>{
        if(mobile)await click('#compass')
-       else await p.keyboard.press('l')
+       else await p.keyboard.press('m')
        await p.locator('#atlas').waitFor()
        const stop='[data-landmark="'+id+'"]'
        // Tapping the compass opens a zoomed map centred on the walker.

@@ -85,24 +85,6 @@ export function footing(at,heading){
    }
    return candidate
 }
-// Lock the rhythm to the pitch while crossing a run of identical steps.
-// On the flat landings the rhythm is free again. Vary the centre-of-mass
-// speed a little *before* each foot lands, rather than moving a loaded boot.
-export function beatMatch(w,fit,interval){
-    if(!fit||fit.weight<.847||!w.active||abs(fit.dir)<.962||!w.lastKick)return 1
-    const {b,t,pitch,dir}=fit
-    const since=w.clock-w.lastKick
-    const duration=w.hurry?.252:.289
-    const fwd=dir*(duration-since)/interval
-    const projected=t*b.n*b.L+(fwd+dir*(dir>0?.303:.272))*b.going
-       +(w.boy?.005435:.00369)*dir
-    const k=floor(projected/b.L)
-    if(k<0||k>=b.n)return 1
-    const s=(projected-k*b.L)/b.going
-    if(s>b.N||s<0)return 1
-    const diff=(floor(s)+.5-s)*dir
-    return 1+clamp(.588*diff,-.106,.106)*smooth(.571,.901,w.pace)
-}
 // With a sole about two thirds as long as a tread, moving just the ankle
 // towards the centre of the step can leave the toe in the next riser.
 export function matchTread(w,point,heading){

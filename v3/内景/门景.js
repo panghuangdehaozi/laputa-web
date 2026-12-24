@@ -99,7 +99,7 @@ export function gateways(gl,stage,target,pick){
       }
       windowCamera.updateMatrixWorld()
       if(outside){
-         // A quick turn can put the parked aircraft in the camera cone
+         // A quick turn can put the eastern crossroads in the camera cone
          // but behind the threshold. Cull it before a material is compiled.
          nearLimit(windowCamera,sx,0,sz,-(sx*gate.x+sz*gate.z+1.41)/unitM)
          pick(windowCamera,true)

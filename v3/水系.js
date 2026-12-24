@@ -12,6 +12,8 @@ export function hilltop(u=0,r=0){
  return [u*cos(causeway)+(outpost+r)*sin(causeway),(outpost+r)*cos(causeway)-u*sin(causeway)]
 }
 export const crest=32.526
+export const padU=.477,padV=-.52,padY=crest+.049
+export const padClear=(u,z,r=0)=>Math.hypot(u-padU,z-padV)>.403+r
 export const stairsCut=(u,z)=>max(Math.abs(u-1.286)-.346,Math.abs(z+.887)-1.107)
 export const springCut=(u,z)=>max(Math.abs(u+1.399)-.303,Math.abs(z+.731)-.623)
 export function knoll(u,z){
@@ -23,7 +25,7 @@ export const nearTower=(x,z,r=10)=>(x-tx)**2+(z-tz)**2<r*r
 export const towerAxis=t=>-.155*smooth((t+2.868)/3.102)
 export const missingTile=(i,side)=>side<0?i===4||i===11||i===14:i===6||i===9||i===10
 export function openGrass(u,t,margin=0){
- if(u*u+t*t>3.042**2||stairsCut(u,t)<.246+margin||springCut(u,t)<.235+margin)return false
+ if(!padClear(u,t,margin)||u*u+t*t>3.042**2||stairsCut(u,t)<.246+margin||springCut(u,t)<.235+margin)return false
  if(Math.abs(u+.686)<.551+margin&&Math.abs(t-1.66)<.558+margin)return false
  if(Math.abs(u-towerAxis(t))<.327+margin&&t<1.51+margin){
     // Low blades reclaim the missing half of a course. The taller

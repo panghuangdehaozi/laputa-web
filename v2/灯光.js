@@ -3,7 +3,7 @@ import {loadQuality,resolveQuality,saveQuality} from './画质.js'
 import {assembleVehicle} from './航行/载具.js'
 import {seat} from './航行/乘员.js'
 import {winding} from './潮盘.js'
-import {compass,rest,atPad,padShadow,aircraftRange} from './停机坪.js'
+import {atPad,padShadow,aircraftRange} from './停机坪.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
@@ -673,28 +673,20 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
        return travellers
     })
  }
- const berthPose={...rest,bank:0,at:v(compass.x,compass.y,compass.z),
-    rotation:new T.Quaternion().setFromAxisAngle(v(0,1,0),compass.yaw)}
  function showPlane(state,cam,craft){
     if(!vehicle)return false
     const flying=!!craft
     vehicle.root.visible=flying
     if(flying)vehicle.pose(craft,cam.position.distanceTo(craft.at))
-    // At touchdown the static airframe takes over the same transform.
-    // Keep the remaining occupant in the seat while the other walks.
-    // Before a first flight the distant cruise rig may already exist.
-    // Keep the companion aboard the parked craft as the walker arrives.
-    const standby=state.traveller&&!state.plane?.homebound&&cam.position.distanceToSquared(berthPose.at)<144
-    const waiting=standby||state.traveller&&state.plane?.parked
-    const cockpit=standby?berthPose:waiting?state.plane:craft
-    if(cockpit){
-       const dist=cam.position.distanceTo(cockpit.at)
-       if(cam.isPerspectiveCamera&&dist<16&&(waiting||dist>.216)){
-          const traveller=state.traveller?.actor
-          const partner=waiting?state.traveller.at:null
-          for(const p of travellers)if(p!==traveller)seat(p,cockpit,state.time||0,partner,state.dt)
-          wardrobe.aboard(travellers,cockpit,traveller)
-          return !traveller
+    // A walker and a passenger share the same two rigs. Returning skids
+    // and a parked aircraft are always empty while the party is on foot.
+    if(!state.traveller&&craft&&cam.isPerspectiveCamera){
+       const dist=cam.position.distanceTo(craft.at)
+       if(dist<16&&dist>.216){
+          wardrobe.accompany(null)
+          for(const p of travellers)seat(p,craft,state.time||0,null,state.dt)
+          wardrobe.aboard(travellers,craft)
+          return true
        }
     }
     wardrobe.aboard(null)
@@ -906,7 +898,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride)
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
       wardrobe.display(state.traveller,state.dt)
-      if(state.traveller&&travel.friend)wardrobe.accompany(travel.friend)
+      wardrobe.accompany(state.traveller&&travel.friend)
    }
    u.cloudiness.value=quality.cloudMode&&skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
    u.cloudFront.value=quality.cloudMode?(updraft?.draw(cam,state,w,h,quick)??0):0

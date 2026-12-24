@@ -185,7 +185,6 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
    const fraction=passage(w)
    const overlap=fraction>0&&fraction<1
    outer.doorMix.value=0
-   if(id!=='grove')wardrobe.accompany(null)
    door.reset()
    const other=overlap?(portalView(eye,'grove')||portalView(eye)):portalView(eye,id)
    if(!fraction&&!other)return false
@@ -255,8 +254,8 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
    try{
       wardrobe.aboard(null)
       wardrobe.display(w,state.dt)
+      wardrobe.accompany(travel.friend)
       if(!dark){
-         wardrobe.accompany(travel.friend)
          shadows.place(w,travel.friend,room.guide.bones)
       }
       const at=w.poseAt||w.at

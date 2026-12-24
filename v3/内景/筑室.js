@@ -10,6 +10,7 @@ import {wood,stele} from './树身.js'
 import {rootHall} from './根厅.js'
 import {heart,gemstone} from './深根.js'
 import {revive,transport,groveFrom} from './转运.js'
+import {restingGround,sleepUnderTree} from './守望.js'
 import {gardener} from './向导.js'
 
 // Interior meshes use metres from the white tower sill. The actors, the
@@ -57,16 +58,17 @@ function sanctuary(packet){
    underRoots(garden)
    garden.tablet=stele(hall,garden)
  }
+ const resting=restingGround(hall)
  const {grass,trunk,tablet}=garden
  // The landing test counts oriented intersections overhead. Include the
  // top of every limb so an upper fork never subtracts a ground root.
  const nav=surveyRoom({name:'grove',box:[-13,13,-14,18],minY:31.68,maxY:(groundM+192)/unitM},[
    [aperture,'stone'],[arch,'paver'],[wall,'stone'],[grass,'lawn'],
-   [garden.stems,'stem'],[trunk,'bark'],[tablet,'stone']
+   [garden.stems,'stem'],[trunk,'bark'],[tablet,'stone'],[resting,'stone']
  ],packet?.nav)
  const heaven=sky(scene)
  const guide=gardener(hall,nav,packet?.guide)
- return {scene,nav,hall,aperture,arch,wall,glass,heaven,guide,...garden}
+ return {scene,nav,hall,aperture,arch,wall,glass,heaven,guide,...garden,...sleepUnderTree(hall,guide)}
 }
 
 function chamber(packet){

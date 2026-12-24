@@ -278,17 +278,16 @@ test('Root shadows follow the feet of the tree beyond the memorial and miss the 
 
 test('Looking out uses the city visibility index and leaves the next camera untouched',async()=>{
  const {gateways}=await import('../v3/内景/门景.js')
- const {compass}=await import('../v2/停机坪.js')
  const {Frustum,Matrix4}=await import('three')
  const scene=new Scene(),cast={visible:true},room={scene:new Scene()}
  const eye=new PerspectiveCamera(71,1.77,.01,270)
  eye.position.set(...world(portal(0,1.65,32)))
- // Halfway through a turn, the ordinary camera can see the pad off to
+ // Halfway through a turn the camera can see the eastern crossroads off to
  // the side. The traveller's view through the stone door cannot.
  eye.lookAt(...world(portal(38,1.65,0)))
  eye.updateMatrixWorld()
  const view=cam=>new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
- const pad=new Vector3().copy(compass)
+ const pad=new Vector3(17.96,32.15,10.93)
  assert.ok(view(eye).containsPoint(pad))
  const frame={width:1440,height:810},calls=[]
  const gl={active:frame,shadowMap:{needsUpdate:true},
@@ -298,7 +297,7 @@ test('Looking out uses the city visibility index and leaves the next camera unto
        assert.equal(calls[0]?.[0],cam,'entire city submitted without culling')
        assert.equal(calls[0][1],true)
        assert.ok(cam.far<eye.far)
-       assert.ok(!view(cam).containsPoint(pad),'the window compiled the parked aircraft behind the wall')
+       assert.ok(!view(cam).containsPoint(pad),'the window compiled the crossroads behind the wall')
        const path=new Vector3(...world(portal(0,1.65,-12)))
        assert.ok(view(cam).containsPoint(path),'missing outdoor path')
        assert.ok(Math.abs(path.clone().project(eye).x-path.clone().project(cam).x)<1e-6)
@@ -383,30 +382,55 @@ test('The garden side of the gate has a crown, returns and an unobstructed openi
  assert.ok(seen(0,16.7)<14,'thin exposed roof')
 })
 
-test('The gardener waits, leads on planted feet, looks back and parts beside the inscription',()=>{
+test('The three resting guardians share plates but have independent, motionless joints and solid bodies',()=>{
+ const {guide,nav,sleepers,overgrowth}=travel.rooms.get('grove')
+ assert.equal(sleepers?.length,3)
+ const poses=new Set()
+ for(const {rig,bones} of sleepers){
+    assert.notEqual(guide.bones.root,bones.root)
+    assert.equal(rig.geometry,guide.rig.geometry)
+    assert.equal(rig.material.defines.HUSK,1)
+    assert.ok(bones.perch.scale.x<.001)
+    poses.add(bones.hip.position.y)
+    const a=bones.root.position
+    assert.ok(a.length()>58&&a.length()<71)
+    const d=new Vector3(0,0,1).applyQuaternion(bones.root.quaternion)
+    const stop=new Vector3(...world(a.toArray())).addScaledVector(d,.19)
+    let hit=false
+    for(let j=0;j<37&&!hit;j++){
+       stop.addScaledVector(d,-.005)
+       hit=nav.contact(stop.x,32.06,stop.z,.033)?.wall==='静卧的旧守卫'
+    }
+    assert.ok(hit,'could walk through a resting guardian')
+ }
+ assert.equal(poses.size,sleepers.length)
+ assert.ok(overgrowth?.geometry.attributes.position.count>5000)
+})
+
+test('The keeper patrols both ways, yields to either child, waits with planted feet and never respawns on handoff',()=>{
  const {guide,nav}=travel.rooms.get('grove')
  assert.ok(guide?.rig?.isSkinnedMesh,'missing articulated gardener')
- const at=new Vector3(),visitor={at,nav,clock:0}
- function lead(s,dt=1/60){
-    at.set(...world(stepAt(s)));visitor.clock+=dt
-    guide.update(visitor,dt)
-    return guide.bones.root.position
- }
- const start=lead(stations.door+1).clone()
- for(let i=0;i<240;i++)lead(stations.door+1)
- assert.ok(start.distanceTo(guide.bones.root.position)<.12,'wandered off without the player')
+ const far={at:new Vector3(...world(stepAt(stations.door))),nav,clock:0}
+ const root=guide.bones.root,dt=1/60
+ const near={at:new Vector3(),nav,clock:0}
+ const start=root.position.clone()
+ assert.ok(start.distanceTo(new Vector3(...stepAt(stations.door)))>15,'waiting directly in the doorway')
  const prev=[new Vector3(),new Vector3()]
- let pace=0,changes=0,standing=0,gaze=0,progress=stations.door+1
- const yaw=guide.bones.head.rotation.y
- const N=4600
- for(let i=0;i<N;i++){
-   const pause=i>=740&&i<1210
-   progress=Math.min(stations.end,progress+(pause?0:2/60))
-   const pos=lead(progress)
+ let moving=0,standing=0,gaze=0,lowest=Infinity,highest=-Infinity,home=false
+ for(let i=0;i<11900;i++){
+   const old=root.position.clone()
+   if(i===200)near.at.set(...world(root.position.toArray())).add(new Vector3(-.18,0,-.22))
+   if(i>=200&&i<540)guide.update(i<330?far:near,dt,i<330?near:far)
+   else guide.update(far,dt)
+   const pos=root.position
+   assert.ok(pos.distanceTo(old)<.038,'jumped at '+i)
+   if(i>300&&i<540){
+     assert.ok(guide.speed<.02,'walked past one of the children')
+     gaze=Math.max(gaze,Math.abs(guide.bones.head.rotation.y))
+   }
+   if(i===730)assert.ok(guide.speed>.8,'failed to resume the patrol')
    const k=guide.bones
-   gaze=Math.max(gaze,Math.abs(k.head.rotation.y-yaw))
-   assert.ok(k.hip.position.y>1.23&&k.hip.position.y<1.59,'leg overextended at '+i)
-   if(i===1090)pace=guide.speed
+   assert.ok(k.hip.position.y>1.23&&k.hip.position.y<1.64,'leg overextended at '+i)
    let planted=0
    for(let j=0;j<2;j++){
       const boot=k['foot'+(2*j-1)]
@@ -415,20 +439,22 @@ test('The gardener waits, leads on planted feet, looks back and parts beside the
       assert.ok(Number.isFinite(level),'stepped off the paving')
       const y=p.y-(level*10-320.6)
       if(i&&p.distanceTo(prev[j])<1e-4&&Math.abs(y)<.044){standing++;planted++}
-      if(y>.106)changes++
+      if(y>.106)moving++
       prev[j].copy(p)
       if(i>1)assert.ok(Math.abs(y)<.27,'unnatural step '+i)
    }
    if(i>0)assert.ok(planted,'both feet loose at frame '+i)
-   if(i===630){
-     const gap=at.clone().multiplyScalar(10).sub(pos);gap.y=0
-     assert.ok(gap.length()>3&&gap.length()<13&&gap.z>0,'not leading')
+   const d=pos.distanceTo(new Vector3(...shrine(0,0,memorial.face)))
+   lowest=Math.min(lowest,d)
+   highest=Math.max(highest,d)
+   if(lowest<13&&d>86)home=true
+   if(i%6===0){
+      const contact=nav.contact(pos.x/10,32.06,pos.z/10,.045,true)
+      assert.ok(!contact||contact.wall==='keeper','patrol intersects '+contact?.wall+' at '+pos.toArray())
    }
  }
- assert.ok(pace<.1&&changes>45&&gaze>.3&&standing>N,'no stop or articulated walk')
- const stop=guide.bones.root.position
- const distance=stop.distanceTo(new Vector3(...shrine(0,0,memorial.face)))
- assert.ok(distance>3&&distance<12,'does not stop beside the stone')
+ assert.ok(moving>930&&gaze>.23&&standing>11900,'no stop or articulated walk')
+ assert.ok(home&&highest>86&&lowest>3&&lowest<13,'missed return journey '+[highest,lowest])
 })
 
 test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',async()=>{
@@ -471,9 +497,9 @@ test('An uninterrupted forward run from the real bridge reaches the memorial wit
  const other=travel.friend,old=other.at.clone()
  travel.change(await travel.load(true))
  travel.step(1/60)
- assert.ok(w.boy&&!travel.friend.boy&&travel.friend.at.distanceTo(old)<.04,'two copies after the character swap')
+ assert.ok(travel.hero.boy&&travel.friend===w&&!w.boy&&travel.hero.at.distanceTo(old)<.04,'swap should keep both travellers in place')
  await travel.teleportTo(doorway.toBridge)
- assert.ok(!travel.friend,'the follower continued through closed machinery')
+ assert.ok(travel.friend&&!travel.friend.boy&&travel.friend.nav.room==='heart')
 })
 test('Turning the view by hand leaves full control in the forest',async()=>{
  const w=await travel.teleportTo(doorway.destinations[0],true)
@@ -504,7 +530,7 @@ for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the s
     cross(room.nav,route.slice(4).map(world))
     const old=room.guide.bones.root.position.clone()
     room.guide.update({at:new Vector3(...world(stepAt(stations.forest)))},1/60)
-    assert.ok(room.guide.bones.root.position.distanceTo(old)>5)
+    assert.ok(room.guide.bones.root.position.distanceTo(old)<.04,'freshly restored keeper teleported to a visitor')
  }else{
     cross(room.nav,[[0,-11.92,9.8],[0,-11.92,5.4],[0,-11.92,2.25]])
     assert.equal(room.source.roots.material,room.kit.wood)
@@ -550,24 +576,15 @@ test('The exterior trunk, memorial and levitation stone share the city axis belo
  assert.ok(Math.abs(at(0).r-tree.foot)<2&&Math.abs(at(46).r-tree.shaft)<2)
 })
 
-test('Visitors at the inscription can see the guide and the companion side by side',async()=>{
- const w=await travel.teleportTo(doorway.toMeadow,true)
+test('Returning to the stone or swapping leads does not summon the gardener',async()=>{
  const {guide}=travel.rooms.get('grove')
- for(let i=0;i<100;i++)travel.step(1/30)
- const lens=travel.frame(.02,47,false,true),deg=Math.PI/180
- const forward=new Vector3(Math.sin(lens.az*deg),0,Math.cos(lens.az*deg)).negate()
- const eye=w.at.clone().addScaledVector(forward,-lens.distance)
- const bearing=p=>{
-   const d=p.clone().sub(eye);d.y=0
-   return Math.atan2(d.x*forward.z-d.z*forward.x,d.dot(forward))/deg
- }
- const root=guide.bones.root
- const seen=bearing(new Vector3(...world(root.position.toArray())))
- const near=bearing(travel.friend.at)
- assert.ok(Math.abs(seen-near)>15&&Math.abs(seen)<33&&Math.abs(seen)>11,'silhouettes at '+seen+' and '+near)
- const gaze=new Vector3(0,0,1).applyQuaternion(root.quaternion)
- const toVisitor=w.at.clone().sub(new Vector3(...world(root.position.toArray()))).normalize()
- assert.ok(gaze.dot(toVisitor)>.53,'the robot faces away from the visitors')
+ const root=guide.bones.root,old=root.position.clone()
+ const w=await travel.teleportTo(doorway.toMeadow,true)
+ travel.change(await travel.load(false))
+ travel.step(1/60)
+ assert.equal(w,travel.friend)
+ assert.ok(old.distanceTo(root.position)<.04)
+ assert.ok(travel.friend.at.distanceTo(travel.hero.at)>.094)
 })
 
 test('The reverse gate has a recessed pair of leaves and a wheel beyond the arrival point',()=>{
@@ -882,7 +899,7 @@ test('The same two children arrive on the bridge and cross the sill without a po
    }
    assert.equal(crossings,2)
    await travel.teleportTo(doorway.destinations[1],boy)
-   assert.ok(!travel.friend)
+   assert.ok(travel.friend&&travel.friend.nav.room==='heart'&&travel.friend.boy!==boy)
  }
 })
 
@@ -934,7 +951,7 @@ test('Every new album view is reachable with the playable cast and the live came
    assert.equal(w.boy,!!plate.boy)
    assert.ok(!w.leap&&!w.inWater,'lost footing in '+plate.title)
    assert.ok([frame.az,frame.el,frame.span,frame.distance,...frame.focus].every(Number.isFinite))
-   assert.equal(!!travel.friend,plate.entry.room!=='heart')
+   assert.ok(travel.friend&&travel.friend.boy!==travel.hero.boy)
  }
 })
 
@@ -991,11 +1008,8 @@ for(const [width,height] of windows)test(`Interior arrival keeps the party and b
  const back=arrival(doorway.toMeadow,width,height)
  assert.equal(arrival(doorway.toMeadow,1920,1080),doorway.toMeadow)
  await travel.teleportTo(back,true)
- const {guide}=travel.rooms.get('grove')
  for(let i=0;i<36;i++)travel.step(1/30)
- const keeper=new Vector3(...world(guide.bones.root.position.toArray()))
- keeper.y+=.19
- assert.ok(Math.abs(screen(keeper).x)<.81,'gardener cropped on return at '+screen(keeper).x)
+ assert.ok(Math.abs(screen(travel.hero.at).x)<.78,'visitor cropped on return')
  assert.ok(Math.abs(screen(travel.friend.at).x)<.89,'companion cropped on return')
  assert.ok(Math.abs(screen(new Vector3(...world(shrine(0,5,memorial.face)))).x)<.58,'memorial cropped on return')
  for(const stop of [heart,doorway.toBridge]){

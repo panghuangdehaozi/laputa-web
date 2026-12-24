@@ -69,7 +69,7 @@ export function inPortal(x,z){
 export function southMouth(x,y,z){
  if(y<groundM/unitM-.083||y>groundM/unitM+.46||Math.abs(x+7)>1.1||Math.abs(z-15.8)>1.62)return false
  const [u,d]=inPortal(x*unitM,z*unitM)
- return Math.abs(u)<2.65&&d> -15&&d<3.29
+ return Math.abs(u)<2.65&&d> -15&&d<5.04
 }
 export function reach([x,y,z]){
  return hypot((x-axis[0])/hall.rx,(z-axis[1])/hall.rz)

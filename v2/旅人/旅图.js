@@ -1,3 +1,4 @@
+import {compass as pad} from '../停机坪.js'
 import {landmarks,crystals} from './见闻.js'
 import {lookout,walkLine} from '../看云台.js'
 import {portWay} from '../引灯.js'
@@ -239,7 +240,7 @@ export function plan(port,ship,dimension){
        }
     }
     // Very small plan-view glyphs for the moored aircraft and the gardener.
-    c.save();c.translate(17.96,10.93);c.rotate(.538)
+    c.save();c.translate(pad.x,pad.z);c.rotate(Math.PI-pad.yaw);c.scale(.58,.58)
     for(let k of [-1,1]){
        for(let l of [-1,1]){
           c.beginPath();c.ellipse(k*1.163,l*.348,1.148,.221,k*l*.232,0,TAU)
@@ -366,7 +367,7 @@ export const principal=[westGate,
  ['临云塔',...hilltop(),1],['沉城水庭',.14,26.01,1],
  ...benches.map(s=>[s.title,s.p.x,s.p.z,2]),
  ['观星台',prospect.x,prospect.z,1],['南水桥',6.66,38.35,2],
- ['大树',0,0,1],['园丁',8.469,18.062,1],['鼓翼机',17.96,10.93,1],
+ ['大树',0,0,1],['园丁',8.469,18.062,1],['鼓翼机',pad.x,pad.z,3],
  ['北港',0,-46.01,1],['跨瀑长阶',-41.72,13.66,1],['莲池',17.3,19.65,1],
  ['断桥旧渡',chime.x,chime.z,1],['西南长阶',-31.35,31.49,2],['通天石阶',-9.248,34.48,1],['游鱼池',24.35,-5.24,1],
  ['照星池',20.2,-14,2],['东北双塔',14.318,-20.72,1],['塔前石径',-7.04,19.02,2],['水渠回廊',-21.88,27.405,2],
@@ -750,7 +751,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  window.addEventListener('keydown',e=>{
     if(!dialog.open||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return
     const key=e.key.toLowerCase()
-    if(key==='l'){if(!e.repeat)dialog.close()}
+    if(key==='m'){if(!e.repeat)dialog.close()}
     else if(key==='+'||key==='=')expand(1.4)
     else if(key==='-')expand(1/1.4)
     else if(key==='home'||key==='0')home()

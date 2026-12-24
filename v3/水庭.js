@@ -128,6 +128,9 @@ function threshold(W){
  const R=rng(30313)
  W.tint('stone')
  W.box(v(-7.02,32.014,16.994),.74,.204,1.404)
+ // Overlap the interior sill, including the trailing foot as both
+ // travellers round the jamb on the way out.
+ W.box(v(-6.984,32.006,15.601),.534,.104,.576)
  for(const [i,{x,y,z,w,d}] of southStairs.entries()){
     const seam=R(-.186,.186)
     // Carry the soles over the open joints. The older, lower flags in

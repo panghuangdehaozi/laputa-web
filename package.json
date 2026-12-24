@@ -7,7 +7,7 @@
     "build:classic": "node tools/build.cjs --classic",
     "build:offline": "node v2/构建.cjs",
     "album:v3": "node tools/v3-album.cjs",
-    "test": "node --test tools/web.test.cjs tools/shader-pack.test.cjs tools/v3.test.mjs tools/interiors.test.mjs tools/中轴/几何.test.mjs",
+    "test": "node --test tools/web.test.cjs tools/shader-pack.test.cjs tools/v3.test.mjs tools/interiors.test.mjs tools/journey.test.mjs tools/中轴/几何.test.mjs",
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
     "test:city": "node --test tools/geometry.test.cjs",
