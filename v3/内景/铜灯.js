@@ -14,7 +14,7 @@ const vertex=`
  void main(){
     p=position;
     n=normal;
-    dye=sqrt(max(color,vec3(.0)));
+    dye=1.25*color;
     #ifdef USE_INSTANCING
        p=(instanceMatrix*vec4(p,1.)).xyz;
        n=normalize(mat3(instanceMatrix)*n);
@@ -55,8 +55,8 @@ const fragment=`
  }
  float foot(vec3 w){
     vec3 d=p-w;
-    return exp(-3.4*dot(d.xz,d.xz)-2.8*sq(d.y))*.67+
-       exp(-1.34*sq(d.x-.31)-.59*sq(d.z-.53)-12.*sq(d.y))*.47;
+    return exp(-4.1*dot(d.xz,d.xz)-2.8*sq(d.y))*.67+
+       exp(-2.58*sq(d.x-.31)-.98*sq(d.z-.53)-12.*sq(d.y))*.31;
  }
  #if MODE == 7 || MODE == 5
  // Engraved face coordinates travel with the stone. The second cut
@@ -132,7 +132,11 @@ const fragment=`
     haze+=vec3(.02,.153,.204)*tide*(engineGlow+.67*hollow);
     #if MODE == 3
        float soft=smoothstep(.65,6.4,dist)*(1.-smoothstep(58.,156.,dist));
-       gl_FragColor=vec4(dye*soft,1.);
+       gl_FragColor=vec4(dye*soft*(1.-.352*vault),1.);
+       return;
+    #endif
+    #if MODE == 8
+       gl_FragColor=vec4(.079,.054,.047,dye.r*.87);
        return;
     #endif
     #if MODE == 2
@@ -159,32 +163,41 @@ const fragment=`
     float tileGold=exp(-.017*sq(abs(p.x)-9.4)-.0026*sq(p.z+235.));
     vec3 c;
     #if MODE == 6
-       // Individual stamped coins break up the smooth silhouette of
-       // each aggregate. Keep the stamped rings stable at a distance.
-       vec2 xz=p.xz+vec2(.022,.031)*p.y;
-       vec2 uv=xz*vec2(7.22,8.39);
-       uv.x+=.48*mod(floor(uv.y),2.);
-       vec2 cell=floor(uv);
-       float rnd=hash2(cell);
-       float j=hash2(cell+13.);
-       vec2 q=fract(uv)-.5+.12*(vec2(rnd,j)-.5);
-       float d=length(q*vec2(.93,1.12));
-       float edge=1.-smoothstep(.4,.53,d);
-       float mint=1.-smoothstep(.015,.052,abs(d-.34));
-       float fine=1.-smoothstep(.053,.157,fwidth(xz.y)+fwidth(xz.x));
-       float lights=.29+.66*diffuse+.034*side+.11*amber+.11*hole;
-       float spec=pow(max(0.,dot(normalize(L+V),N)),17.);
-       float flake=pow(max(.0,dot(normalize(L+V),normalize(N+vec3(rnd-.51,.07,j-.5)))),36.);
-       vec3 flood=vec3(.625,.354,.081)*lights+dye*.083;
-       vec3 item=mix(vec3(.38,.189,.067),vec3(.945,.579,.106),rnd);
-       if(j<.13)item=vec3(.63,.37,.23);
-       if(j>.951)item=vec3(.81,.721,.48);
-       item*=lights*(.71+.63*edge)+.17*q.y+.33*mint;
-       item+=vec3(1.,.89,.55)*flake*.789;
-       c=mix(flood,item,fine*.94);
-       c+=vec3(.225,.141,.046)*spec+rim*vec3(.164,.105,.058);
-       c*=.52+.7*patina+.18*clouds;
-       c+=vec3(.126,.074,.023)*smoothstep(.47,.62,grain);
+       // Neighbouring coins overlap. Shade the closest embossed face,
+       // then merge the fine glints into washes of gold with distance.
+       vec2 xz=p.xz+vec2(.063,.041)*p.y;
+       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(7.76,8.14));
+       uv+=.61*vec2(clouds,grain)+.112*sin(xz.yx*5.03);
+       vec2 cell=floor(uv),q=vec2(0.);
+       float d=4.,rnd=0.,j=0.;
+       for(int i=0;i<4;i++){
+          vec2 ij=cell+vec2(float(i%2),float(i/2));
+          vec2 v=vec2(hash2(ij),hash2(ij+19.));
+          vec2 k=uv-ij-(v-.5)*.733;
+          k.y+=.45*k.x*(v.x-.5);
+          k*=vec2(.81+.27*v.x,1.11+.31*v.y);
+          float z=dot(k,k);
+          if(z<d){q=k;d=z;rnd=v.x;j=v.y;}
+       }
+       d=sqrt(d);
+       float aa=.018+.44*max(fwidth(uv.x),fwidth(uv.y));
+       float edge=1.-smoothstep(.42-aa,.51+aa,d);
+       float mint=1.-smoothstep(.022,.042+aa,abs(d-.364));
+       float stamp=1.-smoothstep(.031,.07+aa,abs(abs(q.x)+abs(q.y)-.163));
+       float fine=1.-smoothstep(.19,.736,aa);
+       float lights=.237+.636*diffuse+.052*side+.126*amber+.103*hole;
+       float spec=pow(max(0.,dot(normalize(L+V),N)),19.);
+       float flake=pow(max(.0,dot(normalize(L+V),normalize(N+vec3(rnd-.51,.07,j-.5)))),31.);
+       vec3 flood=vec3(.662,.374,.083)*lights+dye*.081;
+       vec3 item=mix(vec3(.403,.206,.075),vec3(.922,.633,.192),rnd);
+       if(j<.132)item=vec3(.626,.296,.155);
+       if(j>.957)item=vec3(.86,.741,.487);
+       item*=lights*(.514+.82*edge)+.23*q.y+.31*mint+.159*stamp;
+       item+=vec3(1.,.899,.633)*flake*.735;
+       c=mix(flood,item,fine*.92);
+       c+=vec3(.239,.152,.057)*spec+rim*vec3(.171,.117,.058);
+       c*=.46+.69*patina+.27*clouds;
+       c+=vec3(.126,.074,.023)*smoothstep(.47,.65,grain);
     #elif MODE == 1
        vec3 reflection=reflect(-V,N);
        float k=reflection.y+.091*(patina-.5);
@@ -222,7 +235,7 @@ const fragment=`
           float polish=smoothstep(.15,.64,stone+.25*grain)*up;
           c+=polish*(vec3(.085,.294,.34)*water*(engineGlow*.75+.43*hollow)+
              vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
-          c*=1.-.69*saturate01(foot(walkerA)+foot(walkerB));
+          c*=1.-.56*saturate01(foot(walkerA)+foot(walkerB));
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
        #else
           c+=rim*ice*.23+glow*.11;
@@ -262,14 +275,15 @@ export function lampKit(){
  const store=new Map()
  function material(mode){
     if(!store.has(mode)){
-       const smoke=mode===3
+       const smoke=mode===3,shade=mode===8
        const m=new T.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms,
           vertexColors:true,defines:{MODE:mode},side:T.DoubleSide,
           // The outdoor pass stores sky coverage in alpha. Shafts add light
           // to masonry, but must never turn an open patch of sky opaque.
-          transparent:smoke,depthWrite:!smoke,blending:smoke?T.CustomBlending:T.NormalBlending,
+          transparent:smoke||shade,depthWrite:!(smoke||shade),forceSinglePass:true,
+          blending:smoke?T.CustomBlending:T.NormalBlending,
           blendSrc:T.OneFactor,blendDst:T.OneFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor})
-       m.name='内城 · '+['石','金','灯','尘','铜','悬石','金砂','铭板'][mode]
+       m.name='内城 · '+['石','金','灯','尘','铜','悬石','金砂','铭板','地影'][mode]
        store.set(mode,m)
     }
     return store.get(mode)

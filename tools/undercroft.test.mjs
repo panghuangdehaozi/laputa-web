@@ -122,3 +122,81 @@ test('A slip off the winding stair returns to solid paving on that flight',async
  assert.ok(returned&&returned.spot.distanceTo(at)<.39,'a fall must not skip the winding stair')
  assert.ok(w.nav.safe(returned.spot.x,returned.spot.z,returned.spot.y,.072))
 })
+
+test('A look back from the top of the long stair sees the same moving hull beyond the gallery',async()=>{
+ const {Group,Mesh,PerspectiveCamera,BoxGeometry}=await import('three')
+ const {quayView}=await import('../v3/内景/远港.js')
+ const room={scene:new Scene()},hull=new Mesh(new BoxGeometry(8,2,4))
+ hull.name='ship_hull'
+ hull.userData.source='ship'
+ const ship=new Group().add(hull),eye=new PerspectiveCamera(55,1.5,.04,250)
+ const lip=city.children.find(o=>o.name==='heart')
+ const draw=quayView(room,city,()=>ship,{value:0})
+ eye.position.set(0,1.54,-19.42)
+ eye.lookAt(0,1.7,-32)
+ hull.position.set(0,-2.1,0)
+ const view=draw(eye)
+ assert.ok(view.visible)
+ assert.equal(view.scale.x,10)
+ assert.ok(view.children.some(o=>o.geometry===lip.geometry))
+ const boat=view.children.find(o=>o.geometry===hull.geometry)
+ assert.ok(boat&&boat.position.equals(hull.position))
+ hull.position.y=0
+ draw(eye)
+ assert.ok(boat.position.equals(hull.position)&&boat.parent!==hull.parent)
+ eye.lookAt(0,1.32,-8)
+ assert.equal(draw(eye).visible,false,'distant port still drawing behind the camera')
+ eye.position.set(0,-5.36,1)
+ eye.lookAt(0,1.7,-32)
+ assert.equal(draw(eye).visible,false,'port entered machine room')
+})
+
+test('Palace transfer keeps full precision stair positions and compact colours and normals',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const original=assembleRoom('heart')
+ const [packet]=transport(original)
+ const revived=assembleRoom('heart',packet)
+ for(const room of [original,revived]){
+    assert.ok(room.courses.length>20)
+    for(const {item,wall} of room.courses){
+       const {position,color,normal}=item.geometry.attributes
+       assert.ok(position.array instanceof Float32Array)
+       if(wall===2)continue
+       assert.ok(normal.array instanceof Int8Array&&normal.normalized,item.name+' normal')
+       assert.ok(color.array instanceof Uint8Array&&color.normalized,item.name+' colour')
+    }
+ }
+})
+
+test('The two end bays lead around the arcades to the central nave with the same companion',async()=>{
+ for(const j of [-3,3]){
+    const hero=await entry(j),friend=travel.friend,side=Math.sign(j)
+    const walk=(heading,reached,limit)=>{
+       for(let n=0;n<limit;n++){
+          const a=Math.atan2(hero.at.x,-hero.at.z),r=Math.hypot(hero.at.x,hero.at.z)
+          if(reached(a,r))return
+          travel.step(1/30,{heading:heading(a,r),amount:1,run:true})
+          assert.ok(!hero.leap&&!friend.leap&&travel.friend===friend&&hero.at.distanceTo(friend.at)<.53)
+       }
+       assert.fail('blocked in the side hall '+label(hero))
+    }
+    walk(a=>-a,(_,r)=>r<28.37,315)
+    walk((a,r)=>-side*Math.PI/2-a+side*Math.atan(2.38*(r-28.08)),a=>Math.abs(a)<.011,1140)
+    walk(()=>Math.atan(-hero.at.x*.86),(_,r)=>r<25,324)
+    assert.equal(roomTitle(hero),'王家宝库')
+ }
+})
+
+test('Gilt slopes use the visible coins as their walking surface and chests block their own lids',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const room=assembleRoom('heart')
+ const {nav}=room
+ const coins=room.courses.find(c=>c.mode===6)
+ assert.equal(coins.wall,1)
+ assert.ok(room.solids.some(([m])=>m===coins.item))
+ const top=nav.probe(-1.171,-26.4,1.51,.012,.012)
+ assert.ok(Number.isFinite(top)&&Math.abs(top-1.51)<.003)
+ const lid=nav.probe(-.508,-25.5,1.406,.024,.015)
+ assert.ok(Number.isFinite(lid),'closed coffer has no top')
+})

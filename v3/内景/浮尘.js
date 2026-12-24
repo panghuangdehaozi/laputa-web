@@ -19,6 +19,19 @@ export function motes(group,kit){
  drift(group,kit.active,kit.airTime,points,color,'微光中的浮尘')
 }
 
+// A single cloud, shared by the exterior doorway and interior cameras.
+// The motes inherit the same clock on both sides of the threshold.
+export function glints(group,time,floor){
+ const R=rng(20834),points=[],color=[]
+ for(let i=0;i<1040;i++){
+   const h=R(.19,21),x=R(-9,12)-h*.285,z=R(-284,-197)
+   const light=Math.exp(-.022*(x+h*.285)**2-.014*((z+5)%18+9)**2)
+   points.push(x,floor+h,z)
+   color.push(1,.831,.458,R(.117,.515)*(.37+.81*light))
+ }
+ return drift(group,{value:1},time,points,color,'拱顶下的金尘')
+}
+
 export function pollen(group,time){
  const R=rng(8303),points=[],color=[]
  function dust([x,y,z],amount,spread,h){
@@ -46,7 +59,7 @@ function drift(group,powerUp,airTime,points,color,name){
      float phase=airTime*(.24+.3*mote.w)+position.x*5.43+position.z*.81;
      vec3 drift=vec3(sin(phase),.82*sin(.71*phase),.44*cos(1.17*phase));
      vec4 here=modelViewMatrix*vec4(position+drift*(mote.r>.8?.21:.63),1.);
-     float d=-here.z;
+     float d=-here.z/length(modelMatrix[0].xyz);
      tint=vec4(mote.rgb,mote.w*smoothstep(1.7,4.,d)*(1.-smoothstep(36.,91.,d)));
      tint.w*=.88+.32*sin(phase*2.);
      if(mote.r>.8)tint.w*=powerUp;
@@ -61,4 +74,5 @@ function drift(group,powerUp,airTime,points,color,name){
  const dust=new T.Points(g,material)
  dust.name=name
  group.add(dust)
+ return dust
 }

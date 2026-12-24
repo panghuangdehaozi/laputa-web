@@ -2,6 +2,7 @@ import * as T from 'three'
 import {batch,mesh,sin,cos,PI} from './造型.js'
 import {longStair,stoneEngine,wheelRoom} from './机房.js'
 import {treasury} from './宝库.js'
+import {glints} from './浮尘.js'
 import {lampKit} from './铜灯.js'
 import {revive} from './转运.js'
 import {crystal} from '../中轴.js'
@@ -19,7 +20,7 @@ function gallery(b){
  const step=spoke/12
  for(let i=-42;i<42;i++){
     const a=(i+.5)*step
-    arc(b,a,283,dock,5.37,2.37,35,path)
+    arc(b,a,283,dock-.027,5.37,2.37,35,path)
     arc(b,a,283,dock+52,5.38,3,37,iron)
     if(Math.abs(i+.5)>9)arc(b,a,265.7,dock+51,5.14,51.8,2.3,limestone)
     if(Math.abs((Math.abs(i+.5)+6)%12-6)>3)arc(b,a,299.37,dock+51,5.44,52,1.24,iron)
@@ -110,6 +111,20 @@ export function lowerCity(scene,packet){
  const solids=[],courses=[]
  const kit=lampKit()
  function record(geometry,name,mode,wall){
+    if(!packet?.courses){
+       // Keep the collision surface untouched. Normals are unit vectors
+       // and the copper shader only needs the square root of each dye.
+       // The factor of 204 leaves headroom above white for worn edges.
+       const a=geometry.attributes
+       const n=a.normal.array,c=a.color.array
+       const normal=new Int8Array(n.length),ink=new Uint8Array(c.length)
+       for(let i=0;i<n.length;i++){
+          normal[i]=Math.round(n[i]*127)
+          ink[i]=Math.min(255,Math.round(Math.sqrt(Math.max(0,c[i]))*204))
+       }
+       geometry.setAttribute('normal',new T.BufferAttribute(normal,3,true))
+       geometry.setAttribute('color',new T.BufferAttribute(ink,3,true))
+    }
     const item=mesh(palace,geometry,kit.material(mode),false)
     item.name=name
     if(wall)solids.push([item,'stone'])
@@ -123,13 +138,14 @@ export function lowerCity(scene,packet){
     record(floor.geometry(),name,0,1)
     if(!finish)continue
     const parts={}
-    for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','contact'])parts[k]=batch({bark:k==='moving'||k==='script'})
+    for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','shade','contact'])parts[k]=batch({bark:k==='moving'||k==='script'})
     finish(parts)
     let key=0
     for(const [k,b] of Object.entries(parts)){
-       if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:0)
+       if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:k==='coins'?1:0)
        key++
     }
  }
- return {palace,solids,courses,updatePalace:kit.update}
+ const sunDust=glints(palace,kit.uniforms.hour,dock)
+ return {palace,solids,courses,sunDust,updatePalace:kit.update}
 }

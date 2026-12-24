@@ -10,7 +10,7 @@ const sharp=require('sharp')
 const folder=process.env.LAPUTA_V3_SHOTS
 const offline=process.env.LAPUTA_TEST_OFFLINE
 
-for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' visits the tower and the heart of the tree from the real map',async()=>{
+for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks together from the tower, through the grove and into the harbour treasury',async()=>{
  const origin=offline?null:await serve.forTest()
  let browser
  try{
@@ -81,15 +81,17 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' visits the to
      }
      if(!check)return
      const {data,info}=await sharp(jpg).resize(150,100).removeAlpha().raw().toBuffer({resolveWithObject:true})
-     let cyan=0,green=0,shade=0
+     let cyan=0,green=0,shade=0,gold=0
      for(let y=12;y<77;y++)for(let x=22;x<128;x++){
        const i=info.channels*(y*150+x)
        const r=data[i],g=data[i+1],b=data[i+2]
        if(b>160&&b>r+61&&g>r+34)cyan++
        if(g>r*1.08&&g>b*1.11&&g>40)green++
+       if(r>120&&r>g*1.1&&g>b*1.23&&g>78)gold++
        if(g<84)shade++
      }
-     console.log(name,{cyan,green,shade})
+     console.log(name,{cyan,green,shade,gold})
+     if(name==='treasury')assert.ok(gold>42&&shade>1150,'Missing lamps, gold or vaulted shadows')
      if(name==='heart')assert.ok(cyan>35&&shade>1420,'Missing crystal or shaded branches')
      if(name==='meadow')assert.ok(green>220,'Missing forest')
    }
@@ -102,14 +104,17 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' visits the to
       const tick=voyage.tick
       voyage.tick=(dt,t,walking,cam,nav,w)=>{
         tick(dt,t,walking,cam,nav,w)
-        if(walking)window.inside={room:w.nav.room,at:w.at.toArray(),boy:w.boy,height:cam.position.y}
+        if(walking)window.inside={room:w.nav.room,at:w.at.toArray(),boy:w.boy,height:cam.position.y,companion:w.companion?.toArray()}
       }
    })
    await page.waitForTimeout(700)
-   const go=async (id,room)=>{
+   assert.equal(await page.locator('#neighbourhood').textContent(),'临云塔')
+   await save('arrival')
+   const go=async (id,room,dock=false)=>{
       if(mobile)await tap('#compass')
       else await key('m')
       await page.locator('#atlas').waitFor()
+      if(dock)await tap('#mapLayer')
       const mark='[data-landmark="'+id+'"]'
       assert.equal(await page.locator(mark).count(),1,'Missing map destination '+id)
       if(await page.locator(mark).isHidden())await tap('#chartHome')
@@ -184,6 +189,21 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' visits the to
    await go('cistern','沉城水庭')
    assert.equal((await page.evaluate(()=>inside)).room,undefined)
    assert.equal(await page.locator('#rideLabel').textContent(),'望向水下')
+   await go('vault','北港泊岸',true)
+   await page.waitForFunction(()=>!inside.room&&inside.at[2]<-31.8)
+   await save('inside-port')
+   await advance(()=>page.waitForFunction(()=>inside.room==='heart'&&inside.at[2]>-26.25,null,{timeout:47000}),true)
+   await page.waitForFunction(()=>document.getElementById('neighbourhood').textContent==='王家宝库')
+   await save('treasury',true)
+   const {companion,at}=await page.evaluate(()=>inside)
+   assert.ok(companion&&Math.hypot(...at.map((v,i)=>v-companion[i]))<.53,'Partner left behind outside the gate')
+   assert.ok(companion[2]>-26.8&&Math.abs(companion[1]-at[1])<.06,'Partner on another floor')
+   if(mobile)await tap('#compass')
+   else await key('m')
+   await page.locator('#atlas').waitFor()
+   await save('vault-map')
+   assert.equal(await page.locator('#mapTitle').textContent(),'宝库与巨石机房')
+   assert.equal(await page.locator('[data-landmark="vault"]').count(),1)
    assert.deepEqual(errors,[])
  }finally{await browser?.close();origin?.close()}
 })

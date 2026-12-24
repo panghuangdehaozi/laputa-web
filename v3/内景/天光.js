@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {quayView} from './远港.js'
 import {unitM,groundM,shrine} from '../中轴.js'
 import {pigments} from './林色.js'
 import {meadowWindow} from './野花.js'
@@ -70,7 +71,7 @@ function shade(env){
  return floor
 }
 
-export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street){
+export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,city,harbour){
  const {wardrobe,cast,env}=stage
  const cam=new T.PerspectiveCamera()
  const door=gateways(gl,stage,target,pick)
@@ -160,7 +161,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
  // The door blends through an offscreen texture and then presents to
  // the canvas. Start both programs before the visitor reaches the sill.
  // The air view of the water court may be needed on the first step out.
- let warm=false,heart=false,arcade
+ let warm=false,heart=false,arcade,quay
  function northernGallery(state,eye,fraction){
     const p=eye.position
     const near=fraction<1&&p.y>-.65&&p.y<12.5&&p.z< -16.6&&Math.abs(p.x)<29
@@ -177,6 +178,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
        for(const {item,name,wall} of room.courses){
           if(wall!==2&&(name.startsWith('港内回廊')||name.startsWith('沉降长阶')))facade.add(item.clone())
        }
+       facade.add(room.sunDust.clone())
        arcade.add(facade)
        stage.scene.add(arcade)
     }
@@ -184,6 +186,10 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street)
     env.uArcade.value=+near
     const w=state.traveller
     if(w?.nav.room==='heart'){
+       if(fraction>0){
+          quay??=quayView(room,city,harbour,env.uHour)
+          quay(eye)
+       }
        // The wheel opens on approach from either side of the old seal.
        const distance=p=>Math.hypot(p.at.x,p.at.y+11.92,p.at.z-10.79)
        const r=Math.min(distance(w),travel.friend?distance(travel.friend):Infinity)

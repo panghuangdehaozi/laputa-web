@@ -270,7 +270,7 @@ float townLight(vec3 p){
    vec3 sh=(cityShade*vec4(p,1.)).xyz;
    if(any(lessThan(sh,vec3(.002)))||any(greaterThan(sh,vec3(.998))))return 1.;
    vec2 dim=vec2(textureSize(district,0)),t=sh.xy*dim-.5,b=floor(t),f=fract(t);
-   vec4 ok;
+   vec4 ok=vec4(1.);
    for(int j=0;j<4;j++){
       vec2 uv=(b+vec2(mod(float(j),2.),float(j/2))+.5)/dim;
       float datum=dot(textureLod(district,uv,0.),vec4(.99609375,.00389099,.000015198,.0000000596));
@@ -292,6 +292,7 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       c=mix(c,c*vec3(.61,.67,.73)+vec3(.005,.013,.021),wet);
    }
    vec3 world=(gardenPose*vec4(p,1.)).xyz;
+   vec3 paper=c;
    if(roomLight>1.5){
       float glow=.36+.64*exp(-.043*dot(world.xz,world.xz));
       float edge=pow(max(0.,1.-abs(dot(normalize(faceNormal),normalize(eye-p)))),2.);
@@ -300,21 +301,29 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       float ochre=writing.w*exp(-3.69*length(L))*(.21+.8*max(.0,dot(normalize(L),N))+.57*edge);
       float blue=.43+.57*writing.w;
       vec3 shade=c*vec3(.49,.678,.797)+vec3(.008,.024,.038);
-      return shade*(.73+.27*blue)+vec3(.079,.37,.51)*edge*glow*blue+vec3(.66,.337,.072)*ochre;
-   }
-   if(roomLight>.5){
+      vec3 night=shade*(.73+.27*blue)+vec3(.079,.37,.51)*edge*glow*blue+vec3(.66,.337,.072)*ochre;
+      // The lamps of the treasury are still burning at the stairhead.
+      // Keep the copper bounce on the sleeves until the sky disappears.
+      float gold=smoothstep(-.27,1.16,world.y)*(1.-smoothstep(-19.2,-16.6,world.z));
+      float pool=.43+.57*pow(.5+.5*cos(world.z*3.49+.7),3.);
+      float lit=pool*(.47+.28*max(.0,N.y)+.25*max(.0,-sign(world.x)*N.x));
+      vec3 day=c*vec3(.86,.743,.631)+vec3(.21,.151,.079)*(edge+.65*lit);
+      paper=mix(night,day,gold);
+   }else if(roomLight>.5){
       float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);
       vec3 pigment=c*mix(vec3(.62,.624,.589),vec3(1.06,1.021,.923),sun);
-      return pow(max(pigment,vec3(0.)),vec3(2.22));
+      paper=pow(max(pigment,vec3(0.)),vec3(2.22));
+   }else{
+      if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){
+         float shaft=bowerLight(world,sunDirection,sunTime,leafField);
+         float lift=shaft*(1.-.674*dayEnd)*(1.-.765*townLight(p));
+         c+=lift*(c*vec3(.342,.233,.103)+vec3(.061,.037,.013));
+      }
+      vec3 morning=c*vec3(1.032,1.002,.959)+vec3(.013,.021,.034);
+      vec3 amber=c*vec3(1.094,.881,.841)+vec3(.055,.038,.079);
+      paper=mix(morning,amber,dayEnd);
    }
-   if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){
-      float shaft=bowerLight(world,sunDirection,sunTime,leafField);
-      float lift=shaft*(1.-.674*dayEnd)*(1.-.765*townLight(p));
-      c+=lift*(c*vec3(.342,.233,.103)+vec3(.061,.037,.013));
-   }
-   vec3 morning=c*vec3(1.032,1.002,.959)+vec3(.013,.021,.034);
-   vec3 amber=c*vec3(1.094,.881,.841)+vec3(.055,.038,.079);
-   return mix(morning,amber,dayEnd);
+   return paper;
 }
 `
 export const shaders={sleeves,paints,

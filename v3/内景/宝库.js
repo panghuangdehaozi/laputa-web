@@ -1,3 +1,4 @@
+import {alcove} from './六龛.js'
 import {rng} from '../../v2/造型.js'
 import {sin,cos,PI,tau,abs,max,min} from './造型.js'
 import {dock as y,spoke,rim} from './地脉.js'
@@ -6,6 +7,19 @@ const sides=[-1,1],gold=0xf7be56,leaf=0xffe776,patina=0x8b742f,red=0xb02716
 const slate=0x475857,rose=0x926145,ivory=0xb5a379,green=0x2c7664
 const invert=[0x683823,0x895432,0x6b4a31]
 const vein=0x73e7e1
+
+// Feather the occlusion under stationary objects into the warm lamp
+// wash. The floor under the arcades is set slightly lower than the nave.
+function stain({shade:q},x,z,w,d,angle=0,strength=1){
+ const H=y+(Math.hypot(x,z)>269.32?-.013:.014)
+ for(const [r,t] of [[.002,.81],[.61,.576],[.91,.249],[1.12,0]]){
+    for(let j=0;j<18;j++){
+       const a=j*tau/18,u=w*r*sin(a),v=d*r*cos(a)
+       q.point([x+u*cos(angle)+v*sin(angle)+r*.124,H,z+v*cos(angle)-u*sin(angle)+r*.16],0xffffff,(strength*t)**2)
+    }
+    if(r>.01)q.strip(18)
+ }
+}
 
 // An old bird emblem repeated on the bronze doors and the containers,
 // with broken outer primaries and a separate stone shadow on the wall.
@@ -38,6 +52,7 @@ function column(parts,X,Z,seed,order=0){
  const color=order?0x777d6b:0x8d8d72,w=order?1.37:1.54
  const H=order?17.14:21.6
  const d=[X,y,Z]
+ stain(parts,X,Z,3.29,3.52)
  stone(q,d,4.37,.77,4.37,slate,0,.19)
  stone(q,[X,y+.72,Z],4.18,.24,4.18,ivory)
  f.box([X,y+H*.5,Z],[4.28,H,4.28],0)
@@ -68,7 +83,9 @@ function column(parts,X,Z,seed,order=0){
  }
 }
 // Bronze braziers, raised high enough to see above the spoil heaps.
-function lampstand({gold:g,lamp:l,aged:q,mist,contact:f},X,Z,size=1){
+function lampstand(parts,X,Z,size=1){
+ const {gold:g,lamp:l,aged:q,mist,contact:f}=parts
+ stain(parts,X,Z,1.37*size,1.71*size)
  const d=[X,y,Z]
  const spin=(b,rows,c)=>lathe(b,d,rows.map(([h,r])=>[h*size,r*size]),c,10)
  spin(q,[[0,.84],[.27,.77],[.34,.62],[.48,.56],[.67,.43],[.91,.48],[1.27,.19],[2.94,.14],[3.05,.27],[3.31,.26],[3.46,.56],[3.64,.93],[3.8,.99],[3.85,.92],[3.7,.8],[3.6,0]],0x967145)
@@ -82,6 +99,29 @@ function lampstand({gold:g,lamp:l,aged:q,mist,contact:f},X,Z,size=1){
  }
  f.box([X,y+1.58*size,Z],[1.12*size,3.36*size,1.12*size],0)
  shaft(mist,[X,y+4.92*size,Z],[X,y+3.23*size,Z],1.62*size,1.32*size,0x482101)
+}
+// The arch stones sit in a thick wall. Span the area above the arch
+// with cut masonry so the sky can only show through the curved opening.
+function spandrel(q,x,z,r,h,width,a){
+ const C=cos(a),S=sin(a)
+ const point=(u,H,d)=>[x+u*C+d*S,y+H,z+d*C-u*S]
+ const row=(u,v)=>{
+    q.point(point(u,v,0),0x748078,.64)
+    q.point(point(u,46.67,0),0x738273,.87)
+    q.point(point(u,50.41,0),0x484f48,.91)
+ }
+ row(-width,h)
+ for(let i=0;i<=28;i++){
+    const t=i*PI/28
+    row(-r*cos(t),h+r*sin(t))
+    q.strip(3,false)
+ }
+ row(width,h)
+ q.strip(3,false)
+ for(const s of sides){
+    q.box(point(0,h+r+4.11,s*.25),[width*2,.93,.73],slate,a)
+    q.box(point(0,h+r+4.46,s*.49),[width*2,.37,.85],ivory,a)
+ }
 }
 function galleries(p,R){
  const {stone:q,aged:a,contact:f,gold:g,lamp:l,mist}=p
@@ -98,18 +138,21 @@ function galleries(p,R){
     }
     const center=rim(ang,286.37,y)
     arch(q,...center,14.77,1.84,16.47,3.46,0x9a987e,-ang)
+    spandrel(q,center[0],center[2],15.31,16.47,30.32,-ang)
     const p0=rim(ang,296.5,y+46)
     shaft(mist,p0,rim(ang+.024,272,y),3.11,9.68,0x171f1a)
     if(j){
        // Carved recesses behind the lateral doors.
        const pos=(u,h,d)=>[u*cos(ang)+d*sin(ang),y+h,u*sin(ang)-d*cos(ang)]
+       alcove(p,j,pos)
        arch(q,...pos(0,0,267.35),9.8,2,12.12,3.08,slate,-ang)
        for(const s of sides){
           stone(q,pos(s*15,0,271),5.88,3,4.61,0x756b58,-ang)
           f.box(pos(s*15,1.53,271),[5.7,3.06,4.58],0,-ang)
        }
        for(let i=0;i<7;i++){
-          const [x,,z]=pos((i-3)*2.03,.14,273.15+R(-.36,.71))
+          const side=i%2?1:-1
+          const [x,,z]=pos(side*(3.41+1.99*(i>>1)),.14,272.86+R(-.36,.71))
           urn(p,x,y,z,R(.59,1.48),i+abs(j))
        }
     }
@@ -124,6 +167,7 @@ function galleries(p,R){
  }
  // Ribbed portico, then an abruptly taller nave.
  arch(q,0,y,-268.81,13.48,2.79,15.86,3.62,ivory)
+ spandrel(q,0,-268.81,14.32,15.86,41.98,0)
  for(const s of sides){
     const x=14.61*s
     for(let j=0;j<5;j++){
@@ -147,13 +191,13 @@ function galleries(p,R){
     const z=-269.86+i*18
     arch(a,0,y+20.96,z,13.29,2.16,8.1,2.38,0x6d7869)
     for(let k=0;k<3;k++)
-       shaft(mist,[R(-12,-4),y+43,z+2*k],[R(-1,13),y-.13,z-6.1+k],1.78+k,4.3+k,0x141002)
+       shaft(mist,[R(-12,-4),y+43,z+2*k],[R(-1,13),y-.13,z-6.1+k],1.78+k,5.7+k,0x110e08)
     for(const r of [1.53,2.02,2.18])hoop(a,[0,y+.036,z],r,.043,patina,40,true)
     for(let j=0;j<8;j++){
        const t=j*PI/4
        for(const s of sides){
           const k=q.point([sin(t)*1.44,y+.037,z+1.44*cos(t)],0xffd064)
-          q.point([sin(t+.67*s)*.41,y+.037,z+.41*cos(t+.67*s)],s===1?0xd5954f:0xb87938)
+          q.point([sin(t+.39*s)*.41,y+.037,z+.41*cos(t+.39*s)],s===1?0xd5954f:0xb87938)
           q.point([0,y+.037,z],0x97754a)
           q.faces.push(k,k+1,k+2)
        }
@@ -170,7 +214,7 @@ function galleries(p,R){
     f.box([13*s,y+7,-203],[10.47,14,3.54],0)
  }
  sunbird(p,0,y+24.72,-204.43,3.53,true)
- for(const s of sides)shaft(mist,[s*4.28,y+34.27,-202.92],[s*2.19,y+.5,-237],1.67,3.56,0x161309)
+ for(const s of sides)shaft(mist,[s*4.28,y+34.27,-202.92],[s*2.19,y+.5,-237],1.67,4.76,0x0c0a04)
 }
 // The contents predate the quay. Footed drinking cups, amphorae, tall
 // censers and inlaid cases have distinct outlines from a child's height.
@@ -183,6 +227,13 @@ const profiles=[
 function urn(p,x,h,z,s,i){
  const {gold:g,aged:q}=p
  const k=i%4,profile=profiles[k],d=[x,h,z],type=i%7
+ if(h===y){
+    if(Math.hypot(x,z)>269.32)d[1]=h-=.027
+    const [height]=profile[k===0?11:k===1?9:k===2?9:11]
+    const w=[.69,.43,.859,.478][k]*s
+    stain(p,x,z,w*1.62,w*1.84)
+    if(height*s>.34)lathe(p.contact,d,[[0,w*.84],[height*s,w],[height*s,0]],0,9)
+ }
  const wash=[green,gold,0xc37923,0xc79949,0xcfa051,0x8b5332,leaf][type]
  const spin=(object,rows,c)=>lathe(object,d,rows.map(([a,r])=>[a*s,r*s]),c,s>.81?16:10)
  spin(type===0?q:g,profile,wash)
@@ -204,7 +255,8 @@ function coffer(p,x,Z,angle,s,open){
  const {aged:b,gold:g,contact:f}=p
  const pt=(u,h,d)=>[x+(u*cos(angle)+d*sin(angle))*s,y+h*s,Z+(d*cos(angle)-u*sin(angle))*s]
  const box=(q,u,h,d,w,H,l,c)=>q.box(pt(u,h,d),[w*s,H*s,l*s],c,angle)
- box(f,0,.67,0,2.61,1.32,1.62,0)
+ stain(p,x,Z,s*2.17,s*1.42,angle)
+ box(f,0,.63,0,2.61,1.24,1.62,0)
  box(b,0,.66,0,2.51,1.15,1.54,0x643f30)
  for(const h of [.12,.25,1.06,1.22])box(g,0,h,0,2.73,.073,1.68,patina)
  for(const u of [-1.19,-.69,0,.69,1.19]){
@@ -224,6 +276,8 @@ function coffer(p,x,Z,angle,s,open){
  }
  for(let i=0;i<10;i++){
     const t=i*PI/9
+    for(const u of [-1.27,1.27])f.point(lid(u,t,1.21),0)
+    if(i)f.strip(2,false)
     b.beam(lid(-1.27,t,1),lid(1.27,t,1),s*.131,invert[i%3],s*.131,7)
  }
  for(const u of [-1.23,-.71,0,.71,1.23]){
@@ -248,10 +302,11 @@ function diadem(q,x,h,z,s){
 }
 
 function mound(p,x,z,w,H,d,R,seed){
- const {gold:g,contact:f}=p
+ const {gold:g}=p
+ stain(p,x,z,w*1.27,d*1.19,0,.91)
  const point=(a,t)=>{
     const k=1+.089*cos(a*3+seed)+.043*sin(11*a+t)
-    const h=H*(1-t**1.56)*(.81+.142*sin(7*a)*t+.044*cos(24*t+9*a))
+    const h=H*(1-t**1.56)*(1.+.093*sin(7*a+1.61*seed)*t+.057*cos(24*t+9*a)*t-.19*t)
     return [x+w*sin(a)*t*k,y+max(.016,h),z+d*cos(a)*t*k]
  }
  const tones=[0xa3651b,0xbd7d20,0xe6951c,0xe7b231,0xffe359,0xffd569]
@@ -262,12 +317,8 @@ function mound(p,x,z,w,H,d,R,seed){
     }
     if(j)p.coins.strip(38)
  }
- // A low bank of coins rather than an invisible box. These concentric
- // steps leave the skirt passable and keep the central aisle clear.
- for(let i=0;i<4;i++){
-    const t=.81-.175*i,r=w*t
-    lathe(f,[x,y-.08,z],[[0,r],[H*(1-t**1.56)*.89,r],[H*(1-t**1.56)*.89,0]],0,13,d/w)
- }
+ // The visible bank itself is surveyed. It remains climbable all
+ // the way to the irregular rim, even around a broken lower ledge.
  for(let j=0;j<Math.floor(7*w*d+106);j++){
     const a=R(0,tau),t=Math.sqrt(R(.02,1.29)),s=R(.037,.142)
     const [u,h,v]=point(a,t)
@@ -286,7 +337,42 @@ function mound(p,x,z,w,H,d,R,seed){
     else urn(p,u,h-size*.16,v,size,j+seed)
  }
 }
+// A few spilled chains and lidded stacks have a real silhouette at
+// ankle height. The broad banks use the engraved fragment treatment.
+function spill(p,x,z,angle,seed){
+ const R=rng(43841+seed),{gold:g,aged:b}=p
+ const pt=(u,h,v)=>[x+u*cos(angle)+v*sin(angle),y+h,z+v*cos(angle)-u*sin(angle)]
+ const pigments=[0xe9b848,0xb76e25,0xeba64b,0xe5d09e]
+ for(let k=0;k<34;k++){
+    const u=R(-1.14,.96),v=R(-.42,.48)+.21*sin(4*u)
+    const n=k<3?3+Math.floor(R(0,7)):1
+    const [px,,pz]=pt(u,0,v)
+    const a=R(-1,1),r=R(.048,.095)
+    for(let i=0;i<n;i++){
+       const dy=.017*i,c=pigments[(k+i)%4],d=r*.87
+       const centre=g.point(pt(u,dy+.029,v),c,.89)
+       for(let j=0;j<=8;j++){
+          const t=tau*j/8,cx=sin(t),cz=cos(t),rise=dy+.03+cx*.007*a
+          const b=g.point(pt(u+d*cx,rise,v+d*cz),c,1.31)
+          g.point(pt(u+r*cx,rise-.009,v+r*cz),c,.74)
+          g.point(pt(u+r*cx,rise-.028,v+r*cz),c,.49)
+          if(j)g.faces.push(centre,b-3,b,b-3,b-2,b,b,b-2,b+1,b-2,b-1,b+1,b+1,b-1,b+2)
+       }
+    }
+    if(n>1)stain(p,px,pz,r*1.46,r*1.68)
+ }
+ for(let j=0;j<=28;j++){
+    const t=j*.173
+    const u=.273*(1.07+cos(t)),v=.458*sin(t)-.37
+    const r=j===28?.097:.039
+    const jewel=j===28?(seed%2?0xaf242c:0x11636d):0xe9d79f
+    const q=j===28?b:g
+    q.egg(pt(u,r+.012,v),[r,r,r*1.13],jewel,j,0)
+ }
+}
+
 export function treasury(p){
+ for(const [j,[x,z,a]] of [[3.92,-264.5,-.73],[-4.09,-239,.14],[4.31,-252,.86],[-5.11,-231,.58]].entries())spill(p,x,z,a,j)
  const R=rng(4321)
  galleries(p,R)
  for(const [i,[x,z,w,h,d]] of [

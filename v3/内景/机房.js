@@ -183,7 +183,7 @@ function mosaic(p){
     }
     for(const k of steps){
        const start=b.point(rim(a,i%3?3.76:5.61,y+.057),i%3?verdigris:gilt)
-       b.point(rim(a+k*.179,1.83,y+.057),k===1?ash:dark)
+       b.point(rim(a+k*.129,1.83,y+.057),k===1?ash:dark)
        b.point(rim(a,.99,y+.057),dark)
        b.faces.push(start,start+1,start+2)
     }
