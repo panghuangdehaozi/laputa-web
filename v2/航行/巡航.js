@@ -212,7 +212,10 @@ export function cruiser(air,local=false){
        // Keep looking sideways instead of casting a ray to -Infinity.
        if(Number.isFinite(h)&&h<.136)height.push(h,h+.024)
     }
-    for(const r of [0,.044,.082,.112,.149,.193,.246,.335,.411,.49,.58,.69,.81]){
+    // A ledge or a window seat can be higher than the floor of a
+    // covered bay. Look for a lower hover on the near side first.
+    if(!depth)for(let i=0;i<11;i++)height.push(.115-.014*i)
+    for(const r of [0,.044,.082,.112,.132,.149,.166,.181,.193,.221,.246,.277,.31,.335,.36,.385,.411,.49,.58,.69,.81]){
        for(let k=0;k<(r?18:1);k++){
           const a=yaw+PI+k*2.618
           pos.set(p.x+r*sin(a),p.y,p.z+r*cos(a))
@@ -229,11 +232,11 @@ export function cruiser(air,local=false){
              }
              if(space(pos,q)<.003)continue
              const d=dir.subVectors(pos,from).length()
-             // A wader may stand inside reeds. On a straight vertical
-             // pickup only, check the actual solid overhead triangles
-             // through the leaves. The hull still clears the whole bush.
+             // The coarse air grid includes a shell around stone and
+             // foliage. At arm's length recheck the actual passage,
+             // keeping the full hull and wing clearances above.
              if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002&&
-                 !(depth>0&&r===0&&w.nav.sight?.(from,pos,.032)>=d-.002)){
+                 !(r<=.31&&w.nav.sight?.(from,pos,depth?.032:.018)>=d-.002)){
                 // The straight diagonal can pass through the keeper's
                 // chest. First rise, then test a short level connection
                 // from the same side of the masonry, above its shoulder.

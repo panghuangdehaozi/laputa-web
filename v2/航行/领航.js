@@ -32,6 +32,7 @@ export function navigation(outside,rooms){
     const room=threshold(at,cabin?.nav.room)
     if(!room)return
     cabin??={at}
+    cabin.pickup=null
     cabin.nav=room==='dock'||room==='outside'?{}:rooms.get(room).nav
     air=cabin.nav.flight?.()??outside
     craft.setAir(air)
@@ -136,7 +137,10 @@ export function navigation(outside,rooms){
        const start=d&&Math.hypot(d.x,d.z)>.02?Math.atan2(-d.x,-d.z):walker.heading+PI
        if(!ship.summon(walker,start))return false
        craft=ship;air=field
-       cabin={at:ship.plane.at,nav:walker.nav}
+       // Keep a way back to the same flagstone while merely hovering
+       // beside a balcony. Flying away or entering a portal releases it.
+       const pickup=walker.leap?.stage==='air'||walker.ferry?.ride?null:walker.at.toArray()
+       cabin={at:ship.plane.at,nav:walker.nav,pickup}
     }else craft.takeOver(boarding)
     if(mount){
        entry={boy:walker.boy,phase:5.833,rate:1}
@@ -367,7 +371,10 @@ export function navigation(outside,rooms){
     const x=down('KeyD')-down('KeyA')+(stick?.x||0)
     const y=down('KeyE')-down('KeyQ')+(stick?.climb||0)
     const z=down('KeyW')-down('KeyS')+(stick?.z||0)
-    if(mode==='pilot'&&!entry&&(x||y||z))releaseLook()
+    if(mode==='pilot'&&!entry&&(x||y||z)){
+       if(cabin)cabin.pickup=null
+       releaseLook()
+    }
     const boost=down('ShiftLeft')||down('ShiftRight')||!!stick?.boost
     const step=1/120
     accumulator+=min(dt,.135)
@@ -414,5 +421,5 @@ export function navigation(outside,rooms){
  }
  return {take,enterStreet,panorama:releaseToCruise,releaseToCruise,cruiseOnly,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
     get mode(){return mode},get room(){return cabin?.nav.room},get diving(){return diving},get plane(){return craft.plane},get speed(){return craft.vel.length()},
-    status:()=>({...craft.status(),mode,summoned:craft!==touring,room:cabin?.nav.room,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
+    status:()=>({...craft.status(),mode,summoned:craft!==touring,pickup:cabin?.pickup,room:cabin?.nav.room,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
 }

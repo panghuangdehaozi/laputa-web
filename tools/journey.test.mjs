@@ -63,6 +63,34 @@ test('Summoning under an overhang during a glide never probes a nonexistent floo
  assert.ok(Math.hypot(pos[0],pos[2])<.5,'local side clearance was missed')
 })
 
+test('Calling G from a wall, bench, edge or stair keeps the boarding path in the same room',async()=>{
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {cruiser}=await import('../v2/航行/巡航.js')
+ const sky=airspace(city)
+ await route.rooms.prepare('grove')
+ await route.rooms.prepare('heart')
+ for(const [room,x,y,z,yaw,leap] of [
+    ['heart',1.65,1.25,-23.63326,Math.PI],
+    ['grove',-7.45786,32.0594,13.10135,2.307],
+    ['',-30.27738,32.201,38.05954,5.578],
+    ['',-32.75865,32.143,40.49637,2.436],
+    ['',-32.18638,32.1705,40.20508,5.6,true]
+ ]){
+    const nav=room?route.rooms.get(room).nav:upper
+    const air=nav.flight?.()??sky
+    for(let i=0;i<4;i++){
+       const machine=cruiser(air,true),a=yaw+i*Math.PI/2
+       const at=new Vector3(x,y,z),mark=[room,x,z,i]
+       assert.ok(machine.summon({at,nav,leap},a),'no boarding path '+mark)
+       const {pos,gap,bearing:heading}=machine.status()
+       assert.ok(Math.cos(heading-a)>.99&&gap>.001,'changed heading or struck a wall '+mark)
+       assert.ok(Math.hypot(pos[0]-x,pos[2]-z)<.319,'distant pickup '+mark+' → '+pos)
+       const from=new Vector3(x,y+.102,z),to=new Vector3(...pos)
+       assert.ok(nav.sight(from,to,.011)>=from.distanceTo(to)-.002,'walk through masonry '+mark)
+    }
+ }
+})
+
 test('A G takeover under a low arch holds station and keeps the chase camera outside the seats',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
@@ -708,6 +736,31 @@ test('Calling the flapter retains the walking position, visible bearing and loca
     assert.ok(spot.at.distanceTo(p)<.37,'local return '+i+' '+spot.at.toArray())
     nav.releaseToCruise()
     assert.ok(!nav.status().room&&!nav.plane.homebound,'no abandoned passenger')
+ }
+})
+
+test('Returning from a stationary G at a window keeps the original sill until the pilot moves',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {tour}=await import('./v3-walk.mjs')
+ const place=tour.find(t=>t.title==='窗台外的云海').entry
+ const pilot=navigation(airspace(city),route.rooms)
+ for(const [boy,t] of [[true,45],[false,60]]){
+    const w=await route.teleportTo(place,boy,0)
+    for(let i=0;i<=t;i++){
+       route.step(1/60,{y:1,run:true})
+       route.frame(1/60,48,false,!i)
+    }
+    const p=w.at.clone()
+    assert.notEqual(pilot.take(false,false,null,w),false)
+    route.exit()
+    for(let j=0;j<105;j++)pilot.advance(1/60)
+    const spot=await route.enter(boy,9,1,null,false,pilot.status())
+    assert.ok(!spot.leap&&spot.at.distanceTo(p)<.016,'fell off the window without taking off '+[p.toArray(),spot.at.toArray()])
+    pilot.advance(1/60,{z:1})
+    assert.ok(!pilot.status().pickup,'take-off left a return point')
+    pilot.releaseToCruise()
+    route.exit()
  }
 })
 

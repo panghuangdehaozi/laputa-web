@@ -248,6 +248,14 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const [x,y,z]=view.pos,az=view.bearing+PI
     const pitch=clamp(10-(view.pitch??view.climb??0)*.6/D,-10,35)
     const nearPad=atPad({x,y,z},.49)
+    if(view.pickup&&!nearPad){
+       // Recheck the original standing spot. A moving ship can have
+       // departed and a gardener can now be on the same patch of ground.
+       const [u,h,v]=view.pickup
+       const top=surface.probe(u,v,h,.008,.009)
+       if(Number.isFinite(top)&&hypot(u-x,v-z)<.49&&abs(h-y)<.87&&
+          !surface.contact(u,top,v,.031))return {p:V(u,top,v),az,pitch,r:.46}
+    }
     const check=(a,b)=>{
        // Do not set a passenger down inside the landing footprint when
        // the lift from the skids is only a few centimetres in progress.
