@@ -167,6 +167,29 @@ test('A running jump up a visible tread never ejects a walker back down the flig
  }
 })
 
+test('Reversing a downhill running jump over the last risers lands on their tops',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {entry}=(await routes())[1]
+ for(const [hz,boy,turn] of [[60,true,286],[30,false,291],[120,true,296]]){
+    const w=await travel.teleportTo(entry,boy,0)
+    let jumped=false,settled=false
+    for(let i=0;i<hz*7.7;i++){
+       const t=i*60/hz,jump=t%194>=64&&t%194<83
+       travel.step(1/hz,{y:t<155?1:t<turn?-1:.897,x:t>300?(boy?-.442:.475):0,jump,run:true})
+       travel.frame(1/hz,48,false,!i)
+       jumped||=t>258&&w.leap?.stage==='air'
+       settled||=jumped&&w.leap?.stage==='land'
+       for(const f of [w,travel.friend]){
+          const {x,y,z}=f.at,top=f.nav.probe(x,z,y,.104,.32)
+          assert.ok(y>=top-.0003,'fell through the stair '+[hz,t,y,top])
+          assert.ok(!f.leap?.sailing,'opened a glide on the stair '+[hz,t])
+       }
+    }
+    assert.ok(jumped&&settled&&w.speed>.55,'trapped at the bottom of the stair')
+    travel.exit()
+ }
+})
+
 test('Continuous ascent does not feed individual step edges into the camera pitch',async()=>{
  for(const [x,z,h] of [[0,-5.81,sea(engine+(dock-engine)*(-58.1-descent.end)/(descent.z-descent.end))+.034],[4,15.1,sea((engine+deck)/2)]]){
     const w=await travel.teleportTo({room:'heart',spawn:[x,z,180,h,3,.571]},false,0)

@@ -17,7 +17,11 @@ export function descend(w,input,dt){
    if(before<0&&!j.sailing&&prior<j.launch-.019&&nav.probe(p.x,p.z,prior,.001,.096)===-Infinity){
       const lead=.0064
       const clear=nav.probe(p.x+j.speedX*lead,p.z+j.speedZ*lead,prior,.007,.092)===-Infinity
-      if(clear||prior<j.launch-.071)j.sailing=true
+      // A jump down a staircase can be over a metre above the next
+      // tread at the apex. Keep a normal fall while the flight is
+      // still underfoot. A real edge has no such support below.
+      const onSteps=w.flight&&!j.stepOff&&nav.probe(p.x,p.z,prior,.001,.245)>-Infinity
+      if(!onSteps&&(clear||prior<j.launch-.071))j.sailing=true
    }
    if(j.sailing){
       const drop=(j.launch-prior)*10
