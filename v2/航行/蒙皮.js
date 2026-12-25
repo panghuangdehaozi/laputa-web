@@ -1,4 +1,4 @@
-import {aircraftModel} from './flapter.js'
+import {aircraftModel,spanSteps,chordSteps} from './flapter.js'
 
 // One matrix palette for the four oscillating wrists, working cylinders,
 // individual instrument needles and the fixed frame. Keep all vertex data
@@ -31,8 +31,16 @@ export function panels(){
         if(kind(C.getW(k))!==m)continue
         const dest=lookup[k]
         joint[dest]=L.getX(k)
-        uv[2*dest]=C.getW(k)
-        uv[2*dest+1]=P.getY(k)
+        if(surface==='membrane'){
+           // A patch has one seam column and a centre row. Use the same
+           // nonuniform spacing as the spars, in hinge-local coordinates.
+           const col=dest%(spanSteps+1),row=Math.floor(dest/(spanSteps+1))%(chordSteps+1)
+           uv[2*dest]=.5-.5*Math.cos(Math.PI*col/spanSteps)
+           uv[2*dest+1]=row/chordSteps
+        }else{
+           uv[2*dest]=C.getW(k)
+           uv[2*dest+1]=P.getY(k)
+        }
         for(let j=0;j<3;j++){
           a[3*dest+j]=P.array[k*3+j]
           b[3*dest+j]=N.array[k*3+j]

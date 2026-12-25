@@ -1874,6 +1874,20 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          float narrow=pow(max(0.,dot(N,normalize(view+vec3(-.311,.812,.33)))),27.);
          final=c*.589+.401*light+rim*.262+vec3(.031,.161,.209)+highlight;
          final+=vec3(.367,.279,.197)*cloudBand+vec3(.329,.34,.346)*narrow;
+         if(uKind>35.5){
+            // Tinted silk between the two spars, with a warmer binding
+            // on the front edge. Widen coverage at subpixel incidence.
+            float t=vInk.x,v=vInk.y;
+            float pix=clamp(fwidth(v),.007,.32);
+            float bound=1.-smoothstep(.031,.074+pix,min(v,1.-v));
+            float glint=smoothstep(.771,.981,v)*sin(3.14159*t);
+            float band=pow(max(0.,sin(5.06*t+1.35*v+2.68*bounce.y)),4.);
+            vec3 silk=mix(vec3(.118,.388,.531),vec3(.332,.68,.626),band);
+            vec3 edgePaint=mix(vec3(.032,.129,.152),vec3(.498,.246,.069),v);
+            final=mix(.264*final+.741*silk+.107*c+.184*highlight,
+                      edgePaint+(.244+.476*narrow)*glint*vec3(1.,.776,.327),.81*bound);
+            opacityOut=.507+.137*rim+.176*bound+.047*band;
+         }
       }
       else final*=.791+.293*nick.g;
    }

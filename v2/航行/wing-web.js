@@ -28,11 +28,11 @@ export function lace(b,skin,fore,brass,steel,amber){
  const light=fore===1?0xb49a7c:0xb19e87,shadow=0x947f5e
  for(const side of [-1,1]){
     const leading=side>0
-    wire(u=>[.5-.5*cos(PI*u),edge(side,u)],100,leading?.0149:.0089,.0061,leading?(fore===1?0xc08844:0x467175):0x876e53,9)
+    wire(u=>[.5-.5*cos(PI*u),edge(side,u)],100,leading?.0173:.0102,.0079,leading?(fore===1?0xc08844:0x467175):0x876e53,9)
     wire(u=>[.512*u,side],50,leading?.0164:.0117,leading?.0108:.0075,leading?brass:steel,9)
  }
- wire(line(upper,.001,.957),130,.0087,.0033,shadow,8)
- wire(line(lower,.001,.956),130,.0056,.0022,light,7)
+ wire(line(upper,.001,.957),130,.0098,.0049,shadow,8)
+ wire(line(lower,.001,.956),130,.0071,.0034,light,7)
  const joins=[
     [.089,.112,.086,.161], [.218,.261,.227,.289],
     [.466,.427,.382,.454], [.636,.649,.564,.609],

@@ -852,6 +852,7 @@ function dashboard(b){
  b.at('root')
 }
 
+export const chordSteps=32,spanSteps=108
 // Four hinged, cambered membranes. Span is local x and the chord is
 // parallel to z. The taper, vein junctions and leading edge are shared.
 function flappers(b){
@@ -902,7 +903,7 @@ function flappers(b){
       }
       b.rod(skinAt(.062,.071),skinAt(.083,.082),.041,brass,.033,24)
    })
-   b.patch(32,108,(t,w)=>skinAt(.5-.5*cos(PI*t),w*2-1),wing(lead?0xffefd8:0xc9ebff),false)
+   b.patch(chordSteps,spanSteps,(t,w)=>skinAt(.5-.5*cos(PI*t),w*2-1),wing(lead?0xffefd8:0xc9ebff),false)
    lace(b,skinAt,fore,brass,steel,amber)
  }
 }

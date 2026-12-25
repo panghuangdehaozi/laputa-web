@@ -19,6 +19,25 @@ import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
 
+test('All four wing films keep the span and chord marks on their own moving hinge',async()=>{
+ const {panels}=await import('../v2/航行/蒙皮.js')
+ const {parts}=panels()
+ const {joint,uv,index}=parts.find(p=>p.surface==='membrane')
+ const range=new Map()
+ for(let i=0;i<joint.length;i++){
+    const id=joint[i],u=uv[i*2],v=uv[i*2+1]
+    if(!range.has(id))range.set(id,[1,0,1,0])
+    const [l,r,a,b]=range.get(id)
+    range.set(id,[Math.min(l,u),Math.max(r,u),Math.min(a,v),Math.max(b,v)])
+ }
+ assert.equal(range.size,4)
+ for(const box of range.values())assert.deepEqual(box,[0,1,0,1])
+ for(let i=0;i<index.length;i+=3){
+    const id=joint[index[i]]
+    assert.ok(id===joint[index[i+1]]&&id===joint[index[i+2]])
+ }
+})
+
 const W=workshop()
 terrace(W)
 const surface=W.finish()
