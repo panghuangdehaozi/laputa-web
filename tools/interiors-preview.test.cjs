@@ -118,7 +118,9 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
       if(mobile)await tap('#compass')
       else await key('m')
       await page.locator('#atlas').waitFor()
-      if(dock)await tap('#mapLayer')
+      // A local flight in the half-sphere now lands on the lower map.
+      const lower=await page.locator('#mapLayer').textContent()==='上城'
+      if(lower!==dock)await tap('#mapLayer')
       const mark='[data-landmark="'+id+'"]'
       assert.equal(await page.locator(mark).count(),1,'Missing map destination '+id)
       if(await page.locator(mark).isHidden())await tap('#chartHome')
