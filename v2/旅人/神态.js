@@ -591,7 +591,12 @@ export function balance(w,goal,dt){
     y+=j.glide*(.005+.013*sin(t*2.39-.47))-j.duck*(.147-.044*r)-.036*j.tuck
     // Hips accept the landing before the chest. Do not apply this
     // running catch to the end of a slow glide or a step off a ledge.
-    if(!j.sailing&&!j.stepOff&&j.stage==='land')y-=.057*j.duck*r
+    if(!j.sailing&&!j.stepOff){
+       // Preserve a counter-movement even when the approach step has
+       // already lowered the pelvis. Let the knee lead the chest.
+       if(j.stage==='load')y-=.068*j.duck*r
+       if(j.stage==='land')y-=.072*j.duck*r
+    }
     y+=.03*j.stretch-float*k*lerp(walkerWave,runWave,r)*(1.-.486*stairs)
     if(j.glide){
        const g=j.glide,roll=j.airRoll||0,pitch=j.bow||0
@@ -730,8 +735,9 @@ export function perform(w){
     n.waist.rotation.x+=(.121-.077*r)*dip+.035*j.tuck
     if(!j.sailing&&!j.stepOff){
        const catchStep=j.stage==='land'?w.bobState.sink:0
-       n.waist.rotation.x+=r*(.092*catchStep-.107*j.reach*j.curl)
-       n.head.rotation.x-=r*(.054*catchStep-.053*j.reach*j.curl)
+       const gather=j.stage==='load'?j.duck:0
+       n.waist.rotation.x+=r*(.118*catchStep-.107*j.reach*j.curl+.124*gather)
+       n.head.rotation.x-=r*(.087*catchStep-.053*j.reach*j.curl+.102*gather)
     }
     n.head.rotation.y-=.079*j.lead+.064*j.takeSide*dip
     if(j.stage==='land'&&j.sailing){

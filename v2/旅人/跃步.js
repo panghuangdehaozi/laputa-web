@@ -114,8 +114,8 @@ export function prepareLeap(w,input,dt){
       // shoulders and wrists drop through, before handing back to gait.
       const t=j.t,run=w.running
       const load=j.sailing?smooth(.61,2.42,j.open):0
-      const settle=lerp(.362+.096*load,.238+.031*load,run)+(!j.sailing&&!j.stepOff?.021*run:0)
-      const peak=lerp(.101+.023*load,.083+.016*load,run)
+      const settle=lerp(.362+.096*load,.238+.031*load,run)+(!j.sailing&&!j.stepOff?.089*run:0)
+      const peak=lerp(.101+.023*load,.083+.016*load,run)+(!j.sailing&&!j.stepOff?.026*run:0)
       const q=clamp(t/peak)
       const sink=.38*smooth(0,peak,t)+.62*q*(2.-q),rise=smooth(peak,settle,t)
       j.duck=(.226+.774*sink)*(1.-rise)*j.pressure
@@ -135,8 +135,8 @@ export function prepareLeap(w,input,dt){
       const u=j.t/j.duration
       // Gather on the supporting ankle. The upper body lags the hips
       // slightly and the arms are already coming through at toe-off.
-      j.duck=smooth(0,.49,u)*(1.-.84*smooth(.49,1.,u))*(1.-.56*w.running)
-      j.pose=smooth(0,.783,u)*(1.-.56*w.strength-.231*w.running)
+      j.duck=smooth(0,.435,u)*(1.-.84*smooth(.548,1.,u))*(1.-.319*w.running)
+      j.pose=smooth(0,.796,u)*(1.-.56*w.strength-.083*w.running)
       j.push=smooth(.434,1.,u)
       j.wing=smooth(.364,1.327,u)
       j.lead=.586*w.drive*w.running
@@ -237,7 +237,7 @@ export function airborne(w,input,dt,plant,touch){
    const carry=age*(1.-smooth(0,.068,age))
    // The sternum opens before the hips fold. The chest turns towards
    // the leading arm, lingers over the high knee then winds down.
-   j.duck=.16*(1.-up)*(1.-.56*run)+.226*catchUp
+   j.duck=.16*(1.-up)*(1.-.319*run)+.226*catchUp
    j.push=1.-rise
    j.wing=smooth(.364,1.327,1.+age/j.duration)
    j.curl=smooth(.004,.179,age)
@@ -413,7 +413,7 @@ export function leapArms(w,n){
     angle+=press*(.244-.153*high+.198*run)+cast*(.121*back-.562*high)
     const spread=late*(1.-.268*press)
     const open=.213+.104*Number(bag)+.085*j.duck+
-       cast*(.307-.046*high)+(.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
+       cast*(.447-.148*high)+(.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
     const wind=lerp(.336+.693*run,.553+.583*run,wing)
     const turn=lerp(wind,.604+.433*high+.297*run-.268*back,air)
     const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)-cast*(.273*high+.14*back)
@@ -424,7 +424,11 @@ export function leapArms(w,n){
     arm.rotation.y=lerp(arm.rotation.y,s*(-.064+.083*high*air-.061*spread),weight)
     // Keep the elbow outside the silhouette when the chest turns across
     // the high knee. Turn in the ribs' frame before raising the forearm.
-    const outward=high?.174+.358*run:-.054-.189*run
+    // Swing the leading forearm across the outside of its own shoulder.
+    // At the apex the rib cage turns toward that arm. Counter that turn
+    // in azimuth so a chase view can still see the hand and the elbow.
+    const vault=j.sailing||j.stepOff?0:run*(1.-.41*drop)
+    const outward=high?.174+.358*run+.532*vault:-.054-.189*run-.122*vault
     arm.rotateOnWorldAxis(vertical,s*weight*air*outward*(1.-.51*drop))
     elbow.rotation.x=lerp(elbow.rotation.x,-fold,weight)
     elbow.rotation.z=lerp(elbow.rotation.z,s*(-.119+.209*high*air-.094*spread),weight)

@@ -331,6 +331,44 @@ test('Both swimmers and their wake stay in frame through the turn in the deep ca
  }
 })
 
+test('Running stair jumps load the leading foot and let the shoulders settle after impact',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const places=await routes()
+ for(const i of [1,3])for(const boy of [false,true]){
+    const w=await route.teleportTo(places[i].entry,boy,0),n=w.actor.link
+    const on=i===1?74:36
+    let prep=0,roll=0,low=0,ready=0,press=0,follow=0,load=0,broad=0
+    for(let t=0;t<=on+60;t++){
+       route.step(1/60,{y:t<(i===1?14:12)?0:1,run:true,jump:t>=on&&t<on+21})
+       route.frame(1/60,48,false,!t)
+       const j=w.leap,tilt=n.waist.rotation.x
+       if(t===on-1)ready=tilt
+       if(j?.stage==='load'){
+          load++
+          prep=Math.max(prep,tilt-ready)
+       }else if(j?.stage==='air'){
+          roll=tilt
+          const a=n.hand1.getWorldPosition(new Vector3())
+          const b=n['hand-1'].getWorldPosition(new Vector3())
+          // The rig is in actor space. The display root applies yaw later.
+          const width=Math.abs(a.x-b.x)
+          const arm=a.distanceTo(n.elbow1.getWorldPosition(new Vector3()))
+          broad+=+(width>arm*2.67)
+       }else if(j?.stage==='land'){
+          low=Math.max(low,tilt-roll)
+          press+=+(j.duck>.43)
+          follow+=+(j.t>.14&&tilt>roll+.143)
+       }
+    }
+    const sample=JSON.stringify({i,boy,prep,load,low,press,follow,broad})
+    assert.ok(load<=7&&prep>.119,'no visible preparation or slow input '+sample)
+    assert.ok(low>.251&&press>=9&&follow>=3,'the chest returned to run too early '+sample)
+    assert.ok(broad>=6,'both arms disappeared behind the body '+sample)
+    assert.equal(w.leap,null)
+    route.exit()
+ }
+})
+
 test('A stair vault tucks the trailing boot, unfolds once and loads the landing leg before running on',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  for(const [i,{entry}] of (await routes()).entries())for(const boy of [true,false]){
