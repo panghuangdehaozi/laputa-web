@@ -17,12 +17,19 @@ export function navigation(outside,rooms){
  let air=outside,craft=touring,cabin
  function release(){
     if(craft===touring)craft.handBack()
-    else {craft=touring;air=outside;cabin=null}
+    craft=touring;air=outside;cabin=null
+    touring.setAir(outside)
  }
  function transit(){
-    if(!cabin||!rooms)return
-    const room=threshold(craft.plane.at,cabin.nav.room)
+    if(!rooms)return
+    const at=craft.plane.at
+    if(!cabin?.nav.room){
+       if(at.y>31.6&&at.y<34.5&&Math.abs(at.x+7)<1.46&&Math.abs(at.z-15.8)<6.1)rooms.approach?.('grove')
+       if(at.y>.65&&at.y<2.89&&at.z< -21&&at.z> -36)rooms.approach?.('heart')
+    }
+    const room=threshold(at,cabin?.nav.room)
     if(!room)return
+    cabin??={at}
     cabin.nav=room==='dock'||room==='outside'?{}:rooms.get(room).nav
     air=cabin.nav.flight?.()??outside
     craft.setAir(air)
@@ -356,6 +363,10 @@ export function navigation(outside,rooms){
           craft.cruise(step)
           if(mode==='free')cruiseCamera(step,x,y,z,boost)
        }
+       // The walking clock is not running while a pilot has the helm.
+       // Continue the gardener's single patrol rather than freezing it
+       // in mid-step or advancing it twice at an exterior doorway.
+       if(rooms?.ready?.('grove'))rooms.get('grove').guide.update(cabin,step,null,true)
        accumulator-=step
     }
     if(mode==='pilot')chase(dt,boost)

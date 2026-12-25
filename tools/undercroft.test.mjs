@@ -26,6 +26,28 @@ const entry=(j,boy=false)=>{
 }
 const label=w=>w.at.toArray().map(n=>n.toFixed(3)).join(',')+' '+(w.nav.room||'harbour')
 
+test('Every airship arch admits an aircraft called on that quay and lets it return',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const ext=airspace(city)
+ for(let j=-3;j<=3;j++){
+    const n=navigation(ext,travel.rooms),w=await entry(j,j%2!==0)
+    n.take(false,false,null,w)
+    travel.exit()
+    assert.equal(n.mode,'pilot')
+    let changes=0
+    for(let i=0;i<452;i++){
+       const old=n.room
+       n.advance(1/60,{z:i<210?1:-1})
+       if(old!==n.room)changes++
+       if(i===155)assert.equal(n.room,'heart','gate '+j)
+       assert.ok(n.status().gap>=-.003,'pilot gap in '+j)
+    }
+    assert.equal(n.room,undefined)
+    assert.equal(changes,2)
+ }
+})
+
 test('All seven airship gateways open onto the same treasure ambulatory and lead back to the quay',async()=>{
  for(let j=-3;j<=3;j++){
    const w=await entry(j,!!(j%2)),partner=travel.friend

@@ -81,6 +81,43 @@ test('Both sides of the enlarged tree gate are traversable at the shoulder and i
  assert.ok(gate.width>=9.3&&gate.height>=9.95)
 })
 
+test('A summoned flapter can fly the south arch both ways while the patrol keeps moving',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {gardener}=await import('../v3/内景/向导.js')
+ const room=travel.rooms.get('grove')
+ const keeper=gardener(new Scene(),{probe:()=>32.06},room.guide)
+ const target={...room,guide:keeper}
+ const rooms={get:()=>target,ready:()=>true}
+ const n=navigation(airspace(city),rooms)
+ const p=new Vector3(...world(portal(0,.79,-16.32)))
+ const start=keeper.station
+ n.take(false,false,null,{at:p,nav:open,heading:gate.angle+Math.PI})
+ assert.equal(n.mode,'pilot')
+ let changes=0
+ for(let i=0;i<443;i++){
+    const old=n.room
+    n.advance(1/60,{z:i<204?1:-1})
+    if(old!==n.room)changes++
+    if(i===170)assert.equal(n.room,'grove')
+    assert.ok(n.status().gap>=-.003)
+ }
+ assert.equal(n.room,undefined)
+ assert.equal(changes,2)
+ assert.ok(keeper.station-start>6,'patrol frozen in flight')
+})
+
+test('Hovering under the glass cannot cross the roof into the sky backdrop',async()=>{
+ const {hall,vault}=await import('../v3/中轴.js')
+ const field=chart('grove').flight()
+ for(const a of [.815,2.17,3.15,4.31]){
+    const x=hall.rx*.697*Math.sin(a),z=hall.rz*.697*Math.cos(a)
+    const h=vault([x,0,z])
+    const q=new Vector3(...world([x,h-2.2,z]))
+    assert.ok(field.beam(q,new Vector3(0,1,0),.48,.047)<.32,'open sky above '+a)
+ }
+})
+
 test('Walk in both directions through the gallery across the forest to the memorial',()=>{
  const grove=chart('grove')
  const way=route.slice(4).map(world)
@@ -389,7 +426,11 @@ test('Through the south window, the gallery and the outside use the same moving 
  assert.equal(look(19,25,'grove'),0)
  assert.equal(look(-23,-27),0)
  assert.equal(look(0,3,'heart'),0)
- assert.equal(look(-80,3),0)
+ // The taller arch can be seen across the far side of the approach.
+ assert.equal(look(-80,3),1)
+ assert.equal(look(-110,3),0)
+ assert.equal(look(81,-7,'grove'),-1)
+ assert.equal(look(92,-7,'grove'),0)
 })
 
 test('The old arch stays legible on return, with no strip of dome glass across the opening',()=>{

@@ -80,7 +80,7 @@ function sanctuary(packet){
  // The landing test counts oriented intersections overhead. Include the
  // top of every limb so an upper fork never subtracts a ground root.
  const nav=surveyRoom({name:'grove',box:[-13,13,-14,18],minY:31.68,maxY:(groundM+192)/unitM},[
-   [aperture,'stone'],[arch,'paver'],[wall,'stone'],[grass,'lawn'],
+   [aperture,'stone'],[arch,'paver'],[wall,'stone'],[glass,'skypane'],[grass,'lawn'],
    [garden.stems,'stem'],[trunk,'bark'],[tablet,'stone'],[resting,'stone']
  ],packet?.nav)
  const heaven=sky(scene)

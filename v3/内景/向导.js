@@ -256,7 +256,7 @@ export function gardener(group,nav,packet){
    f.yaw=heading
    f.angle=0
  }
- function update(w,dt,other){
+ function update(w,dt,other,aloft=false){
    t+=dt
    const dx=p=>p.at.x*unitM-root.position.x,dz=p=>p.at.z*unitM-root.position.z
    const range=p=>!p||p.nav&&p.nav.room!=='grove'||abs(p.at.y*unitM-groundM)>4?Infinity:hypot(dx(p),dz(p))
@@ -299,12 +299,13 @@ export function gardener(group,nav,packet){
    // Only time spent at rest with a visitor counts towards this beat.
    idle=greet&&speed<.11?idle+dt:0
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
-   tilt=chase(tilt,greet?atan2(1.7,max(1.2,distance)):end*.27,2.7,dt)
+   const sight=aloft&&visitor?3.09-(visitor.at.y*unitM-groundM)-.94:1.7
+   tilt=chase(tilt,greet?clamp(atan2(sight,max(1.2,distance)),-.671,.923):end*.27,2.7,dt)
    const greeting=attend*smoothstep(idle,.65,1.8)*(1-smoothstep(idle,3.4,6.4))
    signal=chase(signal,.934*greeting+.28*end,2.83,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
-   if(!greet||idle>5.39)nav.keeperOffer=null
+   if(!greet||aloft||idle>5.39)nav.keeperOffer=null
    else if(greeting>.102&&nav.keeperOffer==null){
       // Beside a fallen sentinel the nearer child may have no elbow
       // room. Let the other answer before committing either gesture.

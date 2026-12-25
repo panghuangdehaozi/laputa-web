@@ -305,7 +305,9 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
          const floor=w.nav.probe(at.x,at.z,at.y,.019,.083)
          sole.visible=Number.isFinite(floor)
          if(sole.visible)sole.position.set(at.x,floor+.0008,at.z)
-      }else if(dark)setSoles(room.kit.stone.uniforms.soles,env,!!travel.friend)
+      }else if(!dark)shadows.place({nav:room.nav},null,room.guide.bones)
+      else if(flying)for(const p of room.kit.stone.uniforms.soles.value)p.set(0,1000,0)
+      else setSoles(room.kit.stone.uniforms.soles,env,!!travel.friend)
       gl.setRenderTarget(target)
       gl.render(room.scene,cam)
       gl.autoClear=false
@@ -420,7 +422,7 @@ function footing(cast){
       stamp(other.at,.156,.136)
       if(other.actor)shadow(other.at,other.actor.link,other.actor.root)
    }
-   stamp(hero.at,.138,.143)
+   if(hero.at)stamp(hero.at,.138,.143)
    robot.root.updateMatrixWorld(true)
    for(const o of [robot.root,robot['foot-1'],robot.foot1]){
       local(world,o)
