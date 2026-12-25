@@ -109,26 +109,26 @@ function well(b){
 // relief is generated only on approach, never in the worker, harbour
 // reflection or route survey. All heaps share a single stamped mesh.
 function relief(palace,bank,material){
- const {position:p}=bank.attributes,index=bank.index.array
+ const {position:p,color:shade}=bank.attributes,index=bank.index.array
  const stride=facets*(rings+1),faces=6*facets*rings
  const layers=[],copies=[],at=new T.Vector3(),base=new T.Vector3()
  let coin
  function strike(start){
     if(!coin){
        const q=batch()
-       mint(q,[0,0,0],1,0xf7d585)
+       mint(q,[0,0,0],1,0xf7d985,0,0,0,12)
        coin=q.geometry()
     }
     const random=rng(12798+start),tints=[0xfad883,0xecaf5b,0xf0cd8a,0xce8d59,0xffedbb,0xffefae]
     const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
-    const point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
+    const spin=new T.Quaternion(),point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
     const data=[],colors=[],tint=new T.Color()
     for(let f=start;f<start+faces;f+=3){
        a.fromBufferAttribute(p,index[f])
        x.fromBufferAttribute(p,index[f+1]).sub(a)
        z.fromBufferAttribute(p,index[f+2]).sub(a)
        n.crossVectors(x,z)
-       const count=Math.floor(n.length()*9.1+random())
+       const count=Math.floor(n.length()*13.01+random())
        if(!count)continue
        n.normalize()
        if(n.y<0)n.negate()
@@ -136,14 +136,17 @@ function relief(palace,bank,material){
           let u=random(),v=random()
           if(u+v>1){u=1-u;v=1-v}
           point.copy(a).addScaledVector(x,u).addScaledVector(z,v)
-          const r=random(.041,.105),h=random(-.008,.001)
+          const r=random(.058,.117),h=random(-.054,.096)*r
           point.y+=h
-          base.set(n.x+random(-.147,.15),n.y,n.z+random(-.18,.18)).normalize()
-          rot.setFromUnitVectors(axis,base)
+          base.set(n.x+random(-.29,.29),n.y,n.z+random(-.26,.26)).normalize()
+          rot.setFromUnitVectors(axis,base).multiply(spin.setFromAxisAngle(axis,random(-3,3)))
           m.compose(point,rot,size.setScalar(r))
           m.toArray(data,data.length)
           tint.setHex(tints[Math.floor(random(0,tints.length))])
-          tint.multiplyScalar(random(.49,1.026)).toArray(colors,colors.length)
+          // A bright token under an urn must still lie in the urn's shadow.
+          const occlusion=shade.getX(index[f])*(1-u-v)+shade.getX(index[f+1])*u+shade.getX(index[f+2])*v
+          const gain=T.MathUtils.smoothstep(occlusion,.12,.572)
+          tint.multiplyScalar(random(.457,1.113)*(.133+.94*gain)).toArray(colors,colors.length)
        }
     }
     const instances=new T.InstancedMesh(coin,material,data.length/16)

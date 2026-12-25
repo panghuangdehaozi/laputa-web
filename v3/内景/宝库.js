@@ -235,12 +235,22 @@ function urn(p,x,h,z,s,i){
     if(height*s>.34)lathe(p.contact,d,[[0,w*.84],[height*s,w],[height*s,0]],0,9)
  }
  const wash=[green,gold,0xc37923,0xc79949,0xcfa051,0x8b5332,leaf][type]
- const spin=(object,rows,c)=>lathe(object,d,rows.map(([a,r])=>[a*s,r*s]),c,s>.81?16:10)
+ const spin=(object,rows,c)=>lathe(object,d,rows.map(([a,r])=>[a*s,r*s]),c,s>.81?24:16)
  spin(type===0?q:g,profile,wash)
  const [H,r]=profile[k===0?10:k===1?8:k===2?7:10]
  for(const j of [2,6]){
     const [Y,R]=profile[j]
     spin(g,[[Y-.042,R],[Y-.008,R+.045],[Y+.055,R+.04],[Y+.075,R]],leaf)
+ }
+ if(s>.433){
+    const [Y,r]=profile[k===0?6:k===1?8:k===2?4:9]
+    // Incised bronze neck, interrupted along the handle line.
+    spin(g,[[Y-.036,r*.974],[Y-.019,r+.017],[Y+.035,r+.026],[Y+.066,r*.966]],patina)
+    for(let j=0;j<16;j++){
+       const a=tau*j/16
+       const d=(r+.015)*s
+       g.egg([x+sin(a)*d,h+Y*s,z+cos(a)*d],[s*.032,s*(j%2?.037:.075),s*.031],leaf,j,0)
+    }
  }
  if(k===0||k===2){
     for(const sign of sides){
@@ -249,6 +259,22 @@ function urn(p,x,h,z,s,i){
        g.tube([pt(H-.12,r*.81),pt(H+.06,1.06),pt(H-.39,1.23),pt(H-.9,k?.78:.68)],
           [.111,.094,.066,.1],gold,6,12,i,.032)
     }
+ }
+}
+// The stones have a table, a bevel and a dark pavilion. Keep the
+// facets separate to catch a single glint as the camera passes.
+function jewel(q,[x,y,z],r,a,c){
+ const point=(i,t,h,light)=>{
+    const u=cos(i*PI/4)*r*t*1.24,v=sin(i*PI/4)*r*t*.893
+    return q.point([x+u*cos(a)+v*sin(a),y+h*r,z-u*sin(a)+v*cos(a)],c,light)
+ }
+ for(let i=0;i<8;i++){
+    const gleam=.59+.64*(.5+.5*sin(i*4.973+a))
+    const A=point(i,1,0,gleam),B=point(i+1,1,0,gleam)
+    const C=point(i+.5,.611,.573,gleam*1.62)
+    q.faces.push(A,B,C,B,point(i+1.5,.611,.573,gleam),C)
+    q.faces.push(point(i,1,0,.19),point(0,0,-.607,.37),point(i+1,1,0,.42))
+    q.faces.push(point(i+.5,.612,.573,1.36),point(i+1.5,.612,.573,1.36),point(0,0,.573,1.36))
  }
 }
 function coffer(p,x,Z,angle,s,open){
@@ -332,28 +358,68 @@ function coffer(p,x,Z,angle,s,open){
     }
     for(let i=0;i<15;i++){
        const r=s*cast(.086,.217)
-       g.egg(pt(cast(-1.036,1.031),1.316,cast(-.403,.453)),[r*1.41,r,r*.891],
-         [red,green,0x216894,0xf8d181,0xa74a72][i%5],i,0)
+       jewel(g,pt(cast(-1.036,1.031),1.307+r*.177/s,cast(-.403,.453)),r,i+angle,
+         [0xbd1924,0x147561,0x164e94,0xebaf60,0x993870][i%5])
     }
-    for(let i=0;i<32;i++){
-       const k=i/31
-       g.egg(pt(.68-.53*k+.096*cos(k*7),1.4-.87*k**3,.57+.42*sin(k*2.28)),[s*.049,s*.049,s*.049],0xffecc2,3,0)
+    // The inside of the curved lid still has a beaten sun and wings.
+    // All of the strips are fitted to the inner stave radius.
+    for(const u of [-1.17,-.837,.837,1.17]){
+       const arc=Array.from({length:15},(_,j)=>lid(u,PI*j/14,.792))
+       g.tube(arc,[s*.019,s*.027,s*.023],patina,5,15,0,0)
+       for(let k=1;k<14;k+=3)g.egg(lid(u,k*PI/14,.737),[s*.029,s*.027,s*.024],leaf,4,0)
     }
+    for(let k=0;k<2;k++){
+       const curve=Array.from({length:27},(_,j)=>lid((.231+.078*k)*sin(j*tau/26),1.42+.44*cos(j*tau/26)*(.81+.19*k),.741))
+       g.tube(curve,[s*.019,s*.013],k?patina:leaf,5,27,0,0)
+    }
+    for(const sign of sides)for(let i=0;i<5;i++){
+       const p=1.083+.164*i
+       g.beam(lid(.318*sign,p,.757),lid((.558+.052*i)*sign,p+.096,.762),s*.025,i%2?patina:leaf,.009*s,5)
+    }
+    g.egg(lid(0,1.42,.749),[s*.139,s*.145,s*.119],green,0,1)
+    for(const u of [-.93,.93]){
+       g.beam(pt(u-.167,1.255,-.813),pt(u+.167,1.255,-.813),.067*s,patina,.067*s,9)
+    }
+    // A pendant strands over the lip. Space pearls by arc length,
+    // including the quarter turn before the chain falls vertically.
+    const row=[]
+    for(let i=0;i<=32;i++){
+       const k=i/32
+       const v=i<16?.419+k*.925:.882+.09*sin(min(1,(k-.5)*4.5)*PI*.5)
+       const h=1.387+.031*sin(k*8.7)-1.682*max(0,k-.53)
+       row.push(pt(.679-.396*k+.074*sin(k*6.),h,v))
+    }
+    g.tube(row,[s*.014,s*.014],patina,4,34,0,0)
+    let remain=0
+    for(let i=1;i<row.length;i++){
+       const A=row[i-1],B=row[i]
+       const len=Math.hypot(...A.map((x,j)=>x-B[j]))
+       while(remain<len){
+          const r=s*.046
+          g.egg(A.map((x,j)=>x+(B[j]-x)*remain/len),[r,r,r],0xffedcf,3,1)
+          remain+=s*.093
+       }
+       remain-=len
+    }
+    g.egg(row[32],[s*.088,s*.112,s*.076],gold,7,1)
+    g.egg(pt(.263,.539,1.021),[s*.064,s*.081,s*.054],0x12659a,0,1)
  }
 }
 function diadem(q,x,h,z,s){
+ for(const [y,r] of [[.09,.57],[.413,.655]])hoop(q,[x,h+s*y,z],r*s,s*.026,leaf,24,true)
  lathe(q,[x,h,z],[[0,.55],[.08,.56],[.16,.56],[.41,.65],[.45,.58],[.07,.48],[.04,.55]].map(([Y,r])=>[s*Y,s*r]),gold,18)
  for(let i=0;i<10;i++){
     const a=i*tau/10,X=x+s*.65*sin(a),Z=z+s*.65*cos(a)
     q.beam([X,h+s*.38,Z],[X,h+s*(i%2?.64:.84),Z],.149*s,leaf,.029*s,4)
-    q.egg([x+s*.583*sin(a),h+s*.28,z+s*.583*cos(a)],[s*.091,s*.121,s*.091],i%2?0x217a7d:0xbb1e26,a,0)
+    q.egg([x+s*.613*sin(a),h+s*.263,z+s*.613*cos(a)],[s*.097,s*.121,s*.091],i%2?0x197e72:0xbb1e26,a,1)
+    q.egg([X,h+s*(i%2?.636:.821),Z],[s*.046,s*.06,s*.046],leaf,a,0)
  }
 }
 
 // A closed solid. Both rings use the tangent plane of the supporting
 // triangle, including coins seen edge-on at the foot of a steep bank.
-export function mint(q,[x,h,z],r,c,dx=0,dz=0,angle=0){
- const n=9,thick=r*.216
+export function mint(q,[x,h,z],r,c,dx=0,dz=0,angle=0,n=9){
+ const thick=r*.216
  let first
  for(const [w,t,f] of [[1,0,.39],[1,.76,.882],[.864,1,1.34]]){
     for(let j=0;j<n;j++){
@@ -411,7 +477,7 @@ function mound(p,x,z,w,H,d,R,seed){
     const foot=s*(crown?.55:.386)
     if(wares.some(([X,Z,r])=>Math.hypot(X-u,Z-v)<(r+foot)*1.78))continue
     wares.push([u,v,foot])
-    const base=max(y+.002,h-.014-foot*min(.79,Math.hypot(dx,dz))*.82)
+    const base=max(y+.002,h-.023-foot*min(1.09,Math.hypot(dx,dz))*.98)
     if(crown)diadem(g,u,base,v,s)
     else urn(p,u,base,v,s,seed+i)
  }
@@ -419,8 +485,8 @@ function mound(p,x,z,w,H,d,R,seed){
     for(const pos of rows[j]){
        let shadow=1
        for(const [u,v,r] of wares){
-          const k=((u+.064-pos[0])**2+(v+.088-pos[2])**2)/(r+.481)**2
-          shadow=min(shadow,.042+.958*min(k*.89,1))
+          const k=((u+.039-pos[0])**2+(v+.081-pos[2])**2)/(r+.646)**2
+          shadow=min(shadow,.024+.976*min(k*k*1.431,1))
        }
        p.coins.point(pos,tones[Math.floor(R(0,4.89))],shadow*R(.59,.862))
     }
@@ -479,7 +545,7 @@ function spill(p,x,z,angle,seed){
     const r=j===28?.097:.039
     const jewel=j===28?(seed%2?0xaf242c:0x11636d):0xe9d79f
     const q=j===28?b:g
-    q.egg(pt(u,r+.012,v),[r,r,r*1.13],jewel,j,0)
+    q.egg(pt(u,r+.012,v),[r,r,r*1.13],jewel,j,1)
  }
 }
 

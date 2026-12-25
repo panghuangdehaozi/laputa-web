@@ -7,6 +7,9 @@ import {crystal,groundM} from '../中轴.js'
 // thin pools of lamplight have separate responses to the grazing view.
 const vertex=`
  varying vec3 p,n,dye,ray;
+ #if MODE == 1
+    varying vec3 coin;
+ #endif
  uniform float hour,powerUp,awake;
  #if MODE == 5 || MODE == 7
     attribute vec2 fibre;
@@ -23,9 +26,15 @@ const vertex=`
           dye*=sqrt(max(instanceColor,vec3(0.)));
        #endif
     #endif
+    #if MODE == 1
+       coin=vec3(0.);
+       #ifdef USE_INSTANCING
+          coin=vec3(position.xz,position.y);
+       #endif
+    #endif
     #if MODE == 1 && defined(USE_INSTANCING)
        // Settle the relief back into the warm underpainting as it recedes.
-       p.y-=.109*smoothstep(10.,18.,length((modelViewMatrix*vec4(p,1.)).xyz)/length(modelViewMatrix[0].xyz));
+       p.y-=.109*smoothstep(13.,18.,length((modelViewMatrix*vec4(p,1.)).xyz)/length(modelViewMatrix[0].xyz));
     #endif
     #if MODE == 5 || MODE == 7
        letters=fibre/4096.;
@@ -41,6 +50,9 @@ const vertex=`
  }`
 const fragment=strideShade+`
  varying vec3 p,n,dye,ray;
+ #if MODE == 1
+    varying vec3 coin;
+ #endif
  uniform float hour,powerUp,printed,awake;
  #if MODE == 5 || MODE == 7
     varying vec2 letters;
@@ -221,7 +233,7 @@ const fragment=strideShade+`
        vec2 xz=p.xz+vec2(.011,.031)*p.y;
        float pressed=weather(p.xz*.93+1.417);
        float fleck=weather(p.xz*11.69);
-       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(8.61,9.49));
+       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(7.31,7.49));
        uv+=.439*vec2(pressed,weather(xz*1.36))+.163*sin(xz.yx*3.71);
        vec2 cell=floor(uv),q=vec2(0.);
        float d=4.,rnd=0.,j=0.;
@@ -247,13 +259,13 @@ const fragment=strideShade+`
        vec3 item=mix(vec3(.403,.206,.075),vec3(.922,.633,.192),rnd);
        if(j<.132)item=vec3(.626,.296,.155);
        if(j>.957)item=vec3(.86,.741,.487);
-       item*=lights*(.627+.484*edge)+.167*q.y+.186*mint+.119*stamp;
+       item*=lights*(.462+.436*edge)+.26*q.y+.145*mint+.078*stamp;
        float vein=smoothstep(.61,.793,.434*fleck+.326*pressed+.24*grain);
        item=mix(item,item.bgr*vec3(1.063,1.,.71),.294*vein);
        item+=vec3(1.,.899,.633)*flake*.834;
        c=mix(flood,item,fine*.817);
        c+=vec3(.239,.152,.057)*spec+rim*vec3(.171,.117,.058);
-       c*=.462+.41*patina+.614*pressed;
+       c*=.45+.41*patina+.57*pressed;
        c*=.167+1.045*dye.r;
        c+=vec3(.092,.056,.009)*smoothstep(.47,.65,grain);
        c*=grounded(p,N)*(.78+.22*smoothstep(112.502,112.664,p.y));
@@ -272,10 +284,24 @@ const fragment=strideShade+`
        c=mix(c,vec3(.091,.238,.188),tarnish*.69);
        c*=mix(vec3(.49,.74,.83),vec3(1.),vault);
        c+=dye*glow*.47;
-       #ifdef USE_INSTANCING
-          c*=1.-.296*smoothstep(7.,15.,dist);
-       #endif
-       if(vault>.7){
+       // A struck border and raised four-point seal, cut in the die's own
+       // space. Keep the bevel darker than a face facing the lamp.
+       if(coin.z>.0001){
+          float r=length(coin.xy);
+          float aa=clamp(fwidth(r),.022,.32);
+          vec2 cut=abs(coin.xy);
+          float star=.364-max(cut.x+1.51*cut.y*cut.y,cut.y+1.51*cut.x*cut.x);
+          if(dye.g<dye.r*.644)star=.26-max(cut.x,cut.y);
+          float relief=min(abs(r-.609)-.042,abs(star)-.051);
+          float detail=(1.-smoothstep(-aa,aa,relief))*(.76+.14*patina)*(1.-smoothstep(.07,.27,aa));
+          float worn=smoothstep(.121,.206,coin.z);
+          float rolled=.7+.067*coin.x+.112*coin.y+.21*smoothstep(.736,.84,r);
+          vec3 alloy=mix(vec3(.961,.844,.663),vec3(.92,1.14,1.17),worn);
+          c=c*alloy*mix(.39,rolled,worn);
+          c=mix(c,c*.33+vec3(.156,.091,.035),detail);
+          c+=vec3(.162,.143,.096)*detail*step(0.,coin.x-coin.y);
+          c*=1.-.266*smoothstep(6.,14.,dist);
+       }else if(vault>.7){
           float gem=smoothstep(.237,.61,max(dye.b-dye.r,dye.r-dye.g-.21));
           c+=gem*dye*(.136+rim*.481+.189*band);
           c+=gem*glint*vec3(.67,.77,.69);
