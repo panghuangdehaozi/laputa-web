@@ -203,6 +203,45 @@ test('Navigation lanterns stay in the rail envelope in both directions of the he
  }
 })
 
+test('Forward from either side of a winding flight follows the arc through a pause in both directions',async()=>{
+ const {spiral:q}=await import('../v3/内景/地脉.js')
+ const dt=1/30
+ for(const s of [-1,1])for(const d of [-1,1]){
+    const f=d>0?.274:.726,a=q.a+(Math.PI-2*q.a)*f
+    const spawn=[4*s*Math.sin(a),q.z*.1-4*Math.cos(a),(d<0?180:0)+s*(90-a*180/Math.PI),sea(engine+(deck-engine)*f)+.02,3,.475]
+    const w=await travel.teleportTo({room:'heart',spawn},s>0,0)
+    let v=travel.frame(dt,48,false,true),phase=f,stopped
+    // Covers 71 metres plus a stop and restart on the climb.
+    for(let i=0;i<810;i++){
+       const pause=i>=81&&i<119
+       travel.step(dt,{y:pause?0:1,run:true})
+       const next=travel.frame(dt)
+       const turn=next.az-v.az
+       assert.ok(Math.abs(turn-360*Math.round(turn/360))<1.2,'abrupt pan while running')
+       if(i===108)stopped=next.az
+       if(i===117)assert.ok(Math.abs(next.az-stopped)<.19,'panning while idle')
+       v=next
+       const {x,z}=w.at
+       phase=(Math.atan2(Math.abs(x),q.z*.1-z)-q.a)/(Math.PI-2*q.a)
+       for(const person of [w,travel.friend]){
+          const r=Math.hypot(person.at.x,person.at.z-q.z*.1)
+          assert.ok(Math.abs(r-4)<(person===w?.173:.314),'running into rail '+[i,r,s,d])
+          assert.ok(!person.leap)
+       }
+       if(d*(phase-f)>.629)break
+    }
+    assert.ok(d*(phase-f)>.629,'cannot complete the bend')
+ }
+})
+
+test('A sideways view, the lower bridge and a manual turn are independent of the spiral',async()=>{
+ const {descentBearing}=await import('../v3/内景/地脉.js')
+ const w={at:{x:4,z:15.1,y:sea(.5*(deck+engine))},speed:6}
+ for(const angle of [.439,1.5,Math.PI-.52])assert.equal(descentBearing(w,angle,1/90),0)
+ assert.equal(descentBearing({...w,at:{...w.at,y:sea(deck)}},Math.PI,1/90),0)
+ assert.equal(descentBearing({...w,speed:0},Math.PI,1/90),0)
+})
+
 test('The camera clears the staircase and keeps its horizon steady at a run in both directions',async()=>{
  for(const [z,h,a] of [[-20.4,1.25,0],[-5.39,-5.6,180]]){
    const w=await travel.teleportTo({room:'heart',spawn:[0,z,a,h,3,.571]},!!a)

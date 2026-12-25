@@ -69,6 +69,25 @@ add(2,deck,189.6)
 add(.53,deck,187.7)
 const bridge=course.length
 for(let z=186;z>=18;z-=2)add(0,deck,z)
+// For a forward start partway around either winding stair, turn the
+// camera with the walked arc. The visible camera remains the input axis.
+// Measure the local tangent continuously. Never latch a cardinal bearing
+// across a pause, a sideways look, or a crossing of the lower bridge.
+function followBend(w,look,dt){
+ const {x,z,y}=w.at
+ if(z<10.52||abs(x)<.62||!(w.speed>.01))return 0
+ const r=hypot(x,z-Z/10),t=atan2(abs(x),Z/10-z),f=(t-A)/(PI-2*A)
+ if(abs(r-R/10)>.38||f<0||f>1||abs(y-sea(engine+(deck-engine)*f))>.053)return 0
+ const side=Math.sign(x),bearing=side*(PI/2-t),dir=cos(bearing-look)<0?-1:1
+ const err=wrap(bearing+(dir<0?PI:0)-look)
+ if(abs(err)>.238)return 0
+ const speed=w.speed/10
+ const turn=-side*dir
+ const follow=turn*speed/r
+ const center=turn*.624*(r-R/10)
+ const correction=max(-.237,min(.237,3.44*(err+center)))
+ return dt*(follow+correction*min(1,speed/.324))
+}
 export function descentBearing(w,look,dt){
  const {x,y,z}=w.at
  // Re-enter on the upper threshold or on the lower bridge pointing
@@ -77,7 +96,7 @@ export function descentBearing(w,look,dt){
     w.onPath=w.outbound=true
     w.depthIndex=bridge+Math.round((186-z*10)*.5)
  }
- if(!w.onPath)return 0
+ if(!w.onPath)return followBend(w,look,dt)
  let k=w.depthIndex||0,d=1e5
  for(let i=max(0,k-7);i<min(course.length,k+12);i++){
     const p=course[i],m=(p[0]-x)**2+(p[1]-y)**2+(p[2]-z)**2
