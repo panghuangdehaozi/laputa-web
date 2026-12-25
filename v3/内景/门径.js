@@ -59,7 +59,7 @@ export function threshold({x,y,z},room){
  }
  if(room==='heart'||!southMouth(x,y,z))return
  const [u,d]=inPortal(x*unitM,z*unitM)
- if(Math.abs(u)>2.48)return
+ if(Math.abs(u)>gate.width/2+.14)return
  if(!room&&d>.78)return 'grove'
  if(room==='grove'&&d<-.41)return 'outside'
 }

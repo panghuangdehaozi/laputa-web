@@ -42,12 +42,22 @@ function surveyRoom(bounds,solids,grid){
 
 function doorReturn(group){
  const q=batch()
- q.box(portal(0,-.162,.52),[5.3,.32,5.22],0xa69471,gate.angle)
+ q.box(portal(0,-.162,.52),[10.91,.32,5.22],0xa69471,gate.angle)
  for(const {x,y,z,w,d} of southStairs.slice(0,5)){
    q.box([x*unitM,y*unitM-groundM-.35,z*unitM],[(w-.006)*unitM,.7,d*unitM],0x878980)
  }
  for(const s of [-1,1]){
-   q.box(portal(s*2.81,3.3,.24),[.95,6.7,4.79],0x9e9077,gate.angle)
+   q.box(portal(s*5.569,5.08,.24),[1.21,10.41,4.79],0x9e9077,gate.angle)
+ }
+ // Continue the arch back across the live portal. The shadowed
+ // soffit hides the edge of the sky when looking out from the hall.
+ for(const [depth,w,cap,color] of [[-1.54,4.96,5.47,0x74664f],[1.5,4.96,5.47,0xa8997c],
+    [1.69,4.95,5.46,0x706349],[2.34,5.33,5.89,0x85755c],[2.37,6.27,7.1,0x706650]]){
+    for(let j=0;j<=32;j++){
+       const a=Math.PI*j/32
+       q.point(portal(w*Math.cos(a),10.13+cap*Math.sin(a),depth),color,.76+(j%3)*.034)
+    }
+    if(depth>0)q.strip(33,false,true)
  }
  return q.put(group)
 }

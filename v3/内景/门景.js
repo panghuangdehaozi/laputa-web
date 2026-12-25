@@ -13,20 +13,20 @@ export function passage(w){
  if(id==='heart'&&y>.18&&z< -17.5)return T.MathUtils.smoothstep(z,-21.68,-20.16)
  if(id==='heart'||!southMouth(x,y,z))return id?1:0
  const [u,d]=inPortal(x*unitM,z*unitM)
- if(Math.abs(u)>2.48)return id?1:0
+ if(Math.abs(u)>gate.width/2+.14)return id?1:0
  return T.MathUtils.smoothstep(d,-1.32,1.55)
 }
 
 const sx=Math.sin(gate.angle),sz=Math.cos(gate.angle)
 const wall=new T.Frustum(),project=new T.Matrix4()
-const opening=new T.Sphere(new T.Vector3(...world(portal(0,4.8,0))),.586)
+const opening=new T.Sphere(new T.Vector3(...world(portal(0,7.63,0))),.961)
 export function portalView(cam,room){
  if(!cam.isPerspectiveCamera||room==='heart')return 0
  const p=cam.position
- if(Math.abs(p.x*unitM-gate.x)>37||Math.abs(p.y*unitM-groundM-3.7)>17)return 0
+ if(Math.abs(p.x*unitM-gate.x)>37||Math.abs(p.y*unitM-groundM-6.7)>22)return 0
  const [u,d]=inPortal(p.x*unitM,p.z*unitM)
- if(room?(d>61||d< -1.38):(d< -51||d>1.64))return 0
- if(Math.abs(u)>4+Math.abs(d)*.75)return 0
+ if(room?(d>86||d< -1.38):(d< -103||d>1.64))return 0
+ if(Math.abs(u)>6.1+Math.abs(d)*.75)return 0
  cam.updateMatrixWorld()
  const m=cam.matrixWorld.elements
  const facing=m[8]*sx+m[10]*sz
@@ -44,10 +44,10 @@ function screen(parent,inner,texture,vistaBox){
    const p=portal(x,y,inner?-1.41:1.68)
    return inner?p:world(p)
  }
- const path=[point(-2.51,-.03),point(2.51,-.03)]
+ const path=[point(-5.17,-.03),point(5.17,-.03)]
  for(let i=0;i<=32;i++){
    const a=i*Math.PI/32
-   path.push(point(2.51*Math.cos(a),7.45+2.66*Math.sin(a)))
+   path.push(point(5.17*Math.cos(a),10.19+5.68*Math.sin(a)))
  }
  const g=new T.BufferGeometry().setFromPoints(path.map(p=>new T.Vector3(...p)))
  const index=[]

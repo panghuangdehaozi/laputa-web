@@ -4,7 +4,7 @@ import {mesh,batch,v,PI,tau,cos,sin,max,abs} from './造型.js'
 import {rng} from '../../v2/造型.js'
 
 export function width(d){
- return 2.27+1.88*T.MathUtils.smoothstep(d,3,12)+2.63*T.MathUtils.smoothstep(d,corridor-15,corridor)
+ return 5.34-1.19*T.MathUtils.smoothstep(d,7,21)+2.63*T.MathUtils.smoothstep(d,corridor-15,corridor)
 }
 export const facade=corridor+4.65
 const radius=width(facade)
@@ -110,7 +110,7 @@ function lightWells(arch,curve){
 export function hallDoor(group){
  const arch=batch(),R=rng(216), end=facade
  const curve=(d,a,extra=0)=>{
-   const w=width(d)-extra,y=5.42+max(0,d-8)*.063
+   const w=width(d)-extra,y=5.42+max(0,d-8)*.063+5.16*(1-T.MathUtils.smoothstep(d,7,26))
    return portal(w*cos(a),y+w*sin(a),d)
  }
  for(let i=0;i<=64;i++){
@@ -136,10 +136,10 @@ export function hallDoor(group){
  for(let i=0;i<=34;i++){
    const a=i*PI/34
    arch.point(curve(3.75,a),0x857657)
-   arch.point(portal(5.8*cos(a),5.5+11*sin(a),3.75),0x72664f)
+   arch.point(portal(7.1*cos(a),10.58+8.4*sin(a),3.75),0x72664f)
    if(i)arch.strip(2,false)
  }
- for(const s of [-1,1])arch.box(portal(4*s,2.68,3.78),[3.1,5.55,.35],0x746e58,gate.angle)
+ for(const s of [-1,1])arch.box(portal(6.04*s,5.18,3.78),[1.96,10.95,.35],0x746e58,gate.angle)
  for(const d of [3.9,11.4,20,29,38,46,end-.33]){
    const piers=width(d),base=curve(d,0)[1]
    for(const s of [-1,1]){

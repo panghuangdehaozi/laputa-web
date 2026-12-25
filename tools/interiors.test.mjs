@@ -10,7 +10,7 @@ import {waterLevelAt} from '../v2/旅人/掠水.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {routesIn} from '../v2/旅人/随行.js'
 import {companions,shadowKit} from '../v2/旅人/同行者.js'
-import {portal,world,route,shrine,memorial,stations,stepAt,tree,axis,unitM,groundM,
+import {gate,portal,world,route,shrine,memorial,stations,stepAt,tree,axis,unitM,groundM,
         crystal,coreLevel,machinery,sanctum} from '../v3/中轴.js'
 import {reservoir,level,sill} from '../v3/水系.js'
 import * as doorway from '../v3/内景/门径.js'
@@ -47,7 +47,7 @@ test('The old bridge reaches the south threshold on foot and both doorposts rema
  cross(open,path)
  cross(open,path.toReversed())
  for(const s of [-1,1]){
-    const [x,y,z]=world(portal(2.94*s,0,1.55))
+    const [x,y,z]=world(portal((gate.width/2+.73)*s,0,1.55))
     assert.ok(open.contact(x,y,z),'walked through jamb')
  }
 })
@@ -57,6 +57,29 @@ const wardrobe=companions(new Scene(),shadowKit(),{},new DirectionalLight(),fals
 city.walkIndex=open.packet()
 const travel=routesIn(city,wardrobe)
 const chart=name=>travel.rooms.get(name).nav
+
+test('Both sides of the enlarged tree gate are traversable at the shoulder and in flight',async()=>{
+ const hall=travel.rooms.get('grove').nav
+ const {passage}=await import('../v3/内景/门景.js')
+ for(const sign of [-1,1]){
+    for(const u of [0,2.92,3.9]){
+       const path=[-4.5,-1,0,1.5].map(d=>world(portal(u*sign,0,d)))
+       cross(open,path)
+       cross(hall,[...path.slice(1),world(portal(u*sign,0,6.1))])
+       for(const [room,depth] of [[undefined,1.23],['grove',-.88]]){
+          const at=new Vector3(...world(portal(u*sign,2.62,depth)))
+          assert.equal(doorway.threshold(at,room),room?'outside':'grove')
+          assert.ok(passage({at,nav:{room}})>0&&passage({at,nav:{room}})<1)
+       }
+    }
+    const [x,y,z]=world(portal(sign*(gate.width/2+.25),0,1.22))
+    assert.ok(open.contact(x,y,z)&&hall.contact(x,y,z),'both jambs must still be solid')
+ }
+ const centre=d=>new Vector3(...world(portal(0,12,d)))
+ const high=new Raycaster(centre(-28),centre(0).sub(centre(-28)).normalize(),0,3.1)
+ assert.equal(high.intersectObjects(city.children).length,0,'old lintel hangs inside the high arch')
+ assert.ok(gate.width>=9.3&&gate.height>=9.95)
+})
 
 test('Walk in both directions through the gallery across the forest to the memorial',()=>{
  const grove=chart('grove')
@@ -1051,7 +1074,7 @@ test('Every new album view is reachable with the playable cast and the live came
 test('The entire south sill and its first dry flags stand clear of the old moat',()=>{
  const water=city.children.find(o=>o.userData.surface==='tarn')
  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
- for(const x of [-1.85,-.58,0,.58,1.85])for(let i=-18;i<17;i++){
+ for(const x of [-3.96,-1.85,-.58,0,.58,1.85,3.96])for(let i=-18;i<17;i++){
    const [a,y,b]=world(portal(x,0,i*.12))
    const floor=open.probe(a,b,y,.085,.1)
    assert.ok(Number.isFinite(floor)&&floor>=y-.012,'missing stone at '+[x,i])

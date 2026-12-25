@@ -12,7 +12,7 @@ import {drawPlan} from './图版.js'
 const $=s=>document.querySelector(s)
 const canvas=$('canvas'),status=$('#status'),scroller=$('#position')
 const views=[
- ['南塔石桥','水庭南塔','沿现有石桥入门。门内预留净空为 3.4 × 6 米。',portal(-1.25,2.7,-29.4),portal(0,4,2),49],
+ ['南塔石桥','水庭南塔','沿现有石桥入门。门洞净宽 9.4 米，起拱净高 10 米。',portal(-1.25,2.7,-29.4),portal(0,4,2),49],
  ['门内','拱廊尽头','通过门洞后，拱廊逐渐放宽。沿同一条路走到林缘。',portal(0,visitor.eye,21),portal(.6,4,59),56],
  ['初见巨树','走出拱廊','从林缘走到碑前，树脚的水平视角从约 '+Math.round(spanAt(stations.forest))+'° 增至 '+Math.round(spanAt(stations.end))+'°。',shrine(-36,visitor.eye,105),shrine(8,21,41),55],
  ['林下','巨树之下','从草地观察人物、板根和墓碑的比例。前方为树根间的空地。',shrine(-22,2.12,93),shrine(-2,9.6,56),47],

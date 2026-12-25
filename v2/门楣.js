@@ -43,7 +43,7 @@ export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot,balcony){
  W.tint('bronze')
  lathe(v(x,top,z),[[r*.943,-.24],[r*1.047,-.213],[r*1.052,-.146],[r*1.029,-.114]],42)
  W.tint('inlay')
- if(entry){
+ if(entry&&entry[0]!=='South'){
     const a=axis,dt=.52/r,span=min((top-32)/(r>3?3:2)*.89,1.21)
     const peak=32+span
     for(let side of [-1,1]){
@@ -116,8 +116,8 @@ export function towerTrim(W,x,z,r,top,style,n,axis,entry,visible,slot,balcony){
        box(near(offset,a,32+H),.219,.124,.294,a)
     }
  }
- if(entry){
-    const a=axis,wide=('South NorthEast East'.split(' ').includes(entry[0]))
+ if(entry&&entry[0]!=='South'){
+    const a=axis,wide=('NorthEast East'.split(' ').includes(entry[0]))
     const span=min((top-32)/(r>3?3:2)*.89,1.21)
     const at=(u,q,d)=>near(d,a+u/r,32+q)
     if(wide){

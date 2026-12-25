@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {v,polar,TAU,D} from './造型.js'
 
-// Reference points only. +Z faces out, Y is the sill, local -Z leads in.
-// No interiors are generated. All entries use the source's 10 m units.
+// +Z faces out, Y is the sill, local -Z leads in. A rectangular
+// clearance stops at the springing line, below the arch crown.
 export const sill={outer:1.262,middle:12.49,upper:23.504,dock:1.261,tower:32.06}
 export const towerDoors=[
   ['South',-7.1,12.7,3.28, .04],
@@ -37,6 +37,9 @@ export function anchors(){
    const a=j*TAU/30
    add('Dock_'+(j-13),polar(30.72,a,sill.dock),a,1.42,2.2,2.37)
  }
- for(const [id,x,z,r,a] of towerDoors)add('Tower_'+id,polar(r-.146,a,sill.tower,x,z),a,.34,.6,.83)
+ for(const [id,x,z,r,a] of towerDoors){
+   const main=id==='South'
+   add('Tower_'+id,polar(r-.146,a,sill.tower,x,z),a,main?.94:.34,main?1.0:.6,.83)
+ }
  return group
 }

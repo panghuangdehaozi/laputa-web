@@ -69,6 +69,79 @@ export function galleryDoor(W,x,z,r,a,y,width,height,slot){
  W.tint()
 }
 
+
+// The processional entrance alone spans the entire central bay. Stone
+// steps, room projection, portal return and camera clearances share the
+// same sill. Leave the sides open to the water instead of adding rails.
+export function gardenGate(W,center,a,r){
+ const {tint,box,beam,lathe,cyl}=W
+ const p=(x,y,z)=>polar(r+z,a,32+y,center.x,center.z).add(polar(x,a+PI*.5,0))
+ const b=(mat,x,y,z,w,h,d)=>{tint(mat);box(p(x,y,z),w,h,d,a)}
+ const rod=(mat,x,y,X,Y,z,h,k=h)=>{tint(mat);beam(p(x,y,z),p(X,Y,z),h,k,9)}
+ const arc=(R,H,depth,z,w,n,mat,k)=>arch(W,p,1.077,R,H,w,z,depth,n,mat,k)
+ // The soffit is in shadow, with a second, lighter ring about the mouth.
+ arc(.495,.547,.526,-.156,.132,23,(i,key)=>key?'oldGold':i%3?'stone':'chalk',.02)
+ arc(.512,.563,.24,.043,.168,21,(i,key)=>key?'ivory':i%4?'chalk':'facing',.047)
+ arc(.677,.727,.176,.032,.052,23,'harbour')
+ arc(.698,.754,.188,.042,.018,23,'oldGold')
+ arc(.523,.574,.074,.142,.024,25,'inlay')
+ for(const s of [-1,1]){
+    for(let i=0;i<8;i++){
+       b(i%3?'stone':'ivory',s*.579,.059+1.018*(i+.5)/8,-.148,.17,.124,.53)
+    }
+    b('chalk',s*.723,.573,.106,.36,1.02,.472)
+    b('harbour',s*.714,.607,.356,.235,.863,.056)
+    b('bronze',s*.712,.591,.389,.036,.584,.022)
+    // Worn paired springers and tall tapered shafts.
+    for(const [u,l,z] of [[.616,.082,.326],[.868,.129,.257]]){
+       tint('chalk')
+       lathe(p(s*u,.061,z),[[l*1.12,0],[l*1.17,.101],[l,.134],[l*.79,.166],[l*.687,.874],[l,.889],[l*1.14,.945],[l*1.12,1.002],[0,1.002]],16)
+       for(const h of [.18,.912]){
+          tint('oldGold');cyl(p(s*u,h+.059,z),l*.87,l*.87,.026,16)
+       }
+    }
+    b('ivory',s*.759,.118,.176,.488,.132,.598)
+    b('stone',s*.761,1.023,.143,.499,.139,.559)
+    b('chalk',s*.761,1.101,.155,.534,.046,.586)
+    b('oldGold',s*.761,1.149,.109,.496,.029,.46)
+    // A copper cap on each side picks up the colour of the old domes.
+    tint('bronze')
+    lathe(p(s*.864,1.15,.178),[[.152,0],[.154,.054],[.121,.078],[.101,.158],[.048,.21],[.017,.29],[0,.306]],16)
+    // A faceted amber beacon hangs below the capital.
+    rod('harbour',s*.731,.884,s*.731,.723,.432,.016)
+    tint('oldGold')
+    beam(p(s*.731,.881,.291),p(s*.731,.881,.469),.031,.02,8)
+    for(const [mat,l] of [['harbour',[[0,-.162],[.052,-.116],[.046,-.09],[.023,-.088]]],
+             ['honeyGlass',[[.044,-.09],[.067,-.037],[.067,.047],[.038,.082]]],
+             ['oldGold',[[.082,.063],[.082,.079],[.026,.122],[0,.142]]]]){
+       tint(mat);lathe(p(s*.731,.59,.454),l,8)
+    }
+    for(const dx of [-.049,.049])rod('bronze',s*.731+dx,.502,s*.731+dx,.654,.502,.006)
+    // Two sweeping wings follow the curve of the central keystone.
+    for(let j=0;j<3;j++){
+       const y=1.811+.065*j,u=.4+.153*j
+       rod('harbour',s*.112,y,s*u,y+.129,.141,.044,.021)
+       rod('oldGold',s*.119,y+.005,s*u,y+.135,.176,.022,.009)
+    }
+ }
+ for(const [mat,radius,from,to] of [['chalk',.187,.012,.157],['harbour',.146,.154,.187],['oldGold',.113,.183,.2],['celeste',.084,.2,.246]]){
+    tint(mat);beam(p(0,1.883,from),p(0,1.883,to),radius,radius*.87,18)
+ }
+ for(let j=0;j<8;j++){
+    const u=j*PI/4
+    rod('inlay',.079*cos(u),1.883+.079*sin(u),.131*cos(u),1.883+.131*sin(u),.208,.009,.004)
+ }
+ b('stone',0,-.012,.076,1.431,.126,1.211)
+ for(let j=0;j<7;j++){
+    for(let i=0;i<5;i++)b(j>4?'oldPaving':(i+j)%3?'paver':'chalk',(i-2)*.227,.054,.573-.168*j,.225,.012,.166)
+ }
+ for(const u of [.421,-.421]){
+    b('oldGold',u,.061,.069,.022,.003,1.15)
+    b('harbour',u*.914,.06,.068,.012,.002,1.132)
+ }
+ tint('ivory')
+}
+
 // Only the exposed wall thickness and the step. The rear of each entrance
 // is kept open, including the keyed depth for a future floor.
 export function whiteDoor(W,center,a,r,H,slot){

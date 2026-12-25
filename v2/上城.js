@@ -2,7 +2,7 @@ import {coping} from './泉垣.js'
 import {waterGarden} from '../v3/水庭.js'
 import {cloudTower} from '../v3/悬桥.js'
 import {brokenPier,archSurvives,fluted} from '../v3/残石.js'
-import {whiteDoor,galleryDoor} from './门道.js'
+import {whiteDoor,galleryDoor,gardenGate} from './门道.js'
 import {casement} from './廊饰.js'
 import {grassland} from './草坡.js'
 import {capitals} from './水庭.js'
@@ -127,6 +127,11 @@ export function terrace(W){
      for(let j=0;j<N;j++){
        const a=angle+j*step+layer*step*([1,9,12,20].includes(slot)?0.:.477)
        if(layer===0&&entry&&j===0){
+         if(entry[0]==='South'){
+            put(facade(W,r-.146,step,0,band+.13,.292,[[0,.038,1.265,1.832,1,.035]]),v(x,floor-.13,z),a)
+            gardenGate(W,v(x,0,z),a,r)
+            continue
+         }
          const w=.62,H=Math.min(band*.89,1.21)
          put(facade(W,r-.146,step,0,band+.13,.292,[[0,.038,w,H,1,.038]]),v(x,floor-.13,z),a)
          const point=(u,y,extra=0)=>polar(r+extra,a+u/r,floor+y,x,z)
