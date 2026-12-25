@@ -174,8 +174,10 @@ export function sward(scene,root,TEX,env){
       }else{
          if(!inGarden(x,z,closeCrop?-.233:-.134)||sill(x,z)<.019)continue
          const d=edge=kerb(x,z)
-         if(d<(closeCrop?-.177:-.079)||d<.059&&paved(x,z,closeCrop?.0029:.0057))continue
-         if(d<.041&&u()>(closeCrop?.816+3.53*d:.533+4.79*d))continue
+         // Stone, not the original road width, is the limit of the
+         // grass. Let short leaves return where the kerb has fallen in.
+         if(d<(closeCrop?-.374:-.242)||d<.059&&paved(x,z,closeCrop?.0029:.0057))continue
+         if(d<.041&&u()>(closeCrop?.816+1.43*d:.533+1.853*d))continue
          if(inFlowers(x,z))continue
          h=floor(x,z)
       }

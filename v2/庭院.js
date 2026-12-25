@@ -242,7 +242,20 @@ export function paving(W){
      const turn=dst.clone().sub(src).normalize()
      // The end of each row is concentric with the medallion. In the
      // next few courses the curved joint gradually straightens.
+     // Shape each shoulder independently. Use the same curve for both
+     // edges of a joint and for the bedding below, easing back to the
+     // surveyed width where paths meet. Keep the centreline unchanged.
+     const metres=d*(b-a)
+     const lost=index===1&&i===coords.length-1
+     function wash(t,side){
+        const s=metres*t
+        const ramp=Math.min(1,s*.93,(metres-s)*.93)
+        const phase=src.x*1.741+src.z*.438+side*1.323
+        const cut=.403+.326*sin(phase+.991*s)+.218*cos(1.812*s-phase*.74)+.118*sin(3.924*s+.747*phase)
+        return Math.max(0,Math.min(1,cut))*ramp*ramp*(3-2*ramp)
+     }
      function at(t,w){
+        if(w)w*=1-(width>1?.393:.346)*wash(t,Math.sign(w))
         const delta=.94-Math.sqrt(Math.max(.063,.94*.94-w*w))
         const shift=(B?t**3*delta:0)-(A?(1.-t)**3*delta:0)
         return src.clone().lerp(dst,lerp(a,b,t)).addScaledVector(m.clone().lerp(n,t),w).addScaledVector(turn,shift)
@@ -256,7 +269,7 @@ export function paving(W){
           const t=j/spans
           grid.push([-margin,-margin*.5,0,margin*.5,margin].map(offset=>{
              const p=at(t,offset)
-             p.y=32.035+.00039*sin(p.x*7.347+p.z*2.673)
+             p.y=32.035+.00039*sin(p.x*7.347+p.z*2.673)-(lost?.014*t*t:0)
              return p
           }))
        }
@@ -285,18 +298,25 @@ export function paving(W){
        }
        for(let k=1;k<l.length;k++){
           if(decay&&R()<.043)continue
-          tile(width*l[k-1]+.00175,width*l[k]-.00175,32.041+R(.0001,.0037))
+          const mid=(l[k-1]+l[k])*.5,bank=wash((f+g)*.5,Math.sign(mid))
+          const weather=(k===1||k===cols)?bank:0
+          // The spur beyond the sundial disappears into the turf one
+          // course at a time. The neighbouring bridge remains intact.
+          const worn=lost?Math.max(0,g+.23*sin(5*k)+.21*Math.abs(mid))**3:0
+          const top=32.041+R(.0001,.0037)-.0043*weather-.012*worn
+          if(top>32.033)tile(width*l[k-1]+.00175,width*l[k]-.00175,top,.16+.426*weather+.227*worn)
        }
        for(const sign of [-1,1]){
          if(decay&&R()<.42)continue
          const q=(width/2+.085)*sign
          const sample=at((f+g)*.5,q)
          const patch=.61*sin(.73*sample.x+sample.z*1.52)+.39*cos(sample.x*1.84-sample.z*.73)
-         const chipped=patch>.024
+         const wet=wash((f+g)*.5,sign)
+         const chipped=patch+.821*wet>.024
          const w=chipped&&wear()<.36?wear(.041,.073):.081
          const alt=32.046+R(.001,.005)
-         if(chipped&&wear()<.131)continue
-         tile(q-w,q+w,alt-(chipped?wear(.0,.01):.0),chipped?.59:.18,true)
+         if(chipped&&wear()<.131+.879*wet*wet||lost&&g>(sign>0?.53:.68))continue
+         tile(q-w,q+w,alt-(chipped?wear(.0,.01):.0)-.012*wet,chipped?.59:.18,true)
        }
      }
    }

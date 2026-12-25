@@ -184,6 +184,10 @@ function project(mesh){
           f*=.861+.219*t+.088*g
           col.b*=.93+.26*g;col.g*=.976+.098*g
           if(ny<.79){f*=.871+.094*ny;col.g*=1.091}
+          // Low shoulders stay damp. Feather the colour from the top
+          // surface into the turf without tinting elevated dry flags.
+          const moss=sat((32.041-y)*127)*sat(.54+.35*w+.27*t)
+          col.r*=1-.783*moss;col.g*=1-.306*moss;col.b*=1-.676*moss
        }
        if(kind===16&&mesh.userData.source==='stonePaths'&&grain&&Number.isFinite(grain.getX(id))){
           const t=grain.getX(id)-(x+.267*z)*.642

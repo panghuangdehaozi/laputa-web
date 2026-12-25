@@ -134,6 +134,22 @@ test('The garden, bridge, tower and gate steps work in both directions',()=>{
     assert.equal(waterSide({x,z,y:support}),id==='cistern')
  }
 })
+test('A weathered garden avenue keeps its centre while its shoulders recede in distinct patches',()=>{
+ const flags=surface.children.find(o=>o.userData.surface==='path').geometry.attributes.position
+ const spans=Array.from({length:20},()=>[0,0])
+ for(let i=0;i<flags.count;i++){
+    const x=flags.getX(i),dz=flags.getZ(i)-19.02
+    if(x< -5||x>=5||Math.abs(dz)>.764||flags.getY(i)<32.038)continue
+    const band=spans[Math.floor((x+5)*2)],side=+(dz>0)
+    band[side]=Math.max(band[side],Math.abs(dz))
+ }
+ for(const [a,b] of spans)assert.ok(Math.min(a,b)>.287&&Math.max(a,b)<.727)
+ const widths=spans.map(([a,b])=>a+b)
+ assert.ok(Math.max(...widths)-Math.min(...widths)>.337,'uniform pavement')
+ assert.ok(spans.filter(([a,b])=>Math.abs(a-b)>.075).length>5)
+ travel([[-5,19.02,32.06],[5,19.02]])
+})
+
 test('The sill is walkable and the map landing leaves the colony undisturbed',()=>{
  const stop=visits.find(v=>v.id==='cistern')
  const [x,z,bearing,y]=stop.spawn
