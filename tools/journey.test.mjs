@@ -127,6 +127,46 @@ test('Both swimmers and their wake stay in frame through the turn in the deep ca
  }
 })
 
+test('A stair vault tucks the trailing boot, unfolds once and loads the landing leg before running on',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ for(const [i,{entry}] of (await routes()).entries())for(const boy of [true,false]){
+    const w=await route.teleportTo(entry,boy,0)
+    let last,toe,air=0,landed=0,heel=0,snap=0,press=0,hip,lift=0,low=1
+    for(let t=0;t<110;t++){
+       route.step(1/60,{y:t<12?0:1,run:true,jump:t>=36&&t<57})
+       const j=w.leap
+       if(j?.stage==='land'||landed){
+          const {world,y,ground}=w.balance
+          low=Math.min(low,y-ground)
+          lift=Math.max(lift,world-hip)
+       }
+       hip=w.balance.world
+       if(!j||j.stage==='load')continue
+       if(!landed){
+          const shoe=w.feet[j.landing===1?0:1].mark
+          const front=w.feet[j.landing===1?1:0].mark.y
+          if(toe!=null)assert.ok(Math.abs(front-toe)<.015,'landing retargeted '+[i,boy,t,front-toe])
+          toe=front
+          const fore=(shoe.x-w.at.x)*Math.sin(w.heading)+(shoe.z-w.at.z)*Math.cos(w.heading)
+          if(last!=null)snap=Math.max(snap,Math.abs(last-fore))
+          last=fore
+          if(j.stage==='air'){
+             air++
+             heel=Math.max(heel,shoe.y-w.at.y)
+          }else assert.ok(fore<-.011,'rear foot jumped ahead of the pelvis '+[i,boy,fore])
+       }
+       if(j.stage==='land'){
+          landed++
+          press+=+(j.duck>.39)
+       }
+    }
+    assert.ok(landed&&air>=20&&heel>.019,'stair jump still looks like a running stride '+[i,boy,air,heel])
+    assert.ok(lift<.063&&low>.382,'hip leapt or crumpled on touchdown '+[i,boy,lift,low])
+    assert.ok(press>=7&&snap<.012,'lost the catch or flicked an ankle '+[i,boy,press,snap])
+    route.exit()
+ }
+})
+
 test('The follow lens keeps both sets of boots in frame over a stair jump and its landing',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const dt=1/60

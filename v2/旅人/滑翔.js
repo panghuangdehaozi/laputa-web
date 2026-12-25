@@ -112,13 +112,36 @@ export function descend(w,input,dt){
    }
    const land=down&&y<=floor+.000001
    const height=max(0,floor===-Infinity?3.:(y-floor)*10)
-   const remaining=!down||floor===-Infinity?1:j.sailing?height/max(.01,-j.velocity):
-      (sqrt(j.velocity*j.velocity+2*G*height)+j.velocity)/G
+   // Anticipate touchdown against the rising staircase. The tread
+   // collision stays discrete; only the ankle and shoulder preparation
+   // use this continuous estimate, including the approach to the crest.
+   const closing=j.velocity-(!j.stepOff&&!j.sailing?j.incline*w.speed:0)
+   let remaining=land?0:closing>=0||floor===-Infinity?1:j.sailing?height/max(.01,-j.velocity):
+      (sqrt(closing*closing+2*G*height)+closing)/G
    p.y=floor===-Infinity?y-.283:floor
    y=land?floor:y
    j.glide=smooth(0,.412,j.open)*smooth(0,.319,remaining)
    w.stone=ease(w.stone||0,j.sailing?smooth(0,.062,j.open):0,8.13,dt)
-   return {land,y,remaining}
+   // The leading boot must open towards one fixed landing stone.
+   // Looking straight down re-targets it for every passing nosing,
+   // including the very last one immediately before contact.
+   let landing
+   if(remaining<.215&&!land&&!j.sailing&&!j.stepOff&&w.flight){
+      let high=y,v=j.velocity
+      for(let i=1;i<=22;i++){
+         const t=dt*i,x=p.x+.1*t*j.speedX,z=p.z+.1*t*j.speedZ
+         const next=v-(G+(j.cut?21.6*smooth(0,1.74,v):0))*dt
+         const h=high+.05*(v+next)*dt
+         const hit=nav.probe(x,z,high,margin,.241)
+         if(next<0&&h<=hit+.000001){
+            landing=p.clone().set(x,hit,z)
+            remaining=t
+            break
+         }
+         high=max(hit,h);v=next
+      }
+   }
+   return {land,y,remaining,landing}
 }
 
 // The stone lifts the sternum. Ankles trail at different heights behind

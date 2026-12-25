@@ -418,6 +418,9 @@ function launch(w,f,gather=false){
    // opposite heel passes the nosing. Leave the descent clock alone.
    const upFlight=smooth(.116,.363,w.slope)
    duration=lerp(duration,w.hurry?.284+.022*upFlight:.294+.063*upFlight,w.riser)
+   if(first&&w.leap?.stage==='land'&&!w.leap.sailing){
+      duration=lerp(duration,.198,w.leap.stairs*running)
+   }
    duration=lerp(duration,.196,turning)
    if(gather){duration=clamp(.171+.196*f.mark.distanceTo(w.at)*M,.175,.272);f.gathered=true}
    f.air={from:f.mark.clone(),fromYaw:f.yaw,base:f.pitch,fromRoll:f.roll,
@@ -868,7 +871,10 @@ function kick(w,motion,dt){
       const away=w.clock-w.lastKick
       // Permit the trailing leg to start recovery before its knee locks,
       // especially on the first stride after a long jump.
-      const trailingLimit=.414-.102*w.running*smooth(3.97,6.432,w.pace)*(1.-w.grade)
+      // After touchdown on a rising flight, recover the loaded heel
+      // before the next two risers pull the supporting knee straight.
+      const catchStep=w.order===1&&w.leap?.stage==='land'&&!w.leap.sailing?w.leap.stairs:0
+      const trailingLimit=.414-.102*w.running*smooth(3.97,6.432,w.pace)*(1.-w.grade)-.192*catchStep*w.running
       const due=away>=w.period-.0041||early&&away>.125||d>trailingLimit&&away>.049
       const decelerating=!motion.request&&w.speed<.695&&abs(w.guide)<.201
       if(motion.active&&due&&!f.air&&(f.age>.044||d>.276)&&(!decelerating||d>.19))launch(w,f,decelerating)

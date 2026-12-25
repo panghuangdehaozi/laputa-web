@@ -646,7 +646,9 @@ export function balance(w,goal,dt){
  // On first contact the airborne hip still includes the last increment
  // of descent. Remove that carry before the landing spring takes over.
  const firstContact=jump?.stage==='land'&&jump.t===0
- const prior=airborne||firstContact?floor+w.balance.y:(w.balance?.world??(y+floor))
+ // Retain the airborne hip height when a higher stair catches the foot.
+ const prev=w.balance?.world??(y+floor)
+ const prior=airborne?floor+w.balance.y:firstContact?min(floor+w.balance.y,prev):prev
  let world=y+floor
  if(dt>0){
     const oldSpeed=firstContact?

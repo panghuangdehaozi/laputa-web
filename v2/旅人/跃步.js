@@ -49,6 +49,11 @@ function release(w,j){
    j.speedZ=w.speed*cos(w.course??w.heading)
    j.launch=j.base.y
    j.velocity=(w.boy?4.57:4.46)+.205*w.running
+   // Carry some of the ascent into the same take-off impulse. A runner
+   // on a steep flight was meeting a higher step right at the apex.
+   j.incline=w.flight?clamp(.64*w.ramp+.36*w.flight.grade,0,.56)*w.riser:0
+   j.velocity+=min(1.57,j.incline*w.speed*.621)
+   j.stairs=smooth(.091,.388,j.incline)
    j.stage='air';j.t=j.airTime=0
    w.idle=0
    for(let f of w.feet){f.air=null;f.gathered=false}
@@ -109,8 +114,8 @@ export function prepareLeap(w,input,dt){
       // shoulders and wrists drop through, before handing back to gait.
       const t=j.t,run=w.running
       const load=j.sailing?smooth(.61,2.42,j.open):0
-      const settle=lerp(.362+.096*load,.196+.031*load,run)
-      const peak=lerp(.101+.023*load,.066+.016*load,run)
+      const settle=lerp(.362+.096*load,.238+.031*load,run)
+      const peak=lerp(.101+.023*load,.083+.016*load,run)
       const q=clamp(t/peak)
       const sink=.38*smooth(0,peak,t)+.62*q*(2.-q),rise=smooth(peak,settle,t)
       j.duck=(.226+.774*sink)*(1.-rise)*j.pressure
@@ -172,7 +177,10 @@ function windOffWall(w,j,amount,dt){
 export function airborne(w,input,dt,plant,touch){
    const j=w.leap,{base,source}=j
    const desire=input.amount||0,angle=input.heading??w.heading
-   const m=desire*lerp(travelSpeed(w.boy,input.run),input.run?8.71:5.66,j.glide)
+   // On stair take-off retain the approach speed. Accelerating to the
+   // full level sprint in air overran the landing foot by two treads.
+   const stair=!j.stepOff&&!j.sailing?j.stairs:0
+   const m=desire*lerp(travelSpeed(w.boy,input.run)*(1.-.347*stair*Number(!!input.run)),input.run?8.71:5.66,j.glide)
    // Air control redirects momentum but cannot instantly reverse a sprint.
    const diffX=m*sin(angle)-j.speedX,diffZ=m*cos(angle)-j.speedZ
    const change=min(1,dt*lerp(desire?7.72:6.34,desire?12.4:11.73,j.glide)/max(.001,hypot(diffX,diffZ)))
@@ -206,7 +214,7 @@ export function airborne(w,input,dt,plant,touch){
    w.brake=ease(w.brake,0,18,dt)
    w.jolt*=exp(-dt*15)
    w.active=true
-   const {land,y,remaining}=descend(w,input,dt)
+   const {land,y,remaining,landing}=descend(w,input,dt)
    const age=j.airTime,run=w.running
    const travel=smooth(.149,1.67,w.pace)
    const up=smooth(0,.112,age),rise=smooth(.009,.163,age)
@@ -217,7 +225,8 @@ export function airborne(w,input,dt,plant,touch){
    // follows last. Keep one knee leading throughout the ballistic arc.
    // Stagger these curves so nothing holds a pose waiting for descent.
    const sweep=smooth(.112,.398,age)
-   const gather=smooth(.037,.264,age)*(1.-smooth(.036,.928,drop))
+   const gather=smooth(.032,.219,age)*(1.-smooth(.036,.928,drop))
+   const bound=j.stepOff?0:run*smooth(.064,.224,age)*(1.-smooth(.244,.489,age))
    const arc=smooth(.01,.183,age)
    const carry=age*(1.-smooth(0,.068,age))
    // The sternum opens before the hips fold. The chest turns towards
@@ -252,13 +261,13 @@ export function airborne(w,input,dt,plant,touch){
       const lateral=s*((w.boy?.074:.068)+(.009+.007*run)*gather)
       // The front knee leads, the lower leg unfolds once to seek ground.
       // Keep the other toe low on ascent and let its heel follow the hip.
-      const front=.013+.036*travel+.026*run+.044*gather+.036*drop
+      const front=.013+.036*travel+.026*run+.063*gather+.036*drop
          +(.058+.061*run)*sweep*(1.-.43*drop)
-      const rear=-.202-.139*travel-.086*run+.017*crest-.036*drop
+      const rear=-.202-.139*travel-.086*run+.017*crest-.036*drop+.081*bound
          +(.039+.047*run)*smooth(.175,.419,age)
       const foreAir=lead?front:rear
-      let high=lead?.071+.026*travel+.017*run+.141*gather-.064*drop-.015*sweep:
-         .017+.034*travel+.026*run+(.166-.029*run)*smooth(.172,.417,age)-(.06-.017*run)*drop
+      let high=lead?.071+.026*travel+.017*run+.179*gather-.064*drop-.015*sweep:
+         .017+.034*travel+.026*run+.111*bound+(.166-.029*run)*smooth(.111,.377,age)-(.06-.017*run)*drop
       if(j.stepOff)high*=.412
       const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
       const foot=lerp(toe,j.stepOff?foreAir*.712:foreAir,arc)
@@ -267,9 +276,13 @@ export function airborne(w,input,dt,plant,touch){
       // speed at contact so the next stride starts with a planted foot.
       const back=lead?min(.092,w.speed*remaining*.87)*smooth(.151,.049,remaining):0
       const fore=lead?.041+.12*travel+.059*run+back:-.049-.128*travel-.145*run
-      const goal=base.clone().addScaledVector(side,.1*lateral).addScaledVector(d,fore*.1)
+      const target=lead&&landing?landing:base
+      const goal=target.clone().addScaledVector(side,.1*lateral).addScaledVector(d,(fore-(landing?back:0))*.1)
       const yaw=w.heading+s*(.038+.057*(1.-travel))
-      const contact=catchUp?plant(w,base,goal,yaw):null
+      // Only the leading shoe takes the weight. Trying to settle the
+      // airborne heel on that same higher tread threw it past the hip.
+      const trailing=!lead&&travel>.55&&!j.sailing
+      const contact=catchUp?trailing?{mark:goal,yaw,pitch:0,roll:0}:plant(w,target,goal,yaw):null
       f.mark.copy(w.at).addScaledVector(side,.1*lerp(o.x,lateral,up)).addScaledVector(d,foot*.1)
       f.mark.y+=raised*.1
       if(contact){
@@ -278,7 +291,11 @@ export function airborne(w,input,dt,plant,touch){
          if(!land)contact.mark.y=max(contact.mark.y,base.y-.001)
          if(!lead&&w.speed>.184)contact.mark.y=max(contact.mark.y,
             base.y+(.006+.009*run)*smooth(.184,2.36,w.speed))
-         const offset=max(0,w.at.y-base.y)
+         if(lead&&landing){
+            contact.mark.addScaledVector(d,-.1*(remaining*w.speed-back))
+            contact.mark.y=max(contact.mark.y,w.at.y)
+         }
+         const offset=lead&&landing?0:max(0,w.at.y-base.y)
          f.mark.lerp(contact.mark,catchUp)
          f.mark.y+=(offset+back*.04)*catchUp
       }
@@ -296,6 +313,9 @@ export function airborne(w,input,dt,plant,touch){
    w.echo=ease(w.echo,w.follow,15,dt)
    if(land){
       w.at.copy(base);w.level=base.y;w.active=false
+      const incoming=w.speed
+      w.speed=lerp(incoming,min(incoming,2.79),stair)
+      w.levelSpeed=.084*j.incline*w.speed*stair
       w.phase=w.cycle=w.order=0;w.lastKick=w.clock-.34
       w.stride=clamp((w.feet[1].mark.clone().sub(w.feet[0].mark)).dot(d)*10/.64,-1,1)
       j.stage='land';j.t=0
@@ -303,7 +323,8 @@ export function airborne(w,input,dt,plant,touch){
       // The stone finishes braking before touchdown. After a long
       // suspension the knee still has to accept the full body weight.
       const load=j.sailing?smooth(.61,2.42,j.open):0
-      j.pressure=clamp(-j.velocity/4.48,.58+.264*load,1.093)
+      const closing=!j.sailing&&!j.stepOff?min(2.57,j.incline*incoming):0
+      j.pressure=clamp((closing-j.velocity)/4.48,.58+.264*load,1.093)
       j.duck=.226*j.pressure
       w.jolt=min(1,.611*j.pressure)
       touch(w,w.feet[j.landing===1?1:0],j.pressure)
