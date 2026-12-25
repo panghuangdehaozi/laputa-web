@@ -18,7 +18,7 @@ export const family=[
  [ .134,.035,.043,-3.48,  8.31,.93]
 ].map(([u,d,size,yaw,phase,shy],i)=>({
  x:sill.x+u,z:sill.z+d,size,yaw,phase,shy,i,
- nestX:sill.x+u*1.278+.004*sin(phase),nestZ:sill.z+.298+.018*cos(4*phase)
+ nestX:sill.x+u*1.278+.004*sin(phase),nestZ:sill.z+.332+.018*cos(4*phase)
 }))
 
 // Two quick hovers, the first above the left forepaws and the second
@@ -65,7 +65,12 @@ function alarm(m,a,w,t,dt){
  m.attention=step(near,m.attention,near>m.attention?10:2.51)
  const side=dx*cos(a.yaw)+dz*sin(a.yaw)
  m.turn=step(near*Math.tanh(8*side),m.turn,5.83)
- if(d<radius){
+ // A trailing tail still occupies the path after the body turns.
+ // Give an approaching foot a head start, without enlarging the
+ // disturbance radius for someone who stands still or walks away.
+ const closing=dt>0&&dt<.4&&Number.isFinite(m.distance)?max(0,(m.distance-d)/dt):0
+ m.distance=d
+ if(d<radius+min(.19,closing*(.523-.271*haste))){
     if(!m.start){
        m.start={time:t,delay:(.133-.085*a.shy)*(1-.61*haste)}
        if(m.cover===0&&abs(a.yaw)>2)m.home=0

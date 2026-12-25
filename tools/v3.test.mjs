@@ -378,6 +378,36 @@ test('The litter scatters, pauses and returns in stages across frame rates with 
  for(const times of passes)times.forEach((t,i)=>assert(Math.abs(t-passes[0][i])<.072))
 })
 
+test('Tails trail into the flowers before either visitor steps past the sill',()=>{
+ function cross(hz,pace,sign,z,other){
+  const sample=colony(),rig=tails()
+  const p={x:0,y:sill.y,z:sill.z+z},alone={at:p,speed:pace},pair={at:{x:sill.x+2,y:sill.y,z:sill.z},speed:0,companion:p,companionSpeed:pace}
+  let shortest=1
+  for(let j=0;j<hz*(.71+13.6/pace);j++){
+    const t=j/hz
+    p.x=sill.x+sign*((t-.6)*pace*.1-.68)
+    const list=sample(t,other?pair:alone)
+    rig.update(t,list)
+    for(const [i,a] of list.entries()){
+     for(let k=0;k<=joints;k++){
+       const b=rig.bones[i*(joints+1)+k]
+       // Include the front foot, not just the centre of the visitor.
+       const dx=sign*(b.x-p.x),dz=b.z-p.z
+       const d=Math.hypot(Math.max(0,dx-(.032+pace*.002),-dx-.022),dz)-.18*a.size
+       shortest=Math.min(shortest,d)
+     }
+    }
+  }
+  return shortest
+ }
+ for(const [hz,speed] of [[24,1.46],[60,6.31],[90,1.27]]){
+    for(const sign of [-1,1]){
+       const gap=cross(hz,speed,sign,.127,sign>0)
+       assert(gap>.022,'tail crossed a planted boot at '+[hz,speed,sign,gap])
+    }
+ }
+})
+
 test('The animals crouch under cover until the visitor leaves the flowers too',()=>{
  const sample=colony(),a=family[4]
  const near={at:new Vector3(a.x,sill.y,a.z),speed:0}
