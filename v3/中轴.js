@@ -84,11 +84,11 @@ export function vault(p){
  return hall.wall+(hall.apex-hall.wall)*sqrt(Math.max(0,1-reach(p)**2))
 }
 // Meet the first intersection of the door axis and the interior perimeter.
-function innerEdge(){
+export function innerEdge(u=0){
  let a=0,b=gate.z
  for(let i=0;i<44;i++){
    const k=(a+b)/2
-   if(reach(portal(0,0,k))>1)a=k
+   if(reach(portal(u,0,k))>1)a=k
    else b=k
  }
  return b

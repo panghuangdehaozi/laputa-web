@@ -592,6 +592,25 @@ test('The old arch stays legible on return, with no strip of dome glass across t
  }
 })
 
+test('The oblique garden rim meets both edges of the passage and its outer piers',async()=>{
+ const {facade}=await import('../v3/内景/门厅.js')
+ const {arch,grass,wall,nav}=travel.rooms.get('grove')
+ const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
+ for(const u of [-8.5,-7.78,-6.38,-6.01,-5.61,-5.29,-2.5,1,4,5.68,6.42,8.33]){
+    for(let j=0;j<=13;j++){
+       const d=facade-.137+j*.327
+       ray.ray.origin.set(...portal(u,12,d))
+       assert.ok(ray.intersectObjects([arch,grass,wall],false).some(h=>h.point.y>-.18),
+         'sky visible through corner at '+[u,d])
+    }
+ }
+ for(const u of [-5.93,-5.46,0,5.91]){
+    const path=[facade-.482,facade+1.383,facade+2.806].map(d=>world(portal(u,0,d)))
+    cross(nav,path)
+    cross(nav,path.reverse())
+ }
+})
+
 test('The vaulted passage has deep, enclosed light wells and a clear centre aisle',async()=>{
  const {arch,ivy}=travel.rooms.get('grove')
  const {facade,width}=await import('../v3/内景/门厅.js')

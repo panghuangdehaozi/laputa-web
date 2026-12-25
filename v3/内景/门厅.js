@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {hall,gate,portal,corridor,inPortal} from '../中轴.js'
+import {hall,gate,portal,corridor,inPortal,innerEdge} from '../中轴.js'
 import {mesh,batch,v,PI,tau,cos,sin,max,abs} from './造型.js'
 import {rng} from '../../v2/造型.js'
 
@@ -12,6 +12,18 @@ export const spring=5.42+(facade-8)*.063
 function entry(arch){
  const W=radius,F=facade
  const flag=(x,y,d,b,h,a,c=0xa6a987)=>arch.box(portal(x,y,d),[b,h,a],c,gate.angle)
+ // The floor and the elliptical lawn meet at an angle. Run the last
+ // courses past the lip under the left jamb, down to the actual turf.
+ for(let i=0;i<5;i++){
+   const u=-8.91+i*1.09,depth=innerEdge(u)-F+.46
+   if(depth<=0)break
+   const count=Math.ceil(depth/1.37),step=depth/count
+   flag(u+.545,-.32,F+.5*depth,1.11,.52,depth+.12,0x625f4b)
+   for(let j=0;j<count;j++){
+     flag(u+.545,-.116,F+step*(j+.5),1.084,.21,step-.006,
+       j===count-1?0x83845e:(j+i)%2?0xa79d78:0x959274)
+   }
+ }
  const rim=(a,r,d)=>portal(r*cos(a),spring+r*sin(a),d)
  const N=39
  // Each arch block has a true soffit, a worn outer face and a narrow
@@ -47,7 +59,7 @@ function entry(arch){
    // ledge and an irregular, mossy return rather than a row of cubes.
    for(let j=0;j<13;j++){
       const x=9.61+j*1.57
-      const d0=corridor+(s<0?.61:-.76)*x
+      const d0=innerEdge(s*x-.81)
       const d1=F-1.8+.49*s-.43*j-.062*j*j
       const h=7.46+1.9*max(0,1-j*.16)+.12*cos(j*.91)
       flag(s*x,h/2-.1,(d0+d1)*.5,1.582,h+.1,abs(d0-d1)+2.47,j%4?0x8f9476:0xada98c)
