@@ -506,6 +506,33 @@ test('The vaulted passage has deep, enclosed light wells and a clear centre aisl
  }
 })
 
+test('The tapered hall wall meets every window shoulder without a slit up to the vault',async()=>{
+ const {arch}=travel.rooms.get('grove')
+ const {width,wells}=await import('../v3/内景/门厅.js')
+ const ray=new Raycaster(),at=new Vector3(),aim=new Vector3()
+ for(const {d,r} of wells)for(const s of [-1,1]){
+   for(const sign of [-1,1]){
+     for(const u of [.99,.669,.22,.04]){
+        const t=d+sign*r*u
+        const base=5.42+Math.max(0,t-8)*.063+(t>=26?0:5.16*(1-((t-7)/19)**2*(3-2*(t-7)/19)))
+        for(const y of [5.81,base-.066]){
+           at.set(...portal(0,y,t))
+           aim.set(...portal(s,y,t)).sub(at).normalize()
+           ray.set(at,aim)
+           const q=ray.intersectObject(arch,false)[0]
+           assert.ok(q&&Math.abs(q.distance-width(t))<.045,'split reveal at '+[s,t,y,q?.distance,width(t)])
+        }
+     }
+     const lateral=width(d+sign*r)+.057
+     at.set(...portal(s*lateral,3.29,d))
+     aim.set(...portal(s*lateral,3.29,d+sign)).sub(at).normalize()
+     ray.set(at,aim)
+     const depth=ray.intersectObject(arch,false)[0]?.distance
+     assert.ok(depth<=r+.034,'no stone return behind the frame at '+d)
+   }
+ }
+})
+
 test('The garden side of the gate has a crown, returns and an unobstructed opening',()=>{
  const {arch,wall}=travel.rooms.get('grove')
  const ray=new Raycaster(new Vector3(),new Vector3(),0,16)

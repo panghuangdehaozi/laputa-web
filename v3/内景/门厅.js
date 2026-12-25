@@ -68,18 +68,26 @@ export const wells=[15,25,35].map((i,k)=>({
 }))
 function lightWells(arch,curve){
  for(const s of [-1,1])for(const {d,r,h} of wells){
-   const w=width(d)
-   const loc=(x,y,z)=>portal(s*(w+x),y,d+z)
-   const stone=(x,y,z,a,b,l,col)=>arch.box(loc(x,y,z),[a,b,l],col,gate.angle)
+   // The first bay tapers by more than the depth of a reveal. Match
+   // the chords of the neighbouring vault, even above the arch head.
+   const frame=z=>{
+      const a=d+Math.floor(z/bayStep)*bayStep
+      const t=(d+z-a)/bayStep
+      return [T.MathUtils.lerp(width(a),width(a+bayStep),t),
+         T.MathUtils.lerp(curve(a,0)[1],curve(a+bayStep,0)[1],t)]
+   }
+   const loc=(x,y,z)=>portal(s*(frame(z)[0]+x),y,d+z)
+   const slope=(width(d+r)-width(d-r))/(2*r)
+   const stone=(x,y,z,a,b,l,col)=>arch.box(loc(x,y,z),[a,b,l],col,gate.angle-(a<l?Math.atan(s*slope):0))
    // The cool panes sit a metre back. Moss, the central shaft and
    // the stone returns travel across them with the player's eye.
    const glass=new T.Color().setRGB(3.8,4.7,4.4)
    stone(1.36,3,0,.24,5.8,2*r+.11,glass)
-   stone(.66,.24,0,1.32,1.68,2*r,0x9f9e85)
+   stone(.63,.24,0,1.39,1.68,2*r+.19,0x9f9e85)
    stone(.42,1.17,0,1.72,.22,2*r+.43,0xd9c7a4)
    stone(-.1,1.01,0,.39,.12,2*r+.23,0x7c7e64)
    for(const edge of [-1,1]){
-      stone(.67,2.29,edge*(r+.14),1.36,4.68,.28,0x8f9778)
+      stone(.671,2.29,edge*(r+.131),1.406,4.68,.286,0x8f9778)
       const y=h-1.27,u=edge*(r+.056)
       for(const [b,t,j,col] of [[1.22,.12,.24,0x927c59],[1.28,y,.147,0xc3bd94],[h-.18,.19,.21,0xded8b5]]){
          arch.beam(loc(-.02,b,u),loc(-.02,b+t,u),j,col,j*.96,9)
@@ -93,11 +101,21 @@ function lightWells(arch,curve){
       }
    }
    const arc=(a,dr=0)=>loc(-.02,h+(r+dr)*sin(a),(r+dr)*cos(a))
-   for(let i=0;i<=18;i++){
+   // Do not share normals between the return and the face. Match
+   // the colour interpolation on the full stones beside the window.
+   const foot=new T.Color(0x817f66).multiplyScalar(.72)
+   for(const reveal of [false,true])for(let i=0;i<=18;i++){
       const a=PI*i/18,z=r*cos(a),b=h+r*sin(a)
-      const y=curve(d+z,0)[1]+.003
-      for(const p of [loc(0,y,z),loc(0,b,z),loc(1.36,b,z)])arch.point(p,0x98957c)
-      if(i)arch.strip(3,false)
+      if(reveal){
+         arch.point(loc(0,b,z),0xa29a7b)
+         arch.point(loc(1.36,b,z),0x938d74)
+      }else{
+         const y=frame(z)[1]+.008
+         const crown=new T.Color(0x8c8b76).multiplyScalar(.71+.094*cos(d+z))
+         arch.point(loc(0,y,z),crown)
+         arch.point(loc(0,b,z),foot.clone().lerp(crown,(b+.6)/(y+.6)))
+      }
+      if(i)arch.strip(2,false,s<0)
    }
    for(let i=0;i<15;i++){
       arch.beam(arc(PI*i/15,.082),arc(PI*(i+.986)/15,.082),i===7?.237:.183,
