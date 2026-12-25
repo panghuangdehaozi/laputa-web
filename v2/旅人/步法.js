@@ -127,7 +127,7 @@ export function walker(nav,actor,at,heading,time=0,w={}){
     slope:0,grade:0,ramp:0,riser:0,brake:0,level:at.y,distance:0,lean:0,twist:0,aim:0,pendulum:0,look:0,up:0,
     bias:0,flow:0,peer:0,recover:0,fatigue:0,active:false,idle:0,side:1,track:0,trail:0,measure:0,
     inWater:nav.room?0:immersion(at),waterEvents:waterQueue(),wakeX:at.x,wakeZ:at.z,
-    wetness:0,soak:.38,drying:0,swim:0,stroke:0,paddle:0,
+    wetness:0,soak:.38,drying:0,swim:0,stroke:0,paddle:0,glideStroke:0,
     pace:0,drag:0,settle:0,order:0,hat:0,touch:0,locked:0,levelSpeed:0,
     passage:0,token:0,interlude:0,passPhase:0,appeal:0,sidle:0,stride:0,follow:0,echo:0,drive:0,sweep:0,breath:0,bob:0,jolt:0,stone:0,leftGround:false})
  resetFeet(w)

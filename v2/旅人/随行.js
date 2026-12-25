@@ -622,7 +622,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
           w.onPath=!manual&&(door==='grove'&&abs(wrap(look-PI))<.27||
              door==='heart'&&abs(w.at.x)<.64&&abs(wrap(look))<.35)
           w.depthIndex=0;w.outbound=false
-          w.inWater=w.swim=0
+          w.inWater=w.swim=w.paddle=w.glideStroke=0
           if(!nav.room)tilt=max(tilt,-19*D)
        }
        if(nav.room==='heart'&&!w.leap){

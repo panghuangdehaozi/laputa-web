@@ -395,6 +395,39 @@ test('At speed the swimmers extend, sweep wide and glide with the chin clear of 
  }
 })
 
+test('Releasing the stick keeps the body afloat through the turn before the feet begin treading independently',async()=>{
+ const {level}=await import('../v3/水系.js')
+ for(const boy of [false,true]){
+    const w=await route.teleportTo({spawn:[-5.13,16.995,180,32.065,29,.459]},boy,0)
+    const point=k=>w.actor.link[k].getWorldPosition(new Vector3())
+    const laps=[]
+    let glide,still,low=1,drift=0,chest=0
+    for(let t=0;t<440;t++){
+       route.step(1/60,{y:t<24||t>=194?0:1,x:t>=138&&t<208?-.47:0,run:t<101})
+       route.frame(1/60,48,false,!t)
+       if(t<194)continue
+       const neck=point('head'),p=point('hips'),toe=point('shoe1'),heel=point('shoe-1')
+       const angle=Math.atan2(neck.z-p.z,neck.y-p.y)
+       if(t===206)glide=angle
+       if(t>=244){
+          still??=w.at.clone()
+          drift=Math.max(drift,still.distanceTo(w.at))
+          laps.push([toe.z-heel.z,point('hand1').z-point('hand-1').z])
+          chest=Math.max(chest,angle)
+       }
+       const line=(level-w.at.y)*10
+       low=Math.min(low,neck.y-line)
+       assert.ok(Math.max(toe.y,heel.y)<line&&toe.distanceTo(heel)>.084)
+    }
+    assert.ok(glide>.441&&chest<.431&&low>.03&&drift<.008,'abrupt stop or drift '+[boy,glide,chest,low,drift])
+    for(const [j,a] of [[0,.116],[1,.068]]){
+       const swing=laps.map(m=>m[j])
+       assert.ok(Math.min(...swing)<-a&&Math.max(...swing)>a,'synchronised treading '+[boy,j,Math.min(...swing),Math.max(...swing)])
+    }
+    route.exit()
+ }
+})
+
 test('Both swimmers and their wake stay in frame through the turn in the deep canal',async()=>{
  const dt=1/60
  for(const boy of [true,false]){

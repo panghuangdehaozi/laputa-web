@@ -11,8 +11,11 @@ export function afloat(w,dt,depth){
    const deep=w.at.y>level-.116&&w.at.y<level-.046
    const lift=deep&&!w.leap?smooth(.053,.098,depth):0
    w.swim+=(lift-w.swim)*(1-exp(-(lift>w.swim?15:w.leap?27:18)*dt))
-   if(w.swim<.0001){w.swim=w.paddle=0;return}
+   if(w.swim<.0001){w.swim=w.paddle=w.glideStroke=0;return}
    w.paddle+=(smooth(.03,1.61,w.speed)-w.paddle)*(1-exp(-6.4*dt))
+   // Drag acts on the legs after the hands stop pulling. This only
+   // carries the pose, never the input direction or the collision body.
+   w.glideStroke=max(w.paddle,(w.glideStroke||0)*exp(-dt*2.28))
    const phase=w.stroke
    w.stroke+=dt*(.474+.264*w.paddle+.135*smooth(1.2,2.3,w.speed))
    if(w.stroke>=1)w.stroke--
@@ -31,9 +34,10 @@ export function floatPose(w,n){
    // Breaststroke. Extend in the glide, rise through the outsweep,
    // then gather the heels while the hands return under the chin.
    // The head clears the water before the shoulders, not in lockstep.
-   const drive=pace*(.79+.21*smooth(.96,2.06,w.speed))
+   const drive=max(.78*(w.glideStroke||0),pace*(.79+.21*smooth(.96,2.06,w.speed)))
+   const tread=1.-smooth(.061,.749,drive)
    const breath=(1-cos(a+.32))*.5
-   const tilt=.201+.979*drive+(.04+.124*pace)*cos(a+.14)
+   const tilt=.201+.979*drive+(.04+.124*pace)*cos(a+.14)+.064*tread
    const arch=.011-.062*pull-.069*breath*pace
    const bob=(.013+.024*pace)*sin(a-.873)+.009*cos(2.13*t)
    const line=clamp((level-w.at.y)*10,.59,1.1)
@@ -48,7 +52,9 @@ export function floatPose(w,n){
    blend(n.head,-tilt-arch-.052+(.064+.315*drive)*(.5+.5*slide)+clamp(.27*w.up,-.078,.124),
       clamp(.405*w.look,-.542,.542)+.083*sin(t*1.96),-.036*sin(2.58*t))
    for(const s of both){
-      const stroke=a+.08*s
+      // Scull in opposition when treading. The ankles bicycle under the
+      // hips and the hand on the loaded side sweeps out for balance.
+      const stroke=a+.08*s+tread*s*(w.boy?1.23:1.46)
       const tuck=.5-.5*cos(stroke+.4),sweep=.5+.5*sin(stroke-.08)
       // Let the heels fold first. They turn out under the surface,
       // sweep back and close as the arms finish extending. Treading
@@ -58,8 +64,8 @@ export function floatPose(w,n){
       const press=(.5+.5*cos(stroke-4.36))**3
       const flare=lerp(.5-.5*cos(stroke-1.06),press,drive)
       const recovery=draw*drive
-      blend(n['leg'+s],-.267*kick-.32*draw+.092*drive-.231*recovery,s*(.09*draw-.173*recovery),s*(.076+.299*flare+.196*recovery-.059*drive))
-      blend(n['knee'+s],.198+.683*draw+.121*flare+.993*recovery,s*(.163*draw-.336*recovery),s*(.236*press*drive-.142*kick))
+      blend(n['leg'+s],-.267*kick-.32*draw+.092*drive-.231*recovery+.235*tread*sin(stroke),s*(.09*draw-.173*recovery),s*(.076+.299*flare+.196*recovery-.059*drive))
+      blend(n['knee'+s],.198+.683*draw+.121*flare+.993*recovery+.203*tread*cos(stroke-.67),s*(.163*draw-.336*recovery),s*(.236*press*drive-.142*kick))
       blend(n['shoe'+s],.482-.467*draw-.371*recovery,s*(.084+.228*draw+.253*recovery),-.073*s*flare)
       const arm=n['arm'+s],elbow=n['elbow'+s],hand=n['hand'+s]
       const extend=.5+.5*cos(stroke-.052)
@@ -69,7 +75,7 @@ export function floatPose(w,n){
       // Keep a small elbow bend even at full reach. Feather the
       // outside of the sweep before solving the wrist rather than
       // stopping the hand abruptly at a locked elbow.
-      const d=V(s*cross,-.079-.096*tuck+.034*pull,push)
+      const d=V(s*cross,-.079-.096*tuck+.034*pull+.036*tread*sin(stroke),push)
       const limit=elbow.position.length()+hand.position.length(),f=d.length()/limit
       if(f>.892)d.multiplyScalar((.892+.098*(1.-exp(-10.204*(f-.892))))/f)
       const wrist=loc(arm).add(d)
