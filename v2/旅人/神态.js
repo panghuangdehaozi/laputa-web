@@ -768,8 +768,9 @@ export function perform(w){
     if(!j.sailing&&!j.stepOff){
        const catchStep=j.stage==='land'?w.bobState.sink:0
        const gather=j.stage==='load'?j.duck:0
-       n.waist.rotation.x+=r*(.118*catchStep-.107*j.reach*j.curl+.124*gather)
-       n.head.rotation.x-=r*(.087*catchStep-.053*j.reach*j.curl+.102*gather)
+       const load=(boy?.133:-.054)*j.reach*j.curl
+       n.waist.rotation.x+=r*(.118*catchStep-.107*j.reach*j.curl+.124*gather+load)
+       n.head.rotation.x-=r*(.087*catchStep-.053*j.reach*j.curl+.102*gather+.61*load)
     }
     n.head.rotation.y-=.079*j.lead+.064*j.takeSide*dip
     if(j.stage==='land'&&j.sailing){

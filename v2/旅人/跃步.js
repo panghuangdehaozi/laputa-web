@@ -114,8 +114,12 @@ export function prepareLeap(w,input,dt){
       // shoulders and wrists drop through, before handing back to gait.
       const t=j.t,run=w.running
       const load=j.sailing?smooth(.61,2.42,j.open):0
-      const settle=lerp(.362+.096*load,.238+.031*load,run)+(!j.sailing&&!j.stepOff?.089*run:0)
-      const peak=lerp(.101+.023*load,.083+.016*load,run)+(!j.sailing&&!j.stepOff?.026*run:0)
+      // A long step into a high tread carries through into the next
+      // stride. Keep contact and control immediate while the upper body
+      // finishes absorbing it, a little later for the lighter traveller.
+      const stride=j.sailing||j.stepOff?0:run
+      const settle=lerp(.362+.096*load,.238+.031*load,run)+stride*(w.boy?.119:.162)
+      const peak=lerp(.101+.023*load,.083+.016*load,run)+stride*(w.boy?.043:.058)
       const q=clamp(t/peak)
       const sink=.38*smooth(0,peak,t)+.62*q*(2.-q),rise=smooth(peak,settle,t)
       j.duck=(.226+.774*sink)*(1.-rise)*j.pressure
@@ -274,6 +278,9 @@ export function airborne(w,input,dt,plant,touch){
       const foreAir=lead?front:rear
       let high=lead?.071+.026*travel+.017*run+(.141+.038*tuck)*gather+.027*fold-.064*drop-.015*sweep:
          .017+.034*travel+.026*run+.078*bound+(.013+.057*smooth(.238,.348,age))*fold+(.166-.029*run)*smooth(.172-.034*stair,.417-.015*stair,age)-(.06-.017*run)*drop
+      // The boot kicks up towards the seat on the push-off side while
+      // the other traveller stretches the trailing toe for balance.
+      if(!lead)high+=fold*(w.boy?.052:-.018)
       if(j.stepOff)high*=.412
       const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
       const foot=lerp(toe,j.stepOff?foreAir*.712:foreAir,arc)
@@ -412,11 +419,12 @@ export function leapArms(w,n){
     angle=lerp(angle,catchArm,(.468*late+.532*drop)*(1.-.82*cast))
     angle+=press*(.244-.153*high+.198*run)+cast*(.121*back-.562*high)
     const spread=late*(1.-.268*press)
-    const open=.213+.104*Number(bag)+.085*j.duck+
+    const reach=j.stepOff||j.sailing?0:run*air*(1.-press)*(.72+.28*late)
+    const open=.213+.104*Number(bag)+.085*j.duck+reach*(w.boy?-.061:.212)+
        cast*(.447-.148*high)+(.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
     const wind=lerp(.336+.693*run,.553+.583*run,wing)
     const turn=lerp(wind,.604+.433*high+.297*run-.268*back,air)
-    const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)-cast*(.273*high+.14*back)
+    const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)-cast*(.273*high+.14*back)+reach*(w.boy?.211:-.145)
     arm.position.y+=weight*(.021*air+.027*high*air-.026*drop-.011*j.duck)
     arm.position.z+=weight*(high-back)*(.023*air+.007*run-.015*drop)
     arm.rotation.x=lerp(arm.rotation.x,angle,weight)

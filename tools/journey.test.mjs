@@ -410,6 +410,37 @@ test('Both swimmers and their wake stay in frame through the turn in the deep ca
  }
 })
 
+test('The pair carry different silhouettes through shared stair jumps and recover in their own time',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const places=await routes(),dt=1/60
+ for(const i of [1,3])for(const boy of [false,true]){
+    const w=await route.teleportTo(places[i].entry,boy,0)
+    const on=i===1?74:36
+    const actors=[w,route.friend].map(w=>({w,boy:w.boy,arm:0,back:0,angle:0,n:0,press:0}))
+    for(let t=0;t<=on+76;t++){
+       route.step(dt,{y:t<(i===1?14:12)?0:1,run:true,jump:t>=on&&t<on+21})
+       route.frame(dt,48,false,!t)
+       for(const a of actors){
+          const j=a.w.leap,n=a.w.actor.link,at=k=>n[k].getWorldPosition(new Vector3())
+          if(j?.stage==='land')a.press++
+          if(j?.stage!=='air'||j.t<.152||j.t>=.315)continue
+          a.angle+=n.waist.rotation.x
+          a.arm+=at('hand1').x-at('hand-1').x
+          a.back+=at('shoe'+-j.landing).y-at('hips').y
+          a.n++
+       }
+    }
+    const [he,she]=actors.sort((a,b)=>Number(b.boy)-Number(a.boy))
+    assert.ok(he.n>=6&&she.n>=6)
+    const pitch=he.angle/he.n-she.angle/she.n
+    const trail=he.back/he.n-she.back/she.n
+    const wide=she.arm/she.n-he.arm/he.n
+    assert.ok(pitch>.075&&trail>.018&&wide>.014,'matching poses '+[i,boy,pitch,trail,wide])
+    assert.ok(he.press>=21&&she.press>=he.press+2,'matching recovery '+[i,boy,he.press,she.press])
+    route.exit()
+ }
+})
+
 test('Running stair jumps load the leading foot and let the shoulders settle after impact',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const places=await routes()
