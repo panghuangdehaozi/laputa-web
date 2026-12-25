@@ -171,6 +171,41 @@ function foundations(W,R){
  // A dark secondary skin behind the tall hewn blocks and deep slits.
  tint('recess')
  cyl(local(0,0,24.045),2.901,2.829,15.924,72)
+ // A storm broke away the projecting sill of the old watch galleries.
+ // The surviving voussoirs and the weeds in the drains follow joints in
+ // the great blocks. Keep the three true lookout openings clear above.
+ const scars=rng(23817),stone=(r,a,y)=>polar(r,a,y,centre.x,centre.z)
+ const exposed=(i,j,a,s,base,slot)=>{
+    if(j===4&&i>=1&&i<=3)return
+    if(slot){
+       const [,,wide,tall]=slot
+       for(const side of [-1,1]){
+          tint('facing')
+          const u=a+side*(wide*.5+.023)/s
+          W.box(stone(s,u,base+tall*.47),.051,tall*.964,.082,u)
+       }
+       for(let m=0;m<7;m++){
+          const b=(m+.5)*PI/7
+          const u=a+(wide*.5+.021)*cos(b)/s
+          const q=stone(s+.014,u,base+tall-.094+.117*sin(b))
+          tint(m===3?'walkstone':'facing')
+          W.box(q,.057,.066,.072,u)
+       }
+    }
+    if(j<1||!(sin(i*.796+j*.723)>.59||j===3&&slot))return
+    const b=a+scars(-.064,.014),r=s+scars(.027,.058),length=scars(.047,.126)
+    tint(scars()<.5?'flint':'stone')
+    W.arc(r-.081,.213,b-length,b+length,base-.177,base-.07,5,centre)
+    tint('facing')
+    W.arc(r-.031,.17,b-length-.006,b+length+.004,base-.083,base-.043,5,centre)
+    const t=b+length*.683
+    tint('bush')
+    for(let k=0;k<7;k++){
+       const u=b+length*scars(-.91,.74)
+       W.oval(stone(r,u,base-.026),scars(.052,.163),scars(.027,.082),.072,u,0)
+    }
+    vine(W,stone(r-.029,t,base-.049),t,scars(.389,1.839),scars)
+ }
  const base=[16.008,19.377,22.963,26.157,29.847,32.406]
  const radius=y=>2.977+.137*smooth((y-15.99)*.071)
  const layers=base.map((y,l)=>Array.from({length:32},(_,i)=>
@@ -186,7 +221,9 @@ function foundations(W,R){
        const slots=window?[towerWindow(i,low)]:opening?[[0,H*.409,.148,h,1,.021]]:[]
        tint((i+3*j)%7<4?'facing':R()<.637?'flint':'stone')
        put(facade(W,s-.1,step-.00144,.006,H-.007,.2,slots),local(0,0,low),a)
+       exposed(i,j,a,s,low+(opening?H*.409:.019),opening?slots[0]:null)
        if(opening){
+          tint('facing')
           const q=polar(s,a,low+H*.409-.031,centre.x,centre.z)
           W.box(q,.253,.063,.167,a)
        }
