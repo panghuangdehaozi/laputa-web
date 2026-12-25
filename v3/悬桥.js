@@ -213,7 +213,7 @@ function foundations(W,R){
 
 function crown(W,R){
  const {put,tint,skin,box}=W,center=local(0,0,top)
- const plant=rushes(W,40827),sprig=rng(61509)
+ const plant=rushes(W,40827,true),sprig=rng(61509)
  // A small landing with a cut stair, a partly exposed grating and a
  // solitary broken pier. Keep the view out over the clouds unobstructed.
  const angular=196

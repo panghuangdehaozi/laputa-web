@@ -1656,6 +1656,14 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float pale=smoothstep(.688,1.,t)+.197*abs(sin(19.*x));
             vec3 coral=mix(vec3(.794,.247,.132),vec3(1.,.858,.648),clamp(pale,0.,1.));
             final=coral*(.667+.231*sun+.157*t+.123*up);
+         }else{
+            float t=vInk.y,x=abs(vInk.x+100.);
+            float filaments=.5+.5*cos(x*23.+t*2.3);
+            float fleck=washes(p.xz*4.7).b;
+            vec3 petal=mix(vec3(1.,.671,.379),vec3(1.,.721,.791),smoothstep(.29,.735,fleck));
+            float cream=.184+.745*smoothstep(.134,.953,t);
+            final=mix(petal,vec3(1.,.974,.892),cream)*(.633+.114*t+.186*up+.149*sun+.072*filaments);
+            final+=vec3(.071,.028,.005)*edge;
          }
       }
    }

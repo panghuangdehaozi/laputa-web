@@ -7,7 +7,7 @@ import {ponds} from '../v2/庭院.js'
 // by the steps, broken blocks support low mounds, and here and there the
 // soil has made a small shelf out over the water. Leave the sightline from
 // the south sill to the arch clear, even with the camera near the ground.
-export function rushes(W,seed){
+export function rushes(W,seed,detail=false){
  const R=rng(seed)
  const leaves=[],leaf=[],ribs=[],flower=[],petals=[],hue=[]
  // Each side of a blade rolls away from the spine. The tip nods down,
@@ -23,16 +23,18 @@ export function rushes(W,seed){
        ribs.push(t,u-5)
     }
     point(0,0)
-    for(const [u,width] of [[.285,.632],[.57,1],[.811,.711]]){
+    const knots=detail&&h>.053?[[.118,.47],[.262,.679],[.412,.884],[.567,1],
+       [.681,.954],[.798,.731],[.919,.373]]:[[.285,.632],[.57,1],[.811,.711]]
+    for(const [u,width] of knots){
        point(u,-width);point(u,0);point(u,width)
     }
+    const tip=i+knots.length*3+1
     point(1,0)
     leaf.push(i,i+1,i+2,i,i+2,i+3)
-    for(let j=i+1;j<i+7;j++){
-       if(j===i+3||j===i+6)continue
-       leaf.push(j,j+3,j+1,j+1,j+3,j+4)
+    for(let j=i+1;j<tip-3;j+=3){
+       for(let k=j;k<=j+1;k++)leaf.push(k,k+3,k+1,k+1,k+3,k+4)
     }
-    leaf.push(i+7,i+10,i+8,i+8,i+10,i+9)
+    leaf.push(tip-3,tip,tip-2,tip-2,tip,tip-1)
  }
  // Put woodland flowers in a separate UV band from floating lilies.
  // U selects the same sway as the leaves. Negative V identifies the
@@ -69,16 +71,16 @@ export function rushes(W,seed){
     for(let j=0;j<5;j++){
        const b=a+j*TAU/5,n=flower.length/3
        const dx=sin(b)*w,dz=cos(b)*w
-       if(coral){
+       if(coral||detail&&w>.0126){
           // Round, cupped flowers with a rim of transmitted light.
-          const cup=R(.64,.98)
+          const cup=coral?R(.64,.98):.401+.207*sin(a+b*3)
           for(let k=0;k<=6;k++){
              const u=k/6,h=.055+u*.89
              for(const side of [-1,0,1]){
                 const t=side*(.044+.448*sin(u*2.94)),reach=h-.143*t*t
                 const lift=.13+u*u*cup+.284*abs(t)+.059*sin(k*1.83+b)
                 flower.push(p.x+dx*reach+dz*t,p.y+w*lift+.392*(dx*x+dz*z)*u,p.z+dz*reach-dx*t)
-                flowerUV(t-100,u)
+                flowerUV(coral?t-100:t,u)
              }
              if(k)for(const i of [0,1]){
                 const l=n+3*k+i

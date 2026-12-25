@@ -245,7 +245,7 @@ export function lookout(W,local){
  }
  // Ferns emerge where wind-driven rain reaches the sill. Broken
  // tendrils remain attached to mortar and follow the column faces.
- const plant=rushes(W,61977)
+ const plant=rushes(W,61977,true)
  for(const [i,r,h] of [[1,2.574,.33],[2,2.662,.37],[3,2.617,.39],[4,2.62,.34],[.8,1.75,.32]]){
     const a=i*step
     for(let j=0;j<5;j++){
