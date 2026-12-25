@@ -671,7 +671,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  function outfit(){
     return hangar??=Promise.all([wardrobe.load(true),wardrobe.load(false)]).then(([pilot,guest])=>{
        vehicle=assembleVehicle(object,TEX,env)
-       stage.cast.add(vehicle.root)
+       scene.add(vehicle.root)
        travellers=[pilot,guest]
        return travellers
     })
@@ -679,6 +679,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  function showPlane(state,cam,craft){
     if(!vehicle)return false
     const flying=!!craft
+    // The indoor pass draws only the city-scale cast over the metre
+    // model. Outside, restore the same airframe to the normal city pass.
+    const layer=env.uRoom.value?stage.cast:scene
+    if(vehicle.root.parent!==layer)layer.add(vehicle.root)
     vehicle.root.visible=flying
     if(flying)vehicle.pose(craft,cam.position.distanceTo(craft.at))
     // A walker and a passenger share the same two rigs. Returning skids
