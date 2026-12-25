@@ -78,7 +78,11 @@ export function descend(w,input,dt){
    // A diagonal approach can cross an inclined tread laterally before
    // the foot crosses its old height. Intersect that tread first, then
    // sweep the shoulders at the actual contact height.
-   const margin=down?.012:.00065
+   // A riser crossed between two physics ticks can now be above the
+   // soles, including just before the apex. Catch at most one measured
+   // riser on a stair jump, never a railing, tree or a distant landing.
+   const riser=!j.sailing&&!j.stepOff&&w.flight?.b.rise
+   const margin=riser?min(.029,riser+.0012):down?.012:.00065
    let floor=nav.probe(p.x,p.z,prior,nav.onWood ? .046 : margin,.277)
    if(floor>prior+margin&&!nav.onWood?.())floor=nav.probe(p.x,p.z,prior,margin,.277)
    if(floor>max(y,prior)+.001&&nav.onWood?.()){
@@ -94,6 +98,7 @@ export function descend(w,input,dt){
       p.x=lerp(at.x,p.x,lo);p.z=lerp(at.z,p.z,lo)
       floor=nav.probe(p.x,p.z,prior,margin,.277)
    }
+   if(!down&&riser&&floor>y)y=floor
    if(down&&nav.separate){
       const x=p.x,z=p.z
       const slide=nav.separate(p,max(y,floor),at,.96*dt)

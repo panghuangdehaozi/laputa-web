@@ -671,7 +671,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  function outfit(){
     return hangar??=Promise.all([wardrobe.load(true),wardrobe.load(false)]).then(([pilot,guest])=>{
        vehicle=assembleVehicle(object,TEX,env)
-       scene.add(vehicle.root)
+       stage.cast.add(vehicle.root)
        travellers=[pilot,guest]
        return travellers
     })
@@ -762,7 +762,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return skyway
  }
  const travel=routesIn(object,wardrobe,mooredShip)
- const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy)
+ const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy,showPlane)
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
  const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])

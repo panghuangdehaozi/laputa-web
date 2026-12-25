@@ -33,7 +33,7 @@ function envelope(list,w){
     }
  }
 }
-export function cruiser(air){
+export function cruiser(air,local=false){
  const pos=V(),vel=V(),q=new Quaternion(),rot=new Euler(0,0,0,'YXZ')
  const at=V(),test=V(),next=V(),hit=V(),dir=V(),right=V(),target=V(),nextQ=new Quaternion()
  const setRot=(q,a,b,r)=>q.setFromEuler(rot.set(-b,a+PI,r,'YXZ'))
@@ -173,6 +173,38 @@ export function cruiser(air){
  setRot(q,bearing,climb,bank)
  lowest=space(pos,q);pose(0)
  let retracing=false,rise=0
+ // A call from the ground starts over the visitor's feet. Try height
+ // before moving sideways. Limit the search to the same side of a wall,
+ // and test both folded wingtips as well as the seats, skids and nose.
+ function summon(w,yaw){
+    bearing=yaw;bank=climb=0
+    setRot(q,bearing,0,0)
+    fold.fill(.32);envelope(wings,fold)
+    const p=w.at,from=p.clone();from.y+=.102
+    const height=[.151,.19,.244,.318,.42,.136]
+    // In a low passage a jumping child can be touching the vault. There
+    // may still be a perfectly clear hover below, over the same paving.
+    if(w.leap){
+       const h=w.nav.probe(p.x,p.z,p.y,.011,.42)+.151-p.y
+       if(h<.136)height.push(h,h+.024)
+    }
+    for(const r of [0,.088,.171,.246,.335,.411,.49,.58,.69,.81]){
+       for(let k=0;k<(r?18:1);k++){
+          const a=yaw+PI+k*2.618
+          pos.set(p.x+r*sin(a),p.y,p.z+r*cos(a))
+          for(const h of height){
+             pos.y=p.y+h
+             if(space(pos,q)<.003)continue
+             const d=dir.subVectors(pos,from).length()
+             if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002)continue
+             vel.setScalar(0);power=.36;lowest=0;rise=w.leap?0:.84
+             pose(0);lowest=space(pos,q)
+             return true
+          }
+       }
+    }
+    return false
+ }
  function takeOver(boarding){
     if(plane.parked||boarding&&!plane.homebound)return launch()
     // A walker can change their mind during the return. Keep the exact
@@ -252,11 +284,11 @@ export function cruiser(air){
     }
  }
  function move(dt,yaw,pitch,sx,sy,sz,boost){
-    if(!path.length)remember()
+    if(!local&&!path.length)remember()
     retracing=false
     advance(dt,yaw,pitch,sx,sy,sz,boost,false)
-    remember()
+    if(!local)remember()
  }
- return {plane,vel,cruise,move,handBack,takeOver,launch,get bearing(){return bearing},get climb(){return climb},
+ return {summon,setAir:field=>{air=field},plane,vel,cruise,move,handBack,takeOver,launch,get bearing(){return bearing},get climb(){return climb},
    status:()=>({pos:pos.toArray(),vel:vel.toArray(),speed:vel.length(),contact,bearing,climb,bank,phase,gap:lowest,fold:fold.slice(),retracing})}
 }

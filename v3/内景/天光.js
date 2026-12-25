@@ -72,7 +72,7 @@ function shade(env){
  return floor
 }
 
-export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,city,harbour){
+export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,city,harbour,showPlane){
  const {wardrobe,cast,env}=stage
  const cam=new T.PerspectiveCamera()
  const door=gateways(gl,stage,target,pick)
@@ -185,7 +185,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
     }
     if(arcade)arcade.visible=near
     env.uArcade.value=+near
-    const w=state.traveller
+    const w=state.traveller||state.pilot
     if(w?.nav.room==='heart'){
        if(fraction>0){
           quay??=quayView(room,city,harbour,env.uHour)
@@ -218,7 +218,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    }finally{gl.setRenderTarget(previous)}
  }
  return function inside(state,eye,q){
-   const w=state.traveller,id=w?.nav?.room
+   const w=state.traveller||state.pilot,id=w?.nav?.room
    const fraction=passage(w)
    northernGallery(state,eye,fraction)
    const overlap=fraction>0&&fraction<1
@@ -294,16 +294,18 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    env.uSun.value.copy(dark?darkVector:sunVector)
    uniforms.level.value=env.uRoom.value=dark?2:1
    try{
-      wardrobe.aboard(null)
-      wardrobe.display(w,state.dt)
-      wardrobe.accompany(travel.friend)
-      if(!dark){
+      const flying=!!state.pilot
+      if(!showPlane(state,eye,flying?state.plane:null)){
+         wardrobe.display(state.traveller,state.dt)
+         wardrobe.accompany(travel.friend)
+      }
+      if(!dark&&!flying){
          shadows.place(w,travel.friend,room.guide.bones)
          const at=w.poseAt||w.at
          const floor=w.nav.probe(at.x,at.z,at.y,.019,.083)
          sole.visible=Number.isFinite(floor)
          if(sole.visible)sole.position.set(at.x,floor+.0008,at.z)
-      }else setSoles(room.kit.stone.uniforms.soles,env,!!travel.friend)
+      }else if(dark)setSoles(room.kit.stone.uniforms.soles,env,!!travel.friend)
       gl.setRenderTarget(target)
       gl.render(room.scene,cam)
       gl.autoClear=false

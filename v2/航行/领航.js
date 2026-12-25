@@ -1,5 +1,6 @@
 import {Vector3,MathUtils} from 'three'
 import {cruiser,angle,blend} from './巡航.js'
+import {threshold} from '../../v3/内景/门径.js'
 import {boardPose} from './登机.js'
 import {framing,reframe} from '../取景.js'
 
@@ -11,8 +12,21 @@ const centre=V(0,14,0)
 function confine(eye){
  eye.sub(centre).clampLength(0,140).add(centre)
 }
-export function navigation(air){
- const craft=cruiser(air),held=new Set()
+export function navigation(outside,rooms){
+ const touring=cruiser(outside),held=new Set()
+ let air=outside,craft=touring,cabin
+ function release(){
+    if(craft===touring)craft.handBack()
+    else {craft=touring;air=outside;cabin=null}
+ }
+ function transit(){
+    if(!cabin||!rooms)return
+    const room=threshold(craft.plane.at,cabin.nav.room)
+    if(!room)return
+    cabin.nav=room==='dock'||room==='outside'?{}:rooms.get(room).nav
+    air=cabin.nav.flight?.()??outside
+    craft.setAir(air)
+ }
  const eye=V(),boom=V(),anchor=V(),aim=V(),forward=V(),shift=V(),v=V(),last=V(),lead=V(),sweep=V(),probe=V()
  let mode='orbit',yaw=0,pitch=0,viewA=0,viewB=0,lens=1.17,glass=null
  let diving=false
@@ -44,7 +58,7 @@ export function navigation(air){
     diving=false
     if(mode==='pilot'){
        entry=craft.plane.board=null
-       craft.handBack()
+       release()
     }
     launchView=recenter=null
     mode='orbit';rush=0;reset();glass=null
@@ -95,7 +109,7 @@ export function navigation(air){
     launchView=recenter=null
     reset();glass=null;rush=0
     if(mode==='pilot'){
-       craft.handBack()
+       release()
        yaw=viewA;pitch=viewB
        air.fit(eye)
        if(!reduced)seekCity()
@@ -103,7 +117,15 @@ export function navigation(air){
        return
     }
     const mount=boarding&&walker!=null&&!reduced&&(craft.plane.parked||!craft.plane.homebound)
-    craft.takeOver(boarding)
+    if(!boarding&&walker?.at){
+       const field=walker.nav.flight?.()??outside
+       const ship=cruiser(field,true)
+       const d=previous?.getWorldDirection?.(boom)
+       const start=d&&Math.hypot(d.x,d.z)>.02?Math.atan2(-d.x,-d.z):walker.heading+PI
+       if(!ship.summon(walker,start))return false
+       craft=ship;air=field
+       cabin={at:ship.plane.at,nav:walker.nav}
+    }else craft.takeOver(boarding)
     if(mount){
        entry={boy:walker.boy,phase:5.833,rate:1}
        craft.plane.board=boardPose(entry.boy,entry.phase)
@@ -116,7 +138,12 @@ export function navigation(air){
     arm=distance=wanted
     // Start over the same shoulder as the approach on foot. The camera
     // can arc toward the tail as the wings open, without changing yaw.
-    if(mount){
+    if(cabin){
+       // Keep the heading in the last walking frame, not the broadside
+       // reveal used for taking over an aircraft out at sea.
+       lookA=lookB=aside=0;looking=false
+       arm=distance=min(.554,wanted)
+    }else if(mount){
        // The gate and boarding rail are on the left. Keep that shoulder
        // visible while the outer boot is still on the tread.
        lookA=entry.boy?1.347:1.222
@@ -324,7 +351,7 @@ export function navigation(air){
           if(launchView&&phase<1.73&&entry.rear)releaseLook()
           if(phase<=(entry.boy?0:-.625))entry=craft.plane.board=null
           else craft.plane.board=boardPose(entry.boy,phase)
-       }else if(mode==='pilot')craft.move(step,yaw,pitch,x,y,z,boost)
+       }else if(mode==='pilot'){craft.move(step,yaw,pitch,x,y,z,boost);transit()}
        else{
           craft.cruise(step)
           if(mode==='free')cruiseCamera(step,x,y,z,boost)
@@ -339,9 +366,9 @@ export function navigation(air){
     const focus=axis(aim,viewA,viewB).multiplyScalar(-d).add(eye)
     return {...s,i:null,az:viewA/deg,el:-viewB/deg,moveX:0,moveY:0,focus:focus.toArray(),
        hero:false,bearing:undefined,mistAz:undefined,mistHeight:undefined,distance:d,
-       span:d*lens*clamp(1.24*h/w,1,1.58),airborne:true,freeFlight:mode==='free',diving,rush,plane:craft.plane}
+       span:d*lens*clamp(1.24*h/w,1,1.58),airborne:true,pilot:cabin,freeFlight:mode==='free',diving,rush,plane:craft.plane}
  }
  return {take,enterStreet,panorama:releaseToCruise,releaseToCruise,cruiseOnly,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
-    get mode(){return mode},get diving(){return diving},get plane(){return craft.plane},get speed(){return craft.vel.length()},
-    status:()=>({...craft.status(),mode,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
+    get mode(){return mode},get room(){return cabin?.nav.room},get diving(){return diving},get plane(){return craft.plane},get speed(){return craft.vel.length()},
+    status:()=>({...craft.status(),mode,room:cabin?.nav.room,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
 }

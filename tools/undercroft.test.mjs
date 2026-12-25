@@ -120,6 +120,47 @@ test('Both rooms below the quay receive the two pairs of shoes on the geometry i
  assert.ok(soles.value[0].y<100&&soles.value[2].y>500)
 })
 
+test('A running jump up a visible tread never ejects a walker back down the flight',async()=>{
+ const z=-5.81
+ const y=sea(engine+(dock-engine)*(z*10-descent.end)/(descent.z-descent.end))
+ for(const [hz,boy,when,hold] of [[60,false,55,13],[30,true,38,3],[60,false,83,13],[60,true,74,36],[120,false,77,2]]){
+   const w=await travel.teleportTo({room:'heart',spawn:[0,z,180,y+.034,3,.571]},boy,0)
+   const buddy=travel.friend
+   travel.frame(1/hz,48,false,true)
+   let airborne=false,landed=false
+   for(let i=0;i<when+hz*1.1;i++){
+      const prev=[w.at.z,buddy.at.z]
+      travel.step(1/hz,{y:1,run:true,jumpTap:i===when,jump:i>=when&&i<when+hold})
+      const v=travel.frame(1/hz)
+      airborne||=w.leap?.stage==='air'
+      landed||=airborne&&w.leap?.stage==='land'
+      assert.ok(!w.leap?.sailing&&!buddy.leap?.sailing,'glided on a stair')
+      for(const [k,q] of [w,buddy].entries()){
+         assert.ok(q.at.z<=prev[k]+.0001,'forced downhill at '+[hz,boy,when,i,k,q.at.z-prev[k]])
+      }
+      assert.ok(v.distance>.32,'camera trapped behind a tread')
+      assert.equal(travel.friend,buddy)
+   }
+   assert.ok(airborne&&landed&&!w.leap&&!buddy.leap,'missed the landing')
+ }
+})
+
+test('Continuous ascent does not feed individual step edges into the camera pitch',async()=>{
+ for(const [x,z,h] of [[0,-5.81,sea(engine+(dock-engine)*(-58.1-descent.end)/(descent.z-descent.end))+.034],[4,15.1,sea((engine+deck)/2)]]){
+    const w=await travel.teleportTo({room:'heart',spawn:[x,z,180,h,3,.571]},false,0)
+    let v=travel.frame(1/60,48,false,true),last=0,peak=0
+    for(let i=0;i<218;i++){
+       travel.step(1/60,{y:1,run:true})
+       const view=travel.frame()
+       const change=view.el-v.el
+       if(i>92)peak=Math.max(peak,Math.abs(change-last))
+       v=view;last=change
+       assert.ok(!w.leap)
+    }
+    assert.ok(peak<.036,'alternating pitch at '+[x,z,peak])
+ }
+})
+
 test('The camera clears the staircase and keeps its horizon steady at a run in both directions',async()=>{
  for(const [z,h,a] of [[-20.4,1.25,0],[-5.39,-5.6,180]]){
    const w=await travel.teleportTo({room:'heart',spawn:[0,z,a,h,3,.571]},!!a)

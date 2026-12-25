@@ -104,6 +104,10 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
       const tick=voyage.tick
       voyage.tick=(dt,t,walking,cam,nav,w)=>{
         tick(dt,t,walking,cam,nav,w)
+        if(!walking&&nav.mode==='pilot'){
+           window.pickup??=nav.status()
+           window.inside=null
+        }
         if(walking)window.inside={room:w.nav.room,at:w.at.toArray(),boy:w.boy,height:cam.position.y,companion:w.companion?.toArray()}
       }
    })
@@ -177,15 +181,22 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
    if(mobile)await tap('#swap')
    else await key('c')
    await page.waitForFunction(()=>inside.boy)
+   const originAt=await page.evaluate(()=>inside.at)
    if(mobile)await tap('#helm')
    else await key('g')
    await page.waitForFunction(()=>document.body.dataset.camera==='pilot')
    await page.waitForTimeout(920)
    assert.ok(await page.locator('#ride').isHidden(),'left the black stone prompt on the airship')
+   const pickup=await page.evaluate(()=>window.pickup)
+   assert.equal(pickup.room,'heart')
+   assert.ok(Math.hypot(pickup.pos[0]-originAt[0],pickup.pos[2]-originAt[2])<.34,'aircraft moved away from the visitors')
+   assert.ok(pickup.pos[1]>=originAt[1]&&pickup.pos[1]<originAt[1]+.48&&pickup.gap>=0)
    await save('takeoff')
    if(mobile)await tap('#helm')
    else await key('p')
-   await page.waitForFunction(()=>document.body.dataset.camera==='walk'&&!inside.room)
+   await page.waitForFunction(()=>document.body.dataset.camera==='walk'&&window.inside?.room==='heart'&&!!inside.companion)
+   const returned=await page.evaluate(()=>inside.at)
+   assert.ok(Math.hypot(...returned.map((n,i)=>n-originAt[i]))<.82,'lost the party when leaving the aircraft')
    await go('cistern','沉城水庭')
    assert.equal((await page.evaluate(()=>inside)).room,undefined)
    assert.equal(await page.locator('#rideLabel').textContent(),'望向水下')

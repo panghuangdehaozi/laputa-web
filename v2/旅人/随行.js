@@ -288,7 +288,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     }
     const radius=hypot(p.x,p.z)
     if(radius>56){p.x*=56/radius;p.z*=56/radius}
-    p.y=clamp(p.y,-1.2,74)
+    if(!surface.room)p.y=clamp(p.y,-1.2,74)
     return {p,az,pitch,r:.46,glide:true}
  }
  // Select the collision layer before looking for a landing, including
@@ -306,7 +306,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const start=where||(surfacing?shoreSeat:showShip&&onBridge?[[-6.53,6.53,0][i-27],-31.248,180,1.262,16,.477]:startNear(i))
     if(!where&&camera?.mode==='pilot'){
        const berth=camera.pos[1]<12.034
-       const [actor,surface]=await Promise.all([loading,chart(berth,true)])
+       const [actor,surface]=await Promise.all([loading,camera.room?rooms.get(camera.room).nav:chart(berth,true)])
        if(run!==attempt)return null
        chart(!berth,false).catch(()=>{})
        nav=berthLayer(surface,showShip)
@@ -537,6 +537,14 @@ export function routesIn(root,wardrobe,mooredShip=null){
     look+=wrap(w.heading-look)
     tilt=9*D;distance=.398
  }
+ // Use the orientation the player can see. The requested orbit can be
+ // half a turn ahead during a drag, a narrow wall or a rapid recenter.
+ // Preserve the few degrees of look-ahead on the automatic walking line.
+ function stickBearing(){
+    if(!aligned)return look
+    const lag=wrap(heading-PI-look)
+    return look+lag*smooth(.036,.169,abs(lag))
+ }
  function step(dt,input={}){
     if(!w)return
     offset+=min(dt,.135)
@@ -566,7 +574,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(!w.leap&&!manual&&dy>.177&&abs(dx)<.04&&input.heading==null){
           look+=nav.room==='heart'?descentBearing(w,look,fixed):nav.room?gardenBearing(w,look,fixed):arcGuide(w,look,fixed)
        }
-       let heading=input.heading??(look+direction)
+       let heading=input.heading??(stickBearing()+direction)
        if(!rate&&abs(dx)<.045&&abs(dy)>.13&&input.heading==null)heading=throughGate(w,heading)
        const motion={heading,amount:input.amount??amount,run:!!input.run,
           pressed:w.jumpBuffer,jump:!!input.jump}
@@ -918,7 +926,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(phi>.315||len<.112)return phi
        const x=sin(az),z=cos(az),d=len*cos(phi)
        const behind=preview?.063:.023
-       let bottom=max(level-.037,at.y-.046)
+       // The virtual lower limit belongs to the smooth camera track, not
+       // the stepped collision mesh at the heels. Keep all actual lens
+       // probes below, including the one just behind a downhill traveller.
+       const bank=w.leap?0:max(w.grade,w.riser)
+       let bottom=lerp(max(level-.037,at.y-.046),level-.022,smooth(.19,.57,bank))
        const inc=max(.068,min(.206,focus.y-at.y+.079))
        const sample=(r,q,slack)=>{
           const a=focus.x+x*r+z*q,b=focus.z+z*r-x*q

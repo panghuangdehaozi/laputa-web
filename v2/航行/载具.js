@@ -6,12 +6,13 @@ import {rigging} from './机架.js'
 
 // The tiny geometry used while compiling and the finished craft must
 // request the same program before the first frame.
-export function linkRig(o,matrices=null){
+export function linkRig(o,matrices=null,room={value:0}){
     const mat=o.material,base=mat.onBeforeCompile
     mat.customProgramCacheKey=()=> 'laputa-vehicle'
     mat.onBeforeCompile=shader=>{
        base(shader)
        shader.uniforms.uRig={value:matrices}
+       shader.uniforms.cabinLight=room
        shader.vertexShader=`attribute float joint;uniform highp sampler2D uRig;varying vec3 vSkin;\n`+shader.vertexShader
           .replace('#include <beginnormal_vertex>',`
             int iJoint=int(joint);
@@ -30,7 +31,18 @@ export function linkRig(o,matrices=null){
           `)
        // Patina lives in the stamping, so flying through the city doesn't
        // drag the copper paint through a stationary noise volume.
-       shader.fragmentShader='varying vec3 vSkin;\n'+shader.fragmentShader
+       // The grove composite expects linear pigment. Match the crew before
+       // the shared colour transform, including the shade inside the gate.
+       shader.fragmentShader='varying vec3 vSkin;uniform float cabinLight;\n'+shader.fragmentShader
+         .replace('#include <opaque_fragment>',`
+            if(cabinLight>1.5){
+               float port=smoothstep(-.27,1.16,vWorld.y)*(1.-smoothstep(-19.2,-16.6,vWorld.z));
+               outgoingLight=outgoingLight*mix(vec3(.54,.713,.82),vec3(.946,.82,.681),port)+vec3(.008,.028,.041);
+            }else if(cabinLight>.5){
+               float sun=smoothstep(15.1,16.76,vWorld.z)+1.-smoothstep(9.7,11.82,vWorld.z);
+               outgoingLight=pow(max(outgoingLight*mix(.64,1.,sun),vec3(0.)),vec3(2.22));
+            }
+            #include <opaque_fragment>`)
          .replace('washes((p.xy+.56*p.z)*21.24)','washes((vSkin.xy+.56*vSkin.z)*21.24)')
          .replace('washes(p.xz*vec2(8.116,8.372)+vec2(.682,-.58)*p.y*5.46)','washes(vSkin.xz*vec2(8.116,8.372)+vec2(.682,-.58)*vSkin.y*5.46)')
          .replace('washes((p.xy+vec2(.435,-.814)*p.z)*54.381)','washes((vSkin.xy+vec2(.435,-.814)*vSkin.z)*54.381)')
@@ -60,7 +72,7 @@ export function assembleVehicle(city,TEX,env){
     root.add(o)
  }
  pigment(root,true);painter(root,TEX,env)
- for(let o of root.children)linkRig(o,matrices)
+ for(let o of root.children)linkRig(o,matrices,env.uRoom)
  function pose(state,distance){
     root.position.copy(state.at)
     root.quaternion.copy(state.rotation)

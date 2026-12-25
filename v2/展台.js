@@ -88,7 +88,7 @@ export async function run(){
  if(!hi){report(94,'点亮云海');await step()}
  if(hi){
    const info=group.children.map(o=>({name:o.name,faces:o.geometry.index.count/3}))
-   window.study={info,views,scene,listen,acoustics,navigation:()=>navigation(scene.air()),
+   window.study={info,views,scene,listen,acoustics,navigation:()=>navigation(scene.air(),scene.travel.rooms),
    render(i,size=1300,over={}){
      const s={...views[i],...over,albumStill:true}
      scene.draw(s,size,over.height||size)

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {airspace} from '../../v2/航行/空域.js'
 import {survey} from '../../v2/旅人/踏勘.js'
 import {workshopScript} from '../../v2/线程.js'
 import {unitM,groundM,gate,portal,crystal,sanctum} from '../中轴.js'
@@ -31,7 +32,12 @@ function surveyRoom(bounds,solids,grid){
     geometry.computeBoundingBox()
     root.children.push({geometry,name:o.name||surface,userData:{source:bounds.name,surface}})
  }
- return survey(root,false,grid,bounds)
+ const nav=survey(root,false,grid,bounds)
+ // Reuse the transformed collision mesh. Build only the air tiles visited
+ // by a pilot in this room, never the city's solid exterior proxy.
+ let field
+ nav.flight=()=>field??=airspace(root)
+ return nav
 }
 
 function doorReturn(group){

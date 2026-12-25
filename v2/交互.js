@@ -87,11 +87,11 @@ function takeControl(){
  if(!hiking&&nav.mode==='pilot')return join()
  if(!fitted){notice('鼓翼机正在准备，请稍后再试');return}
  const walker=hiking&&model.travel.hero
- const boarding=walker?!walker.leap&&!walker.rest&&atPad(walker.at):!inSky()&&(index===36||index===37)
+ const boarding=walker?!walker.leap&&!walker.rest&&atPad(walker.at,.304):!inSky()&&(index===36||index===37)
  dissolve()
- if(hiking)leave()
  resetMotion()
- nav.take(reduce.matches,boarding,model.camera,walker||null)
+ if(nav.take(reduce.matches,boarding,model.camera,walker||null)===false)return notice('这里太窄，挪到旁边的空地再起飞')
+ if(hiking)leave()
  layers(false)
  $('hint').classList.remove('active')
  stage.focus({preventScroll:true})
@@ -132,7 +132,7 @@ const craftHero={at:null,nav:{berth:false},heading:0,distance:0,dockScale:!!web}
 function currentHero(){
  if(hiking)return model.travel.hero
  const {at,rotation:q}=nav.plane
- craftHero.at=at;craftHero.nav.berth=at.y<10
+ craftHero.at=at;craftHero.nav.berth=at.y<10;craftHero.nav.room=nav.room
  craftHero.heading=Math.atan2(2*(q.x*q.z+q.w*q.y),1-2*(q.x*q.x+q.y*q.y))
  return craftHero
 }
@@ -1189,7 +1189,7 @@ export async function reveal(studio){
     web.setQuality=cfg=>{const q=model.setQuality(cfg);syncQuality();request();return q}
     web.frameStats=()=>({fps:drs.fps,emaMs:drs.emaMs,scale:drs.scale})
  }
- nav=navigation(model.air())
+ nav=navigation(model.air(),model.travel.rooms)
  if(web||!mobile()||matchMedia('(any-pointer:fine)').matches){
     fill(96,'准备双人鼓翼机')
     try{await model.outfit();fitted=true}

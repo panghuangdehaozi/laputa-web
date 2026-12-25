@@ -25,11 +25,61 @@ const upper=survey(city)
 const ink={...shadowKit(),uSun:{value:new Vector3(0,1,0)}}
 const wardrobe=companions(new Scene(),ink,{},new DirectionalLight(),false)
 const route=routesIn(city,wardrobe)
+test('Calling the flapter retains the walking position, visible bearing and local floor on return',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {destinations}=await import('../v3/内景/门径.js')
+ const {PerspectiveCamera}=await import('three')
+ const air=airspace(city),nav=navigation(air,route.rooms)
+ const lens=new PerspectiveCamera(47,1.6,.013,150)
+ for(const [i,place] of [
+    {spawn:[6.927,27.617,-20.72,32.124,1.33]},
+    {spawn:[21.942,-15.831,-143,32.125,8]},
+    ...destinations
+ ].entries()){
+    const hero=await route.teleportTo(place,!!(i%2),0)
+    const p=hero.at.clone(),az=1.55+i*.82
+    lens.position.copy(p).add(new Vector3(.43*Math.sin(az),.234,.43*Math.cos(az)))
+    lens.lookAt(p.x,p.y+.1,p.z)
+    assert.notEqual(nav.take(false,false,lens,hero),false,'clearance at '+i)
+    route.exit()
+    const f=nav.status()
+    const dx=f.pos[0]-p.x,dz=f.pos[2]-p.z
+    assert.ok(Math.hypot(dx,dz)<.27&&f.pos[1]>p.y&&f.pos[1]<p.y+.48,'unexpected takeover '+i+' '+f.pos+' from '+p.toArray())
+    assert.ok(Math.cos(f.bearing-az)>.994,'camera and nose disagree '+i)
+    assert.ok(f.gap>=0&&!f.retracing,'embedded in the stair or old landing route')
+    assert.equal(f.room,hero.nav.room)
+    for(let k=0;k<8;k++)nav.advance(1/60)
+    const spot=await route.enter(hero.boy,9,1,null,false,nav.status())
+    assert.equal(spot.nav.room,hero.nav.room,'return to the original room')
+    assert.ok(spot.at.distanceTo(p)<.37,'local return '+i+' '+spot.at.toArray())
+    nav.releaseToCruise()
+    assert.ok(!nav.status().room&&!nav.plane.homebound,'no abandoned passenger')
+ }
+})
+
 const path=(seconds,input={},check)=>{for(let i=0;i<Math.round(seconds*60);i++){
  route.step(1/60,input)
  check?.(route.hero,route.friend,i)
 }}
 const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8')
+test('Reboarding while jumping beneath the low arch still finds a local launch',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {tour}=await import('./v3-walk.mjs')
+ const nav=navigation(airspace(city),route.rooms)
+ for(const i of [18,19]){
+    const w=await route.teleportTo(tour[i].entry,false,0)
+    for(let j=0;j<24;j++)route.step(1/60,{jump:true,jumpTap:!j,y:1,run:true})
+    assert.ok(w.leap)
+    assert.notEqual(nav.take(false,false,null,w),false)
+    const {pos,gap}=nav.status()
+    assert.ok(gap>=0&&w.at.distanceTo(new Vector3(...pos))<.62)
+    route.exit()
+    nav.releaseToCruise()
+ }
+})
+
 test('M toggles the atlas without muting the score on Pages and offline',()=>{
  for(const file of ['ui/guide.html','v2/界面.html']){
     assert.match(source(file),/<kbd>M<\/kbd>.{0,4}(全图|展开地图)/)
@@ -94,6 +144,21 @@ test('A reverse drag after a fast orbit responds on the open tower bridge as wel
     }
     assert.ok((back-v.az)*sign>7.6,'slow reversal '+[back,v.az])
     route.exit()
+ }
+})
+
+test('WASD stays relative to the drawn camera during a fast orbit or blocked view',async()=>{
+ for(const [turn,x,y] of [[2.79,0,1],[-2.73,-1,0],[2.58,0,-1],[-2.83,1,0]]){
+    const w=await route.teleportTo(visits[1],true,1)
+    let v=route.frame(1/60,48,false,true)
+    route.orbit(turn,0)
+    for(let i=0;i<54;i++){
+       const forward=v.az*Math.PI/180-Math.PI
+       route.step(1/60,{x,y})
+       const dot=Math.cos(w.wish-forward-Math.atan2(-x,y))
+       assert.ok(dot>.99,'input opposite to the shown lens '+[i,turn,x,y,dot])
+       v=route.frame()
+    }
  }
 })
 
