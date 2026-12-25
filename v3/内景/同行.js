@@ -2,6 +2,7 @@ import * as T from 'three'
 import {walker,wrap} from '../../v2/旅人/步法.js'
 import {transport,moor,onDeck,watchPassing} from '../../v2/旅人/云渡.js'
 import {joinSeat} from '../../v2/旅人/坐憩.js'
+import {waterDepthAt} from '../../v2/旅人/掠水.js'
 import {startGlide} from '../../v2/旅人/跃步.js'
 import {station} from './向导.js'
 import {stepAt,stations,unitM,shrine,memorial} from '../中轴.js'
@@ -57,7 +58,12 @@ export function pair(wardrobe){
     pos.x+=(cos(axis)*r*side-sin(axis)*lag)/unitM
     pos.z+=(-sin(axis)*r*side-cos(axis)*lag)/unitM
     pos.y=w.nav.probe(pos.x,pos.z,w.at.y,.073,.15)
-    return Number.isFinite(pos.y)&&!w.nav.contact(pos.x,pos.y,pos.z,.05)
+    if(!Number.isFinite(pos.y)||w.nav.contact(pos.x,pos.y,pos.z,.05))return false
+    // A submerged landing is traversable, but is not a dry companion
+    // slot. Try the other shoulder at spawn or fall in behind on a quay.
+    if(w.nav.room||w.nav.berth)return true
+    const wet=waterDepthAt(pos.x,pos.y,pos.z)
+    return wet<=.001||wet<=.009+waterDepthAt(w.at.x,w.at.y,w.at.z)
  }
  function history(w){
     last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=narrow=probe=tap=held=0

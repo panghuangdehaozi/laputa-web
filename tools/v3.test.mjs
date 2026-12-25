@@ -180,6 +180,28 @@ test('Individual drinks reach the pool and the nearest dragonfly draws a delayed
  assert.equal(hunters.size,2)
 })
 
+test('At rest the two exposed tails curl apart and cast a shadow from the same articulated bones',()=>{
+ const sample=colony(),rig=tails(),spread=[]
+ for(let f=0;f<300;f++){
+    const list=sample(f/60,null,true)
+    rig.update(f/60,list)
+    if(f%45!==0)continue
+    const offsets=list.map(({heading,size},i)=>{
+       const start=i*(joints+1),a=rig.bones[start],b=rig.bones[start+joints]
+       const lateral=(b.x-a.x)*Math.cos(heading)+(b.z-a.z)*Math.sin(heading)
+       return lateral/size
+    })
+    spread.push(offsets[0]-offsets.at(-1))
+ }
+ assert(Math.min(...spread)>.224,'resting tails should not point in parallel')
+ const world=new Group()
+ const env={uSun:{value:new Vector3(0,1,0)},uHour:{value:0},uScurry:{value:family.map(()=>new Vector3())}}
+ shoreLife(world,env,{hit:()=>{}})
+ const [animals,shadow]=world.children[0].children
+ assert.equal(animals.material.uniforms.joints,shadow.material.uniforms.joints)
+ for(const m of world.children[0].children){m.geometry.dispose();m.material.dispose()}
+})
+
 test('The litter scatters, pauses and returns in stages across frame rates with trailing, flexible tails',()=>{
  const visitor={at:new Vector3(sill.x,sill.y,sill.z+.07),speed:3}
  const passes=[24,60,120].map(hz=>{

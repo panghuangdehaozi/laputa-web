@@ -9,7 +9,7 @@ const vertexShader=`
  attribute vec4 rest,turn,tail,mood;
  attribute vec3 brush;
  varying vec3 pelt,axis,paint;
- varying float age,tone;
+ varying float age,tone,dye;
  mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
  uniform vec3 joints[${(joints+1)*family.length}];
  void bend(float t,out vec3 p,out vec3 tangent){
@@ -28,17 +28,25 @@ const vertexShader=`
     mat2 yaw=spin(turn.x),pitch=spin(turn.y),lean=spin(turn.z);
     vec3 n=normal,q=position;
     paint=brush;
+    dye=sin(mood.w*2.416+.531);
     age=0.;
     if(brush.x==1.){
-       float t=q.z;
+       // Stretch the spaces between rings along the same centreline that
+       // carries the painted grooves. Neither end of the tail moves.
+       float t=q.z+.126*dye*q.z*(1.-q.z);
+       q.xy*=.977+.047*dye*q.z;
        vec3 centre,tangent;
        bend(t,centre,tangent);
        vec3 right=normalize(cross(vec3(-.064,1.,.041),tangent));
        mat3 frame=mat3(right,cross(tangent,right),tangent);
        pelt=centre+frame*vec3(q.xy*rest.w,0.);
        n=frame*n;
-       age=t;
+       age=q.z;
     }else{
+       if(brush.x==0.){
+          float fleck=smoothstep(-.27,.29,q.z+.231*dye-.112*sin(12.*q.x+3.*mood.w));
+          paint.y*=1.+.086*dye*fleck;
+       }
        if(brush.x==2.)q.y+=n.y*brush.y*(mood.x-1.);
        if(brush.x==3.)q.y+=brush.z*brush.z*tail.w*.103;
        float neck=1.-smoothstep(-.442,.216,q.z);
@@ -69,7 +77,7 @@ const fragmentShader=`
  uniform float hour;
  uniform vec3 sun;
  varying vec3 pelt,axis,paint;
- varying float age,tone;
+ varying float age,tone,dye;
  void main(){
     #include <clipping_planes_fragment>
     vec3 N=normalize(axis),V=normalize(cameraPosition-pelt);
@@ -82,7 +90,7 @@ const fragmentShader=`
     vec3 c;
     if(paint.x<.5){
        c=mix(vec3(.182,.181,.226),vec3(.391,.377,.368),fill);
-       c+=.056*rim+.034*w;
+       c+=.056*rim+.034*w+vec3(.018,.001,-.016)*dye;
        c*=tone*mix(1.,paint.y,.746);
        c=mix(c,pen,.831*edge);
     }else if(paint.x<1.5){
@@ -91,7 +99,7 @@ const fragmentShader=`
        float groove=1.-smoothstep(.008,.028+a,d);
        c=mix(vec3(.091,.222,.294),vec3(.218,.473,.543),fill);
        c+=vec3(.092,.147,.13)*rim;
-       c*=tone;
+       c*=tone*mix(vec3(.941,.985,1.024),vec3(1.068,1.067,.982),.5+.5*dye);
        c=mix(c,vec3(.03,.081,.123),.92*max(edge,groove*.88));
     }else if(paint.x<2.5){
        float glint=dot(N,normalize(V+vec3(-.487,.762,-.363)));
@@ -107,31 +115,49 @@ const fragmentShader=`
 
 // A feathered contact patch follows the body and tail on the dry
 // surface. It is clipped at the lip, never painted on the water.
-function contact(params,sillPosition){
+function contact(params,lights){
  const g=new T.InstancedBufferGeometry()
  g.copy(new T.PlaneGeometry(2,2))
  g.setAttribute('rest',params.rest);g.setAttribute('turn',params.turn)
+ g.setAttribute('mood',params.mood)
  g.instanceCount=family.length
  const mat=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{sill:sillPosition},
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{sill:lights.sill,joints:lights.joints},
     vertexShader:`
-       attribute vec4 rest,turn;
-       uniform vec3 sill;
+       attribute vec4 rest,turn,mood;
+       uniform vec3 sill,joints[${(joints+1)*family.length}];
        varying vec2 local,bank;
+       varying vec3 rump,bend,end;
        void main(){
           float a=turn.x;
-          local=position.xy*vec2(.518,1.05)+vec2(0.,.266);
-          vec2 mark=rest.xz+mat2(cos(a),sin(a),-sin(a),cos(a))*local*rest.w;
+          local=position.xy*vec2(.863,1.079)+vec2(0.,.284);
+          mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
+          vec2 mark=rest.xz+R*local*rest.w;
+          int i=int(mood.w)*${joints+1};
+          vec3 origin=vec3(rest.xz,sill.y);
+          rump=(joints[i].xzy-origin)/rest.w;
+          bend=(joints[i+${joints/2}].xzy-origin)/rest.w;
+          end=(joints[i+${joints}].xzy-origin)/rest.w;
+          rump.xy=rump.xy*R;
+          bend.xy=bend.xy*R;
+          end.xy=end.xy*R;
           bank=mark-sill.xz;
           gl_Position=projectionMatrix*viewMatrix*vec4(mark.x,sill.y+.00031,mark.y,1.);
        }`,
     fragmentShader:`
        varying vec2 local,bank;
+       varying vec3 rump,bend,end;
+       float segment(vec3 a,vec3 b){
+          vec2 step=b.xy-a.xy;
+          float t=clamp(dot(local-a.xy,step)/max(dot(step,step),.0001),0.,1.);
+          vec3 p=mix(a,b,t);
+          return 4.62*length(local-p.xy)+max(0.,p.z-.167)*2.53;
+       }
        void main(){
           float ground=smoothstep(.002,.009,bank.y)*(1.-smoothstep(.217,.261,abs(bank.x)));
           ground*=1.-smoothstep(.28,.321,bank.y);
           float h=length(local*vec2(2.56,1.66));
-          float tip=length((local-vec2(0.,.655))*vec2(4.337,1.783));
+          float tip=min(segment(rump,bend),segment(bend,end));
           float a=1.-smoothstep(.179,1.22,min(h,tip));
           gl_FragColor=vec4(.067,.096,.161,.621*a*ground);
        }`
@@ -226,7 +252,7 @@ export function shoreLife(scene,env,field){
  const fur=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,side:T.DoubleSide,clipping:true})
  group.name='水庭 · 石沿上的小兽'
  const animals=new T.Mesh(body,fur)
- const shadows=contact(attr,uniforms.sill)
+ const shadows=contact(attr,uniforms)
  for(const m of [animals,shadows]){
     m.geometry.boundingSphere=new T.Sphere(p.clone().add(new T.Vector3(0,0,.123)),.434)
     group.add(m)

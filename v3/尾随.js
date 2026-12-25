@@ -4,6 +4,9 @@ import {family} from './池畔.js'
 
 const {min,max,sin,cos,exp,sqrt}=Math
 export const joints=10
+// The outside pair hang over the edge. In repose, their tips curl away
+// from the litter. The middle ones tuck beside the next animal.
+const curl=[.247,-.137,-.086,-.165,.167,-.283]
 const vec=()=>new Vector3()
 const radius=(k,size)=>size*(.187-.032*k/joints)*(k===joints?.49:k===joints-1?.93:1)
 
@@ -41,12 +44,13 @@ export function tails(){
        along(rig.back,.218,.013)
        along(rig.front,-.224,-.024)
        const anchor=rig.line[0]
+       const curve=curl[i]*(1-b.run),sway=b.sway+curve
        along(anchor,.281*b.stretch,-.049)
        // A slower response toward the tip lets the rump turn first.
        // Continue the curve around the lip only for the exposed rings.
        for(let k=1;k<=joints;k++){
           const u=k/joints,r=u*u,p=rig.target[k]
-          const side=l*b.sway*r,reach=l*(.874-.592*b.sway*b.sway)*u
+          const side=l*r*(sway+curve*.86*(u-1)),reach=l*(.874-.592*sway*sway)*u
           p.x=anchor.x+c*side-s*reach
           p.z=anchor.z+s*side+c*reach
           const drape=smooth(((sill.z-p.z)/l-.048)/.787)

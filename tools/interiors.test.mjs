@@ -12,7 +12,7 @@ import {routesIn} from '../v2/旅人/随行.js'
 import {companions,shadowKit} from '../v2/旅人/同行者.js'
 import {portal,world,route,shrine,memorial,stations,stepAt,tree,axis,unitM,groundM,
         crystal,coreLevel,machinery,sanctum} from '../v3/中轴.js'
-import {reservoir,level} from '../v3/水系.js'
+import {reservoir,level,sill} from '../v3/水系.js'
 import * as doorway from '../v3/内景/门径.js'
 
 const W=workshop()
@@ -495,6 +495,46 @@ test('The keeper patrols both ways, yields to either child, waits with planted f
  }
  assert.ok(moving>930&&gaze>.23&&standing>11900,'no stop or articulated walk')
  assert.ok(home&&highest>86&&lowest>3&&lowest<13,'missed return journey '+[highest,lowest])
+})
+
+test('Both children stay on the dry flags beside the water when approaching and leaving the litter',async()=>{
+ const {x,y,z}=sill
+ for(const boy of [false,true]){
+    const w=await travel.teleportTo({spawn:[x-.583,z+.107,90,y+.01,7,.43]},boy,0)
+    const friend=travel.friend
+    let near=1,away=0,least=2
+    for(let i=0;i<705;i++){
+       const there=i<300,walk=there?w.at.x<x-.009:w.at.x>x-.636
+       const input=walk?{heading:there?Math.PI/2:-Math.PI/2,amount:1}:{}
+       for(const body of [w,friend]){
+          const p=body.at
+          assert.ok(!body.leap&&!body.inWater&&waterLevelAt(p.x,p.y,p.z)<=p.y,
+             'wet foot at '+i+' '+p.toArray())
+       }
+       least=Math.min(least,w.at.distanceTo(friend.at))
+       if(there)near=Math.min(near,Math.abs(w.at.x-x))
+       else away=Math.max(away,x-w.at.x)
+       travel.step(1/60,input)
+       assert.equal(travel.friend,friend)
+    }
+    assert.ok(near<.035&&away>.611&&least>.069,'route '+[near,away,least])
+ }
+})
+
+test('Leaving the dry flags deliberately still lets the pair cross the shallows and swim',async()=>{
+ const {x,y,z}=sill
+ const w=await travel.teleportTo({spawn:[x-.544,z+.169,180,y+.01,7,.43]},false,0)
+ const friend=travel.friend
+ let deep=false,back=false
+ for(let i=0;i<680;i++){
+    const out=i<271
+    const walk=out?w.at.z>z-.632:w.at.z<z+.359
+    travel.step(1/60,walk?{heading:out?Math.PI:0,amount:1}:{})
+    if(w.swim>.67&&friend.swim>.67)deep=true
+    if(deep&&w.at.z>z+.153&&!friend.swim&&!w.swim)back=true
+    assert.equal(friend,travel.friend)
+ }
+ assert.ok(deep&&back,'the water and bank must both be accessible to the pair')
 })
 
 test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',async()=>{
