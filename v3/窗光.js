@@ -90,6 +90,20 @@ export const windowLight=`
          float spill=exp(-6.*length(star)-.98*abs(localP.z-.21));
          float brass=step(38.5,uKind)*(1.-step(40.5,uKind));
          final+=.081*spill*amber+brass*vec3(.187,.091,.014)*(.36+spill+.5*abs(N.y));
+         // Light cast onto the door reveal, cabinets and adjacent wall.
+         vec3 lamp=localP-vec3(t.x<1.286?.959:1.613,.568,.209);
+         float occlusion=dot(lamp*vec3(.73,1.,.91),lamp);
+         vec3 pendant=localP-vec3(.708,.743,.315);
+         float rung=clamp(floor(.5+pendant.y/.46),0.,2.);
+         pendant.xy-=rung*vec2(.036,.46);
+         vec2 footPrint=abs(t-vec2(1.266,.631))-vec2(.0,.071);
+         float seatShadow=1.-smoothstep(.0,.107,max(abs(footPrint.x-.566)-.19,footPrint.y));
+         float footScope=1.-smoothstep(.039,.153,length(t-vec2(.684,2.258)));
+         float source=1./(1.+424.*occlusion)+.242*exp(-33.*occlusion);
+         source+=.54/(1.+296.*dot(pendant,pendant));
+         source+=.32*exp(-136.*dot(localP-vec3(.682,.54,.183),localP-vec3(.682,.54,.183)));
+         final*=1.-.53*max(seatShadow,footScope)*(1.-smoothstep(.0,.046,localP.z));
+         final+=source*vec3(.911,.44,.092)*(.534+.481*uHour)*(.77+1.17*final);
          final+=amber*.054*exp(-6.6*abs(t.x-1.286)-3.17*abs(t.y-.49));
          final+=vec3(.144,.102,.05)*exp(-3.4*length(t-vec2(1.716,1.28)))*smoothstep(.09,.34,localP.z);
       }

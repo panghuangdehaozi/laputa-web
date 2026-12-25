@@ -88,6 +88,16 @@ export function lookout(W,local){
  lookoutBench(W)
  for(let i=1;i<=3;i++){
     const a=(i+.5)*step,k=i===2?.058:.076
+    // Gradual approaches to the three raised stone sills. Stop the
+    // last lip exactly on the window course, below the brass inlay.
+    const steps=i===2?4:5
+    for(let j=1;j<steps;j++){
+       const h=(k-.001)*j/steps,r=2.564-(steps-j+.004)*.046
+       tint('walkstone')
+       box(ray(a,r+.023,h/2-.002),.459-.013*j,h+.004,.0464,a+causeway)
+       tint('patina')
+       box(ray(a,r+.001,h-.005),.438-.013*j,.003,.003,a+causeway)
+    }
     // An unbroken return from the sill to the floor beneath it.
     tint('flint')
     box(ray(a,2.69,k*.5-.021),.455,k+.014,.229,a+causeway)
@@ -125,6 +135,77 @@ export function lookout(W,local){
  stars(1.875,.541,0,.083,6)
  stars(.479,1.218,1.498,.122,8)
  stars(2.009,.973,-1.43,.091,10)
+ // The western window, first sight on the chart. The heavy pier
+ // and the chart chest are part of the same survey as the floor.
+ const scope=(t,h=0,u=0)=>pt(.684+.29*t+.957*u,2.258+.957*t-.29*u,.179+.227*t+h)
+ tint('flint')
+ lathe(pt(.684,2.258),[[.078,0],[.078,.016],[.061,.02],[.051,.031],[.046,.078],
+    [.054,.087],[.051,.102],[.027,.116],[0,.116]],16)
+ for(const h of [.02,.077,.104]){
+    tint('oldGold')
+    cyl(pt(.684,2.258,h),.056,.056,.005,16)
+ }
+ for(const s of [-1,1]){
+    line('patina',pt(.684,2.258,.093),scope(0,-.053,.046*s),.016,.011)
+    line('oldGold',scope(0,-.053,.046*s),scope(0,0,.046*s),.01)
+    line('oldGold',scope(0,0,.03*s),scope(0,0,.059*s),.019,.015,12)
+    line('ropeIron',scope(0,0,.06*s),scope(0,0,.063*s),.008,.007,8)
+ }
+ for(const [k,l,r,s,m] of [[-.224,-.173,.009,.009,'patina'],[-.177,-.082,.016,.019,'oldGold'],
+    [-.087,.072,.024,.031,'ropeIron'],[.069,.164,.031,.039,'oldGold'],[.16,.205,.04,.04,'patina'],
+    [.205,.208,.034,.033,'aquamarine'],[-.237,-.222,.012,.013,'oldGold']])
+    line(m,scope(k),scope(l),r,s,20)
+ for(const [k,r] of [[-.218,.013],[-.138,.021],[-.087,.027],[.069,.035],[.16,.044],[.191,.044],[.204,.044]])
+    line('dial',scope(k-.004),scope(k+.004),r,r,20)
+ line('aquamarine',scope(-.245),scope(-.236),.009,.009)
+ // Two dovetailed drawers per bay. The scroll, dividers and cue
+ // lamp are placed clear of the rising passage and of the seat.
+ function cabinet(x,w,h){
+    brick('teak',x,.634,h*.5,w,h,.147)
+    for(const y of [.013,h])brick('oldWood',x,.634,y,w+.022,.013,.159)
+    for(const u of [-1,0,1])brick('patina',x+u*w*.471,.709,h*.5,.011,h,.013)
+    for(const s of [-1,1])for(const j of [0,1]){
+       const u=x+s*w*.232,y=h*(.368+j*.37)
+       brick('oldWood',u,.712,y,w*.397,h*.298,.012)
+       brick('oldGold',u,.721,y,.051,.014,.004)
+       line('patina',pt(u,.721,y),pt(u,.73,y),.005,.007)
+    }
+ }
+ cabinet(.704,.397,.092)
+ cabinet(1.828,.341,.107)
+ brick('dial',.698,.657,.101,.227,.0027,.113,-.102)
+ for(const s of [-1,1]){
+    const x=.697+.108*s,z=.655+.011*s
+    line('dial',pt(x+.006,z-.057,.112),pt(x-.006,z+.057,.112),.011,.011,13)
+    line('oldGold',pt(x+.006,z-.064,.112),pt(x-.006,z+.064,.112),.0045)
+ }
+ for(let i=0;i<3;i++){
+    const r=.017+.013*i
+    const circle=Array.from({length:24},(_,j)=>pt(.697+r*cos(j*PI*2/23),.654+r*sin(j*PI*2/23),.103))
+    tint(i===1?'fireClay':'ropeIron');W.sweep(circle,circle.map(()=>.00096),4)
+ }
+ for(let i=0;i<9;i++){
+    const u=.689+.042*sin(i*.685)
+    line('pipe',pt(u,.623+i*.007,.104),pt(.689+.042*sin((i+1)*.685),.63+i*.007,.104),.00135)
+ }
+ for(const f of [-1,1])line('oldGold',pt(.803,.681,.107),pt(.757,.665+.024*f,.104),.0033,.00094)
+ // Kept chart tubes, bound notebooks and a blue glazed jar.
+ for(let i=0;i<9;i++){
+    const h=R(.046,.103),x=1.704+i*.017
+    brick(['teak','fireClay','aquamarine','harbour'][i%4],x,.614,.114+h/2,.016,h,.075)
+    for(const k of [.18,.78])brick('oldGold',x,.653,.114+h*k,.016,.002,.003)
+ }
+ for(let j=0;j<3;j++){
+    const depth=.668+(j===2?.011:.025*j),y=j===2?.147:.126
+    line('dial',pt(1.766,depth,y),pt(1.944,depth,y),.012,.012)
+    line('patina',pt(1.834,depth,y),pt(1.849,depth,y),.013,.013)
+ }
+ tint('ceramic')
+ lathe(pt(1.919,.602),[[.021,.114],[.036,.127],[.032,.16],[.015,.174],[.021,.182],[.016,.183],[.01,.164]],16)
+ for(let j=0;j<12;j++){
+    const a=PI*j/6
+    line('oldGold',pt(1.92,.602,.138),pt(1.919+.031*sin(a),.602+.031*cos(a),R(.207,.244)),.002,.001,5)
+ }
  // Shallow brass traces link sighting marks to the three window axes.
  // The pins and lunette are part of the room, readable from the seat.
  for(let j=0;j<3;j++){

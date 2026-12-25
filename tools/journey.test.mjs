@@ -507,6 +507,50 @@ test('The wide tower stair carries a steady run through its long flat treads in 
  }
 })
 
+test('The tower workbench and telescope have solid bases but leave the aisle to the middle window open',()=>{
+ const table=[.706,.641],scope=[.684,2.258]
+ for(const a of [table,scope]){
+    const [x,z]=hilltop(...a)
+    const top=upper.probe(x,z,32.33,.021,.357)
+    assert.ok(top>32.144&&top<32.372,'missing base at '+[a,top])
+ }
+ let foot=32.07
+ for(let i=0;i<=190;i++){
+    const [x,z]=hilltop(1.286,.615+1.725*i/190)
+    const top=upper.probe(x,z,foot,.023,.027)
+    assert.ok(Math.abs(top-foot)<.016,'step at '+i+' '+[foot,top])
+    assert.ok(!upper.contact(x,top+.003,z,.064),'centre aisle blocked at '+i)
+    foot=top
+ }
+ assert.ok(foot>32.124,'no sill')
+})
+
+test('The party can walk onto all three sills and back without jumping or losing a companion',async()=>{
+ for(let n=1;n<=3;n++)for(const boy of [false,true]){
+    const a=Math.PI*(n+.5)/16
+    const here=(d,h=0)=>hilltop(d*Math.sin(a)+h*Math.cos(a),d*Math.cos(a)-h*Math.sin(a))
+    const [x,z]=here(2.241,n===1?.178:0)
+    const heading=causeway+a
+    const w=await route.teleportTo({layer:'upper',spawn:[x,z,heading*180/Math.PI,32.074,5,.46]},boy)
+    const distance=actor=>actor.at.x*Math.sin(heading)+actor.at.z*Math.cos(heading)-49.31*Math.cos(a)
+    const start=distance(w)
+    const walk=(dir,done)=>{
+       for(let i=0;i<200;i++){
+          route.step(1/60,{heading:dir,amount:1})
+          assert.ok(!w.leap&&!route.friend.leap,'unrequested jump in bay '+n)
+          assert.ok(w.at.distanceTo(route.friend.at)<.56,'companion stranded in bay '+n)
+          if(done())return
+       }
+       assert.fail('blocked in bay '+n+' depth '+distance(w)+' from '+start)
+    }
+    walk(heading-(n===1?.28:0),()=>distance(w)>2.664)
+    assert.ok(w.at.y>32.123)
+    walk(heading+Math.PI-(n===1?.28:0),()=>distance(w)<2.323)
+    assert.ok(w.at.y<32.077)
+    route.exit()
+ }
+})
+
 test('Tower stair descends under the lawn into the sky room and the pair can run back to the open terrace',async()=>{
  const at=(u,z)=>hilltop(u,z)
  const [x,z]=at(1.286,-2.486)
