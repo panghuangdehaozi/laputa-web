@@ -72,27 +72,64 @@ function bell(q,x,y,z,a,r){
 // Shade-loving ivy spills out of the sills. Keep the stems fixed to
 // the stone and give the leaf tips some thickness in a grazing view.
 function galleryPlants(p){
- const R=rng(1965)
+ const R=rng(1965),leaf=rng(6541)
+ const greens=[0x1f573b,0x365e30,0x3b703d,0x588039,0x6b873c]
  for(const s of [-1,1]){
     function tendril(u,y,z,len,w,lean){
        const n=5+Math.floor(6*len),phase=R(0,tau)
        const site=(x,dy,d)=>portal(s*x,dy,d)
-       let last
+       // An open, tapered stem shares each triangular section between
+       // consecutive internodes. Hide its first ring inside the wall.
+       const stem=(x,h,d,r)=>{
+          let end
+          for(let j=0;j<3;j++)end=p.point(site(x+r*cos(tau*j/3),h,d+r*sin(tau*j/3)),0x516238)
+          return end-2
+       }
+       let prev=stem(width(z)+.07,y+.07,z,.031)
        for(let k=0;k<=n;k++){
           const t=k/n,a=phase+5*t,b=k%2?1:-1
           const d=z+t*lean+.12*sin(a),h=y-t*len
           const x=u-.12*cos(a*1.81)-.16*t
-          const root=site(x,h,d)
-          if(last)p.beam(last,root,.018,0x5b6939,.013,3)
-          last=root
-          const r=R(.68,1.22)*w*(1.-.67*t)
-          const c=k%3?0x396341:0x63873b
-          const i=p.point(root,c,.47)
-          p.point(site(x-r*.2,h-r*.14,d+b*r*.72),c)
-          p.point(site(x-r*.54,h-r*.42,d+b*r*.25),c,1.25)
-          p.point(site(x-r*.31,h-r*.41,d-b*r*.19),c,.7)
-          p.point(site(x-r*.59,h-r*1.2,d+b*r*.47),c)
-          p.faces.push(i,i+1,i+2,i,i+2,i+3,i+1,i+4,i+2,i+2,i+4,i+3)
+          const ring=stem(x,h,d,.021-.013*t)
+          // The intervening leaf indices are not adjacent to the last
+          // stem ring. Join the two triangular sections explicitly.
+          for(let j=0;j<3;j++){
+             const m=(j+1)%3
+             p.faces.push(prev+j,prev+m,ring+m,ring+m,ring+j,prev+j)
+          }
+          prev=ring
+          const r=R(.68,1.22)*w*(1.-.67*t),c=greens[Math.floor(leaf(0,5))]
+          // A raised midrib, turned shoulders and the two small side
+          // lobes catch different light as the camera passes the wall.
+          const yaw=b*leaf(.12,1.04),tilt=leaf(.09,.49),twist=leaf(-.68,.68)
+          const wide=leaf(.69,1.14),bend=leaf(-.36,.33),curl=leaf(.08,.29)
+          function tip(u,v,f,g){
+             const q=u*wide+v*v*bend
+             const away=f+v*tilt+q*twist+sin(v*2.5)*curl
+             return p.point(site(x-r*away,h-r*(v*cos(yaw)-q*sin(yaw)),d+r*(v*sin(yaw)+q*cos(yaw))),c,g)
+          }
+          const i=tip(0,0,0,.47)
+          tip(0,.36,.085,1.28)
+          tip(0,.73,.063,1.08)
+          tip(0,1.17,.119,.79)
+          for(const e of [-1,1]){
+             const f=e*leaf(.82,1.15)
+             const j=tip(.14*f,-.044,.01,.76)
+             tip(.29*f,-.008,-.06,.94)
+             tip(.37*f,.116,-.08,.74)
+             tip(.36*f,.229,-.063,.87)
+             tip(.53*f,.46,-.051,1.03)
+             tip(.31*f,.491,-.037,.86)
+             tip(.243*f,.736,-.022,1.02)
+             tip(.115*f,.878,.053,.89)
+             const tri=(a,b,c)=>p.faces.push(a,e>0?b:c,e>0?c:b)
+             tri(i,j,i+1)
+             for(let m=0;m<5;m++)tri(i+1,j+m,j+m+1)
+             tri(i+1,j+5,i+2)
+             tri(i+2,j+5,j+6)
+             tri(i+2,j+6,j+7)
+             tri(i+2,j+7,i+3)
+          }
        }
     }
     for(const {d,r,h} of wells){
