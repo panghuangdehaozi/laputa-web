@@ -196,7 +196,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
        const r=Math.min(distance(w),travel.friend?distance(travel.friend):Infinity)
        room.seal.position.y=13.76*(1-T.MathUtils.smoothstep(r,.53,2.35))
     }
-    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value)
+    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value,eye.position)
  }
  function prepare(eye,room){
    const previous=gl.getRenderTarget()

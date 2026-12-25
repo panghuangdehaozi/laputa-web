@@ -1,11 +1,12 @@
 import * as T from 'three'
 import {batch,mesh,sin,cos,PI} from './造型.js'
 import {longStair,stoneEngine,wheelRoom} from './机房.js'
-import {treasury} from './宝库.js'
+import {treasury,mint,facets,rings} from './宝库.js'
+import {rng} from '../../v2/造型.js'
 import {glints} from './浮尘.js'
 import {lampKit} from './铜灯.js'
 import {revive} from './转运.js'
-import {crystal} from '../中轴.js'
+import {crystal,groundM,unitM} from '../中轴.js'
 import {dock,engine,deck,spoke,spiral,descent,rim} from './地脉.js'
 
 const sides=[-1,1]
@@ -104,6 +105,65 @@ function well(b){
  slab(b,0,engine+23,z,99,1.8,99,iron)
 }
 
+// Scatter solid coins over the actual collision triangles. The local
+// relief is generated only on approach, never in the worker, harbour
+// reflection or route survey. All heaps share a single stamped mesh.
+function relief(palace,bank,material){
+ const {position:p}=bank.attributes,index=bank.index.array
+ const stride=facets*(rings+1),faces=6*facets*rings
+ const layers=[],at=new T.Vector3(),base=new T.Vector3()
+ let coin
+ function strike(start){
+    if(!coin){
+       const q=batch()
+       mint(q,[0,0,0],1,0xf7d585)
+       coin=q.geometry()
+    }
+    const random=rng(12798+start),tints=[0xfad883,0xecaf5b,0xf0cd8a,0xce8d59,0xffedbb,0xffefae]
+    const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
+    const point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
+    const data=[],colors=[],tint=new T.Color()
+    for(let f=start;f<start+faces;f+=3){
+       a.fromBufferAttribute(p,index[f])
+       x.fromBufferAttribute(p,index[f+1]).sub(a)
+       z.fromBufferAttribute(p,index[f+2]).sub(a)
+       n.crossVectors(x,z)
+       const count=Math.floor(n.length()*9.1+random())
+       if(!count)continue
+       n.normalize()
+       if(n.y<0)n.negate()
+       for(let j=0;j<count;j++){
+          let u=random(),v=random()
+          if(u+v>1){u=1-u;v=1-v}
+          point.copy(a).addScaledVector(x,u).addScaledVector(z,v)
+          const r=random(.041,.105),h=random(-.008,.001)
+          point.y+=h
+          base.set(n.x+random(-.147,.15),n.y,n.z+random(-.18,.18)).normalize()
+          rot.setFromUnitVectors(axis,base)
+          m.compose(point,rot,size.setScalar(r))
+          m.toArray(data,data.length)
+          tint.setHex(tints[Math.floor(random(0,tints.length))])
+          tint.multiplyScalar(random(.49,1.026)).toArray(colors,colors.length)
+       }
+    }
+    const instances=new T.InstancedMesh(coin,material,data.length/16)
+    instances.instanceMatrix.array.set(data)
+    instances.instanceColor=new T.InstancedBufferAttribute(new Float32Array(colors),3)
+    instances.name='金币 · 浮雕'
+    palace.add(instances)
+    return instances
+ }
+ return eye=>{
+    if(!eye)return
+    at.copy(eye).multiplyScalar(unitM)
+    at.y-=groundM+crystal.y
+    for(let j=0;j*stride<p.count;j++){
+       const near=base.fromBufferAttribute(p,j*stride).distanceToSquared(at)<29*29
+       if(near&&!layers[j])layers[j]=strike(j*faces)
+       if(layers[j])layers[j].visible=near
+    }
+ }
+}
 export function lowerCity(scene,packet,soles){
  const palace=new T.Group()
  palace.position.y=crystal.y
@@ -147,5 +207,10 @@ export function lowerCity(scene,packet,soles){
     }
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
- return {palace,solids,courses,sunDust,updatePalace:kit.update}
+ const scatter=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1))
+ function updatePalace(state,friend,atlas,light,eye){
+    kit.update(state,friend,atlas,light)
+    scatter(eye)
+ }
+ return {palace,solids,courses,sunDust,updatePalace}
 }

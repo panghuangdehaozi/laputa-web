@@ -143,7 +143,10 @@ function tablet(b,[x,y,z],w,h,d,c,a,code){
           pt[m]=v*(size[m]-k*trim)
           const [X,Y,Z]=pt
           const U=2048+(k?1990:2039)*u,V=2048+(k?1990:2039)*v
-          const t=b.point([x+X*C+Z*S,y+Y,z-X*S+Z*C],c,k?.94:.48,code*4096+U,V)
+          // X carries the common piston phase. Y carries only the
+          // engraving, so changing faces cannot split a moving block.
+          const side=j*2+(sign===1?1:0)
+          const t=b.point([x+X*C+Z*S,y+Y,z-X*S+Z*C],c,k?.94:.48,code*4096+U,V+side*4096)
           if(k===1&&u===1&&v===-1){
              b.strip(4)
              b.faces.push(t-3,t-2,t-1,t-1,t,t-3)
@@ -237,7 +240,17 @@ export function stoneEngine(p){
        const a=s*(.71+.428*i),r=18.8+R(-1.52,1.34),count=i%2?2:1
        stone(q,rim(a,r,y),6.85,.77,6.98,band,a,.18)
        f.box(rim(a,r,y+3*count),[6.84,6*count,6.98],0,a)
-       for(let k=0;k<count;k++)tablet(v,rim(a,r,y+3.5+k*5.56),5.79,5.42,5.79,tones[2-(i%3)],a,3*i+1)
+       for(let k=0;k<count;k++)tablet(v,rim(a,r,y+3.5+k*5.56),5.79,5.42,5.79,tones[2-(i%3)],a,3*i+k+(s<0?1:2))
+       // An iron shoe grips the four corners. Gold and verdigris in
+       // the recesses mark different banks of the great mechanism.
+       for(const j of steps)for(const t of steps){
+          const at=(u,z,h)=>[r*sin(a)+cos(a)*u+sin(a)*z,y+h,r*cos(a)+cos(a)*z-sin(a)*u]
+          for(const h of [1.017,5.56*count+.372]){
+             b.box(at(j*2.712,t*2.718,h),[.751,.72,.766],dark,a)
+             b.box(at(j*2.742,t*2.742,h),[.808,.245,.81],i%2?verdigris:gilt,a)
+             l.egg(at(j*2.902,t*3.135,h),[.091,.09,.074],i%2?jade:amber,h,0)
+          }
+       }
        const top=y+5.56*count+.7
        block(b,a,r,top,5.92,.39,5.35,ash)
        for(let k=-1;k<=1;k++)block(l,a+k*.026,r,top+.213,.166,.076,3.96,jade)
@@ -250,14 +263,44 @@ export function stoneEngine(p){
     tablet(m,rim(a,r,y+low+3.53),5.688,7.51,5.53,tones[(2*i+1)%4],a,i+1)
     tablet(m,rim(a,r+.43,y+low+9.58),5.02,4.12,5.33,tones[i%4],a,i+1)
     const tip=rim(a,r,y+low+11.19)
-    b.beam(tip,rim(a,r*1.5,y+38.61),.381,verdigris,.659,7)
+    const cap=rim(a,r*1.5,y+38.61)
+    b.beam(tip,cap,.427,verdigris,.692,9)
+    const joint=t=>tip.map((u,k)=>u+(cap[k]-u)*t)
+    for(const f of [.169,.211,.697,.821]){
+       b.beam(joint(f-.021),joint(f+.021),.906,f<.19?gilt:band,.864,12)
+       l.beam(joint(f),joint(f+.012),.911,i%4===1?amber:jade,.911,12)
+    }
+    // Low sockets are flush with the mosaic, away from the through
+    // path. They share the bearing of the stone hanging above them.
+    const [x,,z]=rim(a,r,y)
+    for(const h of [1.74,2.04]){
+       annulus(b,x,y+.039,z,h,.211,dark,32)
+       annulus(l,x,y+.044,z,h+.071,.026,i%4===1?amber:jade,32)
+    }
+    for(let k=0;k<6;k++){
+       const t=k*PI/3
+       b.box([x+1.793*sin(t),y+.061,z+1.793*cos(t)],[.194,.053,.562],gilt,t)
+    }
     if(i%2===0)shaft(air,rim(a,r*.72,y+39.83),rim(a,r*.74,y-.1),1.811,6.7,0x02111a)
  }
  tablet(m,[0,y+18.24,0],10.1,10.28,10.1,tones[2],.21,14)
+ // The main piston slides inside a broad upper bearing. The secondary
+ // guides terminate at the ceiling instead of disappearing into air.
+ disk(b,0,y+21.87,0,2.88,22.61,dark,32)
+ for(let j=0;j<5;j++){
+    const h=y+25.07+j*3.81,r=3.14+.29*j
+    disk(b,0,h,0,r,.72,j%2?gilt:ash,32)
+    hoop(l,[0,h+.26,0],r+.017,.079,j===1?amber:jade,32,true)
+    for(let k=0;k<8;k++)block(b,k*PI/4,r+.027,h+.381,.712,.94,.383,verdigris)
+ }
+ for(const s of steps)for(const t of steps){
+    const a=.21+(s<0?PI:0)+.717*t
+    block(b,a,5.64,y+33.91,.393,23.1,.394,gilt)
+ }
  for(let j=0;j<4;j++){
     const H=y+28.67+j*4.08,r=9.43+j*5.31
     lathe(b,[0,H,0],[[0,r-.5],[.39,r],[1.21,r],[1.5,r+.81],[3.99,r+.81]],ash,32)
-    hoop(l,[0,H+.71,0],r+.023,.083,azur,48,true)
+    hoop(l,[0,H+.71,0],r+.023,.083,j%2?jade:azur,48,true)
     for(let i=0;i<24;i++)block(q,i*tau/24,r+1.21,H+2.62,r*.191,2.29,2.9,tones[i%4])
  }
  // A matching door lets the second room read as a destination instead

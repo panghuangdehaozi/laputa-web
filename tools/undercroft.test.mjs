@@ -241,6 +241,29 @@ test('The two end bays lead around the arcades to the central nave with the same
  }
 })
 
+test('A loose coin is a closed bevelled solid sitting on the surveyed slope',async()=>{
+ const {mint}=await import('../v3/内景/宝库.js')
+ const {batch}=await import('../v3/内景/造型.js')
+ const q=batch()
+ mint(q,[2,3,4],.08,0xffd984,.21,-.45,1.1)
+ const {index,attributes:{position:p}}=q.geometry()
+ const edges=new Map(),height=[]
+ for(let i=0;i<p.count;i++){
+    const h=p.getY(i)-3-.21*(p.getX(i)-2)+.45*(p.getZ(i)-4)
+    height.push(h)
+    assert.ok(Number.isFinite(h))
+ }
+ for(let i=0;i<index.count;i+=3)for(let k=0;k<3;k++){
+    const a=index.getX(i+k),b=index.getX(i+(k+1)%3)
+    assert.notEqual(a,b)
+    const id=Math.min(a,b)+'-'+Math.max(a,b)
+    edges.set(id,(edges.get(id)||0)+1)
+ }
+ assert.ok(edges.size>40&&[...edges.values()].every(n=>n===2),'coin has open edges')
+ assert.ok(Math.abs(Math.min(...height))<.0001,'coin hovering over the bank')
+ assert.ok(Math.max(...height)>.009&&Math.max(...height)<.03)
+})
+
 test('Gilt slopes use the visible coins as their walking surface and chests block their own lids',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const room=assembleRoom('heart')
@@ -252,6 +275,47 @@ test('Gilt slopes use the visible coins as their walking surface and chests bloc
  assert.ok(Number.isFinite(top)&&Math.abs(top-1.51)<.003)
  const lid=nav.probe(-.508,-25.5,1.406,.024,.015)
  assert.ok(Number.isFinite(lid),'closed coffer has no top')
+})
+
+test('Only nearby piles build extra struck relief and reuse it across a trip to the machine room',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {world,crystal}=await import('../v3/中轴.js')
+ const room=assembleRoom('heart')
+ const point=(x,h,z)=>new Vector3(...world([x,crystal.y+h,z]))
+ const see=eye=>room.updatePalace({time:0},null,null,0,eye)
+ const coins=()=>room.palace.children.filter(m=>m.name==='金币 · 浮雕')
+ const close=point(6.3,dock+1,-264)
+ see(point(1,engine,-4))
+ assert.equal(coins().length,0)
+ see(close)
+ const layers=coins().filter(m=>m.visible)
+ assert.ok(layers.length>0&&layers.length<6)
+ assert.ok(layers.every(m=>m.isInstancedMesh&&m.count>500&&m.count<8000))
+ const old=coins().length
+ see(point(1,engine,-4))
+ assert.ok(coins().every(m=>!m.visible))
+ see(close)
+ assert.equal(coins().length,old)
+ assert.ok(layers.every(m=>m.visible))
+})
+
+test('A suspended register has a single motion phase and separate coordinates on each face',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {item}=assembleRoom('heart').courses.find(o=>o.mode===5)
+ const {position,fibre}=item.geometry.attributes
+ assert.equal(position.count,fibre.count)
+ const figures=new Set()
+ for(let i=0;i<position.count;i+=48){
+    const codes=new Set(),sides=new Set()
+    for(let j=i;j<i+48;j++){
+       const id=fibre.getX(j)>>12,side=fibre.getY(j)>>12
+       codes.add(id);sides.add(side);figures.add(id)
+       assert.ok((fibre.getX(j)&4095)>0&&(fibre.getY(j)&4095)>0)
+    }
+    assert.equal(codes.size,1,'a moving block can split across phases')
+    assert.equal(sides.size,6,'the same emblem repeats on all faces')
+ }
+ assert.ok(figures.size>=10)
 })
 
 test('The harbour plate uses the inhabited quay with the real entrance ahead',async()=>{

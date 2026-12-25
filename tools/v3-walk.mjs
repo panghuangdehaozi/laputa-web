@@ -78,7 +78,7 @@ export const tour=[
  indoor('金盏与宝石',1.65,-23.93,1.25,0,1,frame(under,[1.7,114,-266.3],[6,113.83,-264.8],54)),
  indoor('巨石机房',0,-1.09,sea(engine),0,1,frame(under,[0,47,-30],[0,63,12],66)),
  indoor('回旋石阶',4,15.1,sea((engine+stoneDeck)/2),180,1,{
-    ...frame(under,[37.15,12.6,157.3],[38.5,17,144],64),seconds:.53,run:true
+    ...frame(under,[36.94,15.15,157.3],[38.64,15.82,144],56),seconds:.59,run:true
  }),
  indoor('底桥的轮门',0,18.67,sea(stoneDeck),180,0,{seconds:8.19,run:true,boy:true}),
  indoor('门后的飞行石',0,18.67,sea(stoneDeck),180,0,{seconds:13.65,run:true})

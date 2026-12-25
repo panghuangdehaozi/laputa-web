@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {strideShade} from './着地.js'
-import {engine} from './地脉.js'
+import {engine,dock,deck,spiral,descent} from './地脉.js'
 import {crystal,groundM} from '../中轴.js'
 
 // Both cameras see the same baked metre space. Stone, gilding and the
@@ -22,6 +22,10 @@ const vertex=`
        #ifdef USE_INSTANCING_COLOR
           dye*=sqrt(max(instanceColor,vec3(0.)));
        #endif
+    #endif
+    #if MODE == 1 && defined(USE_INSTANCING)
+       // Settle the relief back into the warm underpainting as it recedes.
+       p.y-=.109*smoothstep(10.,18.,length((modelViewMatrix*vec4(p,1.)).xyz));
     #endif
     #if MODE == 5 || MODE == 7
        letters=fibre/4096.;
@@ -63,7 +67,60 @@ const fragment=strideShade+`
  float knot(vec2 uv,float code){
     vec2 q=uv;
     if(mod(code,2.)>.5)q=q.yx;
-    if(code==1.||code==4.||code==7.||code==12.||code==14.){
+    // The paired wings, sighting eye, octagonal sun and forked
+    // channels recur as families. Preserve broad, uncut stone between.
+    vec2 f0=q*2.-1.,f1=abs(f0);
+    float outer=max(f1.x,f1.y);
+    float frame=min(abs(outer-.919),abs(outer-.863));
+    float circle=length(f0);
+    if(code==2.||code==6.||code==14.){
+       float d=min(frame,min(abs(circle-.183),abs(circle-.113)));
+       float b=f0.y-.327*f1.x;
+       for(int i=0;i<3;i++){
+          float h=float(i)*.122;
+          d=min(d,max(abs(b-h+.124),max(.229-f1.x,f1.x-.583-h)));
+       }
+       d=min(d,rule(f1,vec2(.313,0.),vec2(.313,.563)));
+       d=min(d,max(abs(f0.y+.198+1.15*f1.x),f1.x-.32));
+       d=min(d,abs(length(vec2(f1.x-.314,f0.y+.617))-.052));
+       return d;
+    }
+    if(code==3.||code==9.){
+       vec2 a=vec2(max(f1.x,f1.y),min(f1.x,f1.y));
+       float chamfer=max(a.x,(a.x+a.y)*.7071);
+       float d=min(frame,min(abs(chamfer-.629),abs(chamfer-.538)));
+       d=min(d,min(abs(circle-.217),abs(a.x+a.y-.308)));
+       d=min(d,rule(a,vec2(.346,0.),vec2(.882,0.)));
+       d=min(d,abs(length(a-vec2(.636))-.073));
+       return min(d,max(abs(a.x-a.y),max(.217-a.x,a.x-.412)));
+    }
+    if(code==11.||code==0.){
+       float d=min(frame,abs(max(f1.x,f1.y)-.189));
+       for(int i=0;i<3;i++){
+          float k=float(i)*.17;
+          d=min(d,min(rule(f1,vec2(.282+k,.1),vec2(.282+k,.282+k)),
+            rule(f1,vec2(.1,.282+k),vec2(.282+k,.282+k))));
+       }
+       return min(d,abs(f1.x+f1.y-1.442));
+    }
+    if(code==5.||code==10.){
+       float d=min(frame,abs(f1.y+f1.x*.48-.314));
+       d=min(d,abs(circle-.134));
+       d=min(d,rule(f1,vec2(.658,0.),vec2(.658,.533)));
+       d=min(d,rule(f1,vec2(.658,.533),vec2(.117,.533)));
+       d=min(d,rule(f1,vec2(.393,.325),vec2(.393,.746)));
+       return min(d,abs(length(f1-vec2(.119,.54))-.075));
+    }
+    if(code==8.||code==13.){
+       float d=min(frame,abs(f1.x+f1.y-.277));
+       d=min(d,rule(f1,vec2(.13,.272),vec2(.13,.661)));
+       d=min(d,rule(f1,vec2(.13,.537),vec2(.517,.537)));
+       d=min(d,rule(f1,vec2(.512,.537),vec2(.512,.191)));
+       d=min(d,abs(length(f1-vec2(.512,.143))-.071));
+       d=min(d,max(abs(f1.x+f1.y-1.172),.403-min(f1.x,f1.y)));
+       return min(d,rule(f1,vec2(.305,.302),vec2(.305,.837)));
+    }
+    if(code==1.||code==4.||code==7.||code==12.){
        vec2 f=abs(q-.5)*2.;
        float d=max(f.x,f.y);
        float cut=min(abs(d-.91),abs(d-.826));
@@ -161,9 +218,11 @@ const fragment=strideShade+`
     #if MODE == 6
        // Neighbouring coins overlap. Shade the closest embossed face,
        // then merge the fine glints into washes of gold with distance.
-       vec2 xz=p.xz+vec2(.063,.041)*p.y;
-       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(7.76,8.14));
-       uv+=.61*vec2(clouds,grain)+.112*sin(xz.yx*5.03);
+       vec2 xz=p.xz+vec2(.011,.031)*p.y;
+       float pressed=weather(p.xz*.93+1.417);
+       float fleck=weather(p.xz*11.69);
+       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(8.61,9.49));
+       uv+=.439*vec2(pressed,weather(xz*1.36))+.163*sin(xz.yx*3.71);
        vec2 cell=floor(uv),q=vec2(0.);
        float d=4.,rnd=0.,j=0.;
        for(int i=0;i<4;i++){
@@ -180,20 +239,24 @@ const fragment=strideShade+`
        float edge=1.-smoothstep(.42-aa,.51+aa,d);
        float mint=1.-smoothstep(.022,.042+aa,abs(d-.364));
        float stamp=1.-smoothstep(.031,.07+aa,abs(abs(q.x)+abs(q.y)-.163));
-       float fine=1.-smoothstep(.19,.736,aa);
-       float lights=.237+.636*diffuse+.052*side+.126*amber+.103*hole;
+       float fine=(1.-smoothstep(.19,.736,aa))*(.53+.43*smoothstep(.55,.97,N.y));
+       float lights=.187+.68*diffuse+.073*side+.149*amber+.107*hole;
        float spec=pow(max(0.,dot(normalize(L+V),N)),19.);
        float flake=pow(max(.0,dot(normalize(L+V),normalize(N+vec3(rnd-.51,.07,j-.5)))),31.);
        vec3 flood=vec3(.662,.374,.083)*lights+dye*.081;
        vec3 item=mix(vec3(.403,.206,.075),vec3(.922,.633,.192),rnd);
        if(j<.132)item=vec3(.626,.296,.155);
        if(j>.957)item=vec3(.86,.741,.487);
-       item*=lights*(.514+.82*edge)+.23*q.y+.31*mint+.159*stamp;
-       item+=vec3(1.,.899,.633)*flake*.735;
-       c=mix(flood,item,fine*.92);
+       item*=lights*(.627+.484*edge)+.167*q.y+.186*mint+.119*stamp;
+       float vein=smoothstep(.61,.793,.434*fleck+.326*pressed+.24*grain);
+       item=mix(item,item.bgr*vec3(1.063,1.,.71),.294*vein);
+       item+=vec3(1.,.899,.633)*flake*.834;
+       c=mix(flood,item,fine*.817);
        c+=vec3(.239,.152,.057)*spec+rim*vec3(.171,.117,.058);
-       c*=.46+.69*patina+.27*clouds;
-       c+=vec3(.126,.074,.023)*smoothstep(.47,.65,grain);
+       c*=.462+.41*patina+.614*pressed;
+       c*=.167+1.045*dye.r;
+       c+=vec3(.092,.056,.009)*smoothstep(.47,.65,grain);
+       c*=grounded(p,N)*(.78+.22*smoothstep(112.502,112.664,p.y));
     #elif MODE == 1
        vec3 reflection=reflect(-V,N);
        float k=reflection.y+.091*(patina-.5);
@@ -209,6 +272,15 @@ const fragment=strideShade+`
        c=mix(c,vec3(.091,.238,.188),tarnish*.69);
        c*=mix(vec3(.49,.74,.83),vec3(1.),vault);
        c+=dye*glow*.47;
+       #ifdef USE_INSTANCING
+          c*=1.-.296*smoothstep(7.,15.,dist);
+       #endif
+       if(vault>.7){
+          float gem=smoothstep(.237,.61,max(dye.b-dye.r,dye.r-dye.g-.21));
+          c+=gem*dye*(.136+rim*.481+.189*band);
+          c+=gem*glint*vec3(.67,.77,.69);
+          c*=.79+.21*smoothstep(112.489,112.681,p.y);
+       }
     #else
        float tint=dot(texture2D(tile,st*.071+patina*.008).rgb,vec3(.34,.5,.16));
        float stone=mix(.51,smoothstep(.044,.46,tint),printed);
@@ -222,10 +294,33 @@ const fragment=strideShade+`
        c=dye*(base*(.41+reflected+diffuse*.68)+source*(diffuse*skylight+.17*side)+glow*(.47+diffuse*.83));
        c*=.54+.478*patina+.27*stone+.055*edge;
        #if MODE == 0
-          float t=st.y*.39,offset=.49*hash2(vec2(floor(t),38.));
-          float mortar=max(seam(t,.0029),seam(st.x*.26+offset,.0027));
-          c*=1.-.37*mortar-.13*seam(t-.006,.002);
-          c+=vec3(.048,.063,.058)*seam(t+.007,.0027);
+          // The long stair and helix have their own masonry courses.
+          // A dark joint never continues across several riser fronts.
+          bool turn=abs(radial-${spiral.r}.)<${spiral.half-.712}&&p.y<=${engine+.004}&&p.y>=${deck-.002};
+          bool flight=p.z<${descent.end}.&&p.z>${descent.z}.&&abs(p.x)<${descent.half}&&p.y<${dock+.02};
+          float tread=turn?(${engine.toFixed(3)}-p.y)*${spiral.n/(engine-deck)}:(${dock}-p.y)*${descent.n/(dock-engine)};
+          float aa=min(.34,fwidth(tread));
+          if(turn||flight){
+             float course=floor(tread+.004),f=fract(tread+.004);
+             float stoneID=hash2(vec2(course,.742));
+             float lane=turn?radial-40.:p.x;
+             float corner=abs(lane);
+             float softness=1.-smoothstep(.138,.423,aa);
+             float nose=(1.-smoothstep(.02,.143+aa*.45,f))*(1.-up)*softness;
+             float crease=smoothstep(.714,.991,f)*(1.-up)*softness;
+             float crack=seam(lane*.327+stoneID*2.,.0022);
+             float shine=clamp(.51+.4*cos(lane*.777+course*.26)+.16*grain,0.,1.);
+             c*=1.-.26*crease-.21*crack+.197*(stoneID-.42);
+             c+=mix(vec3(.049,.119,.148),vec3(.218,.178,.119),shine)*nose*(.64+.52*patina);
+             c+=vec3(.025,.062,.074)*up*(.59+.64*shine);
+             float trim=1.-smoothstep(.041,.073,abs(corner-(turn?3.238:6.311)));
+             c=mix(c,c+vec3(.329,.22,.094),trim*(.21+.52*up));
+          }else{
+             float t=st.y*.39,offset=.49*hash2(vec2(floor(t),38.));
+             float mortar=max(seam(t,.0029),seam(st.x*.26+offset,.0027));
+             c*=1.-.37*mortar-.13*seam(t-.006,.002);
+             c+=vec3(.048,.063,.058)*seam(t+.007,.0027);
+          }
           float silt=smoothstep(.58,.73,.67*patina+.33*weather(st*.2-3.));
           c=mix(c,vec3(.095,.192,.119)*(.54+diffuse+.22*stone),silt*.52*vault);
           float polish=smoothstep(.15,.64,stone+.25*grain)*up;
@@ -233,13 +328,21 @@ const fragment=strideShade+`
              vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
           c*=grounded(p,N);
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
+          // A broken light edge on the actual rise. The broad pools
+          // travel from one landing to the next, not with the camera.
+          if(stair>.2||hollow>.19){
+             float crossLight=.5+.5*cos(p.z*.724-.354*p.x+grain*.3);
+             c+=vec3(.051,.088,.107)*up*(.34+.66*crossLight)*(.42+.58*water);
+             c+=vec3(.048,.028,.008)*up*smoothstep(.39,.863,crossLight)*patina;
+          }
        #else
           c+=rim*ice*.23+glow*.11;
        #endif
        #if MODE == 5 || MODE == 7
           if(letters.y>.0){
-             vec2 uv=vec2(fract(letters.x),letters.y);
-             float code=floor(letters.x);
+             vec2 uv=fract(letters);
+             float phaseID=floor(letters.x);
+             float code=mod(phaseID+7.*floor(letters.y),15.);
              float aa=clamp(length(fwidth(uv)),.003,.052);
              float glyph=knot(uv,code);
              float cut=1.-smoothstep(.013,.013+aa,glyph);
@@ -247,12 +350,18 @@ const fragment=strideShade+`
              vec2 bevel=2.*abs(uv-.5);
              float wear=smoothstep(.7,1.,max(bevel.x,bevel.y));
              float live=.21*powerUp+.73*awake;
-             float phase=sin(.098*p.y+code*3.8-hour*.83);
+             float phase=sin(.117*p.y+phaseID*3.32-hour*.56);
+             float warm=smoothstep(.52,.994,cos(.138*p.x-.218*p.z+code*.634));
+             float window=smoothstep(.51,.934,cos(.151*p.x+.089*p.y+.213*p.z));
+             float energy=smoothstep(-.31,.91,phase)*(.493+.51*window);
              vec3 tint=mix(vec3(.102,.181,.158),vec3(.117,.287,.31),smoothstep(-.04,.87,phase));
-             c*=.76+.146*patina+.25*wear;
+             tint=mix(tint,vec3(.51,.298,.084),warm*.827);
+             c*=(.59+.218*patina+.23*wear)*(.727+.424*window);
              c+=edge*tint*.645;
              c=mix(c,c*.25+tint*.047,cut);
-             c+=cut*tint*(.085+1.62*live*smoothstep(-.2,.89,phase));
+             c+=cut*tint*(.129+1.79*live*energy);
+             c+=tint*.073*(1.-smoothstep(.0,.083,glyph))*energy;
+             c+=tint*.093*wear*window;
              c=mix(c,c*vec3(.657,.826,.96),.39+.45*weather(st*.21));
              c+=tint*step(.5,code)*.134+vec3(.037,.056,.051)*(1.-wear);
           }

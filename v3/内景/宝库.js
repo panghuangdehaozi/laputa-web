@@ -257,7 +257,34 @@ function coffer(p,x,Z,angle,s,open){
  const box=(q,u,h,d,w,H,l,c)=>q.box(pt(u,h,d),[w*s,H*s,l*s],c,angle)
  stain(p,x,Z,s*2.17,s*1.42,angle)
  box(f,0,.63,0,2.61,1.24,1.62,0)
- box(b,0,.66,0,2.51,1.15,1.54,0x643f30)
+ box(b,0,.64,0,2.515,1.178,1.54,0x321c1c)
+ for(const side of sides){
+    for(const d of sides){
+       box(g,side*1.15,.081,d*.653,.259,.15,.261,patina)
+       box(b,side*1.15,.029,d*.653,.266,.058,.265,0x302520)
+    }
+    // Set dark planks inside the metal case and wrap the straps over
+    // the end grain. A heavy hinged pull hangs on each short side.
+    for(let k=0;k<5;k++){
+       const h=.256+.204*k
+       box(b,side*1.263,h,0,.038,.193,1.501,invert[(k+1)%3])
+       box(b,0,h,side*.776,2.45,.193,.038,invert[k%3])
+    }
+    for(const z of [-.681,.681]){
+       box(g,1.301*side,.666,z,.056,.953,.093,patina)
+       for(const h of [.343,.648,.958])g.egg(pt(1.338*side,h,z),[.032*s,.037*s,.036*s],leaf,z,0)
+    }
+    for(const h of [.312,.98])box(g,side*1.292,h,0,.023,.027,1.299,gold)
+    const pull=(a,d=.23)=>pt(side*1.392,.719-.225*sin(a),d*cos(a))
+    for(const k of sides){
+       box(g,1.338*side,.72,k*.23,.159,.157,.151,patina)
+       g.egg(pt(side*1.414,.72,k*.23),[.06*s,.055*s,.052*s],leaf,k,1)
+    }
+    g.tube(Array.from({length:13},(_,j)=>pull(j*PI/12)),[s*.026,s*.041,s*.027],gold,8,16,0,0)
+    const stone=pt(1.346*side,.731,0)
+    g.egg(stone,[.057*s,.174*s,.142*s],gold,angle,0)
+    g.egg(pt(1.397*side,.731,0),[.044*s,.119*s,.102*s],green,angle,0)
+ }
  for(const h of [.12,.25,1.06,1.22])box(g,0,h,0,2.73,.073,1.68,patina)
  for(const u of [-1.19,-.69,0,.69,1.19]){
     box(g,u,.66,0,.095,1.21,1.71,gold)
@@ -278,14 +305,36 @@ function coffer(p,x,Z,angle,s,open){
     const t=i*PI/9
     for(const u of [-1.27,1.27])f.point(lid(u,t,1.21),0)
     if(i)f.strip(2,false)
-    b.beam(lid(-1.27,t,1),lid(1.27,t,1),s*.131,invert[i%3],s*.131,7)
+    if(i){
+       const a=t-PI/9
+       for(const r of [.872,1.116]){
+          for(const k of [-1.27,1.27]){
+             b.point(lid(k,a,r),invert[i%3],.82)
+             b.point(lid(k,t,r),invert[i%3])
+          }
+          b.strip(2,false)
+       }
+       for(const u of [-1.268,1.268]){
+          for(const k of [a,t])for(const r of [.87,1.119])g.point(lid(u,k,r),patina)
+          g.strip(2,false)
+       }
+    }
  }
  for(const u of [-1.23,-.71,0,.71,1.23]){
     g.tube(Array.from({length:10},(_,j)=>lid(u,PI*j/9,1.23)),[s*.086,s*.086],gold,6,13,0,0)
  }
  if(open){
-    for(let i=0;i<9;i++)g.egg(pt(Math.cos(i*2)*.81,1.22,.17*sin(i*7)),[s*.42,s*(.21+i*.022),s*.35],
-      i%4===0?red:i%3===0?green:leaf,i,0)
+    box(b,0,1.237,0,2.46,.041,1.457,0x711f29)
+    const cast=rng(441+Math.floor(x*151))
+    for(let i=0;i<143;i++){
+       const u=cast(-1.116,1.116),v=cast(-.589,.573)
+       mint(g,pt(u,1.255+cast(0,.037),v),s*cast(.064,.14),i%6?gold:0xeec98b,cast(-.21,.31),cast(-.29,.32),i)
+    }
+    for(let i=0;i<15;i++){
+       const r=s*cast(.086,.217)
+       g.egg(pt(cast(-1.036,1.031),1.316,cast(-.403,.453)),[r*1.41,r,r*.891],
+         [red,green,0x216894,0xf8d181,0xa74a72][i%5],i,0)
+    }
     for(let i=0;i<32;i++){
        const k=i/31
        g.egg(pt(.68-.53*k+.096*cos(k*7),1.4-.87*k**3,.57+.42*sin(k*2.28)),[s*.049,s*.049,s*.049],0xffecc2,3,0)
@@ -301,40 +350,111 @@ function diadem(q,x,h,z,s){
  }
 }
 
+// A closed solid. Both rings use the tangent plane of the supporting
+// triangle, including coins seen edge-on at the foot of a steep bank.
+export function mint(q,[x,h,z],r,c,dx=0,dz=0,angle=0){
+ const n=9,thick=r*.216
+ let first
+ for(const [w,t,f] of [[1,0,.39],[1,.76,.882],[.864,1,1.34]]){
+    for(let j=0;j<n;j++){
+       const a=j*tau/n+angle,u=sin(a)*r*w,v=cos(a)*r*w
+       const i=q.point([x+u,h+dx*u+dz*v+t*thick,z+v],c,f*(1+.19*cos(3*a)))
+       if(!j&&!t)first=i
+    }
+    if(t)q.strip(n)
+ }
+ const m=q.point([x,h+thick*.92,z],c,.736)
+ for(let j=0;j<n;j++){
+    const a=first+j,b=first+(j+1)%n
+    q.faces.push(m,a+2*n,b+2*n)
+    if(j>0&&j<n-1)q.faces.push(first,b,a)
+ }
+}
+
+export const facets=56,rings=18
 function mound(p,x,z,w,H,d,R,seed){
  const {gold:g}=p
  stain(p,x,z,w*1.27,d*1.19,0,.91)
+ const tones=[0x946322,0xbd802a,0xdba238,0xf2be4a,0xffe683,0xe2cb93]
+ const wares=[]
+ // Low hummocks, narrow fans of spilt metal and separate ridges near
+ // the lip interrupt the old smooth cone. The centre remains climbable.
  const point=(a,t)=>{
-    const k=1+.089*cos(a*3+seed)+.043*sin(11*a+t)
-    const h=H*(1-t**1.56)*(1.+.093*sin(7*a+1.61*seed)*t+.057*cos(24*t+9*a)*t-.19*t)
-    return [x+w*sin(a)*t*k,y+max(.016,h),z+d*cos(a)*t*k]
+    const k=1+.106*cos(a*3+seed)+.082*sin(7*a+t)+.026*cos(13*a+2.34*seed)*t
+    const f=t*(1-t)
+    const ripple=sin(7*a+1.61*seed)*.162+.098*cos(18*t+5*a)+.042*cos(29*t-9*a)+R(-.048,.048)
+    const h=H*((1-t**1.79)**1.36*(1.-.187*t)+ripple*f)
+    return [x+w*sin(a)*t*k,y+max(.003,h),z+d*cos(a)*t*k]
  }
- const tones=[0xa3651b,0xbd7d20,0xe6951c,0xe7b231,0xffe359,0xffd569]
- for(let j=0;j<=11;j++){
-    for(let i=0;i<38;i++){
-       const k=R(0,4.91)
-       p.coins.point(point(i*tau/38,j/11),tones[Math.floor(k)],.5+.21*R())
+ const rows=Array.from({length:rings+1},(_,j)=>
+    Array.from({length:facets},(_,i)=>point(i*tau/facets,j/rings)))
+ // Sample the very same indexed triangle as the walking survey. This
+ // matters most at the rim, where a parametric guess lifts the goblets.
+ function face(a,t){
+    const i=a*facets/tau,j=t*rings
+    const s=Math.floor(i),u=(s+1)%facets,b=Math.min(Math.floor(j),rings-1)
+    const l=rows[b],r=rows[b+1],k=i-s,f=j-b
+    const A=l[s],B=l[u],C=r[s],D=r[u]
+    const upper=k+f<=1&&b
+    const a0=upper?A:D,a1=upper?B:C,a2=upper?C:B
+    const U=upper?k:1-k,V=upper?f:1-f
+    const [X,Y,Z]=a0.map((n,i)=>n+U*(a1[i]-n)+V*(a2[i]-n))
+    const e=a1[0]-a0[0],v=a1[2]-a0[2],m=a1[1]-a0[1]
+    const E=a2[0]-a0[0],L=a2[2]-a0[2],M=a2[1]-a0[1],det=e*L-E*v
+    return [X,Y,Z,(m*L-M*v)/det,(e*M-E*m)/det]
+ }
+ for(let i=0;i<14;i++){
+    const crown=i===0||i===5||i===9
+    const a=(i*2.399+seed*1.41+2.88)%tau,t=i===0?.089:i===5?.64:R(.27,.94)
+    const [u,h,v,dx,dz]=face(a,t)
+    const s=i===0?.804:i===5?.676:R(.32,.81)
+    const foot=s*(crown?.55:.386)
+    if(wares.some(([X,Z,r])=>Math.hypot(X-u,Z-v)<(r+foot)*1.78))continue
+    wares.push([u,v,foot])
+    const base=max(y+.002,h-.014-foot*min(.79,Math.hypot(dx,dz))*.82)
+    if(crown)diadem(g,u,base,v,s)
+    else urn(p,u,base,v,s,seed+i)
+ }
+ for(let j=0;j<=rings;j++){
+    for(const pos of rows[j]){
+       let shadow=1
+       for(const [u,v,r] of wares){
+          const k=((u+.064-pos[0])**2+(v+.088-pos[2])**2)/(r+.481)**2
+          shadow=min(shadow,.042+.958*min(k*.89,1))
+       }
+       p.coins.point(pos,tones[Math.floor(R(0,4.89))],shadow*R(.59,.862))
     }
-    if(j)p.coins.strip(38)
+    if(j)p.coins.strip(facets,true,true)
  }
- // The visible bank itself is surveyed. It remains climbable all
- // the way to the irregular rim, even around a broken lower ledge.
- for(let j=0;j<Math.floor(7*w*d+106);j++){
-    const a=R(0,tau),t=Math.sqrt(R(.02,1.29)),s=R(.037,.142)
-    const [u,h,v]=point(a,t)
-    const tilt=R(-.45,.45)
-    const c=tones[Math.floor(R(0,5.99))]
-    for(let i=0;i<6;i++){
-       const b=i*tau/6,dx=cos(b)*s,dz=sin(b)*s
-       const k=g.point([u+dx,h+s*.34+tilt*dx,v+dz],c,i<4?1:.66)
-       if(i>=2)g.faces.push(k-i,k-1,k)
+ const metal=rng(72182+seed)
+ // Scatter small tongues past the last contour onto the paving.
+ for(let i=0;i<facets;i++){
+    if(metal()>.464)continue
+    const a=rows[rings][i],b=rows[rings][(i+1)%facets]
+    const scale=metal(.018,.056)
+    for(let j=0;j<6;j++){
+       const t=metal(.007,.992),k=scale*metal(.05,.851)
+       const u=a[0]+(b[0]-a[0])*t+(a[0]-x)*k
+       const v=a[2]+(b[2]-a[2])*t+(a[2]-z)*k
+       const height=y+(Math.hypot(u,v)>269.32?-.021:.006)
+       const rad=metal(.041,.089)
+       mint(g,[u,height,v],rad,tones[Math.floor(metal(1,5.99))],.019,.037*j/6,t*6)
     }
  }
- for(let j=0;j<14;j++){
-    const [u,h,v]=point(j*2.4,R(.04,1.08))
-    const size=R(.27,.82)
-    if(j%6===1)diadem(g,u,h,v,size)
-    else urn(p,u,h-size*.16,v,size,j+seed)
+ for(let j=0;j<(seed<6?58:29);j++){
+    const a=metal(0,tau),t=metal(.126,1)
+    const n=metal(3,10)
+    for(let i=0;i<n;i++){
+       const radius=min(1,max(.078,t+metal(-.066,.074)))
+       const [u,h,v,dx,dz]=face((a+tau+metal(-.077,.077))%tau,radius)
+       if(wares.some(([x,z,r])=>Math.hypot(x-u,z-v)<r))continue
+       const r=metal(.043,.108)
+       const count=i===0&&radius>.6?Math.floor(metal(1,5)):1
+       for(let l=0;l<count;l++){
+          mint(g,[u,h-.002+r*.205*l,v],r,tones[Math.floor(metal(1,5.99))],
+            dx+metal(-.134,.155),dz+metal(-.12,.15),a+i)
+       }
+    }
  }
 }
 // A few spilled chains and lidded stacks have a real silhouette at
@@ -349,15 +469,7 @@ function spill(p,x,z,angle,seed){
     const [px,,pz]=pt(u,0,v)
     const a=R(-1,1),r=R(.048,.095)
     for(let i=0;i<n;i++){
-       const dy=.017*i,c=pigments[(k+i)%4],d=r*.87
-       const centre=g.point(pt(u,dy+.029,v),c,.89)
-       for(let j=0;j<=8;j++){
-          const t=tau*j/8,cx=sin(t),cz=cos(t),rise=dy+.03+cx*.007*a
-          const b=g.point(pt(u+d*cx,rise,v+d*cz),c,1.31)
-          g.point(pt(u+r*cx,rise-.009,v+r*cz),c,.74)
-          g.point(pt(u+r*cx,rise-.028,v+r*cz),c,.49)
-          if(j)g.faces.push(centre,b-3,b,b-3,b-2,b,b,b-2,b+1,b-2,b-1,b+1,b+1,b-1,b+2)
-       }
+       mint(g,pt(u,.012+.216*i*r,v),r,pigments[(k+i)%4],.058*a,0,a)
     }
     if(n>1)stain(p,px,pz,r*1.46,r*1.68)
  }
