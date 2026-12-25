@@ -3,6 +3,7 @@ const fs=require('node:fs')
 const {basename}=require('node:path')
 const {gzipSync,gunzipSync}=require('node:zlib')
 const {buildSync,transformSync}=require('esbuild')
+const {minify_sync}=require('terser')
 const compactShaders=require('./shader-pack.cjs')
 const {sourceImages}=require('../v2/构建.cjs')
 const {screen,style}=require('../v2/面板.cjs')
@@ -30,6 +31,12 @@ function scripts(emit){
       const url=publish(name)
       shared.add(url)
       code=code.replaceAll(from,JSON.stringify(url))
+    }
+    // Optimise within each ES module after substituting the child hashes.
+    // Keep property names intact across the worker and renderer boundary.
+    if(code.length>10000){
+       const packed=minify_sync(code,{module:true,ecma:2020,compress:{passes:2},format:{comments:false}}).code
+       if(Buffer.byteLength(packed)<Buffer.byteLength(code))code=packed
     }
     const url=emit(code,'js')
     active.delete(file)
