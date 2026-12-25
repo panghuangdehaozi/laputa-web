@@ -182,6 +182,9 @@ export function cruiser(air,local=false){
     fold.fill(.32);envelope(wings,fold)
     const p=w.at,from=p.clone();from.y+=.102
     const height=[.151,.19,.244,.318,.42,.136,.125,.167]
+    // A brief vertical clearance over a nearby moving guardian is
+    // preferable to boarding on the opposite side of its path.
+    if(w.nav.keeper)height.push(.479)
     // In a low passage a jumping child can be touching the vault. There
     // may still be a perfectly clear hover below, over the same paving.
     if(w.leap){
@@ -207,8 +210,18 @@ export function cruiser(air,local=false){
              }
              if(space(pos,q)<.003)continue
              const d=dir.subVectors(pos,from).length()
-             if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002)continue
-             vel.setScalar(0);power=.36;lowest=0;rise=w.leap?0:.84
+             if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002){
+                // The straight diagonal can pass through the keeper's
+                // chest. First rise, then test a short level connection
+                // from the same side of the masonry, above its shoulder.
+                if(h<=.42||r>.246)continue
+                next.copy(from)
+                const lift=pos.y-from.y
+                if(air.beam(from,dir.set(0,1,0),lift,.022)<lift-.002)continue
+                next.y=pos.y
+                if(air.beam(next,dir.subVectors(pos,next).normalize(),r,.022)<r-.002)continue
+             }
+             vel.setScalar(0);power=.36;lowest=0;rise=w.leap||h>.42?0:.84
              // The assisted lift consumes about three metres. If the
              // top of the arch ever enters the envelope, stay in hover
              // until the player chooses a direction. Avoid pushing the

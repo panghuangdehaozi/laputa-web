@@ -366,7 +366,9 @@ export function gardener(group,nav,packet){
    const sight=aloft&&visitor?3.09-(visitor.at.y*unitM-groundM)-.94:1.7
    tilt=chase(tilt,greet?clamp(atan2(sight,max(1.2,distance)),-.671,.923):end*.27,2.7,dt)
    const greeting=attend*smoothstep(idle,.579,1.67)*(1-smoothstep(idle,2.381,5.21))
-   signal=chase(signal,.912*greeting+.28*end,3.037,dt)
+   // A low pilot should get a dip of the lens without a palm
+   // extending into a passing wing.
+   signal=chase(signal,aloft&&greet?0:.912*greeting+.28*end,3.037,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
    if(!greet||aloft||idle>5.39)nav.keeperOffer=null

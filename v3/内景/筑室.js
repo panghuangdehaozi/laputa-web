@@ -36,7 +36,17 @@ function surveyRoom(bounds,solids,grid){
  // Reuse the transformed collision mesh. Build only the air tiles visited
  // by a pilot in this room, never the city's solid exterior proxy.
  let field
- nav.flight=()=>field??=airspace(root)
+ // A short, rounded volume follows the patrol after the static lookup.
+ // The pilot, folding wings and chase boom all read the very same field.
+ function keeperSpace(x,y,z){
+    const p=nav.keeper
+    if(!p)return Infinity
+    const h=y*unitM-groundM-p.y,u=x*unitM-p.x,v=z*unitM-p.z
+    if(h>6.1||h< -2.6||Math.abs(u)>3.45||Math.abs(v)>3.45)return Infinity
+    const dy=h<.89?h-.89:Math.max(0,h-2.61)
+    return (Math.sqrt(u*u+dy*dy+v*v)-.892)/unitM
+ }
+ nav.flight=()=>field??=airspace(root,undefined,bounds.name==='grove'?keeperSpace:null)
  return nav
 }
 

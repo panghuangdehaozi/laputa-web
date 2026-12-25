@@ -107,6 +107,72 @@ test('A summoned flapter can fly the south arch both ways while the patrol keeps
  assert.ok(keeper.station-start>6,'patrol frozen in flight')
 })
 
+test('Low flight respects the moving keeper, can back out and clears the top of the lens',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const nav=chart('grove'),field=nav.flight(),old=nav.keeper
+ // Freeze just the station for repeatable head-on, overhead and
+ // moving-target approaches. No moving body belongs in the tile cache.
+ const p=new Vector3(...portal(0,0,31.053))
+ const at=new Vector3(...world(p.toArray()))
+ try{
+    nav.keeper=p
+    const probe=at.clone()
+    probe.y+=.223
+    assert.ok(field.dist(probe)<.001,'a flight probe passes through the breastplate')
+    p.set(...portal(2.18,0,31.053))
+    assert.ok(field.dist(probe)>.063,'the flight map still remembers a departing keeper')
+    p.set(...portal(0,0,31.053))
+    probe.y+=.344
+    assert.ok(field.dist(probe)>.13,'invisible wall above the keeper')
+    for(const offset of [0,.407]){
+       const n=navigation(field)
+       const start=new Vector3(...world(portal(0,offset*unitM,22.06)))
+       assert.notEqual(n.take(false,false,null,{at:start,nav,heading:gate.angle+Math.PI}),false)
+       let near=Infinity,forward=0
+       const axis=at.clone().sub(start).setY(0).normalize()
+       for(let i=0;i<230;i++){
+          n.advance(1/60,{z:i<158?1:-1,climb:i<2?-1:0})
+          const q=n.plane.at.clone().sub(at)
+          if(q.y<.409)near=Math.min(near,Math.hypot(q.x,q.z))
+          forward=Math.max(forward,q.dot(axis))
+       }
+       if(!offset){
+          assert.ok(near>.181&&near<.319,'low pass failed to clear chest '+near)
+          assert.ok(n.plane.at.distanceTo(at)>.538,'unable to reverse away')
+       }else assert.ok(forward>.489,'blocked a pass above the helmet '+forward)
+    }
+ }finally{nav.keeper=old}
+})
+
+test('Calling G next to the keeper rises over the same flag instead of relocating the company',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const nav=chart('grove'),field=nav.flight(),old=nav.keeper,n=navigation(field)
+ try{
+    nav.keeper=new Vector3(...portal(0,0,31.053))
+    for(let i=0;i<8;i++){
+       const t=i*Math.PI/4
+       const p=new Vector3(...world(portal(1.297*Math.sin(t),0,31.053+1.297*Math.cos(t))))
+       for(const theta of [0,Math.PI/2,Math.PI]){
+          n.releaseToCruise()
+          assert.notEqual(n.take(false,false,null,{at:p,nav,heading:gate.angle+t+theta}),false)
+          const at=n.plane.at
+          assert.ok(Math.hypot(at.x-p.x,at.z-p.z)<.001,'launch over a different flag at '+[i,theta])
+          assert.ok(at.y-p.y>.12&&at.y-p.y<.52,'unexpected height')
+       }
+    }
+    // A head-on transfer intersects the keeper's chest between the
+    // visitor and the clear space by the wall. Keep the flight local.
+    nav.keeper.set(...portal(2.396,0,26.399))
+    const p=new Vector3(...world(portal(3.444,0,27.004)))
+    for(let j=0;j<8;j++){
+       n.releaseToCruise()
+       assert.notEqual(n.take(false,false,null,{at:p,nav,heading:j*Math.PI/4}),false)
+       const at=n.plane.at
+       assert.ok(Math.hypot(at.x-p.x,at.z-p.z)<.194,'large shift beside the patrol '+j)
+    }
+ }finally{nav.keeper=old}
+})
+
 test('Hovering under the glass cannot cross the roof into the sky backdrop',async()=>{
  const {hall,vault}=await import('../v3/中轴.js')
  const field=chart('grove').flight()

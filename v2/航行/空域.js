@@ -26,7 +26,7 @@ function clip(poly,n,out,axis,start,sign){
  return k
 }
 
-export function airspace(object,parcels=new Map()){
+export function airspace(object,parcels=new Map(),moving=null){
  const bins=[],regions=new Map(),cache=new Map()
  const p0=new Vector3(),p1=new Vector3(),bounds=new Box3(p0,p1)
  const flat=new Float64Array(9),zLo=new Float64Array(24),zHi=zLo.slice(),yLo=zLo.slice(),yHi=zLo.slice()
@@ -178,6 +178,7 @@ export function airspace(object,parcels=new Map()){
        if(abs(Y-dy)<4.84)solid=min(solid,hull.at(X,Y-dy,Z))
        if(dy===0&&abs(Y-1.25)<.61)solid=min(solid,links.at(X,Y,Z-dz))
     }
+    if(moving)solid=min(solid,moving(X,Y,Z))
     if(!exterior||Y<.52||Y>31.8||X*X+Z*Z>900)return solid
     const radius=sqrt(X*X+Z*Z)
     return min(solid,max(radius-28.688,.77-Y,Y-30.1),max(radius-29.677,22.91-Y,Y-31.534))
