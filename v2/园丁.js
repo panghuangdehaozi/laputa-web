@@ -110,7 +110,7 @@ function chestShell(b){
  })
 }
 function head(b){
- const bronze=[0x73634a,1.256],maskAlloy=[0xe7be78,1.339]
+ const bronze=[0x73634a,1.256],maskAlloy=[0xcfaf71,1.339]
  b.node('head','trunk',0,1.072,0)
  // The helmet is a spun, gently sloping bell, wider along its lower edge.
  b.shell([[-.009,0],[-.009,.156,.163,-.018],[-.002,.181,.182,-.016],
@@ -141,9 +141,9 @@ function head(b){
      b.rod([0,0,.012],[0,0,.015],r*.826,0x281f16,r*.798,26)
      b.ring([0,0,.016],r*.647,r*.647,r*.071,dull)
      b.ball(0,0,.017,.638*r,.638*r,r*.26,lacquer(0x0e191a),null,20,12)
-     b.ring([0,0,.028],r*.413,r*.413,r*.032,lacquer(0x976534))
-     b.ball(-r*.25,.252*r,.032,r*.102,r*.071,.0031,glow(0xcab992))
-     b.ball(r*.232,-r*.19,.034,r*.034,r*.027,.002,glow(0x74959d))
+     b.ring([0,0,.017+.192*r],r*.413,r*.413,r*.025,lacquer(0x775538))
+     b.ball(-r*.25,.252*r,.017+.217*r,r*.086,r*.062,.0022,glow(0xaba889))
+     b.ball(r*.232,-r*.19,.017+.234*r,r*.031,r*.023,.0013,glow(0x688392))
    })
  }
  for(let y of [.119,.174]){
@@ -467,7 +467,7 @@ function songbird(b){
    })
  }
  b.node('warble','birdhead',0,.012,.041)
- b.rod([0,0,0],[0,-.005,.041],.0138,wood,.0005,7)
+ b.rod([0,0,0],[0,-.004,.034],.0113,plume(0x956333),.0006,11)
  b.at('birdhead')
  b.rod([0,.014,.041],[0,.009,.081],.011,amber,.0005,7)
 }

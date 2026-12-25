@@ -124,7 +124,14 @@ function assemble(group,packet,asleep=false){
       }else if(ox.w<2.9){
          float metal=step(.019,diffuseColor.g);
          float foundry=.5+.5*sin(plateSeed*2.491+.27);
-         float rust=smoothstep(.551,.693,wear+.137*(foundry-.52))*metal;
+         // The edge of a spot breaks first. Follow the curved casting
+         // in part space, with less high frequency contrast at distance.
+         float nearMetal=1.-smoothstep(.45,1.86,length(vViewPosition));
+         float pits=scaleOx(block*22.3+grain*.47);
+         float scuff=scaleOx((block+vec3(0.,block.x*.14,0.))*vec3(2.74,27.,3.1));
+         float bite=wear+.137*(foundry-.52)+(.095+.121*nearMetal)*(pits-.5)+.103*(chips-.5);
+         float rust=smoothstep(.55,.628,bite)*metal;
+         float edgeOx=smoothstep(.534,.587,bite)*(1.-smoothstep(.577,.631,bite))*metal;
          float fleck=smoothstep(.76,.93,chips)*smoothstep(.56,.68,wear);
          float lip=pow(1.-min(1.,abs(vNormal.z)),3.);
          vec3 patina=vec3(.04,.115,.078);
@@ -156,6 +163,12 @@ function assemble(group,packet,asleep=false){
          #endif
          diffuseColor.rgb*=.69+.55*wear+.12*chips;
          diffuseColor.rgb=mix(diffuseColor.rgb,patina,rust*.74);
+         diffuseColor.rgb*=1.+metal*(.2+.19*nearMetal)*(pits-.5);
+         diffuseColor.rgb*=1.-edgeOx*.34;
+         float trace=smoothstep(.727,.869,scuff)*smoothstep(.258,.634,grain)*metal;
+         diffuseColor.rgb+=vec3(.095,.061,.029)*trace*(.25+.75*nearMetal);
+         diffuseColor.rgb+=vec3(.077,.107,.056)*rust*smoothstep(.641,.819,pits);
+         diffuseColor.rgb+=vec3(.099,.071,.038)*edgeOx*smoothstep(.52,.72,chips);
          diffuseColor.rgb*=1.-.271*metal*smoothstep(.566,.769,trails)*smoothstep(.451,.739,wear);
          diffuseColor.rgb+=metal*(vec3(.028,.032,.022)*lip+vec3(.12,.084,.044)*fleck);
       }
@@ -215,7 +228,8 @@ function assemble(group,packet,asleep=false){
          outgoingLight+=vec3(.054,.071,.024)*rim*(.192+wear);
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
-         outgoingLight*=vec3(1.,.924,.771)*(.64+.36*vane+.19*vault);
+         float down=scaleOx(q*vec3(268.,231.,245.));
+         outgoingLight*=vec3(1.,.924,.771)*(.728+.28*vane+.26*(down-.5)+.14*vault);
          outgoingLight+=vec3(.15,.097,.032)*rim;
       }
       #include <opaque_fragment>`)
