@@ -26,6 +26,30 @@ export function gardenBearing(w,look,dt){
  return clamp(angle*(1-exp(-dt*2.85)),-dt*.92,dt*.92)
 }
 
+// Both positions are sampled at the leader's tick. Steer the companion
+// across the closing line before the two flight paths intersect. A change
+// in course still uses the normal bank, air acceleration and wall sweep.
+function passInAir(w,other,input,dt){
+   const j=other.leap,k=w.leap
+   const x=unitM*(other.at.x-w.at.x)+j.speedX*dt
+   const z=unitM*(other.at.z-w.at.z)+j.speedZ*dt
+   const vx=j.speedX-k.speedX,vz=j.speedZ-k.speedZ
+   const speed=hypot(vx,vz)
+   const time=-(x*vx+z*vz)/max(.01,speed*speed)
+   const miss=(x*vz-z*vx)/max(.01,speed)
+   if(time<=0||time>.76||speed<.7||abs(miss)>1.54||abs(w.at.y-other.at.y)>.198){
+      j.passing=0
+      return
+   }
+   const way=j.passing||Math.sign(miss)||1
+   j.passing=way
+   const drift=way*clamp((1.49-miss*way)/max(.087,time)+.61,.48,6.5)/speed
+   const u=j.speedX+vz*drift,v=j.speedZ-vx*drift
+   input.heading=atan2(u,v)
+   input.amount=min(1,hypot(u,v)/8.71)
+   input.run=true
+}
+
 // On open grass the second child walks alongside. On a narrow path,
 // follow recent boot prints around the corner instead of cutting through
 // a parapet or aiming at the opposite bank of a pool.
@@ -292,6 +316,7 @@ export function pair(wardrobe){
    const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting||hold?axis:bearing,pivot,about:turning,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,
       pressed,jump:held>0,glideLead:w.leap?.sailing&&w.leap.stage==='air'?w:null}
+   if(input.glideLead&&other.leap?.sailing&&other.leap.stage==='air')passInAir(w,other,input,dt)
    other.step(input,dt)
    // Recovery is reserved for different storeys, a missed landing or a
    // glider far outside the follow camera. Ordinary turns keep both rigs.

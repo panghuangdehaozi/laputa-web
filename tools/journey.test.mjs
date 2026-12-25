@@ -1387,6 +1387,28 @@ test('Both skids can be reached on foot across the wind rose from the flower pat
  }
 })
 
+test('The trailing glider banks clear when a sprint turns back past the cloud window',async()=>{
+ const {tour}=await import('./v3-walk.mjs')
+ const {entry}=tour.find(t=>t.title==='窗台外的云海')
+ for(const [hz,boy,end,x] of [[30,false,263,0],[60,true,286,-.442],[90,true,286,0]]){
+    const w=await route.teleportTo(entry,boy,0),b=route.friend
+    let samples=0
+    for(let j=0;j<7.2*hz;j++){
+       const t=j*60/hz,jump=t%194>=64&&t%194<83
+       const last=b.at.clone()
+       route.step(1/hz,{y:t<155?1:t<end?-1:.897,x:t>300?x:0,jump,run:true})
+       route.frame(1/hz,48,false,!j)
+       if(w.leap?.stage!=='air'||b.leap?.stage!=='air'||!w.leap.sailing||!b.leap.sailing)continue
+       samples++
+       const d=Math.hypot(w.at.x-b.at.x,w.at.z-b.at.z)
+       if(Math.abs(w.at.y-b.at.y)<.15)assert.ok(d>.061,'overlap '+[hz,boy,t,d])
+       assert.ok(hz*Math.hypot(last.x-b.at.x,last.z-b.at.z)<1.36,'snap '+[hz,boy,t])
+    }
+    assert.ok(samples>1.76*hz,'missed the double glide')
+    route.exit()
+ }
+})
+
 test('A held boost, released controls and mid-air swaps keep the two gliders together',async()=>{
  const heading=causeway
  for(const rate of [30,60]){
