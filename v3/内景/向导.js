@@ -107,7 +107,14 @@ function assemble(group,packet,asleep=false){
     `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 q=ox.xyz;
-      vec3 block=q*12.+vec3(plateSeed,-plateSeed*.49,.731*plateSeed);
+      // Break up the axes of the casting before sampling. In bulbous
+      // cuffs a common vertical grain looks like repeated streaks.
+      vec3 plate=q*12.;
+      float course=plateSeed*.764;
+      vec2 cs=vec2(cos(course),sin(course));
+      plate.xy=mat2(cs,vec2(-cs.y,cs.x))*plate.xy;
+      plate.yz=mat2(.8,.6,-.6,.8)*plate.yz;
+      vec3 block=plate+mod(vec3(plateSeed,-plateSeed*.49,.731*plateSeed),19.);
       vec2 uvStone=block.xy+.41*block.z;
       float chips=scaleOx(block*10.);
       float grain=scaleOx(block*2.22);
@@ -128,7 +135,7 @@ function assemble(group,packet,asleep=false){
          // in part space, with less high frequency contrast at distance.
          float nearMetal=1.-smoothstep(.45,1.86,length(vViewPosition));
          float pits=scaleOx(block*22.3+grain*.47);
-         float scuff=scaleOx((block+vec3(0.,block.x*.14,0.))*vec3(2.74,27.,3.1));
+         float scuff=scaleOx((block+vec3(0.,block.x*.14,0.))*vec3(2.74,21.,3.1));
          float bite=wear+.137*(foundry-.52)+(.095+.121*nearMetal)*(pits-.5)+.103*(chips-.5);
          float rust=smoothstep(.55,.628,bite)*metal;
          float edgeOx=smoothstep(.534,.587,bite)*(1.-smoothstep(.577,.631,bite))*metal;
@@ -138,8 +145,8 @@ function assemble(group,packet,asleep=false){
          // Wind-polished edges, rubbed horizontal marks and dark rain
          // streaks use individual plate coordinates, even on repeated cuffs.
          float brushing=scaleOx(vec3(block.x*.82,q.y*169.+plateSeed,block.z*.82));
-         float trails=scaleOx(block*vec3(3.71,.683,3.71)+.15*grain);
-         float cut=scaleOx(block*vec3(4.12,1.73,3.94)+q.y*3.);
+         float trails=scaleOx(block*vec3(2.49,1.84,2.86)+.267*grain);
+         float cut=scaleOx(block*vec3(2.23,3.31,4.12)+q.y*3.);
          float scratch=smoothstep(.75,.875,cut)*smoothstep(.31,.73,trails);
          diffuseColor.rgb*=.78+brushing*.16+trails*.17+.129*foundry;
          #if HUSK == 1
@@ -158,7 +165,7 @@ function assemble(group,packet,asleep=false){
             float recess=smoothstep(.536,.776,q.y+.311*abs(q.x));
             diffuseColor.rgb*=1.-metal*(.21*recess+.178*(1.-edge)*(1.-step(.001,q.y))*step(-.219,q.y));
             // Dark copper bleeding into a rain streak under each lip.
-            diffuseColor.rgb*=1.-metal*vec3(.366,.24,.104)*smoothstep(.577,.805,trails+.153*rust);
+            diffuseColor.rgb*=1.-metal*vec3(.245,.177,.089)*smoothstep(.577,.805,trails+.153*rust);
             patina=mix(vec3(.021,.063,.056),vec3(.091,.203,.111),chips*trails);
          #endif
          diffuseColor.rgb*=.69+.55*wear+.12*chips;
@@ -169,7 +176,15 @@ function assemble(group,packet,asleep=false){
          diffuseColor.rgb+=vec3(.095,.061,.029)*trace*(.25+.75*nearMetal);
          diffuseColor.rgb+=vec3(.077,.107,.056)*rust*smoothstep(.641,.819,pits);
          diffuseColor.rgb+=vec3(.099,.071,.038)*edgeOx*smoothstep(.52,.72,chips);
-         diffuseColor.rgb*=1.-.271*metal*smoothstep(.566,.769,trails)*smoothstep(.451,.739,wear);
+         diffuseColor.rgb*=1.-.211*metal*smoothstep(.566,.769,trails)*smoothstep(.451,.739,wear);
+         // Flecks held by the same damp patches and chips in the metal.
+         float lichen=smoothstep(.544,.622,.4*wear+.246*grain+.354*trails+.123*(pits-.5));
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.109,.158,.044)*(.36+.91*chips),metal*lichen*rust*.394);
+         // On the ridges the damp stain follows the edge of the cushion
+         // down onto the brass. The last tiny islands break off alone.
+         float seam=q.y+.251*abs(q.x)+.101*wear+.143*grain+.065*chips+.032*trails;
+         float spring=metal*smoothstep(.063,.329,abs(q.x))*smoothstep(.937,1.063,seam);
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.062,.092,.025)*(.437+.931*wear+.466*chips),spring*.776);
          diffuseColor.rgb+=metal*(vec3(.028,.032,.022)*lip+vec3(.12,.084,.044)*fleck);
       }
       #if HUSK == 1
