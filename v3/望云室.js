@@ -219,7 +219,9 @@ export function lookout(W,local){
  }
  // The western window, first sight on the chart. The heavy pier
  // and the chart chest are part of the same survey as the floor.
- const scope=(t,h=0,u=0)=>pt(.684+.29*t+.957*u,2.258+.957*t-.29*u,.179+.227*t+h)
+ // Aim into the outer half of the window. A barrel square to the
+ // stairs projects its brass rim into the return path at head height.
+ const scope=(t,h=0,u=0)=>pt(.684+.136*t+.991*u,2.258+.991*t-.136*u,.179+.227*t+h)
  tint('flint')
  lathe(pt(.684,2.258),[[.078,0],[.078,.016],[.061,.02],[.051,.031],[.046,.078],
     [.054,.087],[.051,.102],[.027,.116],[0,.116]],16)

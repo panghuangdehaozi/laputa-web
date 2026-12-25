@@ -595,7 +595,9 @@ export function routesIn(root,wardrobe,mooredShip=null){
        let heading=input.heading??(stickBearing()+direction)
        if(!rate&&abs(dx)<.045&&abs(dy)>.13&&input.heading==null)heading=throughGate(w,heading)
        const motion={heading,amount:input.amount??amount,run:!!input.run,
-          relative:input.heading==null&&!w.visit&&!w.rest&&!w.ferry.ride,
+          // Absolute bearings and the orbit stick both steer the leader.
+          // Only a seated/anchored gesture owns its own turning radius.
+          relative:!w.visit&&!w.rest&&!w.ferry.ride,
           pressed:w.jumpBuffer,jump:!!input.jump}
        // Do not immediately run off a returned platform with a held key.
        // A fresh direction or a released stick takes control at once.
