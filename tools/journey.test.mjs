@@ -46,6 +46,41 @@ test('A diagonal brush clears the keeper without walking through him or sticking
  }
 })
 
+test('Summoning under an overhang during a glide never probes a nonexistent floor',async()=>{
+ const {cruiser}=await import('../v2/航行/巡航.js')
+ const visitor={at:new Vector3(0,24,0),leap:{sailing:true},nav:{probe:()=>-Infinity}}
+ const air={
+    dist(p){
+       assert.ok([p.x,p.y,p.z].every(Number.isFinite),'invalid overhang sample')
+       return Math.max(23.93-p.y,Math.hypot(p.x,p.z)-.16)
+    },
+    beam(_,d,limit){assert.ok(Number.isFinite(limit));return limit}
+ }
+ const machine=cruiser(air,true)
+ assert.equal(machine.summon(visitor,.13),true)
+ const {pos,gap}=machine.status()
+ assert.ok(pos.every(Number.isFinite)&&pos[1]>24&&gap>0)
+ assert.ok(Math.hypot(pos[0],pos[2])<.5,'local side clearance was missed')
+})
+
+test('G on the tower cannot pull a walker back to an aircraft still returning across the sky',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const pilot=navigation(airspace(city),route.rooms)
+ pilot.take(false,true)
+ for(let i=0;i<144;i++)pilot.advance(1/60,{climb:1})
+ pilot.releaseToCruise()
+ pilot.cruiseOnly(1/60)
+ const w=await route.teleportTo({spawn:[compass.x+.213,compass.z,6,compass.y,0]},false,0)
+ assert.ok(atPad(w.at,.304))
+ assert.ok(pilot.plane.homebound&&!pilot.plane.parked&&w.at.distanceTo(pilot.plane.at)>1)
+ assert.notEqual(pilot.take(false,true,null,w),false)
+ const {pos,gap}=pilot.status()
+ assert.ok(w.at.distanceTo(new Vector3(...pos))<.39&&gap>=0,'boarded the empty return flight')
+ assert.ok(!pilot.plane.board,'no boarding animation in empty air')
+ route.exit()
+})
+
 test('Calling the flapter retains the walking position, visible bearing and local floor on return',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')

@@ -2,6 +2,7 @@ import {Vector3,MathUtils} from 'three'
 import {cruiser,angle,blend} from './巡航.js'
 import {approachGrove} from '../../v3/中轴.js'
 import {threshold} from '../../v3/内景/门径.js'
+import {occupiesPad} from '../停机坪.js'
 import {boardPose} from './登机.js'
 import {framing,reframe} from '../取景.js'
 
@@ -124,6 +125,9 @@ export function navigation(outside,rooms){
        mode='free'
        return
     }
+    // A map trip can beat an empty aircraft back to the tower.
+    // Follow the walker unless the skids really occupy this berth.
+    if(boarding&&walker?.at&&!occupiesPad(craft.plane))boarding=false
     const mount=boarding&&walker!=null&&!reduced&&(craft.plane.parked||!craft.plane.homebound)
     if(!boarding&&walker?.at){
        const field=walker.nav.flight?.()??outside

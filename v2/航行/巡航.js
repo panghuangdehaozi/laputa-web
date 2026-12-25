@@ -186,7 +186,9 @@ export function cruiser(air,local=false){
     // may still be a perfectly clear hover below, over the same paving.
     if(w.leap){
        const h=w.nav.probe(p.x,p.z,p.y,.011,.42)+.151-p.y
-       if(h<.136)height.push(h,h+.024)
+       // A glide below a projecting ledge has no floor in reach.
+       // Keep looking sideways instead of casting a ray to -Infinity.
+       if(Number.isFinite(h)&&h<.136)height.push(h,h+.024)
     }
     for(const r of [0,.088,.171,.246,.335,.411,.49,.58,.69,.81]){
        for(let k=0;k<(r?18:1);k++){
