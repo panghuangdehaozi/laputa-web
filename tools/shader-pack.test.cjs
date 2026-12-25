@@ -18,6 +18,17 @@ test('The Pages dictionary round trips static and interpolated shader fragments 
  }
 })
 
+test('Newline opcodes survive dictionary punctuation and preserve GLSL line starts',()=>{
+ const loops=Array.from({length:480},(_,i)=>('float daylight_'+i+'=mix(0.,1.,uv.x);\n').repeat(4)).join('')
+ const main='uniform vec2 uv;\nvoid main(){\n#include <normal_fragment_begin>\n'+loops+'}\n'
+ const source='return '+JSON.stringify([main,main+"// keep the editor's apostrophe",main+'@~$`'])
+ const packed=pack.dictionary(source)
+ assert.deepEqual(new Function(packed)(),new Function(source)())
+ const dense='return '+JSON.stringify('uniform float time;\n'+'p(t);\n'.repeat(1200))
+ assert.deepEqual(new Function(pack.dictionary(dense))(),new Function(dense)())
+ assert.ok(Buffer.byteLength(pack.dictionary(dense))<Buffer.byteLength(dense)*.726)
+})
+
 test('Only shader text shrinks, including around interpolations and Three includes',()=>{
  const raw=[
    'const url="https://host/path // not code", space=`plain   text`, a=2.1',
