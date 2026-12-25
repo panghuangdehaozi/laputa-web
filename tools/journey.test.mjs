@@ -93,6 +93,51 @@ test('A G takeover under a low arch holds station and keeps the chase camera out
  }
 })
 
+test('G meets swimmers above the waterline without treating the water as a wall',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {level}=await import('../v3/水系.js')
+ const {PerspectiveCamera}=await import('three')
+ const pilot=navigation(airspace(city),route.rooms),lens=new PerspectiveCamera()
+ for(const boy of [false,true]){
+    const w=await route.teleportTo({spawn:[-5.13,16.995,180,32.065,29,.459]},boy,0)
+    for(let j=0;j<96;j++)route.step(1/60,{y:1,run:true})
+    assert.ok(w.swim>.94)
+    const p=w.at.clone()
+    for(let k=0;k<8;k++){
+       const a=k*Math.PI/4
+       lens.position.copy(p).add(new Vector3(.51*Math.sin(a),.19,.51*Math.cos(a)))
+       lens.lookAt(p.x,p.y+.11,p.z)
+       assert.notEqual(pilot.take(false,false,lens,w),false,'water blocked pickup '+[boy,k])
+       const {pos,gap,yaw}=pilot.status()
+       assert.ok(pos[1]>level+.102&&pos[1]<level+.421&&gap>0)
+       assert.ok(Math.hypot(pos[0]-p.x,pos[2]-p.z)<.001&&Math.cos(yaw-a)>.99)
+       assert.ok(w.at.equals(p),'boarding moved the swimmer before the swap')
+       pilot.releaseToCruise()
+    }
+    route.exit()
+ }
+})
+
+test('Wading through marginal reeds does not block a vertical pickup, the hull still clears the bank',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {level}=await import('../v3/水系.js')
+ const pilot=navigation(airspace(city),route.rooms)
+ for(const [x,z] of [[-3.1314,27.7894],[-6.5384,31.366],[28.5958,11.9825],[31.3746,8.4602]]){
+    const y=upper.probe(x,z,level,.026,.13)
+    assert.ok(y<level-.01&&!upper.contact(x,y,z,.049))
+    const at=new Vector3(x,y,z)
+    for(let k=0;k<4;k++){
+       assert.notEqual(pilot.take(false,false,null,{nav:upper,at,heading:k*Math.PI/2}),false,'failed at '+[x,z,k])
+       const {pos,gap}=pilot.status()
+       assert.ok(gap>.0029&&pos[1]>level+.125&&pos[1]<level+.421)
+       assert.ok(Math.hypot(pos[0]-x,pos[2]-z)<.001)
+       pilot.releaseToCruise()
+    }
+ }
+})
+
 test('G on the tower cannot pull a walker back to an aircraft still returning across the sky',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')

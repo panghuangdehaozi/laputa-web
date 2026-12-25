@@ -1,4 +1,5 @@
 import {Vector3,Quaternion,Euler,MathUtils} from 'three'
+import {waterDepthAt} from '../旅人/掠水.js'
 import {compass,rest,atPad,foot,aircraftScale} from '../停机坪.js'
 const V=(...x)=>new Vector3(...x)
 const {sin,cos,max,min,abs,hypot,atan2,PI,ceil}=Math
@@ -180,7 +181,13 @@ export function cruiser(air,local=false){
     bearing=yaw;bank=climb=0
     setRot(q,bearing,0,0)
     fold.fill(.32);envelope(wings,fold)
-    const p=w.at,from=p.clone();from.y+=.102
+    // Water is a solid boundary for the hull. A swimmer's origin is on
+    // the submerged walk surface, so clear the freeboard from the local
+    // waterline. Keep stone bridges and the caller's pose unchanged.
+    const p=w.at.clone()
+    const depth=w.nav.room?0:waterDepthAt(p.x,p.y,p.z)
+    p.y+=depth
+    const from=p.clone();from.y+=.102
     const height=[.151,.19,.244,.318,.42,.136,.125,.167]
     // A brief vertical clearance over a nearby moving guardian is
     // preferable to boarding on the opposite side of its path.
@@ -210,7 +217,11 @@ export function cruiser(air,local=false){
              }
              if(space(pos,q)<.003)continue
              const d=dir.subVectors(pos,from).length()
-             if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002){
+             // A wader may stand inside reeds. On a straight vertical
+             // pickup only, check the actual solid overhead triangles
+             // through the leaves. The hull still clears the whole bush.
+             if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002&&
+                 !(depth>0&&r===0&&w.nav.sight?.(from,pos,.032)>=d-.002)){
                 // The straight diagonal can pass through the keeper's
                 // chest. First rise, then test a short level connection
                 // from the same side of the masonry, above its shoulder.
