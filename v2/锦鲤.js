@@ -83,12 +83,13 @@ for(const [bank,[x,z,rim]] of ponds.entries()){
       schools.push(f)
    }
 }
-// A narrower eddy follows the long side of the four-sided spring.
+// A slow inner eddy turns against the outer pairs. Stagger the turns
+// so fish still pass both banks when someone watches from the steps.
 for(let i=0;i<8;i++){
  const side=i<5
- schools.push({spring:true,bank:2,phase:side?.36*i:2.67+i*.27,seed:.41+1.824*i,
-    x:20.2,z:-14,h:32.058,limit:2.684,rad:side?2.242:1.534,
-    speed:side?.109:-.078,s:.067+.012*cos(i*1.782),pattern:(i*3+2)%5})
+ schools.push({spring:true,bank:2,phase:[.1,.493,1.894,3.312,4.817,.98,2.577,4.961][i],seed:.41+1.824*i,
+    x:20.2,z:-14,h:32.058,limit:2.684,rad:side?2.397:1.59,
+    speed:side?.109:-.078,s:.081+.014*cos(i*1.782),pattern:(i*3+2)%5})
 }
 function glide(f,t,out){
    const {x,z,h,seed,speed,rad,phase}=f

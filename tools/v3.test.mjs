@@ -481,6 +481,32 @@ test('The rectangular spring has a shoal inside the submerged coping through tur
  assert.ok(span>3)
 })
 
+test('Carp cross both ends of the long pool even while the visitor waits quietly',()=>{
+ const pool=new Group()
+ koi(pool)
+ const move=shoal(pool)
+ const school=pool.children.flatMap(o=>{
+    o.geometry.computeBoundingBox()
+    const p=o.geometry.boundingBox.getCenter(new Vector3())
+    return Math.abs(p.z+14)<3.08?[{p,o}]:[]
+ })
+ // A few seconds without a fish is natural. An entire turn without
+ // a single nearby fish used to make the end by the steps look empty.
+ const waits=[0,0,0,0],edges=[[0,2.79],[0,-2.79],[1.55,0],[-1.55,0]]
+ const at=new Vector3()
+ for(let frame=0;frame<1200;frame++){
+    move(frame*.2)
+    for(const [k,[x,z]] of edges.entries()){
+       const near=school.some(({p,o})=>{
+          at.copy(p).applyQuaternion(o.quaternion).add(o.position)
+          return Math.hypot(at.x-20.2-x,at.z+14-z)<1.52
+       })
+       waits[k]=near?0:waits[k]+1
+       assert.ok(waits[k]<45,'empty bank '+k+' at '+frame*.2)
+    }
+ }
+})
+
 test('A sip creates one wake even when the mirror draws again, and distant cameras stop the rig',()=>{
  const world=new Group(),camera=new PerspectiveCamera(),hits=[]
  const env={uSun:{value:new Vector3(0,1,0)},uHour:{value:0},uScurry:{value:family.map(()=>new Vector3())}}
