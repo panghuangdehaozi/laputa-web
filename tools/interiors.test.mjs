@@ -107,6 +107,50 @@ test('A summoned flapter can fly the south arch both ways while the patrol keeps
  assert.ok(keeper.station-start>6,'patrol frozen in flight')
 })
 
+test('The gallery chase sees daylight between the keeper and the rotors without fighting the pilot',async()=>{
+ const {rehearsals}=await import('./v3-motion.cjs')
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const r=routesIn(city,wardrobe),dt=1/60,cut=(await rehearsals())[2]
+ await r.rooms.prepare('grove')
+ const w=await r.teleportTo(cut.entry,false,0)
+ const n=navigation(airspace(city),r.rooms),guide=r.rooms.get('grove').guide
+ const camera=new PerspectiveCamera(52,16/9,.005,160),D=Math.PI/180
+ const eye=new Vector3(),focus=new Vector3(),head=new Vector3(),craft=new Vector3()
+ function frame(v){
+    focus.fromArray(v.focus)
+    eye.set(Math.sin(v.az*D)*Math.cos(v.el*D),Math.sin(v.el*D),Math.cos(v.az*D)*Math.cos(v.el*D))
+    camera.position.copy(eye).multiplyScalar(v.distance).add(focus)
+    camera.lookAt(focus);camera.updateMatrixWorld()
+    camera.fov=2*Math.atan(v.span/(2*v.distance))/D
+    camera.updateProjectionMatrix()
+ }
+ let previous,near=0,hidden=0,angular=0,minimum=1
+ for(let i=0;i<307;i++){
+    if(i<117){r.step(dt,{y:i<14?0:1,run:true});frame(r.frame(dt,48,false,i===0));continue}
+    if(i===117){assert.notEqual(n.take(false,false,camera,w),false);r.exit()}
+    const t=i-117
+    n.advance(dt,{z:t>19&&t<163?1:0})
+    const v=n.frame({sun:48,dt,time:t*dt},1920,1080)
+    frame(v)
+    if(previous&&t>24)angular=Math.max(angular,Math.abs(v.el-previous))
+    previous=v.el
+    guide.bones.head.getWorldPosition(head).multiplyScalar(1/unitM)
+    head.y+=groundM/unitM
+    craft.copy(n.plane.at)
+    const local=head.clone().sub(craft).applyQuaternion(n.plane.rotation.clone().invert())
+    minimum=Math.min(minimum,Math.hypot(Math.max(0,Math.abs(local.x)-.256),Math.max(0,Math.abs(local.y)-.169),Math.max(0,Math.abs(local.z)-.11)))
+    if(local.z<1.35&&local.z>.46){
+       near++
+       head.project(camera);craft.project(camera)
+       if(head.y>craft.y-.052)hidden++
+    }
+ }
+ assert.equal(n.status().room,'grove')
+ assert.ok(minimum>.067&&near>16,'did not fly clear of the moving keeper')
+ assert.ok(hidden<=3&&angular<.752,JSON.stringify({near,hidden,angular}))
+})
+
 test('Low flight respects the moving keeper, can back out and clears the top of the lens',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const nav=chart('grove'),field=nav.flight(),old=nav.keeper
