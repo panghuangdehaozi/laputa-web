@@ -257,10 +257,14 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  const assent=smoothstep(idle,1.68,2.295)*(1.-smoothstep(idle,2.38,3.239))
  const nod=drive[12]=chase(drive[12],assent,8.3,dt)
  const grip=drive[11]=chase(drive[11],hold,5.72,dt)
- const compress=.153*load+.045*pace*(1.-2*step*step)+.052*nod
+ // The long shell rides the waist bearing. Its weight follows the heel,
+ // then rolls over the planted leg while the optical housing stays level.
+ const press=drive[13]=chase(drive[13],load,17.85,dt)
+ const heave=drive[14]=chase(drive[14],press,12.24,dt)
+ const compress=.014*load+.036*press+.213*heave+.05*pace*(1.-2*step*step)+.052*nod
  hip.rotation.set(.008+.024*pace,-.084*shift,-step*.039,'YXZ')
  trunk.rotation.set(.057+lift*.007+tilt*.216+.042*pace+compress,
-    .263*look+.208*shift+.081*turn,-step*.033+.012*sin(t*.81)-.031*turn,'YXZ')
+    .263*look+.224*shift+.081*turn,-step*.054+.012*sin(t*.81)-.031*turn,'YXZ')
  head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.627*compress+.174*nod,
     .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84)+.037*nod,'YXZ')
  // Damped motion propagates down the seven linked cuffs. Integrating
@@ -280,27 +284,29 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
     for(let j=0;j<7;j++){
        const balance=sin(.8*t+.4*s-.38*j)
        const k=j/6
-       const swing=(.227-.009*s)*s*drive[j]*(1.-.179*k)+.014*balance+.078*load*(k-.57)
+       const swing=(.227-.009*s)*s*drive[j]*(1.-.179*k)+.014*balance+.106*(press-heave)*k+.083*load*(k-.57)
        // The shoulder extends first, then the elbow unwinds. Keep
        // the wrist on the guest side of the chest even as it nods.
-       const reach=s===1?lerp(invite,grip,k)+.052*nod*sin(PI*k):0
-       const aim=-.036-.304*k+swing-reach*(.923+.559*smoothstep(k,.094,.896))
-       const lift=.292-.362*k+.039*balance+reach*(.344-.252*k)-.031*step*s
+       const reach=s===1?lerp(invite,grip,k)+.043*nod*sin(PI*k):0
+       // The short inner links point down until the three heavier
+       // distal plates sweep up under the palm.
+       const aim=-.036-.304*k+swing-reach*(.691+1.009*smoothstep(k,.134,.877))
+       const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
-       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.196*reach)
+       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.204*reach)
        a=aim;b=lift
     }
     const drag=drive[8]-drive[4],rest=1.-invite
     const offer=s===1?grip:0,recoil=s===1?nod:0
-    bones['hand'+s].rotation.set(-.141+s*(.139*drive[8]+.084*drag)*rest-.404*offer+.222*recoil,
-       .22*s-.369*s*offer+.082*drive[7]*rest+.167*recoil,
-       -.1*s-.194*s*offer+.086*drag*rest+.093*recoil,'ZXY')
+    bones['hand'+s].rotation.set(-.141+(s*(.139*drive[8]+.084*drag)+.18*(press-heave))*rest-.346*offer+.141*recoil,
+       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil,
+       -.1*s-.135*s*offer+.086*drag*rest+.107*recoil,'ZXY')
     for(let j=0;j<4;j++){
        const flex=.035*drive[7+j]+(.097+.014*j)*(drive[4]-drive[10])
        const curl=-.129-.044*j+rest*(flex*s-.033*load)
-       const extend=smoothstep(offer,.049+.031*j,.839+.031*j)
-       const settle=(.085+.037*j)*recoil
-       bones['digit'+s+'_'+j].rotation.set(curl+.472*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
+       const extend=smoothstep(offer,.06+.047*j,.799+.051*j)
+       const settle=(.113+.055*j)*recoil
+       bones['digit'+s+'_'+j].rotation.set(curl+.439*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
     }
     bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
     bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
@@ -315,7 +321,7 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
 export function gardener(group,nav,packet){
  const {bones,rig,joints}=assemble(group,packet)
  const {root,hip}=bones
- const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(13)
+ const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(15)
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
  const api={bones,rig,joints,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}

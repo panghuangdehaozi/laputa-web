@@ -800,7 +800,7 @@ test('The leading heel takes the load before toe closure and the long fingers fo
  const packet=travel.rooms.get('grove').guide
  for(const fps of [30,60,120]){
    const {bones:b,update}=gardener(new Scene(),{probe:()=>groundM/unitM},packet)
-   const reach={chest:[],palm:[],tip:[]}
+   const reach={chest:[],palm:[],tip:[]},strides=[]
    let strike=null,coast=0,strikes=0,twist=0
    for(let j=1;j<=fps*8;j++){
      update(null,1/fps)
@@ -810,12 +810,18 @@ test('The leading heel takes the load before toe closure and the long fingers fo
      const heel=a.localToWorld(new Vector3(0,0,-.136))
      const toe=a.localToWorld(new Vector3(0,0,.346))
      if(Math.abs(heel.y)<.0005&&toe.y-heel.y>.013){
-       if(!strike){strike=heel;coast=0;strikes++}
+       if(!strike){strike=heel;coast=0;strikes++;strides.push({pelvis:[],pitch:[],roll:[]})}
        else assert.ok(strike.distanceTo(heel)<.001,'heel skating after contact at '+fps)
        coast++
      }else if(strike){
        assert.ok(coast/fps>.032,'toe planted too quickly at '+fps)
        strike=null
+     }
+     if(strides.length){
+        const {pelvis,pitch,roll}=strides.at(-1)
+        pelvis.push(b.hip.position.y)
+        pitch.push(b.trunk.rotation.x)
+        roll.push(b.trunk.rotation.z)
      }
      reach.chest.push(b.trunk.rotation.x)
      reach.palm.push(b.hand1.rotation.x)
@@ -824,6 +830,14 @@ test('The leading heel takes the load before toe closure and the long fingers fo
    }
    const range=a=>Math.max(...a)-Math.min(...a)
    assert.ok(strikes>=4,'no roll onto the heel '+strikes)
+   for(const {pelvis,pitch,roll} of strides.slice(1,-1)){
+      // Over the first third of a second after contact, the heavy
+      // shell compresses a beat later than the bearing, then recovers.
+      const peak=(values,fn)=>values.indexOf(fn(...values.slice(0,Math.floor(fps*.33))))
+      const delay=(peak(pitch,Math.max)-peak(pelvis,Math.min))/fps
+      assert.ok(delay>=.024&&delay<.123,'pelvis and chest land as one mass '+[fps,delay])
+      assert.ok(range(roll)>.074&&range(roll)<.158,'no alternating shift over the loaded leg')
+   }
    assert.ok(range(reach.chest)>.079&&range(reach.chest)<.17,'chest absorption '+range(reach.chest))
    assert.ok(range(reach.palm)>.244&&range(reach.tip)>.149&&twist>.02,'stiff hand '+[range(reach.palm),range(reach.tip),twist])
  }
@@ -1599,6 +1613,31 @@ test('A greeting is lifted on the side of the keeper and remains a single plante
        assert.ok(w.at.distanceTo(p)<.01)
     }
     assert.ok(lifted>50&&across===0&&body>.38,JSON.stringify({boy,s,lifted,across,body}))
+ }
+})
+
+test('The raised elbow sags below the line of the forearm and the knuckles roll up after the wrist',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ for(const fps of [30,60,120]){
+    const {bones:b,update}=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+    for(let i=0;i<1.7*fps;i++)update(null,1/fps)
+    const visitor={at:new Vector3()}
+    const sample=name=>b.root.worldToLocal(b[name].getWorldPosition(new Vector3()))
+    let curved=0,open=0,high=0,mid=0
+    for(let i=0;i<fps*4.9;i++){
+       visitor.at.set(b.root.position.x/unitM,groundM/unitM,b.root.position.z/unitM-.38)
+       update(visitor,1/fps)
+       const shoulder=sample('sleeve1_0'),elbow=sample('sleeve1_3')
+       const wrist=sample('hand1'),knuckle=sample('digit1_1')
+       const arm=wrist.clone().sub(shoulder),toElbow=elbow.clone().sub(shoulder)
+       const fall=shoulder.y+arm.y*arm.dot(toElbow)/arm.lengthSq()-elbow.y
+       if(wrist.z>1.26&&fall>.184&&elbow.x>wrist.x)curved++
+       if(wrist.z>1.26&&knuckle.y>wrist.y+.041)open++
+       if(!mid&&wrist.z>1.26)mid=i
+       if(!high&&knuckle.y>wrist.y+.041)high=i
+    }
+    assert.ok(curved/fps>.84,'long arm reads as a stiff rod at '+fps+' Hz, seconds bent '+curved/fps)
+    assert.ok(open/fps>.38&&high>mid,'no delayed upward roll of the hand '+[open/fps,mid,high])
  }
 })
 
