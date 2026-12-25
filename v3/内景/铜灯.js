@@ -197,6 +197,11 @@ const fragment=strideShade+`
     haze+=vec3(.02,.153,.204)*tide*(engineGlow+.67*hollow);
     #if MODE == 3
        float soft=smoothstep(.65,6.4,dist)*(1.-smoothstep(58.,156.,dist));
+       // Opposing shafts cross above the centre of the long climb.
+       // Across several bays they otherwise add to a single blue disc.
+       float path=1.-smoothstep(.42,4.73,abs(p.x));
+       float depth=smoothstep(5.,43.,dist);
+       soft*=1.-stair*mix(.34+.296*depth,.629+.287*depth,path);
        gl_FragColor=vec4(dye*soft*(1.-.352*vault),1.);
        return;
     #endif
