@@ -414,5 +414,5 @@ export function navigation(outside,rooms){
  }
  return {take,enterStreet,panorama:releaseToCruise,releaseToCruise,cruiseOnly,frame,turn,wheel,key,up:e=>held.delete(e.code),reset,advance,releaseLook,
     get mode(){return mode},get room(){return cabin?.nav.room},get diving(){return diving},get plane(){return craft.plane},get speed(){return craft.vel.length()},
-    status:()=>({...craft.status(),mode,room:cabin?.nav.room,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
+    status:()=>({...craft.status(),mode,summoned:craft!==touring,room:cabin?.nav.room,diving,eye:eye.toArray(),yaw,pitch,viewA,viewB,arm,lens,rush,looking})}
 }

@@ -528,6 +528,31 @@ test('Calling the flapter retains the walking position, visible bearing and loca
  }
 })
 
+test('Dismounting a summoned flapter over steps or window seats leaves the path ahead open',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {tour}=await import('./v3-walk.mjs')
+ const {routes}=await import('./v3-motion.cjs')
+ const nav=navigation(airspace(city),route.rooms)
+ for(const place of [(await routes())[3].entry,tour.find(t=>t.title==='拱窗下的日光').entry]){
+    // Look straight down the stairs, away from the original uphill view.
+    const w=await route.teleportTo({...place,spawn:place.spawn.map((x,j)=>j===2?x+180:x)},true,0)
+    const p=w.at.clone()
+    assert.notEqual(nav.take(false,false,null,w),false)
+    route.exit()
+    for(let j=0;j<105;j++)nav.advance(1/60)
+    const spot=await route.enter(true,9,1,null,false,nav.status())
+    nav.releaseToCruise()
+    for(let j=0;j<360;j++){route.step(1/60);route.frame(1/60,48,false,j===0)}
+    assert(!spot.leap)
+    assert.ok(spot.at.distanceTo(p)<.046,'forced sideways from '+p.toArray()+' to '+spot.at.toArray())
+    const at=spot.at.clone()
+    for(let j=0;j<48;j++){route.step(1/60,{y:1});route.frame(1/60)}
+    assert.ok(spot.at.distanceTo(at)>.06,'pinned after dismount')
+    route.exit()
+ }
+})
+
 const path=(seconds,input={},check)=>{for(let i=0;i<Math.round(seconds*60);i++){
  route.step(1/60,input)
  check?.(route.hero,route.friend,i)

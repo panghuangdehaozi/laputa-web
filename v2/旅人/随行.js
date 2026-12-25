@@ -277,7 +277,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // Leave on the clear side of the fuselage. Never push the traveller
     // through a nearby wall just to gain lateral clearance.
     p=V(x,y-.06,z)
-    clearance:for(const arm of [.347,.263,.16]){
+    // A temporary flight is gone before the first frame on foot.
+    // Fall straight back onto the same stair instead of sidestepping
+    // into the railing. The real craft can remain over the launch pad.
+    const clear=view.summoned&&!nearPad&&!surface.contact(x,p.y,z,.053)
+    clearance:for(const arm of clear?[]:[.347,.263,.16]){
        for(const sign of [1,-1]){
           const u=x+sign*arm*cos(az),v=z-sign*arm*sin(az)
           if(surface.contact(u,p.y,v,.05)||surface.probe(u,v,y,.1,.25)>-Infinity)continue
