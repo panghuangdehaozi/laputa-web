@@ -280,7 +280,7 @@ export function airborne(w,input,dt,plant,touch){
          .017+.034*travel+.026*run+.078*bound+(.013+.057*smooth(.238,.348,age))*fold+(.166-.029*run)*smooth(.172-.034*stair,.417-.015*stair,age)-(.06-.017*run)*drop
       // The boot kicks up towards the seat on the push-off side while
       // the other traveller stretches the trailing toe for balance.
-      if(!lead)high+=fold*(w.boy?.052:-.018)
+      if(!lead)high+=fold*(w.boy?.074:.011)
       if(j.stepOff)high*=.412
       const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
       const foot=lerp(toe,j.stepOff?foreAir*.712:foreAir,arc)
