@@ -809,6 +809,37 @@ test('Chase view keeps both runners in frame on open steps and the tower climb',
  }
 })
 
+test('At rest each child can shift balance, relax fingers and start running without moving a planted shoe',async()=>{
+ for(const boy of [false,true]){
+    const w=await route.teleportTo(visits[1],boy,0)
+    const n=w.actor.link
+    const pos=k=>n[k].getWorldPosition(new Vector3())
+    const origin=w.at.clone(),shoes=[pos('shoe1'),pos('shoe-1')]
+    const swing=[],shoulder=[],curl=[]
+    let slide=0,head=pos('head').y+w.at.y*10
+    for(let i=0;i<600;i++){
+       const move=i>=554
+       route.step(1/60,move?{run:true,y:1}:{})
+       const level=pos('head').y+w.at.y*10
+       assert.ok(Math.abs(level-head)<.057,'vertical pop '+(level-head)+' on '+i)
+       head=level
+       if(move)continue
+       for(const [j,side] of [1,-1].entries()){
+          slide=Math.max(slide,shoes[j].distanceTo(pos('shoe'+side)))
+       }
+       if(w.settle>.025||w.interlude)continue
+       swing.push(n.arm1.rotation.x-n['arm-1'].rotation.x)
+       shoulder.push(pos('arm1').y-pos('arm-1').y)
+       curl.push(n.finger1_2b.rotation.z)
+    }
+    const span=a=>Math.max(...a)-Math.min(...a)
+    assert.ok(w.at.distanceTo(origin)>.15)
+    assert.ok(slide<.008,'shoe drift '+slide)
+    assert.ok(span(swing)>.128&&span(shoulder)>.016&&span(curl)>.035,
+       'insufficient weight transfer '+[swing,shoulder,curl].map(span))
+ }
+})
+
 test('Uphill runners swing both arms past the waist and clear a stair without a high kick',async()=>{
  const b=slopes[0],az=b.l+(3*b.L+.08)/b.r
  for(const boy of [false,true]){
