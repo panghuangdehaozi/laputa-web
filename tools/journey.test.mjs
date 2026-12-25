@@ -409,6 +409,30 @@ test('A stair vault tucks the trailing boot, unfolds once and loads the landing 
  }
 })
 
+test('The arm on the rising knee side stays back during an uphill sprint',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ for(const {entry} of await routes())for(const boy of [false,true]){
+    const w=await route.teleportTo(entry,boy,0),n=w.actor.link
+    const local=id=>n.hips.parent.worldToLocal(n[id].getWorldPosition(new Vector3())).sub(n.hips.position)
+    const high=[]
+    for(let i=0;i<235;i++){
+       route.step(1/60,{y:i>9?1:0,run:i>9})
+       route.frame(1/60,48,false,!i)
+       if(i<79||w.ramp<.26)continue
+       for(const s of [1,-1]){
+          const knee=local('knee'+s)
+          if(knee.y<-.145||knee.z<.168)continue
+          const hand=local('hand'+s)
+          high.push(hand.z)
+          const reach=Math.abs(local('elbow'+s).x-local('arm'+s).x)
+          assert.ok(reach<.12,'elbow flared instead of driving behind the belt')
+       }
+    }
+    assert.ok(high.length>=16)
+    assert.ok(high.reduce((a,b)=>a+b,0)/high.length<-.02,'hand and bent knee reaching out together')
+ }
+})
+
 test('A running leap has a clear high arm for several frames and the trailing heel folds in the air',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  for(const [i,{entry}] of (await routes()).entries())for(const boy of [true,false]){

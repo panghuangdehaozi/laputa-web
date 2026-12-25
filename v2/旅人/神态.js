@@ -416,17 +416,22 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     // inside folds toward the body slightly later, then both release.
     const catchArm=(pivot-.717*s*bend)*.62
     const folded=(pivot+.717*s*bend)*.56
+    // Recover the forearm as the thigh rises. The lag peaks when the
+    // wrist passes the belt, then fades before the forward swing.
+    const driving=stairs*r*(1-(w.leap?.pose||0))
+    const gather=driving*smooth(-.04,.178,lag)
+    const pull=driving*back*(bag?.584:1)
     const breathing=.0024*cos(clock*2.57+s*.431)+.0051*s*k*(.718*stride+.284*lag)
-    n['arm'+s].position.y+=breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
+    n['arm'+s].position.y+=.017*gather+breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
     n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
     const open=slack+(bag?.132+.093*back:.019)+k*.012+.061*stairs*r+abs(w.twist)*.063+.164*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
     const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
     const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
-    n['arm'+s].rotation.set(position,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
-    n['elbow'+s].rotation.set(-elbow,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
-    n['hand'+s].rotation.set(.097+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
+    n['arm'+s].rotation.set(position+.066*gather+.625*pull,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
+    n['elbow'+s].rotation.set(-elbow+.136*pull-(boy?.273:.458)*gather,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
+    n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
     // Leave space between a relaxed wrist and the wide trousers. Carry
     // the outside arm farther from the ribs during a banked turn.
     const hip=n.hips.worldToLocal(n['hand'+s].localToWorld(V(-s*.022,-.077,.008)))

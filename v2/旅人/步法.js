@@ -942,7 +942,10 @@ function kick(w,motion,dt){
    // As the leg folds for a run the knee leads the shoe. Drive each
    // shoulder from the opposite thigh, allowing the wrist to trail behind.
    const sprint=w.running*smooth(3.32,6.28,w.pace)*(1.-w.grade)
-   const carrier=-w.side*cos(w.cycle+.578+.271*w.running-.638*sprint)
+   // A stair keeps the thigh raised longer than a flat stride.
+   // Hold back the same-side shoulder through the knee's high point.
+   const raised=smooth(.076,.29,w.ramp)*max(w.grade,w.riser)*w.running
+   const carrier=-w.side*cos(w.cycle+.578+.271*w.running-.638*sprint-.736*raised)
    const range=(.788-.066*w.running+.067*sprint)*w.strength*(1.-.369*w.grade+.327*w.riser)
    const rise=clamp(w.phase*3.01)
    const step=lerp(w.stride+.324*(w.stride-w.follow),range*carrier,
