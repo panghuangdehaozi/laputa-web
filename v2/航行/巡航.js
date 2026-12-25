@@ -39,7 +39,8 @@ export function cruiser(air,local=false){
  const at=V(),test=V(),next=V(),hit=V(),dir=V(),right=V(),target=V(),nextQ=new Quaternion()
  const setRot=(q,a,b,r)=>q.setFromEuler(rot.set(-b,a+PI,r,'YXZ'))
  const wings=[],fold=[1,1],edge=[0,0],nearest=V()
- const plane={at,rotation:q,steer:0,control:0,bank:0,power:.6,phase:0,fold}
+ const change=V(),pilotLoad=V(),passengerLoad=V()
+ const plane={at,rotation:q,steer:0,control:0,bank:0,power:.6,phase:0,fold,pilotLoad,passengerLoad}
  let bearing=0,climb=0,bank=0,lowest=1,contact=false,power=.6,phase=0
  envelope(wings,fold)
  function probe(p,orientation,parts,from=0,to=parts.length){
@@ -102,6 +103,7 @@ export function cruiser(air,local=false){
           rise=max(0,rise-dt)
        }
     }
+    change.copy(vel)
     vel.lerp(target,1-Math.exp(-dt*(target.lengthSq()<vel.lengthSq()?7.72:4.83)))
     if(vel.length()<.0017)vel.setScalar(0)
     const fast=clamp(vel.length()/7.61,0,1)
@@ -152,6 +154,16 @@ export function cruiser(air,local=false){
     pos.y=clamp(pos.y,-84,110)
     pos.clampLength(0,139)
     lowest=space(pos,q)
+    // Include braking against an obstacle. Measure in the seated frame
+    // after clipping, once per simulation step even if a map, shadow
+    // pass or second viewport draws the body more than once.
+    if(dt>0){
+       change.subVectors(vel,change).applyQuaternion(nextQ.copy(q).invert())
+          .multiplyScalar(1/(12*dt)).clampLength(0,1.16)
+       previous.copy(pilotLoad)
+       pilotLoad.lerp(change,1-Math.exp(-13.24*dt))
+       passengerLoad.lerp(previous.lerp(pilotLoad,.5),1-Math.exp(-7.11*dt))
+    }
     pose(dt)
  }
  // A smooth climbing orbit over the old quays. Preserve the last safe
@@ -264,6 +276,7 @@ export function cruiser(air,local=false){
     plane.parked=false
     bearing=compass.yaw+PI
     climb=bank=0;phase=rest.phase;power=rest.power;contact=false
+    pilotLoad.setScalar(0);passengerLoad.setScalar(0)
     plane.steer=plane.control=0
     pos.set(compass.x,compass.y,compass.z)
     vel.setScalar(0)

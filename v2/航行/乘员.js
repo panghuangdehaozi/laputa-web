@@ -50,13 +50,16 @@ export function seat(p,state,t,partner=null,dt=0){
  const note=bell(u-4.17,.733)
  const horizon=(boy?.29*steer+.086*sin(.76*t):.376*sin(.82*t+cos(t*.348))+.224*turn)+p.glance
  const look=T.MathUtils.lerp(horizon,boy?-.962-.118*greet:-.892+.517*greet,welcome)
- const lean=(boy?.116:.057)+.059*power+.011*sin(t*3.85)+.011*sway+.046*control+
+ const load=boy?state.pilotLoad:state.passengerLoad
+ const surge=load?.z||0,swayOut=load?.x||0,bump=load?.y||0
+ const brace=-(boy?.118:.181)*surge+(boy?.112:.151)*bump
+ const lean=brace+(boy?.116:.057)+.059*power+.011*sin(t*3.85)+.011*sway+.046*control+
     welcome*(boy?-.046:.049)+.042*note
  const hip=V(0,boy?.282*K+.072:.349*K+.117,(boy?-.271:-1.072)*K)
  p.uniforms.padSeat.value.set((boy?.282:.349)*K+.0001,(boy?-.282:-1.102)*K,1,1)
  n.hips.position.copy(hip);n.hips.rotation.set(.028,0,-bank*.091)
- n.waist.rotation.set(lean,steer*.053+.011*sin(t*1.736),-turn*(boy?.16:.229)-.009*sway)
- n.head.rotation.set(-.037-.52*lean+.041*sin(1.59*t)-.014*sway+.057*control,look,-.194*bank+.016*cos(t*1.46))
+ n.waist.rotation.set(lean,steer*.053+.011*sin(t*1.736)-swayOut*.053,-turn*(boy?.16:.229)-.009*sway+swayOut*(boy?.092:.141))
+ n.head.rotation.set(-.037-.52*lean+.041*sin(1.59*t)-.014*sway+.057*control+.096*bump,look,-.194*bank+.016*cos(t*1.46)-.082*swayOut)
  if(welcome){
     n.waist.rotation.y-=welcome*(boy?.261:.135)
     n.waist.rotation.z+=welcome*(boy?.043:.069)
@@ -76,9 +79,9 @@ export function seat(p,state,t,partner=null,dt=0){
     if(boy){
       const q=euler(...stick(control,steer,'cruise')),p0=V(0,.118,.116)
       center.sub(p0).applyQuaternion(q).add(p0).multiplyScalar(K)
-      handle(p,s,center,axis.applyQuaternion(q),V(.04*s,-.163,1).applyQuaternion(q),1,bank,.132*control+.15*steer*s)
-    }else handle(p,s,center.multiplyScalar(K),axis,V(.04*s,-.172,1),1,bank)
-    const slack=clamp(.596+.309*cos(3.941*t+s)+.077*sin(phase*.5)-.31*power)
+      handle(p,s,center,axis.applyQuaternion(q),V(.04*s,-.163,1).applyQuaternion(q),1,bank,.132*control+.15*steer*s+brace*.343)
+    }else handle(p,s,center.multiplyScalar(K),axis,V(.04*s,-.172,1),1,bank,.268*brace)
+    const slack=clamp(.596+.309*cos(3.941*t+s)+.077*sin(phase*.5)-.31*power-.46*Math.abs(brace))
     for(let j of [0,3]){
        const key='finger'+s+'_'+j
        n[key+'b'].rotation.z+=s*slack*(j===0?.194:.101)
@@ -90,14 +93,15 @@ export function seat(p,state,t,partner=null,dt=0){
  carry(p,0,power*.071)
  if(boy){
     n.nape.rotation.x+=.065*power
-    n.pouch.rotation.z+=.023+.043*turn
+    n.pouch.rotation.z+=.023+.043*turn-.124*swayOut
     n.pouch.userData.slingAir=1
  }else{
-    n.stone.rotation.z+=.266*turn
+    n.stone.rotation.z+=.266*turn-.139*swayOut
     for(let s of both){
        for(let i=0;i<7;i++){
           const strand=n['braid'+s+'_'+i],end=i/6
-          strand.rotation.z+=.041*turn+.039*sin(t*5.823-i*.765-.117*s)*end
+          strand.rotation.x+=end*(.072*surge-.046*bump)
+          strand.rotation.z+=.041*turn+.081*end*swayOut+.039*sin(t*5.823-i*.765-.117*s)*end
        }
     }
  }

@@ -628,6 +628,56 @@ test('The follow lens keeps both sets of boots in frame over a stair jump and it
  }
 })
 
+test('In the moving craft the pilot braces on the stick and the passenger absorbs the stop a beat later',async()=>{
+ const {seat}=await import('../v2/航行/乘员.js')
+ const {aircraftScale:K}=await import('../v2/航行/flapter.js')
+ const {grip,stick}=await import('../v2/航行/handles.js')
+ const {euler}=await import('../v2/旅人/pose.js')
+ const {routes}=await import('../tools/v3-motion.cjs')
+ const pair=await route.teleportTo((await routes())[1].entry,true,0)
+ const dt=1/60
+ const {cruiser}=await import('../v2/航行/巡航.js')
+ const c=cruiser({dist:()=>5,beam:()=>9},true)
+ const ps=[pair.actor,route.friend.actor]
+ const yaw=c.bearing
+ const rows=[[],[]]
+ let error=0
+ for(let i=0;i<267;i++){
+  const forward=i>36&&i<102||i>163
+  c.move(dt,yaw+(i>=164?.944:0),i>211?.62:0,i>=170?.41:0,0,+forward,false)
+  const st=c.plane
+  for(let p of ps){
+     const boy=p.m.boy,n=p.link
+     seat(p,st,i*dt,null,dt)
+     for(const s of [-1,1]){
+        const {center}=grip(boy,s)
+        if(boy){
+           const q=euler(...stick(st.control,st.steer,'cruise')),o=new Vector3(0,.118,.116)
+           center.sub(o).applyQuaternion(q).add(o)
+        }
+        center.multiplyScalar(K)
+        const actual=n['hand'+s].localToWorld(new Vector3(-s*.03555,-.04981,.002).multiplyScalar(boy?1:.967/1.065))
+        error=Math.max(error,actual.distanceTo(center))
+     }
+     rows[boy?0:1].push({waist:n.waist.rotation.x,side:n.waist.rotation.z,y:n.head.rotation.x,steer:st.steer,pow:st.power})
+  }
+ }
+ // Keep both hands on the actual rotating grip through the turn.
+ assert.ok(error<.003,'lost a grip '+error)
+ const peak=rows.map(q=>{
+    const braking=q.slice(102,152).map(x=>x.waist)
+    const pulling=q.slice(37,86).map(x=>x.waist)
+    const sweep=Math.max(...braking)-Math.min(...pulling)
+    assert.ok(sweep>.109&&sweep<.47,'no seated weight transfer '+sweep)
+    for(let i=1;i<q.length;i++){
+       assert.ok(Math.abs(q[i].waist-q[i-1].waist)<.066,'jerked against the stick at '+i)
+    }
+    return braking.indexOf(Math.max(...braking))
+ })
+ assert.ok(peak[1]-peak[0]>=3&&peak[1]-peak[0]<=13,'both seats react in lockstep '+peak)
+ route.exit()
+})
+
 test('Calling the flapter retains the walking position, visible bearing and local floor on return',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')

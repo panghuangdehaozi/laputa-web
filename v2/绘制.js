@@ -1876,7 +1876,10 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float litBand=smoothstep(-.491,.09,bounce.y)-smoothstep(.086,.491,bounce.y);
             vec3 russet=mix(vec3(.39,.139,.041),vec3(.137,.347,.302),smoothstep(.462,.727,pocks.g*.488+rolling.b*.512));
             final=mix(metal,russet,worn*.601);
-            final+=light*.337+highlight*vec3(1.,.811,.554);
+            // Rivets and scratches break the broad reflection on the cowl.
+            // Preserve the copper at the centre of the sunward panel.
+            float gleam=highlight*(.386+.253*nick.r+.132*rolling.b)*(1.-.38*worn);
+            final+=light*.337+gleam*vec3(1.,.797,.549);
             final+=litBand*mix(vec3(.043,.025,.017),vec3(.219,.142,.086),rim+.361*sun);
             final+=vec3(.061,.039,.021)*(pocks.r-.43);
          }else final+=light*.291+.46*highlight;
