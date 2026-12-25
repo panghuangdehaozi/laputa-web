@@ -192,7 +192,7 @@ function supportTurn(w,desired,dt){
       const inside=smooth(.011,.085,forward)*(1.-smooth(.032,.105,lateral))
       const urgent=max(pressure,inside)*strength*(1.-release)
       w.transfer=max(w.transfer,urgent)
-      rate=min(rate,1.-.986*urgent)
+      rate=min(rate,1.-(.986-.57*w.hairpin)*urgent)
    }
    return desired*rate
 }
@@ -247,6 +247,7 @@ function motor(w,input,dt){
    // reversals responsive, but let this pivot span several foot plants.
    const sitting=(w.rest?.stage===1||w.visit||w.ferry?.ride)&&input.pivot
    const pivotRate=manual?smooth(.39,1.74,abs(dir)):0
+   w.hairpin=manual&&desire?w.riser*smooth(.43,1.27,abs(dir)):0
    const cap=sitting?min(limit,boy?3.51:3.29,Math.sqrt(18.4*abs(dir))):lerp(limit,8.92,pivotRate)
    const requested=clamp(dir*13,-cap,cap)
    w.rate=follow(w.rate,requested,sitting?9.45:21.8,dt)
@@ -421,7 +422,7 @@ function launch(w,f,gather=false){
    if(first&&w.leap?.stage==='land'&&!w.leap.sailing){
       duration=lerp(duration,.198,w.leap.stairs*running)
    }
-   duration=lerp(duration,.196,turning)
+   duration=lerp(duration,.196-.046*w.hairpin,turning)
    if(gather){duration=clamp(.171+.196*f.mark.distanceTo(w.at)*M,.175,.272);f.gathered=true}
    f.air={from:f.mark.clone(),fromYaw:f.yaw,base:f.pitch,fromRoll:f.roll,
      toe:f.rock,run:r,step,grade,duration,start:w.phase,progress:0,
@@ -464,6 +465,17 @@ function nominate(w,f,motion,u){
    const {s}=f,{at,speed,period,heading,running}=w
    const air=f.air
    const time=air.duration*(1-u)
+   // Put the first returning foot under the turning pelvis. The old
+   // forward stride could still target two steps up while the player's
+   // centre of mass was already going down.
+   if(w.hairpin>.43&&!air.gather){
+      const dir=heading+clamp(wrap(w.course-heading),-.957,.957)
+      const q=at.clone().addScaledVector(ahead(w.course),.1*speed*(time+.046))
+         .addScaledVector(across(dir),s*.0105)
+      air.target=settleFoot(w,foothold(w,q,dir,true))
+      air.last=u
+      return
+   }
    const accel=motion.acceleration,stop=accel<0?min(time,max(0,-speed/accel)):time
    const touchdown=max(.0,speed+accel*stop)
    const edge=max(w.grade,smooth(.074,.419,abs(w.slope)))
@@ -627,6 +639,10 @@ function stopOnTread(w,f,a,t){
 }
 function swing(w,f,motion,dt){
    const a=f.air
+   if(w.hairpin>.54&&a.progress<.711&&!a.redirect){
+      a.seated=false;a.redirect=true;a.braking=null
+      a.duration=min(a.duration,.156)
+   }
    const accelerate=1.+.448*w.transfer*smooth(.262,.572,a.progress)
    const t=a.progress=clamp(a.progress+dt*accelerate/a.duration),s=f.s
    // A step on a riser may be chosen early. Retarget it in the air
@@ -697,8 +713,12 @@ function swing(w,f,motion,dt){
    // Bring the toe above the next nosing before it moves across the riser.
    // On descent let the toe reach out, then accept the weight on the heel.
    const shortDrop=descending*(1.-smooth(.236,.373,-rise))
-   const dropStart=.111+.091*descending+shortDrop*(a.gather?.318:.174)
-   f.mark.y=lerp(a.from.y,mark.y,rise>0?smooth(.006,.917-.142*climbing-.56*tuck+.166*bound,t):smooth(dropStart,.998,t))
+   const sink=descending*w.riser*smooth(.56,1.48,w.speed)
+   const dropStart=.111+.091*descending+shortDrop*(a.gather?.318:.174)-.154*sink
+   // Lead with the toe over a drop. The sole probe below still follows
+   // the lip until the rear of the shoe has physically cleared it.
+   const reachDown=.116*sink*smooth(.094,.414,t)*(1-smooth(.493,.867,t))
+   f.mark.y=lerp(a.from.y,mark.y,rise>0?smooth(.006,.917-.142*climbing-.56*tuck+.166*bound,t):smooth(dropStart,.998-.071*sink,t+reachDown))
    const rough=clamp(.72*a.grade+.561*w.riser+.665*climbing+.433*descending)
    // The sole rocks through late support. Keep clearance small as the
    // ankles pass and let the heel reach ahead only once the thigh slows.
@@ -733,7 +753,10 @@ function swing(w,f,motion,dt){
    // horizontal reach in advance and release it at heel strike.
    const softness=.0046+.0099*runningFlight*sin(PI*t)**2+.0068*sprint*(1.-smooth(.05,.174,t))
    const ease=(z,l)=>z<=l-softness?z:l-softness+softness*Math.tanh((z-l+softness)/softness)
-   const front=.0303-.0065*w.running+.0056*smooth(3.62,6.59,w.pace)-.0117*sprint*unfold*(1.-smooth(.603,.882,t))
+   // On the first drop past a landing, let the heel reach its chosen
+   // tread. Holding it under the knee can strand it on the upper lip.
+   const extend=down*smooth(.35,.729,t)*(w.boy?.0057:.0014)
+   const front=.0303+extend-.0065*w.running+.0056*smooth(3.62,6.59,w.pace)-.0117*sprint*unfold*(1.-smooth(.603,.882,t))
    f.mark.addScaledVector(travel,(d>0?ease(d,front):-ease(-d,reach))-d)
    // Unload the heel before turning the shoe. Brake its angular motion
    // along the end of a short pivot so the toe plants without a snap.
@@ -875,7 +898,8 @@ function kick(w,motion,dt){
       // before the next two risers pull the supporting knee straight.
       const catchStep=w.order===1&&w.leap?.stage==='land'&&!w.leap.sailing?w.leap.stairs:0
       const trailingLimit=.414-.102*w.running*smooth(3.97,6.432,w.pace)*(1.-w.grade)-.192*catchStep*w.running
-      const due=away>=w.period-.0041||early&&away>.125||d>trailingLimit&&away>.049
+      const due=w.hairpin>.23?!opposite.air||opposite.air.progress>.957:
+         away>=w.period-.0041||early&&away>.125||d>trailingLimit&&away>.049
       const decelerating=!motion.request&&w.speed<.695&&abs(w.guide)<.201
       if(motion.active&&due&&!f.air&&(f.age>.044||d>.276)&&(!decelerating||d>.19))launch(w,f,decelerating)
       else if(!motion.active&&w.clock-w.lastKick>.175){

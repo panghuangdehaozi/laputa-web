@@ -637,7 +637,7 @@ export function balance(w,goal,dt){
        const firstDrop=stairs*smooth(.12,.18,(f.air.from.y-next)*10)
        const margin=w.riser*max(descent,firstDrop)*smooth(.043,.115,-difference)
        const nextHip=(next-w.at.y)*10+m.seat*unit-.067-.011*r+(.086+.017*r)*descent-.13*margin
-       const bend=ground+m.seat*unit-.194-.027*r-.07*margin
+       const bend=ground+m.seat*unit-.194-.027*r-.07*margin+.093*descent*(1-smooth(.173,.39,-difference))
        y=lerp(y,min(y,max(bend,nextHip)),lead*max(margin,smooth(.043,.199,-difference)))
     }
  }

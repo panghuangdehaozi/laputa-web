@@ -90,6 +90,36 @@ function bottom(p,v){
    return .5+((p.y-y)*Math.cos(b)-back*Math.sin(b))*v.distance/(depth*v.span)
 }
 
+test('A stair U-turn transfers the load before lifting the next foot and reaches down the flight',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const dt=1/60
+ for(const [i,{entry}] of (await routes()).entries())if(i)for(const boy of [true,false]){
+    const w=await route.teleportTo(entry,boy,0)
+    const az=w.heading,n=w.actor.link
+    let hung=0,stall=0,held=0,unloaded=0,knee=-1,turned=false
+    for(let t=0;t<286;t++){
+       const before=w.heading
+       route.step(dt,{y:t<14?0:t<204?1:-1,run:t<204||t>227,jump:t>=74&&t<96})
+       route.frame(dt,48,false,!t)
+       if(t<204)continue
+       if(t<242&&w.feet.some(f=>f.mark.y>w.at.y+.026))hung++
+       if(Math.cos(w.heading-az)>-.95){
+          if(w.feet.every(f=>f.air))unloaded++
+          held=Math.abs(w.heading-before)<.025?held+1:0
+          stall=Math.max(held,stall)
+       }else if(t<=243)turned=true
+       if(t>=255)for(const {s} of w.feet){
+          const k=n['knee'+s].getWorldPosition(new Vector3())
+          const h=n['leg'+s].getWorldPosition(new Vector3())
+          knee=Math.max(knee,k.y-h.y)
+       }
+    }
+    assert.ok(turned&&stall<=4&&unloaded<=8&&hung<=9,'pivot '+[i,boy,turned,stall,unloaded,hung])
+    assert.ok(knee<.045,'downstairs knee above hip '+[i,boy,knee])
+    route.exit()
+ }
+})
+
 test('Backing down the flight leaves the next landing visible without yawing the steering axes',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const {entry}=(await routes())[1],dt=1/60
