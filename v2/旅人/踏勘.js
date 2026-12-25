@@ -377,7 +377,10 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
           if(!slide)return false
           const inward=push.x*ax+push.z*az
           if(inward<0){ax-=inward*push.x;az-=inward*push.z}
-          u=x+ax+push.x*.00002;v=z+az+push.z*.00002
+          // Bias away from the wall only out of the remaining forward
+          // travel. A fixed bias can outweigh a slow oblique step.
+          const bias=inward<0?min(.00002,.5*(ax*ax+az*az)/-inward):.00002
+          u=x+ax+push.x*bias;v=z+az+push.z*bias
           h=land(u,v,y)
           if(contact(u,h===-Infinity?y:h,v))return false
        }

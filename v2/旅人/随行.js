@@ -492,7 +492,9 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(w.at.distanceTo(prior.at)>.57)aligned=false
     }else w.change(actor)
  }
+ let drag=0
  function panStep(x){
+    if(x&&aligned&&!w.visit&&!w.leap?.sailing&&!w.ferry.ride)drag=Math.sign(x)
     // At rest, discard only the unused part of a drag into solid stone.
     // A small reverse drag should move at once, without a dead zone.
     if(x&&aligned&&mount.limit&&!w.active&&!w.leap&&!w.rest&&!w.visit){
@@ -503,6 +505,17 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(from*x<0)return next-from
        return 0
     }
+    // A long drag can run several turns ahead of the spring. Once
+    // its target passes PI the shortest arc has the opposite sign.
+    // Keep only a short lead on repeated input. A deliberately large
+    // single pan (including a half turn) still gets its full travel.
+    if(x&&aligned&&!w.ferry.ride&&!w.visit&&!w.leap?.sailing&&!mount.limit){
+       const lag=wrap(look+PI-mount.angle)
+       if(x*lag>0){
+          const lead=max(.438,abs(x))
+          return Math.sign(x)*min(abs(x),max(0,lead-abs(lag)))
+       }
+    }
     return x
  }
  function orbit(x,y){
@@ -512,11 +525,13 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(w?.ferry.view&&abs(x)+abs(y)>.00001)w.ferry.view=null
     if(w.rest&&abs(x)+abs(y)>.0001)w.rest.pan=false
     // A strong reverse drag cancels the unplayed part of a fast orbit.
-    // Do not fight a guided camera, a wall tangent or the steering axis.
-    if(aligned&&abs(x)>.003&&!w.active&&!w.leap&&!w.rest&&!w.visit&&
-       !w.ferry.ride&&!mount.limit&&abs(slide)<.003&&mount.care<.08){
+    // Keep wall avoidance in the collision pass, but don't make the
+    // player undo a hidden turn before they can pan away from a wall.
+    if(aligned&&abs(x)>.003&&!w.leap&&!w.rest&&!w.visit&&
+       !w.ferry.ride&&!mount.limit&&abs(wallView.turn)<.003){
        const lag=wrap(look+PI-heading)
        if(lag*x<0&&abs(lag)>.068&&mount.rate*x<0){
+          slide=side=0
           look-=lag
           mount.angle=heading
           mount.rate=0
@@ -1042,7 +1057,12 @@ export function routesIn(root,wardrobe,mooredShip=null){
        heading=wantedAz
        framing=together
     }
-    const turn=wrap(wantedAz-heading)
+    // A hand held against a jamb may shorten the boom, but the
+    // alternate escape rays must not ratchet it against a held drag.
+    const hand=adjust?0:drag
+    drag=0
+    const arc=wrap(wantedAz-heading)
+    const turn=hand*arc<0?0:arc
     const cap=(3.043-1.361*mount.care)*dTime
     const delta=clamp(turn,-cap,cap)
     const span0=min(ideal,.172)
@@ -1083,9 +1103,10 @@ export function routesIn(root,wardrobe,mooredShip=null){
        // a narrow gap between samples.
        if(best>.00001){
           const alpha=heading-yaw
-          const side=delta>=0?1:-1
+          const side=hand||(delta>=0?1:-1)
           for(const dy of [targetPitch,pitch,before,min(high,before+boomRate*dTime),max(-16*D,before-boomRate*dTime)]){
              for(const da of [delta,delta*.5,0.,-side*.47*cap,side*cap,-side*cap]){
+                if(da*hand<0)continue
                 const space=cover(dy,alpha+da)
                 const energy=cost(da,dy,space)
                 if(energy<best){

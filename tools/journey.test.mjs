@@ -373,6 +373,50 @@ test('A reverse drag after a fast orbit responds on the open tower bridge as wel
  }
 })
 
+test('A held run and repeated mouse turns never wrap the chase camera through the opposite half-circle',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const areas=await routes(),D=Math.PI/180
+ for(const i of [0,1,2,3])for(const sign of [-1,1]){
+    const w=await route.teleportTo(areas[i].entry,sign>0,0)
+    const dt=1/60
+    let v=route.frame(dt,48,false,true),turn=0,wrong=0,reverse=0
+    for(let j=0;j<175;j++){
+       route.orbit(sign*(j<145?300:-182)*D*dt,0)
+       route.step(dt,{y:1,run:true})
+       const next=route.frame(dt)
+       const step=(next.az-v.az)*sign
+       const spin=Math.atan2(Math.sin(step*D),Math.cos(step*D))/D
+       if(j<145){
+          turn+=spin
+          if(spin<-.03)wrong++
+       }else if(j<155)reverse-=spin
+       assert(!w.leap,'drag induced a fall on flight '+i)
+       v=next
+    }
+    assert.equal(wrong,0,'turn reversed while dragging '+[i,sign,wrong,turn])
+    assert(turn>182,'continuous turn got stuck '+turn)
+    assert(reverse>4,'old drag kept turning '+reverse)
+    route.exit()
+ }
+})
+
+test('Brushing a stair rail or the lookout wall cannot push a slow stick backward',()=>{
+ for(const [x,y,z] of [[-31.271,32.07,38.228],[-37.671,22.807,22.891],[-31.233,32.07,38.261]]){
+    let clear=0
+    for(let i=0;i<36;i++){
+       const p=new Vector3(x,y,z),angle=Math.PI*i/18,dx=Math.sin(angle),dz=Math.cos(angle)
+       for(let k=0;k<16;k++){
+          const px=p.x,pz=p.z,step=k===0?.002:.000071
+          const moved=upper.move(p,dx*step,dz*step,{})
+          const along=(p.x-px)*dx+(p.z-pz)*dz
+          assert(along>=-1e-9,'wall pushed into the stick '+[x,i,k,along])
+          if(moved>step*.89)clear++
+       }
+    }
+    assert(clear>180,'lost the escape tangent')
+ }
+})
+
 test('WASD stays relative to the drawn camera during a fast orbit or blocked view',async()=>{
  for(const [turn,x,y] of [[2.79,0,1],[-2.73,-1,0],[2.58,0,-1],[-2.83,1,0]]){
     const w=await route.teleportTo(visits[1],true,1)
