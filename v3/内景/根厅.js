@@ -263,7 +263,7 @@ function partition(group,kit){
     rim.emit(new T.BoxGeometry(.32,.113,.056).rotateZ(t).translate(...p),i%2?0x6aaeb6:0x95ffff)
  }
  rim.beam([0,cy,110.838],[0,cy,111.032],.368,0x71e6fa,.186,6)
- const door=add(group,b,kit.stone,'飞行石前的轮门')
+ const door=add(group,b,kit.gear,'飞行石前的轮门')
  add(door,rim,kit.lit,'轮门 · 蓝色嵌线')
  return door
 }

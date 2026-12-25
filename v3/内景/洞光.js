@@ -7,6 +7,9 @@ import {v} from './造型.js'
 // Work in display values for the painted ramps. No environment map or
 // postprocessing. These materials only render straight to the sRGB canvas.
 const vertex=`
+ #ifdef IRIS
+ varying vec3 casting;
+ #endif
  #ifdef WOOD
  attribute float shelter;
  attribute vec2 fibre;
@@ -20,6 +23,9 @@ const vertex=`
  void main(){
    vec4 point=modelMatrix*vec4(position,1.);
    p=point.xyz-origin;
+   #ifdef IRIS
+   casting=position;
+   #endif
    #ifdef WOOD
    deep=shelter;
    strand=vec2(fibre.x/65535.,fibre.y/32.);
@@ -61,6 +67,9 @@ const field=`
    return mix(c,air,mist(d)*.87)+vec3(.015,.098,.167)*haze+.009*(hash(floor(gl_FragCoord.xyy))-.5);
  }`
 const base=strideShade+`
+ #ifdef IRIS
+ varying vec3 casting;
+ #endif
  uniform sampler2D carpet,barkAtlas,stoneAtlas;
  uniform float printed;
  void main(){
@@ -111,6 +120,30 @@ const base=strideShade+`
    patina=mix(patina,green,lichen*.61);
    patina+=vec3(.024,.067,.074)*smoothstep(.24,.39,flake)*edge*bounce;
    c=mix(c,patina,printed);
+ #elif defined(IRIS)
+   // Rolled bronze and a hammered steel centre. Bind the oxidation to
+   // the moving casting and the light to the chamber, on both faces.
+   vec3 q=casting;
+   float brass=smoothstep(.014,.135,dye.r-dye.b);
+   vec3 atlas=q*vec3(.76,1.3,.83)+dye*5.;
+   float scale=.58*noise3(atlas)+.286*noise3(atlas*4.16)+.134*noise3(atlas*17.4);
+   float brush=noise3(atlas*vec3(12.,.55,9.));
+   float patina=smoothstep(.52,.793,scale+.126*(brush-.48));
+   vec3 metal=mix(vec3(.58,.753,.801),vec3(1.29,1.003,.68),brass)*dye;
+   vec3 R=reflect(-V,N);
+   float key=smoothstep(-.42,.81,dot(N,normalize(vec3(-.46,.94,.53))));
+   float sheen=exp(-sq((R.y+.19*R.x+.257)*5.6));
+   float gleam=exp(-sq((R.y+.19*R.x+.131)*17.));
+   float front=step(109.,q.z);
+   float radius=length(vec2(q.x,q.y-deck-mix(4.28,5.3,front)));
+   float ring=mix(3.13,3.64,front);
+   float seam=exp(-sq((radius-ring)*2.84))*(1.-smoothstep(.08,.34,abs(q.z-mix(108.,109.97,front))));
+   c=metal*(.366+.29*key+.104*brush+.183*scale);
+   c+=mix(vec3(.079,.166,.194),vec3(.292,.244,.139),brass)*(.48*sheen+.236*gleam+.694*edge);
+   c=mix(c,vec3(.068,.18,.167)*(.69+.377*brush+.368*key),patina*.643);
+   c*=1.-.51*seam;
+   c+=vec3(.023,.115,.161)*(exp(-sq(radius*.783))+.37*exp(-sq((radius-.76*ring)*3.6)))*(.6+.7*powerUp);
+   c*=.59+.41*smoothstep(-.16,1.21,height);
  #else
    float lightwell=.41+.67*smoothstep(-27.,18.,p.y);
    float facing=max(0.,dot(N,normalize(vec3(-.41,.69,.58))));
@@ -259,6 +292,6 @@ export function lightingKit(){
    if(defines.WOOD)mat.defaultAttributeValues.fibre=[0,0]
    return mat
  }
- return {stone:material(base),wood:material(base,{WOOD:1}),gem:material(jewel),
+ return {stone:material(base),gear:material(base,{IRIS:1}),wood:material(base,{WOOD:1}),gem:material(jewel),
    lit:material(lamps),active:uniforms.powerUp,airTime:uniforms.airTime,foot:{value:v(0,0,200)},companion:{value:v(0,0,200)}}
 }
