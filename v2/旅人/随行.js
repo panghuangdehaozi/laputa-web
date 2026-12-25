@@ -511,9 +511,12 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // single pan (including a half turn) still gets its full travel.
     if(x&&aligned&&!w.ferry.ride&&!w.visit&&!w.leap?.sailing&&!mount.limit){
        const lag=wrap(look+PI-mount.angle)
-       if(x*lag>0){
+       // A sight obstruction can put the visible eye behind the spring.
+       // Limit the unused part of a held turn against both.
+       const sign=Math.sign(x),waiting=max(sign*lag,sign*wrap(look+PI-heading))
+       if(waiting>0){
           const lead=max(.438,abs(x))
-          return Math.sign(x)*min(abs(x),max(0,lead-abs(lag)))
+          return sign*min(abs(x),max(0,lead-waiting))
        }
     }
     return x
@@ -1053,7 +1056,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const advance=follow(attitude,angle,gain,dt)-attitude
     const seating=w.rest?.focus||0
     const pitch=adjust?angle:before+clamp(advance,-(2.034-.693*seating)*dTime,(lawn?1.978:3.21-1.73*seating)*dTime)
-    const wantedAz=yaw+slide*clamp(.932-abs(slide)*.48,.132,.733)
+    const bias=slide*clamp(.932-abs(slide)*.48,.132,.733)
+    const wantedAz=yaw+bias*(1.-smooth(.224,.565,manual))
     if(adjust||!aligned){
        aligned=true
        heading=wantedAz
@@ -1108,7 +1112,10 @@ export function routesIn(root,wardrobe,mooredShip=null){
           const side=hand||(delta>=0?1:-1)
           for(const dy of [targetPitch,pitch,before,min(high,before+boomRate*dTime),max(-16*D,before-boomRate*dTime)]){
              for(const da of [delta,delta*.5,0.,-side*.47*cap,side*cap,-side*cap]){
-                if(da*hand<0)continue
+                // Holding the old azimuth forever is a cheap solution
+                // for the solver at a right-angle corner. Reserve some
+                // travel for a held pan and shorten the pole instead.
+                if(da*hand<0||hand*turn>.092&&!mount.limit&&abs(da)<abs(delta)*.43)continue
                 const space=cover(dy,alpha+da)
                 const energy=cost(da,dy,space)
                 if(energy<best){
@@ -1151,6 +1158,21 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const factor=clamp((.248-current)/.144)
     const field=(fov+25*factor+3.21*framing+10.41*toll)*D
     const span=current*2*tan(field/2)
+    // Keep the *width* of the near plane clear when the field opens
+    // over a shoulder. The central ray can be parallel to a wall at a
+    // distance smaller than a screen corner, especially at a jamb.
+    if(lawn&&current<.291){
+       const l=current-.028,d=l*cos(attitude)
+       const x=d*sin(heading),z=d*cos(heading)
+       const y=focus.y+l*sin(attitude)-.076
+       const width=.028*tan(field/2)*2+.002
+       for(let i=0;i<2;i++){
+          const near=nav.contact(focus.x+x,y,focus.z+z,width,true)
+          if(!near||near.depth<.00001)break
+          const push=min(.029,near.depth)*(1.-smooth(.257,.291,current))
+          focus.x+=near.x*push;focus.z+=near.z*push
+       }
+    }
     // Past the low shoulder position, tilt the lens about its own centre.
     // Continuing to orbit the feet here would put the eye below the floor.
     const sky=nav.room?min(0,tilt+9*D):0

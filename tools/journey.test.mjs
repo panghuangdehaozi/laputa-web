@@ -477,6 +477,43 @@ test('A reverse drag after a fast orbit responds on the open tower bridge as wel
  }
 })
 
+test('A held pan at the flint doorpost can get back out of the corner even at low refresh rates',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {entry}=(await routes())[0]
+ for(const rate of [24,50,90])for(const boy of [false,true]){
+    const dt=1/rate,w=await route.teleportTo(entry,boy,0)
+    let v=route.frame(dt,48,false,true),held=0,blocked=0,travel=0,last,stopped=0
+    for(let i=0;i<5*rate;i++){
+       const t=i/rate,pan=t>.49&&t<3.7
+       if(pan)route.orbit(3.65*dt,1.1*Math.sin(3*t)*dt)
+       route.step(dt,{x:0,y:1,run:t<4})
+       const next=route.frame(dt)
+       if(next.distance<.23){
+          const [x,y,z]=next.focus,u=next.az*Math.PI/180,a=next.el*Math.PI/180
+          const lens=new Vector3(x,y,z)
+          lens.addScaledVector(new Vector3(Math.sin(u)*Math.cos(a),Math.sin(a),Math.cos(u)*Math.cos(a)),next.distance-.028)
+          const centre=w.at.clone().add(new Vector3(0,.095,0))
+          for(const sign of [-1,1]){
+             const corner=lens.clone().addScaledVector(new Vector3(Math.cos(u),0,-Math.sin(u)),.028*.5*next.span/next.distance*16/9*sign)
+             assert.ok(w.nav.sight(centre,corner,.0001)>=centre.distanceTo(corner)-.0002,'side cut through masonry '+[i,sign,rate])
+          }
+       }
+       if(pan){
+          const yaw=next.az-v.az
+          assert.ok(yaw>=-.00001)
+          held=yaw<10*dt?held+dt:0
+          blocked=Math.max(blocked,held)
+          travel+=yaw;last=next.az
+       }else if(last)stopped=Math.max(stopped,Math.abs(next.az-last))
+       assert(!w.leap)
+       v=next
+    }
+    assert.ok(blocked<.31&&travel>231,'camera pinned in a corner '+[boy,rate,blocked,travel])
+    assert.ok(stopped<36,'unplayed drag after release '+[boy,rate,stopped])
+    route.exit()
+ }
+})
+
 test('A held run and repeated mouse turns never wrap the chase camera through the opposite half-circle',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const areas=await routes(),D=Math.PI/180
