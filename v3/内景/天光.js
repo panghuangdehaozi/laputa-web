@@ -225,8 +225,9 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    outer.doorMix.value=0
    door.reset()
    const other=overlap?(portalView(eye,'grove')||portalView(eye)):portalView(eye,id)
-   if(!fraction&&!other)return false
+   if(!fraction&&!other){if(!id)door.preview(eye);return false}
    if(!id&&!travel.rooms.ready('grove')){
+      door.preview(eye)
       travel.rooms.approach('grove')
       return false
    }

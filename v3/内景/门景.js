@@ -39,6 +39,39 @@ export function portalView(cam,room){
 // A projected opening sits behind each rebated jamb. The projection is
 // the live eye, never the UV of a painting. Each destination contains
 // only the other (hidden) opening, so the views cannot recurse.
+// A view-dependent far LOD of the vault. Intersect the sight line
+// with successive arches, not with the neighbouring tower. A cold
+// worker and a far camera both use the same inexpensive fallback.
+const vault=`
+ uniform float distant;
+ varying vec3 stone;
+ vec3 vault(){
+    vec2 along=vec2(${sx},${sz});
+    vec2 across=vec2(along.y,-along.x);
+    vec3 local=stone*${unitM}.0-vec3(${gate.x},${groundM},${gate.z});
+    vec3 ray=stone-cameraPosition;
+    vec2 start=vec2(dot(local.xz,across),local.y);
+    vec2 stepRay=vec2(dot(ray.xz,across),ray.y)/max(.01,-dot(ray.xz,along));
+    for(int i=0;i<10;i++){
+       float d=float(i),fade=d*.111;
+       vec2 q=start+(1.+6.2*d)*stepRay;
+       float r=5.17-smoothstep(0.,3.,d);
+       float shoulder=10.19-4.13*smoothstep(0.,2.,d)+.37*d;
+       float edge=length(vec2(q.x,max(0.,q.y-shoulder)))-r;
+       if(q.y<0.)return mix(vec3(.31,.30,.24),vec3(.56,.66,.45),fade);
+       if(edge>0.){
+          float arch=.101*(1.-smoothstep(0.,.49,edge));
+          float lamp=smoothstep(1.12,1.31,q.y)*(1.-smoothstep(4.,5.9,q.y));
+          float slot=1.-smoothstep(.29,.41,abs(edge-.77));
+          return mix(vec3(.126,.177,.153),vec3(.24,.396,.33),fade)
+             +arch+.042*lamp+.31*lamp*slot*step(2.,d);
+       }
+    }
+    vec2 q=start+stepRay*63.;
+    float crown=6.37+.78*sin(q.x*.98)-.35*cos(q.x*3.26)-.39*abs(q.x);
+    float shade=smoothstep(crown-.37,crown+.16,q.y)+1.-smoothstep(.5,1.67,q.y);
+    return mix(vec3(.399,.681,.64),vec3(.193,.376,.321),shade);
+ }`
 function screen(parent,inner,texture,vistaBox){
  const point=(x,y)=>{
    const p=portal(x,y,inner?-1.41:1.68)
@@ -54,17 +87,21 @@ function screen(parent,inner,texture,vistaBox){
  for(let i=1;i<path.length-1;i++)index.push(0,i,i+1)
  g.setIndex(index)
  const mat=new T.ShaderMaterial({
-   uniforms:{vista:{value:texture},vistaBox:{value:vistaBox}},side:T.DoubleSide,
+   uniforms:{vista:{value:texture},vistaBox:{value:vistaBox},distant:{value:0}},side:T.DoubleSide,
    vertexShader:`varying vec4 clip;
-     void main(){clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
+     varying vec3 stone;
+     void main(){stone=position;clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
    fragmentShader:`varying vec4 clip;
+     ${inner?'':vault}
      uniform sampler2D vista;
      uniform vec4 vistaBox;
      void main(){
+       ${inner?'':'if(distant>=1.){gl_FragColor=vec4(vault(),1.);return;}'}
        vec4 c=texture2D(vista,(clip.xy/clip.w*.5+.5-vistaBox.xy)/vistaBox.zw);
        // The city stores display colours, the woodland uses linear RGB.
        // Convert once as light crosses the door, in either direction.
        ${inner?'c=sRGBTransferEOTF(vec4(mix(vec3(.43,.714,.866),c.rgb,c.a),1.));':'c=sRGBTransferOETF(c);'}
+       ${inner?'':'if(distant>0.)c.rgb=mix(c.rgb,vault(),distant);'}
        gl_FragColor=vec4(c.rgb,1.);
      }`
  })
@@ -111,12 +148,20 @@ export function gateways(gl,stage,target,pick){
    if(outer)outer.visible=false
    if(inner)inner.visible=false
  }
+ function preview(cam){
+   const p=cam.position
+   if(!cam.isPerspectiveCamera||p.z*unitM<gate.z||Math.abs(p.x*unitM-gate.x)>92||
+      p.z*unitM>gate.z+260||Math.abs(p.y*unitM-groundM)>73)return
+   outer??=screen(scene,false,map.texture,rect)
+   outer.visible=true
+   outer.material.uniforms.distant.value=1
+ }
  function look(room,from,dir){
    const outside=dir<0
-   if(!outer){
-     outer=screen(scene,false,map.texture,rect)
-     inner=screen(room.scene,true,map.texture,rect)
-   }
+   outer??=screen(scene,false,map.texture,rect)
+   inner??=screen(room.scene,true,map.texture,rect)
+   outer.material.uniforms.distant.value=outside?0:
+      T.MathUtils.smoothstep(-inPortal(from.position.x,from.position.z)[1],83,103)
    const scale=Math.min(.68,896/Math.max(target.width,target.height))
    map.setSize(Math.max(16,Math.ceil(target.width*scale)),Math.max(16,Math.ceil(target.height*scale)))
    const active=gl.getRenderTarget(),shadow=gl.shadowMap.needsUpdate,visible=cast.visible
@@ -149,5 +194,5 @@ export function gateways(gl,stage,target,pick){
       gl.shadowMap.needsUpdate=shadow
    }
  }
- return {reset,look}
+ return {reset,look,preview}
 }

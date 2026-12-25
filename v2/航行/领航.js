@@ -1,5 +1,6 @@
 import {Vector3,MathUtils} from 'three'
 import {cruiser,angle,blend} from './巡航.js'
+import {approachGrove} from '../../v3/中轴.js'
 import {threshold} from '../../v3/内景/门径.js'
 import {boardPose} from './登机.js'
 import {framing,reframe} from '../取景.js'
@@ -24,7 +25,7 @@ export function navigation(outside,rooms){
     if(!rooms)return
     const at=craft.plane.at
     if(!cabin?.nav.room){
-       if(at.y>31.6&&at.y<34.5&&Math.abs(at.x+7)<1.46&&Math.abs(at.z-15.8)<6.1)rooms.approach?.('grove')
+       if(approachGrove(at))rooms.approach?.('grove')
        if(at.y>.65&&at.y<2.89&&at.z< -21&&at.z> -36)rooms.approach?.('heart')
     }
     const room=threshold(at,cabin?.nav.room)

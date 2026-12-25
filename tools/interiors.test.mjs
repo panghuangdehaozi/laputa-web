@@ -412,6 +412,39 @@ test('The limited portal image budget follows the arch in both directions at dif
  }
 })
 
+test('A distant or loading tower retains its recessed opening before the first room draw',async()=>{
+ const {gateways}=await import('../v3/内景/门景.js')
+ const {approachGrove}=await import('../v3/中轴.js')
+ const scene=new Scene(),cast={visible:true},room={scene:new Scene()}
+ const frame={width:1440,height:810},eye=new PerspectiveCamera(56,1.777,.012,250)
+ let draws=0
+ const gl={active:frame,shadowMap:{needsUpdate:true},setRenderTarget(v){this.active=v},
+    getRenderTarget(){return this.active},render(){draws++}}
+ const door=gateways(gl,{scene,cast},frame,()=>{})
+ for(const d of [-132,-102,-81,-8]){
+   eye.position.set(...world(portal(0,2.28,d)))
+   eye.lookAt(...world(portal(0,4.1,4)))
+   assert.ok(approachGrove(eye.position),'prepare while still on the far side of the pool')
+   door.preview(eye)
+   const mask=scene.children.at(-1)
+   assert.ok(mask.visible)
+   assert.equal(mask.material.uniforms.distant.value,1)
+   assert.equal(draws,0)
+   door.reset()
+   assert.ok(!mask.visible)
+ }
+ assert.ok(!approachGrove(new Vector3(...world(portal(82,2.4,-35)))))
+ const actual=eye.clone()
+ actual.position.set(...portal(0,2.28,-8))
+ actual.lookAt(...portal(0,4.1,4))
+ door.look(room,actual,1)
+ assert.equal(draws,1)
+ assert.equal(scene.children.length,1)
+ assert.equal(scene.children[0].material.uniforms.distant.value,0)
+ door.reset()
+ assert.ok(!scene.children[0].visible)
+})
+
 test('Through the south window, the gallery and the outside use the same moving eye',async()=>{
  const {portalView}=await import('../v3/内景/门景.js')
  const cam=new PerspectiveCamera(54,1.64,.013,225)

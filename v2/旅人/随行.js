@@ -3,7 +3,7 @@ import {interiors} from '../../v3/内景/筑室.js'
 import {descentBearing} from '../../v3/内景/地脉.js'
 import {threshold,recovery} from '../../v3/内景/门径.js'
 import {pair,gardenBearing} from '../../v3/内景/同行.js'
-import {southMouth} from '../../v3/中轴.js'
+import {southMouth,approachGrove} from '../../v3/中轴.js'
 import {shoreSeat,visits} from '../../v3/水庭漫游.js'
 import {level as poolLevel} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
@@ -338,7 +338,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  // are fetched during a ride. If the traveller leaves during preparation
  // the pending trip cannot affect a later walk.
  function approach(){
-    if(!nav.room&&!nav.berth&&Math.abs(w.at.x+7)<1.69&&w.at.z>13&&w.at.z<23&&Math.abs(w.at.y-32.06)<.95){
+    if(!nav.room&&!nav.berth&&approachGrove(w.at)){
        rooms.approach('grove')
     }
     if(nav.berth&&w.at.z< -20&&Math.abs(w.at.x)<24)rooms.approach('heart')

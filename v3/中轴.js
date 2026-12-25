@@ -63,6 +63,12 @@ export function inPortal(x,z){
  const dx=x-gate.x,dz=z-gate.z,c=cos(gate.angle),s=sin(gate.angle)
  return [dx*c-dz*s,-dx*s-dz*c]
 }
+// Prepare the grove on the far bank, before the opening fills the
+// view. Only this approach needs the worker, not an orbit of the city.
+export function approachGrove({x,y,z}){
+ return Math.abs(x*unitM-gate.x)<49&&Math.abs(y*unitM-groundM-6)<25&&
+    z*unitM>gate.z-14&&z*unitM<gate.z+152
+}
 // The exterior and the covered walk share the original flagstones.
 // Drop only the broad tower proxy here. The carved jambs, sill and
 // arch are still tested at triangle resolution on the outside.
