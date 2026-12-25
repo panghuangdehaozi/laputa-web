@@ -188,6 +188,19 @@ function travel(stops){
  }
  return p
 }
+test('Adjoining blocks under the tower flowers form one weathered sill without vertical sky slits',async()=>{
+ const {Raycaster}=await import('three')
+ const pieces=surface.children.filter(m=>m.userData.source==='grassTower'&&['stone','flint','facing','recess','walkstone','paver'].includes(m.userData.surface))
+ const [x,z]=hilltop(),ray=new Raycaster()
+ for(let k=0;k<9;k++){
+    const a=causeway+.231+(k+.5)*.175
+    const near=new Vector3(Math.sin(a),0,Math.cos(a))
+    ray.set(new Vector3(x,crest+.082,z).addScaledVector(near,2.57),near)
+    const d=ray.intersectObjects(pieces,false)[0]?.distance
+    assert.ok(d>.068&&d<.349,'open vertical joint '+[k,d])
+ }
+})
+
 test('No rounded bed of turf or flower stalk hangs unsupported inside the tower stair',()=>{
  const sn=Math.sin(causeway),cs=Math.cos(causeway)
  let checked=0

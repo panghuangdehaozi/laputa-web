@@ -370,12 +370,33 @@ function crown(W,R){
     tint('bush');W.oval(p,.096,.054,.085,a,1)
     if(j%2)plant.spray(p,sprig(.075,.132),j===5)
  }
+ // Behind the broken top stones a darker, continuous bond course
+ // masks the daylight that used to escape between rectangular blocks.
+ const worn=rng(80528),foot=(r,a,y)=>polar(r,a,top+y,center.x,center.z)
+ const ridges=Array.from({length:10},(_,k)=>max(.118,R(.093,.286)+.116*sin(k*.44)))
  for(let k=0;k<10;k++){
-    const a=az+.231+.175*k
+    const a=az+.231+.175*k,h=ridges[k]
     tint(k%3?'flint':'facing')
-    const h=R(.093,.286)+.116*sin(k*.44)
-    box(polar(2.813,a,top+h*.5,center.x,center.z),.468,h,.202,a)
-    if(k%3!==0)plant.spray(polar(2.707,a-.069,top+h*.75,center.x,center.z),sprig(.079,.176))
+    W.arc(2.813,.207,a-.0874,a+.0874,top-.085,top+h-.029,6,center)
+    if(k){
+       tint('stone')
+       W.arc(2.814,.173,a-.129,a-.032,top-.056,top+min(ridges[k-1],h)-.022,5,center)
+    }
+    tint(k%4?'facing':'walkstone')
+    flagstone(W,foot(2.816,a,h+.017),.479,.252,a,worn)
+    if(k%3!==0){
+       // These rosettes grow from the soil at the foot of the wall.
+       // A separate small trail roots on the chipped top edge.
+       const b=a-.061,x=2.687*sin(b-az),z=2.687*cos(b-az)
+       plant.spray(local(x,z,slope(x,z)-.01),sprig(.079,.176))
+       tint('bush')
+       W.oval(foot(2.723,b,h+.002),.086,.038,.068,a,1)
+       for(let i=0;i<5;i++)overhang.spray(foot(worn(2.695,2.736),b+worn(-.017,.024),h+.017),worn(.016,.051),false)
+       tint('twigs')
+       const trail=[0,1,2,3,4].map(j=>foot(j?2.681:2.718,b+.007*j,h+.021-.033*j))
+       W.sweep(trail,[.006,.005,.004,.003,.002],4,8)
+       for(let j=1;j<5;j++)overhang.ivyLeaf(trail[j],a+PI,worn(.024,.044),j%2?1:-1)
+    }
  }
  // Water follows the runnel into the stair corner. Only the dampest
  // joints carry a broad leaf; open grass remains in front of the view.
