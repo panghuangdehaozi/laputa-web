@@ -180,6 +180,13 @@ test('Lower chamber contains a continuous open walkway with a reachable control 
      o.getMatrixAt(i,m)
      const {x,y,z}=p.setFromMatrixPosition(m)
      assert.ok(Math.abs(x)<deckWidth(z)&&Math.abs(y-sanctum.deck)<.05,'unsupported grass')
+     // The side aisle curves from the last wide flags to the lectern.
+     // A low boot-height fringe can survive along either worn edge.
+     if(z>slab.z&&z<44){
+        const dz=z-slab.z
+        const centre=slab.x-dz*(.402+.024*dz)
+        if(Math.abs(x-centre)<.81)assert.ok(o.geometry.boundingBox.max.y*m.elements[5]<.21,'grass across the approach '+[x,z])
+     }
      if(z<53&&y+o.geometry.boundingBox.max.y*m.elements[5]>sanctum.deck+visitor.eye){
         if(x<0)highLeft++
         else highRight++

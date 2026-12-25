@@ -132,10 +132,17 @@ export function overgrowth(group,kit){
    if(z>=36&&z<51&&x>0&&x<5.8)h=Math.min(h,.64+.12*Math.abs(z-39))
    if(h<.5)kind=0
    const extent=kind===0?Math.min(.82,h*1.4):kind===3?.85:R(.87,1.21)
-   const m=new T.Matrix4().makeRotationY(R(0,tau)).scale(v(extent,h,extent))
+   // A worn branch in the paving leads to the inclined black stone.
+   // Keep the distant reed beds and their random placement unchanged.
+   const side=Math.abs(x-slab.x+dz*(.402+.024*dz))
+   const edge=T.MathUtils.smoothstep(side+.09*sin(2.8*z),.9,1.96)
+   const fringe=dz>0&&dz<10.6?edge:1
+   const w=extent*(.25+.75*fringe)
+   const height=h*fringe+Math.min(.097,h)*(1-fringe)
+   const m=new T.Matrix4().makeRotationY(R(0,tau)).scale(v(w,height,w))
    m.setPosition(x,deck-.019,z)
    plants[kind].push(m)
-   ground(x,z,.48+extent*.62)
+   ground(x,z,(.48+w*.62)*(.18+.82*fringe))
  }
  function drift(x,z,w,d,h,count){
    for(let j=0;j<count;j++){
