@@ -258,7 +258,17 @@ function mossGarden(b){
  const colors=[0x354d2a,0x536b32,0x708540,0x899f4f,0xabc15e,0xc7d674]
  // Unfurl the pinnae in decreasing pairs around a curved rachis. The
  // outer fronds fall over the seam, short sprouts grow towards the light.
- const frond=seeded(499247)
+ const frond=seeded(499247),creep=seeded(871749),carpet=[0x4b632f,6.48]
+ // Tiny lobed leaves grow out of the lip of the cushion. The folded
+ // centre, uneven shoulders and turned-down tips catch different light.
+ function sorrel(p,a,l,shade){
+    const x=sin(a),z=cos(a),k=creep(-.9,.9),tilt=creep(-.84,.31)
+    b.patch(4,2,(s,t)=>{
+       const w=(2*s-1)*sin(PI*t)**.53,d=l*(t+.139*w*w)
+       const y=l*(.34*sin(t*PI)-.201*abs(w)+tilt*t+k*w*.32)
+       return [p[0]+d*x+.479*l*w*z,p[1]+y,p[2]+d*z-.479*l*w*x]
+    },moss(colors[shade]),false)
+ }
  function bracken(p,a,size,drop){
     const x=sin(a),z=cos(a),slant=frond(.44,1.28),arc=frond(.65,1.23)
     const spine=(t,w=0,h=0)=>{
@@ -287,13 +297,20 @@ function mossGarden(b){
     const start=sign===1?.259:.362,end=sign===1?2.943:2.883
     const edge=s=>{
       let a=s*PI,f=s*tau*3.3+sign*2.1
-      return .859-.217*Math.pow(max(0,sin(a)),.54)-.136*Math.pow(max(0,sin(f)),3)-.028*sin(f*3.7)-.012*cos(f*6.2)
+      const run=.214*Math.pow(max(0,sin(a)),.63)+.121*max(0,sin(f))**3
+      const burst=.026*sin(f*3.7)+.014*cos(f*6.2)+.008*sin(337*s+sign)
+      return .928-(.069+run+burst)*min(1,17*s,24*(1.-s))
     }
     const anchor=(s,t,o=0)=>{
       let h=T.MathUtils.lerp(edge(s),.944+.006*cos(s*19.),t)
-      return chestPoint(sign*(start+(end-start)*s+.019*sin(t*42.+s*5.)),h,o)
+      return chestPoint(sign*(start+(end-start)*s+.026*sin(t*21.+s*5.)+.039*sin(t*7.+s*9.)),h,o)
     }
-    b.patch(10,61,(s,t)=>anchor(s,t,.006+.009*sin(t*PI)*u(.2,1.)),moss(0x617831),false)
+    b.patch(13,139,(s,t)=>anchor(s,t,.004+.012*sin(t*PI)*creep(.23,1.)),carpet,false)
+    for(let i=0;i<50;i++){
+       const s=creep(.014,.984),a=sign*(start+s*(end-start))
+       const p=anchor(s,creep(-.022,.128),.012)
+       for(const j of sides)sorrel(p,a+j*creep(.56,1.51),creep(.016,.047),floor(creep(.2,4.64)))
+    }
     for(let i=0;i<96;i++){
        let s=u(.02,.98),a=sign*(start+s*(end-start)),t=Math.pow(u(),1.18)
        const p=anchor(s,t,.009)
@@ -330,12 +347,17 @@ function mossGarden(b){
  // softer clumps, joins the steep shell to the joint at arm's length.
  for(const s of sides){
     const edge=(f,t)=>{
-       const a=f*tau,r=.143*(1-t)
+       const a=f*tau,r=(.144+.004*sin(11*a)+.003*sin(21*a))*(1-t)
        const x=.574*s+r*sin(a),z=r*cos(a)
        const k=.009*sin(7*a+2*t)+.006*cos(13*a-t)
-       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t,z]
+       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15,z]
     }
-    b.patch(7,31,edge,moss(0x61783d))
+    b.patch(8,83,edge,carpet)
+    for(let i=0;i<31;i++){
+       const f=creep(),a=f*tau
+       const p=edge(f,creep(.031,.206))
+       for(const j of sides)sorrel(p,a+j*creep(0,1.418),creep(.017,.048),floor(creep(0,4.28)))
+    }
     for(let j=0;j<23;j++){
        const p=edge(u(),u(.04,.69)),r=u(.012,.039)
        b.ball(...p,r*.82,r*.371,r*.72,moss(colors[floor(u(0,4))]),null,6,4)

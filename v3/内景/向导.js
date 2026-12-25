@@ -80,8 +80,8 @@ function assemble(group,packet,asleep=false){
       ox=vec4(position,glaze.w);
       plateSeed=skinIndex.x*2.734;
       if(glaze.w>5.9){
-        transformed.xz+=position.xz*.017;
-        transformed.y+=.009*sin(position.x*14.+position.z*9.)+.009;
+        transformed.xz+=position.xz*.008;
+        transformed.y+=.005*sin(position.x*14.+position.z*9.)+.004;
       }`)
     s.fragmentShader=`
       varying vec4 ox;varying float plateSeed;
@@ -100,7 +100,10 @@ function assemble(group,packet,asleep=false){
       if(ox.w>5.9){
          float tip=smoothstep(.51,.99,q.y+.061*sin(18.*q.x+q.z*27.));
          diffuseColor.rgb*=mix(vec3(.32,.44,.41),vec3(.77,1.05,.93),tip)*(.387+1.12*wear);
-         diffuseColor.rgb+=vec3(.133,.157,.028)*smoothstep(.04,.296,ox.w-6.)*tip;
+         float tuft=smoothstep(.04,.296,ox.w-6.)*(1.-step(6.4,ox.w));
+         float damp=smoothstep(.28,.761,.67*chips+.33*crust(uvStone*4.4));
+         diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.56,.73,.732),diffuseColor.rgb*1.23,damp);
+         diffuseColor.rgb+=vec3(.138,.182,.045)*tuft*tip;
       }else if(ox.w<2.9){
          float metal=step(.019,diffuseColor.g);
          float foundry=.5+.5*sin(plateSeed*2.491+.27);
@@ -126,6 +129,9 @@ function assemble(group,packet,asleep=false){
          #else
             if(ox.w<1.13)diffuseColor.rgb*=mix(vec3(.918,.719,.678),vec3(1.19,.929,.893),foundry);
             diffuseColor.rgb+=metal*scratch*vec3(.138,.098,.066);
+            // Dark copper bleeding into a rain streak under each lip.
+            diffuseColor.rgb*=1.-metal*vec3(.366,.24,.104)*smoothstep(.577,.805,trails+.153*rust);
+            patina=mix(vec3(.021,.063,.056),vec3(.091,.203,.111),chips*trails);
          #endif
          diffuseColor.rgb*=.69+.55*wear+.12*chips;
          diffuseColor.rgb=mix(diffuseColor.rgb,patina,rust*.74);
