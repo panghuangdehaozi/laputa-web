@@ -96,31 +96,43 @@ function assemble(group,packet,asleep=false){
         vec4 n=fract(sin(k)*43758.535);
         return mix(mix(n.x,n.y,f.x),mix(n.z,n.w,f.x),f.y);
       }
+      // Slice continuous part-local noise through the actual casting.
+      // A single projection would stretch into ribbons on a round breastplate.
+      float scaleOx(vec3 p){
+        float s=floor(p.z);
+        vec2 uv=p.xy+s*vec2(13.,47.);
+        float t=fract(p.z);
+        return mix(crust(uv),crust(uv+vec2(13.,47.)),t*t*(3.-2.*t));
+      }
     `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       vec3 q=ox.xyz;
-      vec2 uvStone=vec2(q.x+.74*q.z,q.y-.43*q.z)*12.+vec2(plateSeed,-plateSeed*.49);
-      float chips=crust(uvStone*11.);
-      float wear=.50*crust(uvStone*.53)+.29*crust(uvStone*1.93)+.13*crust(uvStone*5.)+.08*chips;
+      vec3 block=q*12.+vec3(plateSeed,-plateSeed*.49,.731*plateSeed);
+      vec2 uvStone=block.xy+.41*block.z;
+      float chips=scaleOx(block*10.);
+      float grain=scaleOx(block*2.22);
+      float wear=.49*scaleOx(block*.663)+.279*grain+.135*scaleOx(block*4.86)+.096*chips;
       if(ox.w>5.9){
          float tip=smoothstep(.51,.99,q.y+.061*sin(18.*q.x+q.z*27.));
          diffuseColor.rgb*=mix(vec3(.32,.44,.41),vec3(.77,1.05,.93),tip)*(.387+1.12*wear);
          float tuft=smoothstep(.04,.296,ox.w-6.)*(1.-step(6.4,ox.w));
          float damp=smoothstep(.28,.761,.67*chips+.33*crust(uvStone*4.4));
          diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.56,.73,.732),diffuseColor.rgb*1.23,damp);
-         diffuseColor.rgb+=vec3(.138,.182,.045)*tuft*tip;
+         diffuseColor.rgb+=vec3(.105,.141,.045)*tuft*tip;
+         // Small fronds share the shadow of the cushion they grow out of.
+         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.112,.039)*(.66+.803*grain),.293);
       }else if(ox.w<2.9){
          float metal=step(.019,diffuseColor.g);
          float foundry=.5+.5*sin(plateSeed*2.491+.27);
-         float rust=smoothstep(.559,.705,wear+.09*(foundry-.52))*metal;
+         float rust=smoothstep(.551,.693,wear+.137*(foundry-.52))*metal;
          float fleck=smoothstep(.76,.93,chips)*smoothstep(.56,.68,wear);
          float lip=pow(1.-min(1.,abs(vNormal.z)),3.);
          vec3 patina=vec3(.04,.115,.078);
          // Wind-polished edges, rubbed horizontal marks and dark rain
          // streaks use individual plate coordinates, even on repeated cuffs.
-         float brushing=crust(vec2(uvStone.x*.66,q.y*185.+plateSeed));
-         float trails=crust(vec2(uvStone.x*3.6+.06*chips,uvStone.y*.41));
-         float cut=crust(vec2(4.91*uvStone.x+uvStone.y,1.69*uvStone.y));
+         float brushing=scaleOx(vec3(block.x*.82,q.y*169.+plateSeed,block.z*.82));
+         float trails=scaleOx(block*vec3(3.71,.683,3.71)+.15*grain);
+         float cut=scaleOx(block*vec3(4.12,1.73,3.94)+q.y*3.);
          float scratch=smoothstep(.75,.875,cut)*smoothstep(.31,.73,trails);
          diffuseColor.rgb*=.78+brushing*.16+trails*.17+.129*foundry;
          #if HUSK == 1
@@ -132,8 +144,12 @@ function assemble(group,packet,asleep=false){
             rust=smoothstep(.492,.641,wear+.066*(trails-.5))*metal;
             fleck*=.42;
          #else
-            if(ox.w<1.13)diffuseColor.rgb*=mix(vec3(.918,.719,.678),vec3(1.19,.929,.893),foundry);
-            diffuseColor.rgb+=metal*scratch*vec3(.138,.098,.066);
+            if(ox.w<1.13)diffuseColor.rgb*=mix(vec3(.864,.699,.644),vec3(1.238,1.02,.866),foundry);
+            diffuseColor.rgb+=metal*scratch*vec3(.112,.076,.048);
+            float cuff=abs(q.y+.111);
+            float edge=1.-smoothstep(.079,.108,cuff);
+            float recess=smoothstep(.536,.776,q.y+.311*abs(q.x));
+            diffuseColor.rgb*=1.-metal*(.21*recess+.178*(1.-edge)*(1.-step(.001,q.y))*step(-.219,q.y));
             // Dark copper bleeding into a rain streak under each lip.
             diffuseColor.rgb*=1.-metal*vec3(.366,.24,.104)*smoothstep(.577,.805,trails+.153*rust);
             patina=mix(vec3(.021,.063,.056),vec3(.091,.203,.111),chips*trails);
@@ -151,7 +167,10 @@ function assemble(group,packet,asleep=false){
       roughnessFactor=ox.w>5.9?.94:ox.w>2.91&&ox.w<3.1?.31:.358+.414*wear;
     `).replace('#include <opaque_fragment>',`
       #if HUSK == 0
-         if(abs(ox.w-4.)<.11)outgoingLight+=diffuseColor.rgb*1.27;
+         if(abs(ox.w-4.)<.11){
+            outgoingLight*=.55;
+            outgoingLight+=diffuseColor.rgb*vec3(.539,.627,.411);
+         }
       #endif
       outgoingLight+=diffuseColor.rgb*(ox.w>5.9?.27:.20);
       // Broad strokes of the skylight bend around the cuffs. Use a
@@ -191,8 +210,9 @@ function assemble(group,packet,asleep=false){
             outgoingLight*=.875+.194*max(vault,rim);
          #endif
       }else if(ox.w>5.9){
-         outgoingLight*=.79+.343*smoothstep(.23,.765,wear);
-         outgoingLight+=vec3(.073,.108,.024)*rim*(.22+wear);
+         float furrow=smoothstep(.292,.756,.63*wear+.37*grain);
+         outgoingLight=mix(outgoingLight,diffuseColor.rgb*.724,.413)*(.763+.424*furrow);
+         outgoingLight+=vec3(.054,.071,.024)*rim*(.192+wear);
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
          outgoingLight*=vec3(1.,.924,.771)*(.64+.36*vane+.19*vault);
@@ -211,26 +231,31 @@ function assemble(group,packet,asleep=false){
  return {rig,bones,joints}
 }
 
-function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt){
+function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle){
  const {trunk,hip,head}=bones
  // The hip carries the planted foot. The chest turns against it, with
  // the head stabilised above the two bearings, even across a heel strike.
  const lift=sin(.742*t)+.24*cos(1.79*t)
  // The ball joint above the waist compresses on impact. Offset some
  // of the pitch at the neck so the lens stays on its target.
- const compress=.112*load+.032*pace*(1.-2*step*step)
+ // Yield once the other person answers. Retain the spring state on
+ // departure, including an interruption in the middle of the bow.
+ const assent=smoothstep(idle,1.68,2.295)*(1.-smoothstep(idle,2.38,3.239))
+ const nod=drive[12]=chase(drive[12],assent,8.3,dt)
+ const grip=drive[11]=chase(drive[11],hold,5.72,dt)
+ const compress=.144*load+.041*pace*(1.-2*step*step)+.047*nod
  hip.rotation.set(.008+.024*pace,-.084*shift,-step*.039,'YXZ')
  trunk.rotation.set(.057+lift*.007+tilt*.216+.042*pace+compress,
     .263*look+.208*shift+.081*turn,-step*.033+.012*sin(t*.81)-.031*turn,'YXZ')
- head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.627*compress,
-    .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84),'YXZ')
+ head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.627*compress+.174*nod,
+    .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84)+.037*nod,'YXZ')
  // Damped motion propagates down the seven linked cuffs. Integrating
  // the absolute angles avoids amplifying a small twitch at the shoulder.
  // Integrate the midpoint of the upstream cuff over a frame. This
  // preserves the delay even when rendering at only 30 frames/sec.
  const follow=1-exp(-dt*43)
  let target=shift
- for(let j=0;j<drive.length;j++){
+ for(let j=0;j<=10;j++){
     const before=drive[j]
     drive[j]+=(j<7?follow:1-exp(-dt*24))*(target-before)
     target=.5*(before+drive[j])
@@ -248,16 +273,18 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt){
        a=aim;b=lift
     }
     const drag=drive[8]-drive[4],rest=1.-invite
-    bones['hand'+s].rotation.set(-.141+s*(.139*drive[8]+.084*drag)*rest-.48*invite,
-       .22*s-.491*s*invite+.082*drive[7]*rest,
-       -.1*s-.13*s*invite+.086*drag*rest,'ZXY')
+    const offer=s===1?grip:0,recoil=s===1?nod:0
+    bones['hand'+s].rotation.set(-.141+s*(.139*drive[8]+.084*drag)*rest-.45*offer+.169*recoil,
+       .22*s-.576*s*offer+.082*drive[7]*rest+.13*recoil,
+       -.1*s-.194*s*offer+.086*drag*rest+.093*recoil,'ZXY')
     for(let j=0;j<4;j++){
        const flex=.035*drive[7+j]+(.097+.014*j)*(drive[4]-drive[10])
        const curl=-.129-.044*j+rest*(flex*s-.033*load)
-       const extend=smoothstep(invite,.114+.044*j,.709+.044*j)
-       bones['digit'+s+'_'+j].rotation.set(curl+.404*extend,-.018*s,extend*(j-1.5)*.074*s)
+       const extend=smoothstep(offer,.125+.05*j,.726+.044*j)
+       const settle=(.058+.039*j)*recoil
+       bones['digit'+s+'_'+j].rotation.set(curl+.433*extend-settle,-.018*s,extend*(j-1.5)*(.086-.043*recoil)*s)
     }
-    bones['thumb'+s].rotation.set(-.163-.17*invite+rest*s*.088*drive[10],-s*.29*invite,s*(.024-.246*invite))
+    bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
     bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
  }
  bones.perch.rotation.set(-.043*pace-.027*load,.374,.036*step)
@@ -338,8 +365,8 @@ export function gardener(group,nav,packet){
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
    const sight=aloft&&visitor?3.09-(visitor.at.y*unitM-groundM)-.94:1.7
    tilt=chase(tilt,greet?clamp(atan2(sight,max(1.2,distance)),-.671,.923):end*.27,2.7,dt)
-   const greeting=attend*smoothstep(idle,.65,1.8)*(1-smoothstep(idle,3.4,6.4))
-   signal=chase(signal,.934*greeting+.28*end,2.83,dt)
+   const greeting=attend*smoothstep(idle,.579,1.67)*(1-smoothstep(idle,2.381,5.21))
+   signal=chase(signal,.912*greeting+.28*end,3.037,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
    if(!greet||aloft||idle>5.39)nav.keeperOffer=null
@@ -417,8 +444,8 @@ export function gardener(group,nav,packet){
    shift=chase(shift,clamp(transfer,-1,1),13.8,dt)
    lean=chase(lean,balance,16.,dt)
    const load=impact*exp(-settle*12.)*sin(settle*21.)
-   hip.position.set(.122*lean,1.481-.092*strength+.079*min(1,.31+.79*strength)*lean*lean-.047*load+.003*sin(t),.016)
-   pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt)
+   hip.position.set(.122*lean,1.481-.092*strength+.079*min(1,.31+.79*strength)*lean*lean-.067*load+.003*sin(t),.016)
+   pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt,idle)
    // Limit the pelvis against the *rolled* ankle line before solving IK.
    for(const f of feet){
       const ball=ankle.set(0,.212,0).applyAxisAngle(horizontal,f.angle)

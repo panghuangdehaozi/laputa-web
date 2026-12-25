@@ -690,6 +690,38 @@ test('The keeper uncurls separate fingers while stopped, then settles the hand a
  assert.ok(fingers.every((f,j)=>Math.abs(f.rotation.x-closed[j])<.13))
 })
 
+
+// Acknowledgement is a single arc. The shoulder lifts, the last
+// joint catches up, then the lens dips and the digits ease back.
+test('A visitor receives a single nod and a relaxed palm before the keeper lowers its arm',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ for(const fps of [30,60,120]){
+   const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+   const b=g.bones,dt=1/fps
+   for(let i=0;i<2*fps;i++)g.update(null,dt)
+   const visitor={at:new Vector3(...world(b.root.position.toArray())).add(new Vector3(0,0,-.38))}
+   const samples=[]
+   for(let i=0;i<fps*9;i++){
+      g.update(visitor,dt)
+      const angle=b.head.rotation.x,finger=b.digit1_3.rotation.x,wrist=b.hand1.rotation.x
+      const p=b.root.worldToLocal(b.hand1.getWorldPosition(new Vector3()))
+      samples.push({angle,finger,wrist,y:p.y,z:p.z})
+   }
+   function span(key,a,b){
+     const v=samples.slice(Math.round(a*fps),Math.round(b*fps)).map(q=>q[key])
+     return Math.max(...v)-Math.min(...v)
+   }
+   const dip=span('angle',2.13,4.38)
+   assert.ok(dip>.089&&dip<.243,'no measured dip of the lens '+dip)
+   assert.ok(span('finger',2.85,4.35)>.074&&span('wrist',2.9,4.4)>.066,'palm locks after it opens')
+   assert.ok(span('y',3.65,5.2)>.186&&span('z',6.9,8.8)<.17,'hand stayed raised or repeatedly waved')
+   for(let j=1;j<samples.length;j++){
+     const a=samples[j],b=samples[j-1]
+     assert.ok(fps*Math.abs(a.angle-b.angle)<1.42&&fps*Math.abs(a.finger-b.finger)<2.08,'neck or digits snap')
+   }
+ }
+})
+
 test('Stopping in any part of a stride cannot wrench the planted leg on restart',async()=>{
  const {gardener}=await import('../v3/内景/向导.js')
  const packet=travel.rooms.get('grove').guide
