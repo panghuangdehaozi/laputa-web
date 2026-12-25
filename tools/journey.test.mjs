@@ -162,6 +162,32 @@ test('WASD stays relative to the drawn camera during a fast orbit or blocked vie
  }
 })
 
+test('The first actual steps follow the screen in a sideways start or sprint reversal',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const areas=await routes()
+ for(const i of [0,1,2,3])for(const [x,y,spin,warm,hop] of [
+   [0,-1,0,0,false],[1,0,0,0,false],[-1,0,0,0,true],[0,1,-2.81,0,false],
+   [0,-1,0,26,false],[0,-1,0,23,true],[1,0,1.8,13,false]
+ ]){
+    const w=await route.teleportTo(areas[i].entry,i%2===0,0)
+    let v=route.frame(1/60,48,false,true)
+    for(let j=0;j<warm;j++){route.step(1/60,{y:1,run:true});v=route.frame(1/60)}
+    route.orbit(spin,0)
+    let distance=0,moved=0
+    for(let j=0;j<18;j++){
+       const p=w.at.clone()
+       route.step(1/60,{x,y,run:true,jump:hop&&j<10,jumpTap:hop&&!j})
+       const a=v.az*Math.PI/180+Math.PI+Math.atan2(-x,y)
+       p.sub(w.at).negate()
+       const aim=p.x*Math.sin(a)+p.z*Math.cos(a)
+       assert.ok(aim>-.00012,'ran against key '+[i,x,y,warm,hop,j,aim])
+       distance+=aim;moved+=Math.hypot(p.x,p.z)
+       v=route.frame(1/60)
+    }
+    assert.ok(distance>.005&&distance>moved*.896,'stalled or drifted '+[i,x,y,spin,warm,hop,distance,moved])
+ }
+})
+
 test('Walk and run climb real stair flights at different tempos with a second traveller',async()=>{
  const b=slopes[0]
  for(const boy of [false,true])for(const run of [false,true]){

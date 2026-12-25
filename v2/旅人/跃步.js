@@ -45,8 +45,8 @@ function release(w,j){
    w.jumpSide=j.side
    j.support=j.takeSide
    j.landing=j.side;j.fromArm=j.lead;j.takePose=j.pose
-   j.speedX=w.speed*sin(w.heading)
-   j.speedZ=w.speed*cos(w.heading)
+   j.speedX=w.speed*sin(w.course??w.heading)
+   j.speedZ=w.speed*cos(w.course??w.heading)
    j.launch=j.base.y
    j.velocity=(w.boy?4.57:4.46)+.205*w.running
    j.stage='air';j.t=j.airTime=0
@@ -177,7 +177,7 @@ export function airborne(w,input,dt,plant,touch){
    const diffX=m*sin(angle)-j.speedX,diffZ=m*cos(angle)-j.speedZ
    const change=min(1,dt*lerp(desire?7.72:6.34,desire?12.4:11.73,j.glide)/max(.001,hypot(diffX,diffZ)))
    j.speedX+=diffX*change;j.speedZ+=diffZ*change
-   const direction=atan2(j.speedX,j.speedZ),v=hypot(j.speedX,j.speedZ)
+   const direction=w.course=atan2(j.speedX,j.speedZ),v=hypot(j.speedX,j.speedZ)
    const turn=clamp(wrap(direction-w.heading),-3.29*dt,3.29*dt)*smooth(.075,.643,v)
    w.heading+=turn
    w.turn=ease(w.turn,turn/dt,12,dt)

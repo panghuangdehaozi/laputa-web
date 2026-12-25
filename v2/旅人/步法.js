@@ -202,7 +202,14 @@ function motor(w,input,dt){
    const inputRate=desire&&w.asked?wrap(input.heading-w.wish)/dt:0
    w.wish=desire?input.heading:w.heading
    w.steer=abs(inputRate)>5.78?0:follow(w.steer||0,inputRate,25,dt)
-   const forward=ahead(w.heading),x=at.x,z=at.z
+   // Camera input steers the path straight away. The shoes and the
+   // upper body still pivot over a planted leg. A scripted walk or
+   // companion can keep its ordinary turn radius through a doorway.
+   const manual=input.relative&&!input.pivot
+   const acrossBody=manual&&desire?smooth(.068,.26,abs(dir)):0
+   const course=acrossBody?w.heading+dir*acrossBody:
+      manual&&!desire&&w.speed>.04?w.course??w.heading:w.heading
+   const forward=ahead(course),x=at.x,z=at.z
    const sample=.073
    const high=nav.land(x+forward.x*sample,z+forward.z*sample,at.y,.063,.081)
    const low=nav.land(x-forward.x*sample*.471,z-forward.z*sample*.471,at.y,.046,.057)
@@ -225,7 +232,7 @@ function motor(w,input,dt){
    const gradient=lerp(near,broad,stairs*.72)
    w.grade=follow(w.grade,smooth(.09,.423,max(abs(gradient),abs(broad)*1.19,abs(w.slope)*.836)),14.96,dt)
    w.ramp=follow(w.ramp,broad,12.7,dt)
-   const stairsHere=w.flight=nav.room==='heart'?stairAt(at,w.heading):footing(at,w.heading)
+   const stairsHere=w.flight=nav.room==='heart'?stairAt(at,course):footing(at,course)
    const grip=stairsHere?.weight||0
    const wide=stairsHere?.b.wide
    w.riser=follow(w.riser,wide?.45*grip:grip,19,dt)
@@ -239,7 +246,8 @@ function motor(w,input,dt){
    // A seated half-turn is a planned transfer of weight. Keep manual
    // reversals responsive, but let this pivot span several foot plants.
    const sitting=(w.rest?.stage===1||w.visit||w.ferry?.ride)&&input.pivot
-   const cap=sitting?min(limit,boy?3.51:3.29,Math.sqrt(18.4*abs(dir))):limit
+   const pivotRate=manual?smooth(.39,1.74,abs(dir)):0
+   const cap=sitting?min(limit,boy?3.51:3.29,Math.sqrt(18.4*abs(dir))):lerp(limit,8.92,pivotRate)
    const requested=clamp(dir*13,-cap,cap)
    w.rate=follow(w.rate,requested,sitting?9.45:21.8,dt)
    const turn=supportTurn(w,desire&&w.rate*dir>0?Math.sign(dir)*min(abs(dir),abs(w.rate*dt)):0,dt)
@@ -267,6 +275,14 @@ function motor(w,input,dt){
    if(input.run)target*=1.-.329*bank*(1.-.794*grip)
    target*=lerp(1,input.run?.72:.80,w.inWater)
    if(w.swim>0)target=lerp(target,min(target,(input.run?2.31:1.18)*desire),w.swim)
+   // Load the outside foot before accelerating in the new direction.
+   // Preserve small corrections on curves, lose forward speed on a U-turn.
+   if(manual&&desire){
+      const brake=smooth(.497,1.667,abs(dir))
+      const walk=desire*(input.run?.792:.557)
+      target=lerp(target,walk,brake)
+      if(brake)w.speed=lerp(w.speed,min(w.speed,walk),brake)
+   }
    if(input.pivot)target=0
    target*=1.-.447*w.transfer*(1.-.652*grip)
    w.room=Infinity
@@ -274,7 +290,7 @@ function motor(w,input,dt){
       const probe=.077+.043*fast+.069*smooth(3.65,6.55,w.speed)
       const touch=nav.contact(x,at.y,z,probe,true)
       if(touch){
-         const toward=-sin(w.heading)*touch.x-cos(w.heading)*touch.z
+         const toward=-sin(course)*touch.x-cos(course)*touch.z
          if(toward>.38){
             const room=max(0,probe-touch.depth-.054)
             const slow=smooth(.367,.816,toward)
@@ -307,7 +323,8 @@ function motor(w,input,dt){
       (before>1.66?13.94+9.72*smooth(2.42,5.39,before):release))
    const intended=towards(before,target,push*dt)
    const speed=.5*(intended+before)
-   const length=nav.move(at,sin(w.heading)*speed*dt/M,cos(w.heading)*speed*dt/M,w)*M
+   const travel=w.course=acrossBody||manual&&!desire?course:w.heading
+   const length=nav.move(at,sin(travel)*speed*dt/M,cos(travel)*speed*dt/M,w)*M
    const measured=length/dt
    w.speed=measured<.931*speed?min(intended,measured):intended
    w.distance+=length
@@ -316,7 +333,7 @@ function motor(w,input,dt){
    w.effort=follow(w.effort,acceleration,13.4,dt)
    w.drag=follow(w.drag,clamp(-w.effort*.096),11.2,dt)
    w.brake=follow(w.brake,clamp(-acceleration*.112),acceleration<0?21:8,dt)
-   w.aim=follow(w.aim,wrap(atan2(at.x-x,at.z-z)-w.heading)*smooth(.091,.74,measured),16,dt)
+   w.aim=follow(w.aim,wrap(atan2(at.x-x,at.z-z)-w.heading)*smooth(.091,.74,measured)*(1.-pivotRate),16,dt)
    const spring=smooth(1.33-.29*grade,3.26-.861*grade,w.pace)
    w.running=follow(w.running,max(spring,grip*.699*smooth(.77,1.596,w.pace))*(input.run||w.speed>1.67?1:0),13.3,dt)
    w.strength=follow(w.strength,clamp(w.pace/1.15),12.9,dt)
