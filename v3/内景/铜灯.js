@@ -34,7 +34,7 @@ const vertex=`
     #endif
     #if MODE == 1 && defined(USE_INSTANCING)
        // Settle the relief back into the warm underpainting as it recedes.
-       p.y-=.109*smoothstep(13.,18.,length((modelViewMatrix*vec4(p,1.)).xyz)/length(modelViewMatrix[0].xyz));
+       p.y-=.107*smoothstep(16.6,22.7,length((modelViewMatrix*vec4(p,1.)).xyz)/length(modelViewMatrix[0].xyz));
     #endif
     #if MODE == 5 || MODE == 7
        letters=fibre/4096.;
@@ -235,11 +235,11 @@ const fragment=strideShade+`
     #if MODE == 6
        // Neighbouring coins overlap. Shade the closest embossed face,
        // then merge the fine glints into washes of gold with distance.
-       vec2 xz=p.xz+vec2(.011,.031)*p.y;
+       vec2 xz=p.xz+vec2(.026,.065)*p.y;
        float pressed=weather(p.xz*.93+1.417);
        float fleck=weather(p.xz*11.69);
-       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(7.31,7.49));
-       uv+=.439*vec2(pressed,weather(xz*1.36))+.163*sin(xz.yx*3.71);
+       vec2 uv=mat2(.953,.303,-.303,.953)*(xz*vec2(6.39,6.86));
+       uv+=.387*vec2(pressed,weather(xz*1.36))+.093*sin(xz.yx*3.71);
        vec2 cell=floor(uv),q=vec2(0.);
        float d=4.,rnd=0.,j=0.;
        for(int i=0;i<4;i++){
@@ -256,7 +256,7 @@ const fragment=strideShade+`
        float edge=1.-smoothstep(.42-aa,.51+aa,d);
        float mint=1.-smoothstep(.022,.042+aa,abs(d-.364));
        float stamp=1.-smoothstep(.031,.07+aa,abs(abs(q.x)+abs(q.y)-.163));
-       float fine=(1.-smoothstep(.19,.736,aa))*(.53+.43*smoothstep(.55,.97,N.y));
+       float fine=(1.-smoothstep(.21,.771,aa))*(.82+.18*smoothstep(.31,.86,N.y));
        float lights=.187+.68*diffuse+.073*side+.149*amber+.107*hole;
        float spec=pow(max(0.,dot(normalize(L+V),N)),19.);
        float flake=pow(max(.0,dot(normalize(L+V),normalize(N+vec3(rnd-.51,.07,j-.5)))),31.);
@@ -264,11 +264,16 @@ const fragment=strideShade+`
        vec3 item=mix(vec3(.403,.206,.075),vec3(.922,.633,.192),rnd);
        if(j<.132)item=vec3(.626,.296,.155);
        if(j>.957)item=vec3(.86,.741,.487);
-       item*=lights*(.462+.436*edge)+.26*q.y+.145*mint+.078*stamp;
+       // Reading the low layer from a grazing angle still reveals
+       // overlapping dark rims, side glints and a punched central boss.
+       float border=1.-smoothstep(aa,.072+aa,abs(d-.458));
+       item*=lights*(.346+.528*edge)+.287*q.y+.208*mint+.136*stamp;
+       item+=vec3(.42,.27,.125)*border*smoothstep(-.232,.187,q.y+q.x*.382);
+       item*=1.-.557*smoothstep(.422-aa,.538+aa,d);
        float vein=smoothstep(.61,.793,.434*fleck+.326*pressed+.24*grain);
        item=mix(item,item.bgr*vec3(1.063,1.,.71),.294*vein);
        item+=vec3(1.,.899,.633)*flake*.834;
-       c=mix(flood,item,fine*.817);
+       c=mix(flood,item,fine*.957);
        c+=vec3(.239,.152,.057)*spec+rim*vec3(.171,.117,.058);
        c*=.45+.41*patina+.57*pressed;
        c*=.167+1.045*dye.r;

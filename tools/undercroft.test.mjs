@@ -491,6 +491,24 @@ test('Compressed stack locations travel with the floor and expand only at the ma
  assert.ok(coins.count>rows.length/8)
  const start=(coins.count-rows.length/8)*16
  const m=coins.instanceMatrix.array
+ // Count the projected faces, without the stacks under the vessels.
+ // They must cover most of the bank without blowing up the largest heap.
+ const bank=packet.courses.find(c=>c.mode===6)
+ const geometry=room.courses.find(c=>c.name===bank.name).item.geometry
+ const {facets,rings}=await import('../v3/内景/宝库.js')
+ const p=i=>new Vector3().fromBufferAttribute(geometry.attributes.position,geometry.index.array[i])
+ let area=0,reliefArea=0
+ for(let f=0;f<6*facets*rings;f+=3){
+    const o=p(f)
+    area+=p(f+1).sub(o).cross(p(f+2).sub(o)).length()*.5
+ }
+ const cells=new Set()
+ for(let i=0;i<start;i+=16){
+    reliefArea+=Math.PI*(m[i]**2+m[i+1]**2+m[i+2]**2)
+    cells.add([12,13,14].map(k=>Math.round(m[i+k]/.14)).join(','))
+ }
+ assert.ok(reliefArea/area>.826&&reliefArea/area<1.33,'bare stretches on the first bank '+reliefArea/area)
+ assert.ok(cells.size>.869*start/16,'large clusters of coins fell in the same footprint '+cells.size*16/start)
  for(let i=0;i<rows.length;i+=8){
     const j=start+2*i
     assert.deepEqual(Array.from(m.slice(j+12,j+15)),Array.from(rows.slice(i,i+3)))

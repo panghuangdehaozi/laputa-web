@@ -605,6 +605,27 @@ function mound(p,x,z,w,H,d,R,seed){
     }
     if(j)p.coins.strip(facets,true,true)
  }
+ // A broken clasp and its settings slid in a short fan down each
+ // ridge. Seat them in the same faces as the metal, never on a
+ // horizontal plane through the middle of the hoard.
+ const spill=rng(80137+seed),stones=[0x193682,0x8d1024,0x04806f,0x5d337d]
+ for(let k=0;k<4;k++){
+    const a=tau*((seed*.413+k*.26+.257)%1),t=spill(.137,.584)
+    const hue=stones[(k+seed)%4]
+    for(let i=0;i<9;i++){
+       const u=i/9
+       const [X,Y,Z,dx,dz]=face((a+tau+.247*sin(u*4.2+seed)+spill(-.15,.15))%tau,t+.377*u)
+       if(contact(X,Z)<.62||Y<y+.051)continue
+       const r=i===0?.184:spill(.043,.114)
+       const settle=g.onSlope([X,Y,Z],dx,dz)
+       if(!i){
+          hoop(g,[X,Y+.029,Z],r,.029,leaf,18,true)
+          hoop(g,[X,Y+.019,Z],r*1.26,.016,patina,18,true)
+       }
+       jewel(g,[X,Y+.227*r,Z],r,spill(0,tau),i%4===2?0xffdfa8:hue)
+       settle()
+    }
+ }
  const metal=rng(72182+seed),purse=[]
  // Keep these loose pieces as positions, radii, dye and orientation.
  // The chamber only stamps them if their heap is in the foreground.

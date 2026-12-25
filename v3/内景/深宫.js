@@ -123,20 +123,38 @@ function relief(palace,bank,material,purses){
     const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
     const spin=new T.Quaternion(),point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
     const data=[],colors=[],tint=new T.Color()
-    for(let f=start;f<start+faces;f+=3){
+    const loose=purses[start/faces],occupied=new Set()
+    function face(f){
        a.fromBufferAttribute(p,index[f])
        x.fromBufferAttribute(p,index[f+1]).sub(a)
        z.fromBufferAttribute(p,index[f+2]).sub(a)
-       n.crossVectors(x,z)
-       const count=Math.floor(n.length()*11.79+random())
+       return n.crossVectors(x,z).length()
+    }
+    // Give the small banks a denser cast, yet keep a bounded number
+    // of strikes for the largest. Carry the rounding into the next face.
+    let area=0,carry=random()
+    for(let f=start;f<start+faces;f+=3)area+=face(f)
+    const density=Math.min(15.74,(7812-loose.length/8)/area)
+    for(let f=start;f<start+faces;f+=3){
+       carry+=face(f)*density
+       const count=Math.floor(carry)
+       carry-=count
        if(!count)continue
        n.normalize()
        if(n.y<0)n.negate()
        for(let j=0;j<count;j++){
-          let u=random(),v=random()
-          if(u+v>1){u=1-u;v=1-v}
-          point.copy(a).addScaledVector(x,u).addScaledVector(z,v)
-          const r=random(.058,.117),h=random(-.054,.096)*r
+          // Several attempts on this triangle reduce the bare patches
+          // between clumps. Leave overlap for the loose piles below.
+          let u,v,key
+          for(let pick=0;pick<5;pick++){
+             u=random();v=random()
+             if(u+v>1){u=1-u;v=1-v}
+             point.copy(a).addScaledVector(x,u).addScaledVector(z,v)
+             key=Math.round(point.x/.14)+1024*Math.round(point.y/.14)+1048576*Math.round(point.z/.14)
+             if(!occupied.has(key))break
+          }
+          occupied.add(key)
+          const r=random(.069,.12),h=random(-.022,.107)*r
           point.y+=h
           base.set(n.x+random(-.29,.29),n.y,n.z+random(-.26,.26)).normalize()
           rot.setFromUnitVectors(axis,base).multiply(spin.setFromAxisAngle(axis,random(-3,3)))
@@ -149,7 +167,6 @@ function relief(palace,bank,material,purses){
           tint.multiplyScalar(random(.457,1.113)*(.133+.94*gain)).toArray(colors,colors.length)
        }
     }
-    const loose=purses[start/faces]
     for(let i=0;i<loose.length;i+=8){
        point.fromArray(loose,i)
        base.set(-loose[i+5],1,-loose[i+6]).normalize()
