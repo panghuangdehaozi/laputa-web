@@ -181,7 +181,7 @@ export function cruiser(air,local=false){
     setRot(q,bearing,0,0)
     fold.fill(.32);envelope(wings,fold)
     const p=w.at,from=p.clone();from.y+=.102
-    const height=[.151,.19,.244,.318,.42,.136]
+    const height=[.151,.19,.244,.318,.42,.136,.125,.167]
     // In a low passage a jumping child can be touching the vault. There
     // may still be a perfectly clear hover below, over the same paving.
     if(w.leap){
@@ -190,16 +190,33 @@ export function cruiser(air,local=false){
        // Keep looking sideways instead of casting a ray to -Infinity.
        if(Number.isFinite(h)&&h<.136)height.push(h,h+.024)
     }
-    for(const r of [0,.088,.171,.246,.335,.411,.49,.58,.69,.81]){
+    for(const r of [0,.044,.082,.112,.149,.193,.246,.335,.411,.49,.58,.69,.81]){
        for(let k=0;k<(r?18:1);k++){
           const a=yaw+PI+k*2.618
           pos.set(p.x+r*sin(a),p.y,p.z+r*cos(a))
           for(const h of height){
              pos.y=p.y+h
+             if(probe(pos,q,shell)<.003)continue
+             // Try the narrow envelope, and then the flatter one, before
+             // moving away from the caller. Both wrists can fold independently.
+             for(let j=0;j<2;j++){
+                for(const opening of [.32,.078,.674,1]){
+                   fold[j]=opening;envelope(wings,fold)
+                   if(probe(pos,q,wings,j*6,j*6+6)>=.003)break
+                }
+             }
              if(space(pos,q)<.003)continue
              const d=dir.subVectors(pos,from).length()
              if(d>.1&&air.beam(from,dir.normalize(),d,.022)<d-.002)continue
              vel.setScalar(0);power=.36;lowest=0;rise=w.leap?0:.84
+             // The assisted lift consumes about three metres. If the
+             // top of the arch ever enters the envelope, stay in hover
+             // until the player chooses a direction. Avoid pushing the
+             // pilot sideways along a sloping ceiling with no keys held.
+             if(rise)for(let y=.024;y<=.361;y+=.024){
+                next.copy(pos);next.y+=y
+                if(space(next,q)<.006){rise=0;break}
+             }
              pose(0);lowest=space(pos,q)
              return true
           }

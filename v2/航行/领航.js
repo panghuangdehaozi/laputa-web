@@ -45,7 +45,7 @@ export function navigation(outside,rooms){
     else air.move(eye,delta)
  }
  let looking=false,lookA=0,lookB=0,aside=0,arm=.82,distance=.82,wanted=.82
- let accumulator=0,rush=0
+ let accumulator=0,rush=0,flatten=0
  // The automatic route is tangent to the city. After flying along that
  // tangent, let the eye come to rest looking back across the island. Keep
  // the exact pilot eye point and cede control on the first manual input.
@@ -290,11 +290,27 @@ export function navigation(outside,rooms){
     }
     if(!recenter)aside=blend(aside,looking?1:0,7.8,dt)
     const a=yaw+lookA,b=clamp(pitch+lookB,-1.502,1.488)
-    const pull=clamp(b-.302+.162*aside,-1.543,1.449)
-    axis(boom,a,pull)
+    let pull=clamp(b-.302+.162*aside,-1.543,1.449)
     const {at,rotation}=craft.plane
     anchor.copy(at);anchor.y+=.029
     distance=takeoff??blend(distance,wanted,6.81,dt)
+    // Under a low lintel the space behind the aircraft can still be
+    // completely clear. Lower the boom into that space before cutting
+    // through the two passengers. Never change the pilot's steering.
+    let correction=0
+    if(cabin&&!looking&&pull<-.06&&pull>-.67){
+       const reach=min(distance,.618)
+       let best=air.beam(anchor,axis(sweep,a,pull),reach,.075)
+       if(best<reach-.011)for(let j=1;j<=5;j++){
+          const x=-pull*j/5
+          const room=air.beam(anchor,axis(sweep,a,pull+x),reach,.075)
+          if(room>best+.031){best=room;correction=x}
+          if(best>=reach-.011)break
+       }
+    }
+    flatten=dt===0?correction:blend(flatten,correction,correction>flatten?16.7:6.4,dt)
+    pull+=min(flatten,max(0,-pull))
+    axis(boom,a,pull)
     // Sweep the camera arm through the next fraction of a second. Retract
     // before an off-axis pillar would obstruct the line of sight.
     let safe=air.beam(anchor,boom,distance,.046)
@@ -303,7 +319,7 @@ export function navigation(outside,rooms){
     last.copy(boom)
     for(let k=.171;k<distance;k+=.057){
        probe.copy(anchor).addScaledVector(boom,k)
-       const soft=smoothstep(air.dist(probe),.048,.173)
+       const soft=smoothstep(air.dist(probe),.048,cabin?.111:.173)
        safe=min(safe,k+(distance-k)*soft)
        sweep.copy(craft.vel).addScaledVector(lead,k).multiplyScalar(.187).clampLength(0,.472)
        const ahead=sweep.length()
@@ -313,7 +329,7 @@ export function navigation(outside,rooms){
           for(let j=1;j<=n;j++){
              probe.add(sweep)
              const limit=k+.019+.088*ahead*j/n
-             safe=min(safe,limit+(distance-limit)*smoothstep(air.dist(probe),.05,.172))
+             safe=min(safe,limit+(distance-limit)*smoothstep(air.dist(probe),.05,cabin?.116:.172))
           }
        }
     }
@@ -327,7 +343,7 @@ export function navigation(outside,rooms){
        air.fit(eye,.039)
     }
     viewA=a
-    viewB=lerp(clamp(pull+.189*smoothstep(arm,.321,.746)*(1-.909*aside),-1.555,1.45),b-.071,inside)
+    viewB=lerp(clamp(pull+.189*smoothstep(arm,.321,.746)*(1-.909*aside)*(1.-smoothstep(flatten,.016,.29)),-1.555,1.45),b-.071,inside)
     // Keep the normal field of view when braking or close to a wall.
     rush=blend(rush,boost?smoothstep(craft.vel.length(),2.88,5.9):0,6.2,dt)
     if(rush<.0001)rush=0

@@ -63,6 +63,36 @@ test('Summoning under an overhang during a glide never probes a nonexistent floo
  assert.ok(Math.hypot(pos[0],pos[2])<.5,'local side clearance was missed')
 })
 
+test('A G takeover under a low arch holds station and keeps the chase camera outside the seats',async()=>{
+ const {navigation}=await import('../v2/航行/领航.js')
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {PerspectiveCamera}=await import('three')
+ const {tour}=await import('./v3-walk.mjs')
+ const {routes}=await import('./v3-motion.cjs')
+ const air=airspace(city),pilot=navigation(air,route.rooms),lens=new PerspectiveCamera()
+ const plazas=[(await routes())[0].entry,...tour.filter(v=>v.entry&&/望云室|窗台外/.test(v.title)).map(v=>v.entry)]
+ assert.equal(plazas.length,3)
+ for(const [i,entry] of plazas.entries()){
+    const w=await route.teleportTo(entry,true,0)
+    const a=route.frame(1/60,48,false,true).az*Math.PI/180
+    lens.position.copy(w.at).add(new Vector3(.5*Math.sin(a),.145,.5*Math.cos(a)))
+    lens.lookAt(w.at)
+    assert.notEqual(pilot.take(false,false,lens,w),false)
+    const [x,h,z]=pilot.status().pos
+    assert.ok(Math.hypot(x-w.at.x,z-w.at.z)<.18)
+    for(let j=0;j<120;j++){
+       const {arm,pos,eye,yaw,gap}=pilot.status()
+       assert.ok(arm>.399,'inside a seat at '+[i,j,arm])
+       assert.ok(air.dist(new Vector3(...eye))>.03,'eye in the wall')
+       assert.ok(Math.cos(a-yaw)>.999,'camera changed the steering')
+       assert.ok(gap>=0&&Math.hypot(x-pos[0],z-pos[2])<.004,'hit the ceiling and slid at '+[i,j])
+       assert.ok(Math.abs(pos[1]-h)<.041,'automatic ascent under a roof')
+       pilot.advance(1/60)
+    }
+    route.exit();pilot.releaseToCruise()
+ }
+})
+
 test('G on the tower cannot pull a walker back to an aircraft still returning across the sky',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
