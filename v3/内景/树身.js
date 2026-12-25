@@ -26,8 +26,9 @@ function surface(a,y,extra=0){
 function buttress(wood,spine,radii,seed,density){
  const R=rng(3783+seed)
  const tint=[0x7b6651,0x795e47,0x907958,0x675444,0x948668]
- const near=density===17,toe=density===4,steps=near?112:toe?78:density>9?62:39
- wood.tube(spine,radii,tint[seed%5],density>9?27:toe?23:17,steps,seed,toe?.118:.144)
+ const near=density===17,toe=density===4,steps=near?90:toe?71:density>9?59:39
+ const close=near||toe
+ wood.tube(spine,radii,tint[seed%5],near?32:toe?27:density>9?27:17,steps,seed,toe?.093:near?.121:.144,close)
  // Transport a pair of perpendicular axes down each centreline. When
  // a toe turns across the slope, ridges wrap around its flank instead
  // of staying parallel to an imagined radial line through the tree.
@@ -55,7 +56,7 @@ function buttress(wood,spine,radii,seed,density){
      line.push([x+u*l.x+h*n.x+s,y+u*l.y+h*n.y,z+u*l.z+h*n.z-s*.47])
      sizes.push(max(.013,radius*width*(1+.33*sin(.98*j+i*2))*(1-.77*fold)))
    }
-   wood.tube(line,sizes,tint[(seed+i)%5],near||toe?10:6,steps-6,i,.095)
+   wood.tube(line,sizes,tint[(seed+i)%5],close?14:6,close?Math.round(steps*.81):steps-6,i,close?.054:.095,close)
  }
 }
 
@@ -87,7 +88,7 @@ function niche(wood){
              z+widths[j]*(.82+.29*cos(j*1.49+phase)-.91*recede)+w*reach)
        })
        const d=i%4===2?.174:i%3?.073:.039
-       wood.tube(path,widths.map((r,j)=>max(.01,r*d*reach*(.84+.21*cos(j*2+phase)))),0x857050,7,44,i,.13)
+       wood.tube(path,widths.map((r,j)=>max(.01,r*d*reach*(.84+.21*cos(j*2+phase)))),0x857050,10,39,i,.072,true)
     }
  }
  // Secondary toes take their own paths into the turf. Leave the
@@ -149,7 +150,7 @@ export function wood(group){
      pos.push(surface(b,y,j===19?-2.5:r*.24))
      radii.push(j===19?.021:r)
    }
-   wood.tube(pos,radii,i%3?0x78654d:0x927452,7,36,i,.17)
+   wood.tube(pos,radii,i%3?0x78654d:0x927452,7,31,i,.149)
  }
  const D=rng(2966)
  for(let i=1;i<23;i++){

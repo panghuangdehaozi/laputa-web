@@ -222,6 +222,30 @@ export function ivy(group,trunk){
      [3.17,3.67,.49],[3.37,3.83,.31],[5.91,2.47,.54],[6.48,2.18,.32],[8.61,1.66,.93],[9.53,1.54,.41]]){
     pillow(x,y,w,14,false)
  }
+ // Creeping tips thread through the cracks between the exposed flutes.
+ // Stop a tendril at a change of depth rather than stretching a stalk
+ // across the gap to the next buttress.
+ const sprout=rng(5529)
+ for(const [x,y,r,n] of [[2.99,3.59,.192,14],[3.36,3.62,.132,9],
+    [2.99,1.84,.127,5],[5.97,2.45,.198,7],[-5.99,2.93,.151,9],[-8.95,1.95,.184,11]]){
+    let u=x,v=y,h=bark(u,v)
+    if(h<0)continue
+    let last=p(u,v,h-.12)
+    for(let j=0;j<n;j++){
+       const t=j/n,s=j%2?1:-1
+       u+=sprout(-.062,.04)
+       v-=r*sprout(.42,.81)
+       const depth=bark(u,v)
+       if(Math.abs(h-depth)>.52)break
+       h=depth
+       const node=p(u,v,h+.047),l=r*sprout(.78,1.28)*(1-.64*t)
+       plants.beam(last,node,.009,0x809451,.005,4)
+       const a=s*sprout(.29,1.42),c=j%3?0x529145:0x8daa42
+       ivyBlade((i,k,d,f)=>plants.point(p(u+l*(i*cos(a)+k*sin(a)),v+l*(i*sin(a)-k*cos(a)),
+           h+.046+l*(d+.52*k+.27*i)),c,f),plants.faces,sprout)
+       last=node
+    }
+ }
  // Fade from fronds to moss in the same places, even when viewed
  // from below. Do this once in the geometry worker.
  const pos=trunk.geometry.attributes.position

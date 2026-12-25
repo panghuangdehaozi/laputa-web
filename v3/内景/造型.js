@@ -68,11 +68,19 @@ export function batch({bark=false}={}){
    const q=new T.Quaternion().setFromUnitVectors(v(0,1,0),d.normalize())
    emit(g.applyQuaternion(q).translate(...A.lerp(B,.5).toArray()),col)
  }
- function tube(pts,radii,col,n=10,steps=pts.length*5,seed=1,ruffle=.075){
+ function tube(pts,radii,col,n=10,steps=pts.length*5,seed=1,ruffle=.075,round=false){
+   // Monotone Hermite slopes ease the flare at a buttress. Stop at a
+   // change of slope so a thin end cannot curl through its own axis.
+   const slope=round&&radii.map((r,i,a)=>{
+      const x=r-a[i-1],y=a[i+1]-r
+      return !i?y:i===a.length-1?x:x*y>0?2*x*y/(x+y):0
+   })
    const curve=new T.CatmullRomCurve3(pts.map(p=>v(...p)))
    let prev=v(0,0,1),distance=0,anchor=null
    for(let j=0;j<=steps;j++){
-     const t=j/steps,p=curve.getPoint(t),axis=curve.getTangent(t)
+     const sample=j/steps
+     const t=round&&pts.length>7?sample*(1.37-.37*sample):sample
+     const p=curve.getPoint(t),axis=curve.getTangent(t)
      if(fibre){
         if(anchor)distance+=p.distanceTo(anchor)
         anchor=p
@@ -81,7 +89,8 @@ export function batch({bark=false}={}){
      const b=v().crossVectors(axis,prev).normalize()
      prev.crossVectors(b,axis).normalize()
      const u=t*(radii.length-1),h=min(radii.length-2,Math.floor(u))
-     const r=radii[h]+(radii[h+1]-radii[h])*(u-h)
+     const f=u-h,d=radii[h+1]-radii[h]
+     const r=radii[h]+d*f+(slope?f*(1-f)*((slope[h]-d)*(1-f)+(d-slope[h+1])*f):0)
      for(let i=0;i<n;i++){
        const a=tau*i/n
        const k=sin(5*a+seed+2.6*t)+.56*cos(a*3-3*t+seed)+.32*sin(9*a+3.7*t)

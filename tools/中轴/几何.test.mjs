@@ -58,6 +58,18 @@ test('Inside the black shell, level II is directly beneath the machine, independ
  assert.ok(crystal.y-crystal.h/2>coreLevel.floor)
 })
 
+test('A broad root flares smoothly at the shoulder without a ridge or overshoot',async()=>{
+ const {batch}=await import('../../v3/内景/造型.js')
+ const b=batch({bark:true}),sides=18
+ b.tube([[0,3,0],[0,2,0],[0,1,0],[0,0,0]],[.35,1.8,1.92,.2],0x987663,sides,60,1,0,true)
+ const p=b.geometry().getAttribute('position')
+ const r=i=>Math.hypot(p.getX(i*sides),p.getZ(i*sides))
+ for(let i=1;i<60;i++){
+    assert.ok(r(i)>.199&&r(i)<1.921)
+    assert.ok(Math.abs(r(i-1)-2*r(i)+r(i+1))<.023,'sharp collar at sample '+i)
+ }
+})
+
 test('Primary roots wrap the stone and reach the lower shell without entering the machine or the stone',()=>{
  const group=new T.Group()
  const {lines,roots,crystal:stone}=heart(group)
