@@ -268,6 +268,65 @@ test('The partner at a stair landing never turns back to an abandoned shoulder s
  }
 })
 
+test('A quick orbit and reversal by the stair rail cannot put the eye or aim through either runner',async()=>{
+ const cuts=await (await import('./v3-motion.cjs')).routes()
+ for(const [k,lens,offset,yaw] of [[3,.405,0,25],[2,.428,-.231,25],[1,.428,-.231,25],[2,.332,0,0]]){
+    const c=cuts[k],spawn=[...c.entry.spawn],D=Math.PI/180
+    spawn[5]=lens
+    const a=spawn[2]*D
+    spawn[0]+=offset*Math.cos(a);spawn[1]-=offset*Math.sin(a)
+    const w=await route.teleportTo({...c.entry,spawn},!!yaw,0)
+    let high=0,low=1,near=1
+    for(let i=0;i<308;i++){
+       if(i>=156&&i<168&&yaw)route.orbit(D*yaw/12,0)
+       route.step(.02,{y:i<167?1:-1,run:true})
+       const v=route.frame(.02,48,false,i===0)
+       if(i<50||w.leap||route.friend.leap)continue
+       near=Math.min(near,v.distance)
+       for(const who of [w,route.friend]){
+          const head=who.at.clone()
+          head.y+=.165
+          low=Math.min(low,bottom(who.at,v))
+          high=Math.max(high,bottom(head,v))
+       }
+    }
+    assert.ok(near>.12&&high<.997&&low>.002,'clipped on reversal '+[k,lens,low,high,near])
+    route.exit()
+ }
+})
+
+test('The eye clears the last stair before the pair reach the turn, with no steering or tread kick',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {entry}=(await routes())[3],dt=1/60,b=slopes[0],D=Math.PI/180
+ for(const boy of [true,false]){
+    const w=await route.teleportTo(entry,boy,0)
+    let early=-10,lens,sign=0,jerk=0,min=1,high=0
+    for(let i=0;i<409;i++){
+       route.step(dt,i>=19&&i<386?{y:1,run:true}:{})
+       const v=route.frame(dt,48,false,!i)
+       if(i<238)continue
+       const left=(1-w.flight.t)*b.L*b.n-(b.L-b.going*b.N)
+       const clearance=v.focus[1]+Math.sin(v.el*D)*v.distance-b.H
+       if(left>=.134)early=Math.max(early,clearance)
+       for(const a of [w,route.friend]){
+          min=Math.min(min,bottom(a.at,v))
+          const head=a.at.clone();head.y+=.161
+          high=Math.max(high,bottom(head,v))
+       }
+       if(lens!==undefined){
+          const rate=v.el-lens
+          if(i>239)jerk=Math.max(jerk,Math.abs(rate-sign))
+          sign=rate
+       }
+       lens=v.el
+       assert.ok(Math.cos(v.az*D-w.heading)<-.996,'turned ahead of the runner')
+    }
+    assert.ok(early>.049,'turn obscured to the last steps '+[boy,early])
+    assert.ok(jerk<.071&&min>.022&&high<.989,'hitch or cropped partner '+[boy,jerk,min,high])
+    route.exit()
+ }
+})
+
 test('Backing down the flight leaves the next landing visible without yawing the steering axes',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const {entry}=(await routes())[1],dt=1/60
@@ -280,8 +339,8 @@ test('Backing down the flight leaves the next landing visible without yawing the
        if(!t)first=v.az
        if(t<250)continue
        const p=w.at.clone()
-       p.z+=.19
-       p.y=route.ground.land(p.x,p.z,p.y,.13,.15)
+       p.z+=.318
+       p.y=route.ground.land(p.x,p.z,p.y,.13,.24)
        gap=Math.min(gap,bottom(p,v))
        assert.ok(Math.cos((v.az-first)*Math.PI/180)>.999)
     }

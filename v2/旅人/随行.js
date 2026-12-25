@@ -18,7 +18,7 @@ import {fromLift,lift,liftPoint} from '../云梯.js'
 import {V,clamp,smooth,lerp} from './pattern.js'
 import {startGlide} from './跃步.js'
 import {walker,follow,wrap} from './步法.js'
-import {alongRail,arcGuide} from './梯距.js'
+import {alongRail,arcGuide,stairShoulder} from './梯距.js'
 import {belowCity,nearestPlatform} from './归岸.js'
 import {survey,surveyBatches} from './踏勘.js'
 import {D,polar} from '../造型.js'
@@ -79,7 +79,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  const company=pair(wardrobe)
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,beside=0,climb=0,reverse=0,aligned=false,gazeOffset=0,skyAngle=0
+ let heading=0,framing=0,beside=0,lane=0,climb=0,crest=0,reverse=0,aligned=false,gazeOffset=0,skyAngle=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -240,7 +240,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     look=az;tilt=attitude=pitch*D
     gazeOffset=0
     distance=current=r;level=p.y;fov=51;drift=0
-    slide=side=slope=manual=framing=beside=climb=reverse=0;aligned=false
+    slide=side=slope=manual=framing=beside=lane=climb=crest=reverse=0;aligned=false
     focus.copy(p);focus.y+=.105
     return w
  }
@@ -392,7 +392,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
     tilt=attitude=12*D
     heading=look+PI
-    drift=slope=slide=side=framing=beside=climb=reverse=gazeOffset=0
+    drift=slope=slide=side=framing=beside=lane=climb=crest=reverse=gazeOffset=0
     current=distance
     aligned=false
     manual=.34
@@ -853,7 +853,19 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const back=w.riser*smooth(.1,.41,-w.ramp)*smooth(.21,.81,cos((w.course??w.heading)-yaw))*
        smooth(.29,.42,distance)*smooth(-.37,-.07,tilt)*(1-smooth(.26,.65,tilt))
     reverse=adjust?back:follow(reverse,back,back>reverse?5.62:3.91,dt)
-    const move=.005+.005*w.strength+.43*drift-.082*reverse
+    // Look over the *last* nosing as the landing comes into view. Use
+    // distance along the whole arcade, so the eye never bobs over steps
+    // or little intermediate rests. Manual orbit and steering stay free.
+    const f=w.flight,b=f?.b
+    let reveal=0
+    if(b?.main!=null&&!w.leap&&!manual&&!w.rest){
+       const left=(1-f.t)*b.L*b.n-(b.L-b.going*b.N)
+       const ahead=f.dir*cos((w.course??w.heading)-yaw)
+       reveal=(1-smooth(.12,.78,left))*smooth(-.45,-.17,left)*smooth(.59,.93,-ahead)*
+          smooth(.285,.426,distance)*smooth(-.266,-.027,tilt)*(1-smooth(.305,.568,tilt))
+    }
+    crest=adjust?reveal:follow(crest,reveal,reveal>crest?7.16:3.86,dt)
+    const move=.005+.005*w.strength+.43*drift
     // Leave both the head and the visitor in the frame as the gardener
     // turns towards them. A deliberate zoom still wins over this dolly.
     const dx=site.x-at.x,dz=site.z-at.z
@@ -876,11 +888,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
        const behind=(p.x-at.x)*sin(yaw)+(p.z-at.z)*cos(yaw)
        const grade=max(smooth(.048,.189,slope),smooth(.009,.043,at.y-p.y),w.swim)
        const pitch=lerp(1-smooth(.4,.77,tilt),1,w.swim)
-       pair=grade*smooth(.005,.103,behind)*smooth(.293,.386,distance)*(1-smooth(.49,.698,distance))*
+       pair=grade*smooth(.005,.103,behind)*smooth(.228,.356,distance)*(1-smooth(.49,.698,distance))*
             (1-smooth(.36,.57,at.distanceTo(p)))*smooth(-.32,-.084,tilt)*pitch
     }
     climb=adjust?pair:follow(climb,pair,pair>climb?16.7:3.8,dt)
-    const ideal=distance+drift+.084*framing+.137*climb+.116*reverse+greet*.102+toll*(1.506-distance)
+    const ideal=distance+drift+.084*framing+.153*climb+.165*reverse+.079*crest+greet*.102+toll*(1.506-distance)
     // Slide the aim over the back rail from either side. React before
     // the line of sight reaches a single thin baluster or finial.
     const rear=w.rest?.focus?smooth(-.164,.635,-cos(w.heading-yaw))*w.rest.focus:0
@@ -909,7 +921,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // nosings. The filtered grade survives individual treads and landings.
     // Leave headroom for a deliberate upward look or a tight zoom.
     const down=w.riser*smooth(.08,.38,-slope)*smooth(-.36,-.05,tilt)*(1-smooth(.27,.64,tilt))
-    const freeTilt=clamp(tilt+lerp(-(.494+.483*down)*slope,.094,reverse)-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
+    const freeTilt=clamp(tilt+lerp(-(.494+.483*down)*slope,.114,reverse)+crest*(.262+.46*max(0,slope))-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
     const tiltRequest=lerp(lerp(lerp(freeTilt,max(freeTilt,.573),rim),.109,greet),.249,toll)
     if(adjust||!aligned)mount.pitch=tiltRequest
     else{
@@ -927,7 +939,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
     focus.set(at.x-sin(yaw)*move+wallView.x,level+floatFocus+.0956+.046*rim-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z-cos(yaw)*move+wallView.z)
-    focus.y+=.032*w.swim-.027*climb-.049*reverse
+    focus.y+=.032*w.swim-.034*climb-.027*crest
     // Share the frame without rotating the movement axes. Slide only
     // along the lens's right vector and release the moment a drag begins.
     const keeper=nav.keeper
@@ -940,7 +952,9 @@ export function routesIn(root,wardrobe,mooredShip=null){
        share=clamp(across*.345,-.137,.137)*room
     }
     beside=adjust?share:follow(beside,share,manual?8.35:4.71,dt)
-    focus.x+=cos(yaw)*beside;focus.z-=sin(yaw)*beside
+    const guardSide=stairShoulder(w,yaw,ideal)
+    lane=adjust?guardSide:follow(lane,guardSide,10.32,dt)
+    focus.x+=cos(yaw)*(beside+lane);focus.z-=sin(yaw)*(beside+lane)
     focus.y+=.173*abs(beside)
     if(pan){
        const offset=greet*.284
@@ -1162,7 +1176,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // switch the third-person camera into the drowned street.
     if(w.swim>.01)attitude=max(attitude,Math.asin(clamp((poolLevel+.046-focus.y)/current,-1,1)))
     const factor=clamp((.248-current)/.144)
-    const field=(fov+25*factor+3.21*framing+10.41*toll)*D
+    // A narrow return can push the other traveller to the high corner.
+    // Give the shoulders some space during the dolly, without using the
+    // head animation or the height of individual treads to set the lens.
+    const tightPair=following?smooth(.18,.43,w.riser)*(1.-smooth(.243,.449,current)):0
+    const field=(fov+25*factor+5.74*tightPair+2.28*climb+3.21*framing+10.41*toll)*D
     const span=current*2*tan(field/2)
     // Keep the *width* of the near plane clear when the field opens
     // over a shoulder. The central ray can be parallel to a wall at a
@@ -1183,12 +1201,16 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // Continuing to orbit the feet here would put the eye below the floor.
     const sky=nav.room?min(0,tilt+9*D):0
     skyAngle=adjust?sky:follow(skyAngle,sky,17.2,dt)
-    const lensPitch=max(-83*D,attitude+skyAngle)
-    if(skyAngle){
+    // Reveal the steps below by tilting about the *clear eye*. Pulling
+    // the physical aim downhill can put it inside a stair rail and
+    // collapse the boom. Ease out when a tight wall shortens the arm.
+    const lower=.204*reverse*smooth(.179,.683,current)*(1-smooth(.36,.72,attitude))
+    const lensPitch=max(-83*D,attitude+skyAngle+lower)
+    if(skyAngle||lower){
        const d=current*(cos(attitude)-cos(lensPitch))
        focus.x+=sin(heading)*d;focus.z+=cos(heading)*d
        focus.y+=current*(sin(attitude)-sin(lensPitch))
-       focus.y=max(focus.y,at.y+.057-current*sin(lensPitch))
+       if(skyAngle)focus.y=max(focus.y,at.y+.057-current*sin(lensPitch))
     }
     return {
        i:-1,az:heading/D,el:lensPitch/D,distance:current,span,focus:focus.toArray(),

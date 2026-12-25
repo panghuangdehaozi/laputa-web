@@ -1,4 +1,4 @@
-import {aimStep} from '../../v3/内景/地脉.js'
+import {aimStep,descent,spiral} from '../../v3/内景/地脉.js'
 import {watchSteps,causeway,crest,outpost} from '../../v3/水系.js'
 import {walkLine} from '../看云台.js'
 import {fordFlights} from '../旧渡.js'
@@ -34,6 +34,26 @@ const lanes=streets.map(([r,y,l,h,width,section])=>{
     const height=section[0]?.y??y
     return {r,l:l*D,h:h*D,y:height,H:height,width}
 })
+// Slide the shoulder parallel to the screen before the rail reaches
+// the near plane. Only the viewing track changes, never walking axes.
+export function stairShoulder(w,yaw,reach){
+   const f=w.flight
+   if(!f||w.leap||w.rest)return 0
+   const {b}=f,{x,z}=w.at
+   const curve=w.nav.room==='heart'&&b.turn
+   const straight=w.nav.room==='heart'&&!b.turn
+   if(!curve&&!straight&&!b.main)return 0
+   const dz=curve?z-spiral.z*.1:z
+   const a=straight?PI/2:atan2(x,dz)
+   const gap=straight?x:hypot(x,dz)-(curve?spiral.r*.1:b.r)
+   // Leave room for the sconce, spiral parapet or outer baluster.
+   const width=straight?descent.half*.1-.28:curve?spiral.half*.1-.148:b.width*.5-.163
+   const across=sin(a-yaw)
+   const edge=gap+min(.491,reach)*cos(yaw-a)+(curve?.026:0)
+   const guide=edge-clamp(edge,-width,width)
+   return clamp(-guide*across*1.23,-.195,.195)*smooth(.486,.862,abs(across))
+}
+
 // A lamp, a post and a gap alternate along each balustrade. A smooth
 // corridor across all three keeps the lens from darting through a gap
 // and having to come back in again at the very next baluster.
