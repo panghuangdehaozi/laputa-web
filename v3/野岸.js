@@ -1,3 +1,4 @@
+import {ivyBlade} from './常春藤.js'
 import {Float32BufferAttribute} from 'three'
 import {v,polar,D,TAU,rng,sin,cos,abs,max,min,facade} from '../v2/造型.js'
 import {level,basins,sill} from './水系.js'
@@ -122,18 +123,19 @@ export function rushes(W,seed,detail=false){
  }
  // A leaf hangs from its petiole and folds either side of its rib.
  // The two basal lobes point back up the vine, the terminal lobe tapers.
+ const ivyR=rng(seed+8123)
  function ivyLeaf(p,a,w,side){
-    const x=sin(a),z=cos(a)
-    for(const [t,ratio] of [[0,0],[.118,.84],[.36,1],[.51,.553],[.65,.686],[1,0]]){
-       for(const m of [-1,0,1]){
-          const k=leaves.length/3,s=m*ratio
-          const u=s+t*side*.892,v=t*1.771-s*side*.48-(t===.118?.41*abs(s):0)
-          const depth=.713*sin(t*2.7)+.093*s-.139*abs(s)
-          leaves.push(p.x+w*(x*depth+z*u),p.y-w*v,p.z+w*(z*depth-x*u))
-          ribs.push(s,t-5)
-          if(t&&m!==-1)leaf.push(k-4,k-3,k,k-4,k,k-1)
-       }
-    }
+    const x=sin(a),z=cos(a),yaw=side*ivyR(.206,.937)
+    const width=ivyR(1.18,1.81),tilt=ivyR(.17,.47),twist=ivyR(-.38,.38)
+    const bend=ivyR(-.29,.29),curl=ivyR(.11,.32)
+    ivyBlade((u,t,lift)=>{
+       const k=leaves.length/3,d=t*1.62,q=u*width+t*t*bend
+       const depth=d*tilt+lift*1.38+twist*q+sin(t*2.94)*curl
+       const span=q*cos(yaw)+d*sin(yaw)
+       leaves.push(p.x+w*(x*depth+z*span),p.y+w*(q*sin(yaw)-d*cos(yaw)),p.z+w*(z*depth-x*span))
+       ribs.push(u*1.83,t/1.17-5)
+       return k
+    },leaf,ivyR)
  }
  function spray(p,size,open=true){
     const ph=R(0,TAU),count=Math.ceil(R(7,12))

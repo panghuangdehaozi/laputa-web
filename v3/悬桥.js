@@ -392,9 +392,50 @@ function crown(W,R){
        }
     }
  }
- tint('walkstone')
- stone(-.686,1.66,top+.067,1.076,.173,1.101)
- stone(-.686,1.66,top+.206,.837,.147,.881)
+ // The exposed corners of the column plinth are at eye height from
+ // the flower path. Break the ledges into staggered, chipped dressings
+ // on a continuous stone core so the two old levels remain walkable.
+ const plinth=rng(14745)
+ for(const [x,z,lo,hi,division] of [[.538,.55,-.019,.153,-.13],[.418,.44,.127,.279,.083]]){
+    tint('facing')
+    stone(-.686,1.66,top+(lo+hi)/2,2*x-.071,hi-lo-.017,2*z-.069)
+    for(const [left,right] of [[-x,division],[division,x]])for(const [near,far] of [[-z,-division],[-division,z]]){
+       const outline=[]
+       for(const [u,d] of [[right,far],[right,near],[left,near],[left,far]]){
+          const a=right===u?1:-1,b=far===d?1:-1
+          const chip=plinth(.013,.05)
+          for(const j of [a===b,a!==b]){
+             const U=u-a*(j?chip:.0007),D=d-b*(j?.0007:chip)
+             outline.push([U,D,a,b,plinth(.006,.024),plinth(.005,.026)])
+          }
+       }
+       const rows=[[lo,.014],[lo+.018,0],[hi-.022,.002],[hi,.017]].map(([h,r],i)=>
+          outline.map(([u,d,a,b,c,t])=>local(u-.686-a*(i===3?c:r),d+1.66-b*(i===3?c:r),top+h+(i===2?.012-t:0))))
+       tint(plinth()>.26?'walkstone':'facing')
+       put(skin(rows))
+       const cap=[...local((left+right)/2-.686,(near+far)/2+1.66,top+hi).toArray()],ids=[]
+       for(const [i,p] of rows[3].entries()){
+          cap.push(...p.toArray())
+          ids.push(0,i+1,(i+1)%8+1)
+       }
+       put(W.raw(cap,ids))
+    }
+    for(let i=0;i<12;i++){
+       const u=plinth(-x+.068,x-.02),sprout=local(-.686+u,1.66-z+.013,top+hi-.009)
+       if(abs(u-division)>.165&&i%3!==1)continue
+       const angle=az+PI,trail=[sprout],length=plinth(.08,.242)
+       overhang.spray(sprout,plinth(.037,.105),i===1)
+       for(let j=1;j<=7;j++){
+          const t=j/7
+          const leaf=local(-.686+u+.036*sin(i+6*t),1.66-z-.006-.011*cos(2*t),top+hi+.009-length*t)
+          if(leaf.y<top+.014||hi>.2&&leaf.y<top+.163)break
+          trail.push(leaf)
+          overhang.ivyLeaf(leaf,angle+plinth(-.37,.37),plinth(.014,.033)*(1.1-.59*t),j%2?1:-1)
+       }
+       tint('twigs')
+       if(trail.length>1)W.sweep(trail,[.0034,.002,.0006],4,trail.length*2)
+    }
+ }
  tint('facing')
  const stump=local(-.686,1.66,top+.265)
  W.lathe(stump,[[.346,0],[.339,.132],[.276,.177],[.262,.283],[.289,.309],[.271,.346],[.237,.39],[.224,1.081]],16)
