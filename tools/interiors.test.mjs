@@ -477,8 +477,14 @@ test('Looking out uses the city visibility index and leaves the next camera unto
        assert.ok(!cast.visible)
        throw Error('abort at the window')
     }}
- const door=gateways(gl,{scene,cast},frame,(...args)=>calls.push(args))
+ const sky={aerial:{value:{}},hour:{value:.7},clock:{value:1}}
+ const door=gateways(gl,{scene,cast},frame,(...args)=>calls.push(args),sky)
  assert.throws(()=>door.look(room,eye,-1),/abort at the window/)
+ const back=room.scene.children.at(-1).material
+ // Reuse exterior cloud paint and the hall's motion and sundown clocks.
+ for(const name in sky)assert.equal(back.uniforms[name],sky[name],name)
+ assert.match(back.fragmentShader,/texture2D\(aerial,/)
+ assert.match(back.fragmentShader,/stone-cameraPosition/)
  assert.equal(calls[1][0],null)
  assert.ok(cast.visible&&gl.shadowMap.needsUpdate)
  assert.ok(view(eye).containsPoint(pad))

@@ -75,7 +75,8 @@ function shade(env){
 export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,city,harbour,showPlane){
  const {wardrobe,cast,env}=stage
  const cam=new T.PerspectiveCamera()
- const door=gateways(gl,stage,target,pick)
+ const air={value:0}
+ const door=gateways(gl,stage,target,pick,{aerial:{value:tex.aerial},hour:env.uHour,clock:air})
  const crossing=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
  const sole=shade(env)
  const shadows=footing(cast)
@@ -84,7 +85,6 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  const post=new T.Scene()
  const sun=new T.Vector3()
  const world=new T.Matrix4(),eyeM=new T.Vector3()
- const air={value:0}
  const uniforms={sceneColor:{value:target.texture},level:{value:0},hour:env.uHour,
     transform:{value:world},viewer:{value:eyeM},depthMap:{value:target.depthTexture},density:{value:1},clock:air}
  const pane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({

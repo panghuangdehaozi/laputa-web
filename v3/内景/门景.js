@@ -72,7 +72,22 @@ const vault=`
     float shade=smoothstep(crown-.37,crown+.16,q.y)+1.-smoothstep(.5,1.67,q.y);
     return mix(vec3(.399,.681,.64),vec3(.193,.376,.321),shade);
  }`
-function screen(parent,inner,texture,vistaBox){
+// The cut-down city pass omits the exterior sky compositor. Read its
+// cloud paint only through the arch, in a fixed direction from the eye.
+const clouds=`varying vec3 stone;
+ uniform sampler2D aerial;
+ uniform float hour,clock;
+ vec3 horizon(){
+   vec3 ray=normalize(stone-cameraPosition);
+   vec2 sky=vec2(.244-.43*ray.x-.026*sin(.088*clock),.385+.79*ray.y);
+   vec3 wash=texture2D(aerial,sky).rgb;
+   float y=smoothstep(.04,.7,ray.y);
+   vec3 blue=mix(vec3(.71,.904,.979),vec3(.055,.426,.691),y);
+   vec3 dawn=mix(vec3(.376,.32,.581),vec3(1.,.745,.548),smoothstep(.35,.89,wash.r));
+   dawn=mix(dawn,vec3(1.,.911,.719),smoothstep(.846,.986,wash.r));
+   return mix(mix(blue,wash,.76-.33*y),dawn,hour);
+ }`
+function screen(parent,inner,texture,vistaBox,sky){
  const point=(x,y)=>{
    const p=portal(x,y,inner?-1.41:1.68)
    return inner?p:world(p)
@@ -87,12 +102,12 @@ function screen(parent,inner,texture,vistaBox){
  for(let i=1;i<path.length-1;i++)index.push(0,i,i+1)
  g.setIndex(index)
  const mat=new T.ShaderMaterial({
-   uniforms:{vista:{value:texture},vistaBox:{value:vistaBox},distant:{value:0}},side:T.DoubleSide,
+   uniforms:{...sky,vista:{value:texture},vistaBox:{value:vistaBox},distant:{value:0}},side:T.DoubleSide,
    vertexShader:`varying vec4 clip;
      varying vec3 stone;
      void main(){stone=position;clip=projectionMatrix*modelViewMatrix*vec4(position,1.);gl_Position=clip;}`,
    fragmentShader:`varying vec4 clip;
-     ${inner?'':vault}
+     ${inner?clouds:vault}
      uniform sampler2D vista;
      uniform vec4 vistaBox;
      void main(){
@@ -100,7 +115,7 @@ function screen(parent,inner,texture,vistaBox){
        vec4 c=texture2D(vista,(clip.xy/clip.w*.5+.5-vistaBox.xy)/vistaBox.zw);
        // The city stores display colours, the woodland uses linear RGB.
        // Convert once as light crosses the door, in either direction.
-       ${inner?'c=sRGBTransferEOTF(vec4(mix(vec3(.43,.714,.866),c.rgb,c.a),1.));':'c=sRGBTransferOETF(c);'}
+       ${inner?'c=sRGBTransferEOTF(vec4(mix(horizon(),c.rgb,c.a),1.));':'c=sRGBTransferOETF(c);'}
        ${inner?'':'if(distant>0.)c.rgb=mix(c.rgb,vault(),distant);'}
        gl_FragColor=vec4(c.rgb,1.);
      }`
@@ -110,7 +125,7 @@ function screen(parent,inner,texture,vistaBox){
  parent.add(mask)
  return mask
 }
-export function gateways(gl,stage,target,pick){
+export function gateways(gl,stage,target,pick,sky){
  let outer,inner
  const map=new T.WebGLRenderTarget(4,4,{depthBuffer:true})
  const windowCamera=new T.PerspectiveCamera()
@@ -159,7 +174,7 @@ export function gateways(gl,stage,target,pick){
  function look(room,from,dir){
    const outside=dir<0
    outer??=screen(scene,false,map.texture,rect)
-   inner??=screen(room.scene,true,map.texture,rect)
+   inner??=screen(room.scene,true,map.texture,rect,sky)
    outer.material.uniforms.distant.value=outside?0:
       T.MathUtils.smoothstep(-inPortal(from.position.x,from.position.z)[1],83,103)
    const scale=Math.min(.68,896/Math.max(target.width,target.height))
