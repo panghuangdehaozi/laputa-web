@@ -3,7 +3,8 @@ import {interiors} from '../../v3/内景/筑室.js'
 import {descentBearing,spiralLens} from '../../v3/内景/地脉.js'
 import {threshold,recovery} from '../../v3/内景/门径.js'
 import {pair,gardenBearing} from '../../v3/内景/同行.js'
-import {southMouth,approachGrove} from '../../v3/中轴.js'
+import {southMouth,approachGrove,gate,inPortal} from '../../v3/中轴.js'
+import {width as hallWidth,facade} from '../../v3/内景/门厅.js'
 import {shoreSeat,visits} from '../../v3/水庭漫游.js'
 import {level as poolLevel} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
@@ -1254,6 +1255,19 @@ export function routesIn(root,wardrobe,mooredShip=null){
     }
     const x=mount.skip=adjust?yieldToWall:follow(mount.skip||0,yieldToWall,abs(yieldToWall)>abs(mount.skip)?24:10,dt)
     focus.x+=cos(heading)*x;focus.z-=sin(heading)*x
+    // The pilaster can hide the tapered wall from a body contact
+    // query. After the tilt and shoulder shift, keep the full near
+    // plane on the aisle side of the window, even on the landing tick.
+    if(nav.room==='grove'){
+       const arm=free*cos(lensPitch)
+       const [u,s]=inPortal((focus.x+arm*sin(heading))*10,(focus.z+arm*cos(heading))*10)
+       if(s>0&&s<facade&&abs(u)<8){
+          const room=hallWidth(s)-.53
+          const correction=(clamp(u,-room,room)-u)*.1*smooth(0,2.14,s)*(1-smooth(facade-3,facade,s))
+          focus.x+=cos(gate.angle)*correction
+          focus.z-=sin(gate.angle)*correction
+       }
+    }
     return {
        i:-1,az:heading/D,el:lensPitch/D,distance:free,shelter:part,span:free*2*tan(field/2),focus:focus.toArray(),
        moveX:0,moveY:0,live:true,time,dt,plain:false,hero:false,traveller:w,

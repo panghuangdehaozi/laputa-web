@@ -971,6 +971,8 @@ test('A held run and repeated mouse turns never wrap the chase camera through th
 
 test('Retreating under the lookout arch and the south windows keeps the lens clear of the leader',async()=>{
  const {tour}=await import('./v3-walk.mjs')
+ const {inPortal}=await import('../v3/中轴.js')
+ const {width}=await import('../v3/内景/门厅.js')
  for(const title of ['望云室的星轨仪','窗台外的云海','拱窗下的日光']){
     const {entry}=tour.find(t=>t.title===title)
     const w=await route.teleportTo(entry,false,0)
@@ -984,6 +986,10 @@ test('Retreating under the lookout arch and the south windows keeps the lens cle
        const head=(w.poseAt||w.at).clone();head.y+=.144
        const spacing=eye.distanceTo(head)
        assert.ok(spacing>.098,'lens hits the face '+[title,i,spacing])
+       if(w.nav.room==='grove'){
+          const [u,s]=inPortal(eye.x*10,eye.z*10)
+          assert.ok(width(s)-Math.abs(u)>.39,'near plane outside the hall '+[i,u,s])
+       }
        if(spacing<.245)close++
     }
     assert.ok(close,'missed the wall turn')
@@ -1384,6 +1390,28 @@ test('Both skids can be reached on foot across the wind rose from the flower pat
     })
     assert.ok(closest<.222,'stranded at the compass rim '+[j,closest])
     assert.ok(closest>.09&&Math.abs(h.at.y-compass.y+foot.drop)<.017,'foot went under the drum '+[j,closest,h.at.y])
+ }
+})
+
+test('A companion in the arched gallery steps out of the return line after a landing',async()=>{
+ const {tour}=await import('./v3-walk.mjs')
+ const {entry}=tour.find(t=>t.title==='拱窗下的日光')
+ for(const [boy,end,axis] of [[false,286,.475],[true,286,-.442],[true,257,.51],[false,316,-.32]]){
+    const w=await route.teleportTo(entry,boy,0),b=route.friend
+    const turn=end===286?155:153
+    let turns=0
+    for(let i=0;i<406;i++){
+       const jump=i%194>=64&&i%194<83
+       route.step(1/60,{y:i<turn?1:i<end?(end===286?-1:-.976):.897,x:i>(end===286?300:295)?axis:0,jump,run:true})
+       route.frame(1/60,48,false,!i)
+       if(Math.abs(w.at.y-b.at.y)<.14){
+          const d=Math.hypot(w.at.x-b.at.x,w.at.z-b.at.z)
+          assert.ok(d>.054,'blocked retreat '+[boy,i,d])
+          if(i>155&&i<222||i>305&&i<367)turns++
+       }
+    }
+    assert.ok(turns>96,'lost the companion')
+    route.exit()
  }
 })
 

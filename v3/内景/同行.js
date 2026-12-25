@@ -90,7 +90,47 @@ export function pair(wardrobe){
     const wet=waterDepthAt(pos.x,pos.y,pos.z)
     return wet<=.001||wet<=.009+waterDepthAt(w.at.x,w.at.y,w.at.z)
  }
+ // At a blind corner the next shoulder slot can fall inside the wall.
+ // Step towards the open side before the returning runner reaches us.
+ // Retain that side in world space through the player's half turn.
+ let aside
+ function makeRoom(w,input,gap){
+    const a=w.at,b=other.at,x=sin(w.wish),z=cos(w.wish)
+    const dx=(b.x-a.x)*unitM,dz=(b.z-a.z)*unitM
+    const ahead=dx*x+dz*z,across=dx*z-dz*x
+    if(!aside&&w.asked&&abs(across)<.86&&
+       (ahead>.2&&ahead<2.35+.42*other.speed||w.speed<.21&&gap<1.9&&w.room<.16)){
+       const d=across<0?-1:1
+       for(const sign of [d,-d]){
+          const pace=1.08-sign*across
+          if(position(other,sign*side*pace,0,w.wish)){
+             aside={x:sign*z,z:-sign*x}
+             break
+          }
+          if(abs(across)>.53){
+             aside={x:sign*z,z:-sign*x,wait:true}
+             break
+          }
+       }
+    }
+    if(!aside)return
+    const s=aside.x*dx+aside.z*dz
+    if(s>1.02||gap>4.72||abs(aside.x*x+aside.z*z)>.72){aside=null;return}
+    if(aside.wait){
+       if(ahead<-.56||s<.49||w.speed<.2&&ahead>1.9){aside=null;return}
+       input.heading=atan2(-dx,-dz)
+       input.amount=.41
+       input.pivot=input.about=true
+       return
+    }
+    input.heading=atan2(aside.x,aside.z)
+    input.amount=clamp(.946*(1.16-s),.33,.875)
+    input.yielding=input.relative=input.about=true
+    input.pivot=false
+    input.run=gap>1.31||s<.58
+ }
  function history(w){
+    aside=null
     last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=pass=bank=narrow=probe=tap=held=0
     returns=w.returns||0;jump=w.leap
     waiting=true;trail.length=0
@@ -296,6 +336,18 @@ export function pair(wardrobe){
       perched=Number.isFinite(h)&&w.nav.onWood()&&findBranch(w,h)
    }
    if(perched)pos.copy(branch)
+   // On a shared jump aim the second landing into the aisle while
+   // there is still room to brake clear of the stone window recesses.
+   if(w.nav.room==='grove'&&other.leap&&!sailing&&!stairs){
+      const wall=w.nav.contact(b.x,b.y,b.z,.191+.03*other.speed)
+      if(wall){
+         const toward=(b.x-pos.x)*wall.x+(b.z-pos.z)*wall.z
+         if(toward>0){
+            pos.x+=(toward+.199)*wall.x
+            pos.z+=(toward+.199)*wall.z
+         }
+      }
+   }
    const dx=pos.x-b.x,dz=pos.z-b.z,d=hypot(dx,dz)*unitM
    if(d>.7||gap<.67||w.speed>.26||perched)waiting=false
    if(!clearLip&&!perched&&d<.36&&w.speed<.12&&gap>.77)waiting=true
@@ -316,6 +368,16 @@ export function pair(wardrobe){
    const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting||hold?axis:bearing,pivot,about:turning,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,
       pressed,jump:held>0,glideLead:w.leap?.sailing&&w.leap.stage==='air'?w:null}
+   if(w.nav.room==='grove'&&!edge&&!stairs&&!door&&gap<4.83&&
+      (!airborne||!other.leap&&!sailing&&abs(a.y-b.y)<.152)){
+      makeRoom(w,input,gap)
+      // A jump back into the same aisle needs one clear landing.
+      // A delayed copy would meet the returning player in mid-air.
+      if(aside&&w.leap&&!other.leap){
+         tap=held=0
+         input.pressed=input.jump=false
+      }
+   }else aside=null
    if(input.glideLead&&other.leap?.sailing&&other.leap.stage==='air')passInAir(w,other,input,dt)
    other.step(input,dt)
    // Recovery is reserved for different storeys, a missed landing or a

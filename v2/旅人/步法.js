@@ -283,7 +283,9 @@ function motor(w,input,dt){
    // Preserve small corrections on curves, lose forward speed on a U-turn.
    if(manual&&desire){
       const brake=smooth(.497,1.667,abs(dir))
-      const walk=desire*(input.run?.792:.557)
+      // A yielding companion can make a lateral support step while
+      // still looking at the oncoming runner.
+      const walk=desire*(input.yielding?2.31:input.run?.792:.557)
       target=lerp(target,walk,brake)
       if(brake)w.speed=lerp(w.speed,min(w.speed,walk),brake)
    }
