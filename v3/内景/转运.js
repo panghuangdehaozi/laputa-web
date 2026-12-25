@@ -24,6 +24,7 @@ export function transport(room){
     }
     packet.guide={joints:room.guide.joints,body:store(room.guide.rig.geometry)}
  }else{
+    packet.purses=room.purses
     packet.courses=room.courses.map(({item,name,mode,wall})=>({g:store(item.geometry),name,mode,wall}))
     packet.root=store(room.source.roots.geometry)
     packet.tangle=Object.fromEntries(Object.entries(room.tangle).map(([k,o])=>[k,store(o.geometry)]))

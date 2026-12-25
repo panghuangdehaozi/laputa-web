@@ -425,6 +425,40 @@ test('Open coffers have a recessed liner, rising spill and raised rim, with no c
  material.dispose()
 })
 
+test('Cups and crowns rest in the struck gold on every slope, including the downhill side',async()=>{
+ const {treasury}=await import('../v3/内景/宝库.js')
+ const {batch}=await import('../v3/内景/造型.js')
+ const {Mesh,MeshBasicMaterial,Raycaster,DoubleSide}=await import('three')
+ const parts={},bases=[]
+ for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','shade','contact']){
+    const q=parts[k]=batch(),tilt=q.onSlope
+    q.onSlope=(o,l,r)=>{
+       const turn=tilt(o,l,r),a=q.faces.length
+       return ()=>{
+          turn()
+          if(q.faces.length>a)bases.push({o,l,r,a,b:q.faces.length,k})
+       }
+    }
+ }
+ treasury(parts)
+ const bank=new Mesh(parts.coins.geometry(),new MeshBasicMaterial({side:DoubleSide}))
+ const attr={aged:parts.aged.geometry().attributes.position,gold:parts.gold.geometry().attributes.position}
+ const ray=new Raycaster();ray.ray.direction.set(0,-1,0)
+ let tested=0
+ for(const {o,l,r,a,b,k} of bases){
+    const [x,h,z]=o,pts=attr[k]
+    for(const id of new Set(parts[k].faces.slice(a,b))){
+       const u=pts.getX(id),v=pts.getZ(id),y=pts.getY(id)
+       if(Math.abs(y-h-l*(u-x)-r*(v-z))>.0001)continue
+       ray.ray.origin.set(u,dock+7,v)
+       const hit=ray.intersectObject(bank,false)[0]?.point.y??dock
+       assert.ok(y<=hit+.022,'daylight under the vessel at '+[x,z])
+       tested++
+    }
+ }
+ assert.ok(tested>1450,'did not inspect the pottery feet')
+})
+
 test('Gilt slopes use the visible coins as their walking surface and chests block their own lids',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const room=assembleRoom('heart')
@@ -436,6 +470,32 @@ test('Gilt slopes use the visible coins as their walking surface and chests bloc
  assert.ok(Number.isFinite(top)&&Math.abs(top-1.51)<.003)
  const lid=nav.probe(-.508,-25.5,1.406,.024,.015)
  assert.ok(Number.isFinite(lid),'closed coffer has no top')
+})
+
+test('Compressed stack locations travel with the floor and expand only at the matching heap',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const {world,crystal}=await import('../v3/中轴.js')
+ const baked=assembleRoom('heart'),[packet,buffers]=transport(baked)
+ assert.equal(packet.purses?.length,10)
+ for(const g of packet.purses){
+    assert.ok(g instanceof Float32Array&&buffers.includes(g.buffer))
+    assert.equal(g.length%8,0)
+ }
+ const room=assembleRoom('heart',packet)
+ const near=new Vector3(...world([6,crystal.y+dock+1,-264]))
+ const relief=()=>room.palace.children.filter(o=>o.isInstancedMesh&&o.name==='金币 · 浮雕')
+ assert.equal(relief().length,0)
+ room.updatePalace({time:0},null,null,0,near)
+ const coins=relief()[0],rows=packet.purses[0]
+ assert.ok(coins.count>rows.length/8)
+ const start=(coins.count-rows.length/8)*16
+ const m=coins.instanceMatrix.array
+ for(let i=0;i<rows.length;i+=8){
+    const j=start+2*i
+    assert.deepEqual(Array.from(m.slice(j+12,j+15)),Array.from(rows.slice(i,i+3)))
+    assert.ok(Math.abs(Math.hypot(m[j],m[j+1],m[j+2])-rows[i+3])<1e-5)
+ }
 })
 
 test('Only nearby piles build extra struck relief and reuse it across a trip to the machine room',async()=>{

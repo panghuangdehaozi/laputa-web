@@ -108,7 +108,7 @@ function well(b){
 // Scatter solid coins over the actual collision triangles. The local
 // relief is generated only on approach, never in the worker, harbour
 // reflection or route survey. All heaps share a single stamped mesh.
-function relief(palace,bank,material){
+function relief(palace,bank,material,purses){
  const {position:p,color:shade}=bank.attributes,index=bank.index.array
  const stride=facets*(rings+1),faces=6*facets*rings
  const layers=[],copies=[],at=new T.Vector3(),base=new T.Vector3()
@@ -128,7 +128,7 @@ function relief(palace,bank,material){
        x.fromBufferAttribute(p,index[f+1]).sub(a)
        z.fromBufferAttribute(p,index[f+2]).sub(a)
        n.crossVectors(x,z)
-       const count=Math.floor(n.length()*13.01+random())
+       const count=Math.floor(n.length()*11.79+random())
        if(!count)continue
        n.normalize()
        if(n.y<0)n.negate()
@@ -148,6 +148,15 @@ function relief(palace,bank,material){
           const gain=T.MathUtils.smoothstep(occlusion,.12,.572)
           tint.multiplyScalar(random(.457,1.113)*(.133+.94*gain)).toArray(colors,colors.length)
        }
+    }
+    const loose=purses[start/faces]
+    for(let i=0;i<loose.length;i+=8){
+       point.fromArray(loose,i)
+       base.set(-loose[i+5],1,-loose[i+6]).normalize()
+       rot.setFromUnitVectors(axis,base).multiply(spin.setFromAxisAngle(axis,loose[i+7]))
+       m.compose(point,rot,size.setScalar(loose[i+3]))
+       m.toArray(data,data.length)
+       tint.setHex(loose[i+4]).toArray(colors,colors.length)
     }
     const instances=new T.InstancedMesh(coin,material,data.length/16)
     instances.instanceMatrix.array.set(data)
@@ -187,6 +196,7 @@ export function lowerCity(scene,packet,soles){
  scene.add(palace)
  const solids=[],courses=[]
  const kit=lampKit(soles)
+ let purses=packet?.purses
  function record(geometry,name,mode,wall){
     if(!packet?.courses){
        // Keep the collision surface untouched. Normals are unit vectors
@@ -217,6 +227,7 @@ export function lowerCity(scene,packet,soles){
     const parts={}
     for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','shade','contact'])parts[k]=batch({bark:k==='moving'||k==='script'})
     finish(parts)
+    purses??=parts.coins.purses
     let key=0
     for(const [k,b] of Object.entries(parts)){
        if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:k==='coins'?1:0)
@@ -224,10 +235,10 @@ export function lowerCity(scene,packet,soles){
     }
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
- const scatter=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1))
+ const scatter=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
     scatter(eye,facade)
  }
- return {palace,solids,courses,sunDust,updatePalace}
+ return {palace,solids,courses,purses,sunDust,updatePalace}
 }

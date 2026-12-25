@@ -496,7 +496,16 @@ function mound(p,x,z,w,H,d,R,seed){
     const angle=a-1.478*seed
     const pressure=.27*sin(2.78*seed+1.)*cos(angle)+.21*cos(2*angle+.71*t)
     const fall=1.714+.317*cos(1.41*seed)
-    const h=H*((1-t**fall)**(1.4+.22*sin(seed*.88))*(1.-.157*t)+(ripple+pressure)*f)
+    // Sediment runs down a different valley each time the hoard
+    // settles. Off-centre stacks interrupt the skyline and spread out
+    // into broad fans at the hem. Keep the base and peak heights exact.
+    const lobe=(angle,reach,spread)=>Math.exp((cos(a-angle)-1)*spread-((t-reach)**2)*16)
+    const bend=seed*1.97+.59
+    const slides=.293*lobe(bend,.71,6.34)+.212*lobe(bend+2.16,.48,8.73)
+       -.223*lobe(bend+.83,.51,5.28)-.178*lobe(bend-1.3,.47,8.63)
+       +.165*lobe(bend-1.76,.8,9.17)
+    const h=H*min(1.002,(1-t**fall)**(1.42+.22*sin(seed*.88))*(1.-.201*t)+
+       (ripple+pressure*1.39+slides*4.3)*f+.032*sin(6*a+1.59*t+seed)*sin(t*PI))
     return [x+w*sin(a)*t*k,y+max(.003,h),z+d*cos(a)*t*k]
  }
  const rows=Array.from({length:rings+1},(_,j)=>
@@ -508,13 +517,32 @@ function mound(p,x,z,w,H,d,R,seed){
     const s=Math.floor(i),u=(s+1)%facets,b=Math.min(Math.floor(j),rings-1)
     const l=rows[b],r=rows[b+1],k=i-s,f=j-b
     const A=l[s],B=l[u],C=r[s],D=r[u]
-    const upper=k+f<=1&&b
-    const a0=upper?A:D,a1=upper?B:C,a2=upper?C:B
-    const U=upper?k:1-k,V=upper?f:1-f
+    // batch.strip() splits along A--D. At the centre A and B
+    // coincide, leaving only the triangle between the first spokes.
+    const upper=k>=f&&b
+    const a0=A,a1=upper?B:D,a2=upper?D:C
+    const U=b?(upper?k-f:k):k*f,V=b?(upper?f:f-k):(1-k)*f
     const [X,Y,Z]=a0.map((n,i)=>n+U*(a1[i]-n)+V*(a2[i]-n))
     const e=a1[0]-a0[0],v=a1[2]-a0[2],m=a1[1]-a0[1]
     const E=a2[0]-a0[0],L=a2[2]-a0[2],M=a2[1]-a0[1],det=e*L-E*v
     return [X,Y,Z,(m*L-M*v)/det,(e*M-E*m)/det]
+ }
+ // Sample the triangle under each point of a vessel's *whole* foot.
+ // An averaged normal leaves air under the downhill rim of a wide pot.
+ function surface(X,Z){
+    const a=Math.atan2((X-x)/w,(Z-z)/d)
+    const s=Math.floor((a+tau)*facets/tau)%facets,u=(s+1)%facets
+    for(let j=0;j<rings;j++){
+       const A=rows[j][s],D=rows[j+1][u]
+       const dx=D[0]-A[0],dz=D[2]-A[2],x=X-A[0],z=Z-A[2]
+       for(let k=j?0:1;k<2;k++){
+          const B=k?rows[j+1][s]:rows[j][u]
+          const bx=B[0]-A[0],bz=B[2]-A[2],det=dx*bz-dz*bx
+          const t=(x*bz-z*bx)/det,v=(dx*z-dz*x)/det
+          if(t>=-1e-6&&v>=-1e-6&&t+v<=1.000001)return A[1]+(D[1]-A[1])*t+(B[1]-A[1])*v
+       }
+    }
+    return y
  }
  for(let i=0;i<14;i++){
     const crown=i===0||i===5||i===9
@@ -523,21 +551,50 @@ function mound(p,x,z,w,H,d,R,seed){
     const s=i===0?.804:i===5?.676:R(.32,.81)
     const foot=s*(crown?.55:profiles[(seed+i)%4][0][1])
     if(wares.some(([X,Z,r])=>Math.hypot(X-u,Z-v)<(r+foot)*1.78))continue
-    wares.push([u,v,foot])
-    const tilt=min(i%3===2?.84:.48,.546/max(.1,Math.hypot(dx,dz)))
-    const base=max(y+.002,h-.032-foot*min(1.09,Math.hypot(dx,dz))*(1-tilt))
+    const shoulder=s*(crown?.63:[.68,.46,.83,.42][(seed+i)%4])
+    wares.push([u,v,foot,shoulder])
+    const tilt=min(i%3===2?.86:.64,.573/max(.1,Math.hypot(dx,dz)))
+    let base=h-s*(crown?.153:[.714,.339,.75,.451][(seed+i)%4])
+    for(let j=0;j<32;j++){
+       const a=tau*j/32,S=sin(a),C=cos(a),m=(S*dx+C*dz)*tilt
+       const t=foot/Math.hypot(1,m)
+       base=min(base,surface(u+t*S,v+t*C)-m*t-.034)
+    }
+    base=max(y+.001,base)
     const settle=[g,p.aged].map(q=>q.onSlope([u,base,v],dx*tilt,dz*tilt))
     if(crown)diadem(g,u,base,v,s)
     else urn(p,u,base,v,s,seed+i)
     for(const turn of settle)turn()
+    // Loose strands of seed pearls and a heavier pendant settle into
+    // the furrows, changing direction over the two shoulders of a pile.
+    if((seed+i===14&&!crown)||(i===0&&seed%2===0)){
+       const path=[],fall=a+(crown?-.15:.38)
+       for(let k=0;k<=50;k++){
+          const t=k/50,l=s*.39+t*3.82
+          const cross=.341*sin(6.2*t+seed)+.193*sin(12.7*t)
+          const X=u+l*sin(fall)+cross*cos(fall),Z=v+l*cos(fall)-cross*sin(fall)
+          const Y=max(y,surface(X,Z))
+          const P=[X,Y+.032,Z]
+          path.push(P)
+          const pendant=k===50
+          const size=pendant?.139:k%5===0?.064:.047
+          const tone=pendant?(seed%2?0x8f1821:0x147879):k%5===0?0x891d29:0xffecd0
+          g.egg([X,Y+size*.83,Z],[size,size*.96,size],tone,t,pendant?1:0)
+          if(pendant){
+             hoop(g,[X,Y+size*.94,Z],size,.018,leaf,16,true)
+             if(Y<y+.014)stain(p,X,Z,.19,.22,0,.88)
+          }
+       }
+       g.tube(path,[.017,.024,.013],gold,5,71,seed)
+    }
  }
  // Project the contacts slightly away from the western openings. The
  // broad shadow survives the switch from stamped coins to painted metal.
  const contact=(x,z)=>{
     let dark=1
-    for(const [u,v,r] of wares){
-       const k=((u+.123-x)**2+.728*(v+.124-z)**2)/(r+.714)**2
-       dark=min(dark,.009+.991*min(k*k*1.26,1))
+    for(const [u,v,,r] of wares){
+       const k=((u+.11-x)**2+.832*(v+.163-z)**2)/(r+.703)**2
+       dark=min(dark,.006+.994*min(k*k*1.12,1))
     }
     return dark
  }
@@ -548,7 +605,26 @@ function mound(p,x,z,w,H,d,R,seed){
     }
     if(j)p.coins.strip(facets,true,true)
  }
- const metal=rng(72182+seed)
+ const metal=rng(72182+seed),purse=[]
+ // Keep these loose pieces as positions, radii, dye and orientation.
+ // The chamber only stamps them if their heap is in the foreground.
+ // Broken rims of loose metal bank up just outside the pottery.
+ // Keep individual coins dark on the side away from the entrance.
+ for(const [u,v,foot,r] of wares){
+    const bearing=metal(0,tau),n=Math.ceil(26*r+4)
+    for(let j=0;j<n;j++){
+       const a=bearing+tau*j/n+metal(-.15,.15),S=sin(a),C=cos(a)
+       const reach=metal(foot+.024,r+.183),X=u+reach*S,Z=v+reach*C
+       const radius=metal(.046,.081),h=surface(X,Z)
+       const dx=(surface(X+radius,Z)-surface(X-radius,Z))/(radius*2)
+       const dz=(surface(X,Z+radius)-surface(X,Z-radius))/(radius*2)
+       const count=Math.floor(metal(1.03,3.67)+1.33+1.24*sin(a*3))
+       for(let k=0;k<count;k++){
+          const tint=tones[Math.floor(metal(0,j%5?3.97:4.97))]
+          purse.push(X,h-.01+k*.204*radius,Z,radius,tint,dx-S*.139,dz-C*.139,a+metal(-.3,.3))
+       }
+    }
+ }
  // Scatter small tongues past the last contour onto the paving.
  for(let i=0;i<facets;i++){
     if(metal()>.464)continue
@@ -572,13 +648,14 @@ function mound(p,x,z,w,H,d,R,seed){
        if(wares.some(([x,z,r])=>Math.hypot(x-u,z-v)<r))continue
        const r=metal(.043,.108)
        if(contact(u,v)<.43)continue
-       const count=i===0&&radius>.6?Math.floor(metal(1,5)):1
+       const count=i===0&&radius>.534?Math.floor(metal(2,9)):1
        for(let l=0;l<count;l++){
-          mint(g,[u,h-.002+r*.205*l,v],r,tones[Math.floor(metal(1,5.99))],
+          purse.push(u,h-.004+r*.205*l,v,r,tones[Math.floor(metal(1,5.99))],
             dx+metal(-.134,.155),dz+metal(-.12,.15),a+i)
        }
     }
  }
+ p.coins.purses.push(new Float32Array(purse))
 }
 // A few spilled chains and lidded stacks have a real silhouette at
 // ankle height. The broad banks use the engraved fragment treatment.
@@ -607,6 +684,7 @@ function spill(p,x,z,angle,seed){
 }
 
 export function treasury(p){
+ p.coins.purses=[]
  for(const [j,[x,z,a]] of [[3.92,-264.5,-.73],[-4.09,-239,.14],[4.31,-252,.86],[-5.11,-231,.58]].entries())spill(p,x,z,a,j)
  const R=rng(4321)
  galleries(p,R)
