@@ -79,7 +79,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  const company=pair(wardrobe)
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,climb=0,aligned=false,gazeOffset=0,skyAngle=0
+ let heading=0,framing=0,beside=0,climb=0,aligned=false,gazeOffset=0,skyAngle=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -240,7 +240,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     look=az;tilt=attitude=pitch*D
     gazeOffset=0
     distance=current=r;level=p.y;fov=51;drift=0
-    slide=side=slope=manual=framing=climb=0;aligned=false
+    slide=side=slope=manual=framing=beside=climb=0;aligned=false
     focus.copy(p);focus.y+=.105
     return w
  }
@@ -388,7 +388,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
     tilt=attitude=12*D
     heading=look+PI
-    drift=slope=slide=side=framing=climb=gazeOffset=0
+    drift=slope=slide=side=framing=beside=climb=gazeOffset=0
     current=distance
     aligned=false
     manual=.34
@@ -887,6 +887,20 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const root=clamp(rails*-1.,0,.174)
     focus.set(at.x-sin(yaw)*move+wallView.x,level+floatFocus+.0956+.046*rim-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z-cos(yaw)*move+wallView.z)
     focus.y+=.032*w.swim-.019*climb
+    // Share the frame without rotating the movement axes. Slide only
+    // along the lens's right vector and release the moment a drag begins.
+    const keeper=nav.keeper
+    let share=0
+    if(keeper&&!manual&&!pan&&!w.leap&&!w.rest){
+       const x=keeper.x*.1-at.x,z=keeper.z*.1-at.z
+       const across=x*cos(yaw)-z*sin(yaw)
+       const room=smooth(.051,.86,w.idle)*smooth(.30,.426,distance)*
+          (1-smooth(.474,.772,hypot(x,z)))*smooth(-.082,.147,-x*sin(yaw)-z*cos(yaw))
+       share=clamp(across*.345,-.137,.137)*room
+    }
+    beside=adjust?share:follow(beside,share,manual?8.35:4.71,dt)
+    focus.x+=cos(yaw)*beside;focus.z-=sin(yaw)*beside
+    focus.y+=.173*abs(beside)
     if(pan){
        const offset=greet*.284
        focus.x+=dx*offset;focus.z+=dz*offset

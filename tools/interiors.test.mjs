@@ -1121,6 +1121,58 @@ for(const [width,height] of windows)test(`Interior arrival keeps the party and b
  }
 })
 
+test('An idle visitor leaves room in the follow lens for a keeper off one shoulder',async()=>{
+ await travel.rooms.prepare('grove')
+ const {guide}=travel.rooms.get('grove')
+ const [x,,z]=world(guide.bones.root.position.toArray())
+ const w=await travel.teleportTo({room:'grove',spawn:[x-.338,z-.243,0,32.06,5,.456]},false,0)
+ let prior=travel.frame(1/60,48,false,true).focus
+ const start=prior[0]
+ for(let j=0;j<168;j++){
+    travel.step(1/60)
+    const v=travel.frame()
+    assert.ok(Math.abs(v.focus[0]-prior[0])<.006,'sudden shift toward keeper')
+    prior=v.focus
+ }
+ assert.ok(prior[0]>start+.057&&prior[0]<x-.171,'both figures should share the shot')
+ const face=travel.facing
+ travel.orbit(.71,.06)
+ for(let j=0;j<51;j++){travel.step(1/60);travel.frame()}
+ assert.ok(Math.abs(travel.facing-face-.71)<.027,'manual orbit overrides the framing')
+ travel.exit()
+ for(let j=0;j<15;j++)guide.update(null,1/60)
+})
+
+test('A stationary pair answers a moving keeper once with different gestures and can walk away mid-wave',async()=>{
+ for(const boy of [true,false]){
+    await travel.rooms.prepare('grove')
+    const {guide}=travel.rooms.get('grove')
+    guide.update(null,0)
+    const [x,,z]=world(guide.bones.root.position.toArray())
+    const w=await travel.teleportTo({room:'grove',spawn:[x,z-.35,0,32.06,7,.456]},boy,0)
+    const pair=[w,travel.friend]
+    const waved=new Set(),nodded=new Set()
+    let firstWave=0,firstNod=0,turn=0
+    for(let j=0;j<210;j++){
+       if(j===95)travel.change(pair[1].actor)
+       travel.step(1/60)
+       for(const q of pair){
+          if(q.wave&&q.settle>.67){waved.add(q.boy);firstWave||=q.clock}
+          if(q.keeperNod>.63){nodded.add(q.boy);firstNod||=q.clock}
+          turn=Math.max(turn,Math.abs(q.keeperTurn||0))
+       }
+    }
+    assert.equal(waved.size,1,'one visitor should wave')
+    assert.equal(nodded.size,1,'the second visitor should nod')
+    assert.ok(!nodded.has([...waved][0])&&firstNod>firstWave+.21&&turn>.04)
+    const next=pair.find(p=>waved.has(p.boy))
+    for(let j=0;j<87;j++)travel.step(1/60,{heading:Math.PI,amount:1,run:true})
+    assert.ok(next.settle<.02&&next.speed>1,'the greeting must yield to walking')
+    for(let i=0;i<220&&w.nav.keeperOffer!=null;i++)travel.step(1/60,{heading:Math.PI,amount:1,run:true})
+    assert.equal(w.nav.keeperOffer,null,'leave the patrol before starting a fresh encounter')
+ }
+})
+
 test('Both visitors look up at the keeper from the real paving and follow its current position',async()=>{
  const {guide,nav}=travel.rooms.get('grove')
  const [x,,z]=world(guide.bones.root.position.toArray())

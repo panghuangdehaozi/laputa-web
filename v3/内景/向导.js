@@ -242,7 +242,7 @@ export function gardener(group,nav,packet){
  function update(w,dt,other){
    t+=dt
    const dx=p=>p.at.x*unitM-root.position.x,dz=p=>p.at.z*unitM-root.position.z
-   const range=p=>!p||abs(p.at.y*unitM-groundM)>4?Infinity:hypot(dx(p),dz(p))
+   const range=p=>!p||p.nav&&p.nav.room!=='grove'||abs(p.at.y*unitM-groundM)>4?Infinity:hypot(dx(p),dz(p))
    const visitor=range(other)<range(w)?other:w
    const distance=range(visitor)
    if(distance<4.86)greet=true
@@ -274,11 +274,17 @@ export function gardener(group,nav,packet){
    const target=lerp(abs(angle)>2.94?direction*abs(angle):angle,gaze*.78,attend)
    turn=chase(turn,clamp(target*2.94,-1.44,1.44),7.41,dt)
    yaw+=turn*dt
-   idle=speed<.11?idle+dt:0
+   // A pause at the far end of the route does not consume a greeting.
+   // Only time spent at rest with a visitor counts towards this beat.
+   idle=greet&&speed<.11?idle+dt:0
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
    tilt=chase(tilt,greet?atan2(1.7,max(1.2,distance)):end*.27,2.7,dt)
    const greeting=attend*smoothstep(idle,.65,1.8)*(1-smoothstep(idle,3.4,6.4))
    signal=chase(signal,.71*greeting+.28*end,2.55,dt)
+   // Reserve the wave once the keeper opens its hand. Don't swap
+   // speakers halfway through a gesture if the two children trade places.
+   if(!greet||idle>5.39)nav.keeperOffer=null
+   else if(greeting>.102&&nav.keeperOffer==null)nav.keeperOffer=!!visitor.boy
    strength=chase(strength,clamp(speed*.64,0,1),5.43,dt)
    if(!swing){
       // The landing point is fixed at lift-off. A change of mind can

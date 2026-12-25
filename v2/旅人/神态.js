@@ -150,6 +150,7 @@ export function attention(w,dt){
    }
    const [landmark,nod]=onTheWay(w,dt,best)
    const stable=move*(1-.817*w.running)
+   let answer=0,shoulders=0
    side+=landmark
    up+=nod-.104*max(w.grade,w.riser)*stable
    // The second gaze answers a beat later. Keep the actor's independent
@@ -173,6 +174,10 @@ export function attention(w,dt){
          const wait=arc((u+gap)%13.5,.06,.71,4.6,6.22)
          const notice=turn*(.58+.42*wait)
          side=lerp(side,clamp(.82*theta,-.71,.71),notice)
+         shoulders=clamp(theta*.376,-.361,.361)*notice*smooth(.06,.623,u)
+         if(w.nav.keeperOffer!=null&&d<.621&&abs(theta)<1.56&&u>.394){
+            answer=w.nav.keeperOffer===w.boy?1:-1
+         }
          up=lerp(up,min(.468,atan2(.182,max(.066,d))*.93)+.027*sin(t*1.82),notice)
       }
       if(w.nav.room==='heart'){
@@ -194,15 +199,21 @@ export function attention(w,dt){
       const incline=atan2(.172,max(.231,hypot(site.x-w.at.x,site.z-w.at.z)))
       up=lerp(up,bell?.54:min(.36,incline*.842),amount)
    }
+   w.keeperTurn=blend(w.keeperTurn||0,shoulders,3.67,dt)
+   // A quiet reply after the other traveller starts to wave. The
+   // nod can decay on the very next stride, without holding the feet.
+   if(answer<0&&t-(w.nodded??-20)>11)w.nodded=t
+   const thanks=t-(w.nodded??-20)
+   w.keeperNod=blend(w.keeperNod||0,answer<0?arc(thanks,.447,.816,.892,1.317):0,12.74,dt)
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)
    const d=hypot(site.x-w.at.x,site.z-w.at.z)
    const toward=((site.x-w.at.x)*sin(a)+(site.z-w.at.z)*cos(a))/max(.001,d)
-   const salute=d<.831&&w.at.y>31.9&&toward>.646&&(w.greeting?.weight||0)>.34
+   const salute=!!answer||d<.831&&w.at.y>31.9&&toward>.646&&(w.greeting?.weight||0)>.34
    const exposed=vast&&!salute&&t-(w.lastHorizon??-19)>12.8
    const pause=exposed?(w.boy?1.084:1.399):(w.boy?3.407:4.419)+(beat?.466*sideBeat:0)
-   const first=salute&&u>.758&&u<2.427&&t-(w.greeted??-25)>11
+   const first=salute&&answer>=0&&u>(answer?.466:.758)&&(answer||u<2.427)&&t-(w.greeted??-25)>11
    // Raise a hand to shade the eyes after the last glimmer at the clasp.
    const restBeat=exposed?max(pause,(w.chordTime??-20)+1.364-t+u):pause
    const later=u>restBeat&&u<=restBeat+dt&&!salute&&t-(w.lastHorizon??-19)>6.
@@ -686,9 +697,10 @@ export function perform(w){
     n.waist.rotation.z+=(boy?.066:-.021)*reach-(boy?.089:.026)*tug
  }
  if(w.wave)n.waist.rotation.x+=.031*bell(w.hat-1.647,.261)*w.settle
- n.waist.rotation.x+=.034*w.appeal
+ n.waist.rotation.x+=.034*w.appeal+.074*(w.keeperNod||0)
+ n.waist.rotation.y+=w.keeperTurn||0
  n.waist.rotation.z+=.058*w.sidle-.894*w.bankRest
- n.head.rotation.set(-.704*tilt+.016*cos(1.889*pace)+.022*k*sin(beat-.6)-headTilt,
+ n.head.rotation.set(-.704*tilt+.168*(w.keeperNod||0)+.016*cos(1.889*pace)+.022*k*sin(beat-.6)-headTilt,
     look*(1-.886*reach)+reach*(boy?.369*study-.194*tug:-.114+.056*tug)+.004*stride-.058*w.drive-.034*w.sweep+.019*sin(1.581*pace)-(w.wave?.013:w.horizon?.011:boy?.062:.243)*gesture,
     .043*rock+.014*sin(1.346*pace)+.037*w.bias+.036*w.twist,'YXZ')
  if(trace>0){
