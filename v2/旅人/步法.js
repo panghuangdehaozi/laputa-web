@@ -285,6 +285,7 @@ function motor(w,input,dt){
    }
    if(input.pivot)target=0
    target*=1.-.447*w.transfer*(1.-.652*grip)
+   let skim
    w.room=Infinity
    if(grip<.11&&grade<.433&&(target>.02||w.speed>.05)&&nav.contact){
       const probe=.077+.043*fast+.069*smooth(3.65,6.55,w.speed)
@@ -293,7 +294,19 @@ function motor(w,input,dt){
          const toward=-sin(course)*touch.x-cos(course)*touch.z
          if(toward>.38){
             const room=max(0,probe-touch.depth-.054)
-            const slow=smooth(.367,.816,toward)
+            // Against a round post or a keeper, carry the tangent past
+            // the shoulder. Stop when aiming at the centre. Do not slide
+            // an idle player or override a companion's path.
+            const post=touch.wall==='keeper'||touch.wall?.startsWith('post')
+            const pass=post&&manual&&desire?1.-smooth(.879,.971,toward):0
+            const bend=pass*(1.-smooth(.003,.076,room))
+            if(bend){
+               const a=sin(course)+bend*toward*touch.x
+               const b=cos(course)+bend*toward*touch.z
+               skim=atan2(a,b)
+               target*=hypot(a,b)
+            }
+            const slow=smooth(.367,.816,toward)*(1.-pass)
             if(slow>.68)w.room=room/toward
             const bound=min(sqrt((21.8+13.*smooth(3.34,6.28,w.speed))*room*M),13.3*room*M)
             const crawl=room<.0021?0:bound
@@ -323,7 +336,7 @@ function motor(w,input,dt){
       (before>1.66?13.94+9.72*smooth(2.42,5.39,before):release))
    const intended=towards(before,target,push*dt)
    const speed=.5*(intended+before)
-   const travel=w.course=acrossBody||manual&&!desire?course:w.heading
+   const travel=w.course=skim??(acrossBody||manual&&!desire?course:w.heading)
    const length=nav.move(at,sin(travel)*speed*dt/M,cos(travel)*speed*dt/M,w)*M
    const measured=length/dt
    w.speed=measured<.931*speed?min(intended,measured):intended

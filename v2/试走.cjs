@@ -322,8 +322,10 @@ async function motion(browser){
    // Stop on the sloping meadow behind the small circular herb bed.
    // The leading foot may use another tread on stairs. Here the two
    // boots must settle on the bank without a sustained high knee.
+   // Include the two oblique approaches past the keeper as well as
+   // wider arcs where the shoulder never touches its clearance.
    data.meadow=[]
-   for(const boy of [false,true])for(const [walk,strafe,distance] of [[68,28,27.6],[88,70,30.93],[88,26,27.6],[68,74,28.71]]){
+   for(const boy of [false,true])for(const [walk,strafe,distance] of [[68,28,27.6],[88,70,30.93],[88,26,27.6],[68,74,28.71],[88,77,30.93],[68,79,28.71]]){
       const w=await R.enter(boy,0,0,[8.949,19.62,184.64,32.053,6.2])
       frame(w,dt,true)
       for(let j=0;j<walk;j++)pose(w,{y:1})
@@ -779,19 +781,19 @@ async function cliffs(browser){
        R.exit()
     }
     check(report.wetSteps===14,'Incomplete water entries '+JSON.stringify(report))
-    // Changing the stride changes which foot lands first on the short
-    // apron. Keep all fourteen crossings and add a full run-up that puts
-    // the leading foot underwater before the centre has left dry land.
-    {
-       const w=await R.enter(false,9,0,[20.2+1.641+.36,-14,270,32.10])
+    // Start at several phases of the stride. Preserve the original
+    // approach and include contact one frame before the hips enter.
+    const starts=[.36,.37,.474]
+    for(const start of starts){
+       const w=await R.enter(false,9,0,[20.2+1.641+start,-14,270,32.10])
        const stepIn=firstWetStep(w,32.075,p=>p.x<20.2+1.641-.2)
        for(let i=0;i<62;i++){
           R.step(1/30,{heading:Math.PI*1.5,amount:1,run:true})
           stepIn()
        }
-       check(report.wetSteps===15&&report.toeFirst>0,'Missing toe splash before immersion')
        R.exit()
     }
+    check(report.wetSteps===14+starts.length&&report.toeFirst>0,'Missing toe splash before immersion')
     for(const [x,z,bed] of [[20.2,-14,32.042],[17.3,19.65,32.035]]){
        const w=await R.enter(false,9,0,null,false,{mode:'pilot',pos:[x,32.89,z],bearing:0})
        const start=w.at.clone()
@@ -859,7 +861,8 @@ async function cliffs(browser){
     // Compare the same instant on the same fish with and without a visitor.
     const carp=scene.object.children.filter(o=>o.userData.surface==='carp')
     report.carp=carp.length
-    check(carp.length===48,'Missing school '+carp.length)
+    const small=carp.filter(o=>Math.abs(o.geometry.boundingBox.getCenter(o.position.clone()).z+14)<3)
+    check(carp.length-small.length===48&&small.length===8,'Missing school '+[carp.length,small.length])
     // Enter far enough away that the first draw is the undisturbed orbit.
     const observer=await R.enter(false,9,0,[20.2,-14,0,32.042])
     const target=carp[0],centre=()=>target.geometry.boundingBox.getCenter(observer.at.clone()).applyQuaternion(target.quaternion).add(target.position)
@@ -1526,8 +1529,10 @@ async function cliffs(browser){
     for(const [where,boy,n,name,ledge] of [
        // Release the stick to catch the sloping fork, or carry across it
        // to the higher shoulder of the new crown branch.
-       [[7.8202,4.39206,-25.384,46.97994],true,58,'boughs'],
-       [[7.8202,4.39206,-25.384,46.97994],true,69,'boughs',46.56335],
+       [[7.8202,4.39206,-25.384,46.97994],true,52,'boughs'],
+       [[7.8202,4.39206,-25.384,46.97994],true,58,'boughs',46.5186],
+       [[7.8202,4.39206,-25.384,46.97994],true,69,'boughs',46.5440],
+       [[7.8202,4.39206,-25.384,46.97994],true,78,'boughs',46.5549],
        [[-11.34826,-15.5648,-162.213,49.32664],false,78,'boughs'],
        [[-5.626,11.15344,-82.746,49.14331],true,54,'boughs'],
        [[-21.59296,-2.34412,6.939,46.18635],false,85,'roots'],
@@ -1561,7 +1566,7 @@ async function cliffs(browser){
     }
     // Glide from a bough onto the visible window sill. The outer lip
     // and the step in the reveal have different supporting heights.
-    for(const [boy,az,level] of [[false,4,33.36406],[true,7,33.38706]]){
+    for(const boy of [false,true])for(const [az,level] of [[4,33.36306],[7,33.36306],[8.5,33.38706]]){
        const w=await R.enter(boy,15,0,[-16.5512,-19.3808,az,34.4018,10,.432])
        let glow=0
        for(let j=0;j<298;j++){

@@ -25,6 +25,27 @@ const upper=survey(city)
 const ink={...shadowKit(),uSun:{value:new Vector3(0,1,0)}}
 const wardrobe=companions(new Scene(),ink,{},new DirectionalLight(),false)
 const route=routesIn(city,wardrobe)
+test('A diagonal brush clears the keeper without walking through him or sticking to a tangent',async()=>{
+ const {site}=await import('../v2/园丁.js')
+ for(const boy of [false,true])for(const [walk,strafe] of [[88,70],[68,74],[88,45],[88,58]]){
+   const w=await route.enter(boy,0,0,[8.949,19.62,184.64,32.053,6.2])
+   const dt=1/60
+   route.frame(dt,47,false,true)
+   const tick=keys=>{route.step(dt,keys);route.frame(dt)}
+   for(let j=0;j<walk;j++)tick({y:1})
+   for(let j=0;j<31;j++)tick()
+   let min=1
+   for(let j=0;j<380&&w.distance<27;j++){
+      tick({y:1,run:true,x:j<strafe?-1:0})
+      min=Math.min(min,Math.hypot(w.at.x-site.x,w.at.z-site.z))
+   }
+   assert.ok(min>.139,'inside the keeper at '+min)
+   if(strafe===58)assert.ok(w.distance<18&&w.speed<.04,'a head-on approach must come to a stop '+w.distance)
+   else assert.ok(w.distance>=27&&!w.leap,'stuck after '+w.distance+' metres')
+   route.exit()
+ }
+})
+
 test('Calling the flapter retains the walking position, visible bearing and local floor on return',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
