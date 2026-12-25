@@ -63,11 +63,12 @@ function planTexture(obj){
  for(const [x,z] of pillars){
    plot(x,z,3.2,0,(u,v)=>.72*Math.exp(-Math.max(0,Math.max(Math.abs(u),Math.abs(v))-1.1)*1.81))
  }
- for(const route of roads)for(let i=1;i<route.length;i++){
+ for(const [j,route] of roads.entries())for(let i=1;i<route.length;i++){
+   const centre=[0,1,5].includes(j)?.361:.257
    const [x,z]=route[i-1],[X,Z]=route[i],dx=X-x,dz=Z-z,q=dx*dx+dz*dz
    plot(x,z,Math.max(Math.abs(dx),Math.abs(dz))+1.8,2,(u,v)=>{
       const t=Math.max(0,Math.min(1,(u*dx+v*dz)/q))
-      return Math.exp(-Math.max(0,Math.hypot(u-t*dx,v-t*dz)-.56)*3.3)
+      return Math.exp(-Math.max(0,Math.hypot(u-t*dx,v-t*dz)-centre)*3.41)
    })
  }
  for(const mesh of obj.children.filter(o=>o.userData.surface==='pad')){
@@ -644,6 +645,13 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
                c*=1.+near*(.161*(pores.r-.5)+.119*(over.g-.5)-.133*pock);
                c=mix(c,patina,near*.54*flakes);
                c+=vec3(.133,.111,.068)*near*worn*smoothstep(.577,.782,over.b);
+               // A dry line through the centre with damp, broken
+               // scallops where the grass has reclaimed the paving.
+               float damp=(1.-plan.b)*smoothstep(.057,.218,plan.b);
+               float rim=smoothstep(.39,.61,.41*over.g+.29*pool.b+.19*mineral.r+.11*matte.g+
+                   .61*damp-.23);
+               vec3 sod=mix(vec3(.15,.358,.143),vec3(.466,.629,.213),.41*glaze+.59*mineral.g);
+               c=mix(c,sod,.93*rim*smoothstep(.14,.57,damp));
             }
             ambient=1.-.189*plan.r-.12*contact.a;
          }else if(p.y>32.)ambient=1.-.703*smoothstep(.63,.986,plan.g);

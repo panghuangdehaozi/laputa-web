@@ -46,7 +46,10 @@ export const roads=[
  [[14.91,-25.25],[17.76,-23.22]],
  [[-7.81,-26.21],[-10.88,-25.82],[-16.53,-23.31],[-20.3,-19.15],[-23.51,-14.8],[-25.19,-10.46],[-26.1,-5.2],[-26.72,1.5]],
  [[-20.22,6.84],[-21.63,7.75]],
- [[-4.1,29.52],[-2.494,29.327],[-1.41,29.897],[-1.382,30.693]],
+ // Chords of the old bend from the rose to the footbridge. Keep a
+ // straight lead at each end and share the survey with the lawn mask.
+ [[-4.1,29.52],[-2.549,29.345],[-2.272,29.378],[-2.014,29.455],[-1.81,29.569],
+  [-1.654,29.718],[-1.537,29.901],[-1.452,30.129],[-1.401,30.394],[-1.382,30.693]],
  [[-15.35,18.1],[-17.86,18.107],[-19.16,19.512],[-19.681,22.318],[sin(causeway)*33.28,cos(causeway)*33.28]]
 ]
 // Signed distance to the actual outer kerb. Widen the round landings at forks.
@@ -248,6 +251,10 @@ export function paving(W){
      const metres=d*(b-a)
      const lost=index===1&&i===coords.length-1
      function wash(t,side){
+        if(index===13){
+           const u=i-1+lerp(a,b,t)
+           return Math.min(1,Math.max(0,(u-.56)*1.75),Math.max(0,(9-u)*.82))*(.47+.22*sin(1.32*u+side*1.68))
+        }
         const s=metres*t
         const ramp=Math.min(1,s*.93,(metres-s)*.93)
         const phase=src.x*1.741+src.z*.438+side*1.323
@@ -269,7 +276,7 @@ export function paving(W){
           const t=j/spans
           grid.push([-margin,-margin*.5,0,margin*.5,margin].map(offset=>{
              const p=at(t,offset)
-             p.y=32.035+.00039*sin(p.x*7.347+p.z*2.673)-(lost?.014*t*t:0)
+             p.y=32.035+.00039*sin(p.x*7.347+p.z*2.673)-(lost?(.012+.012*t+.018*Math.abs(offset))*t*t:0)
              return p
           }))
        }
@@ -302,7 +309,7 @@ export function paving(W){
           const weather=(k===1||k===cols)?bank:0
           // The spur beyond the sundial disappears into the turf one
           // course at a time. The neighbouring bridge remains intact.
-          const worn=lost?Math.max(0,g+.23*sin(5*k)+.21*Math.abs(mid))**3:0
+          const worn=lost?Math.max(0,g+.19*sin(5*k)+.47*Math.abs(mid))**3:0
           const top=32.041+R(.0001,.0037)-.0043*weather-.012*worn
           if(top>32.033)tile(width*l[k-1]+.00175,width*l[k]-.00175,top,.16+.426*weather+.227*worn)
        }

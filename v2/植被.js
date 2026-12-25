@@ -1345,6 +1345,15 @@ function meadow(S,heightAt){
       if(t>.01&&R()<.416)flowers('terraces',p,a+R(-.639,.523),R(.291,.78),R()<.57?0:2)
     }
  }
+ // Tufts overtake the last few joints of the old, disconnected spur.
+ for(let i=0;i<96;i++){
+    const x=R(-4.65,-3.39),z=R(30.51,31.147)
+    const cover=z-.095*sin(x*11.73)+.43*Math.abs(x+3.93)-30.89
+    if(cover<-.089)continue
+    const h=R(.043,.184)*(.97+cover)
+    tuft('garden',x,32,z,9,h)
+    if(i%4===0&&cover>.04)S.frond('garden',v(x,heightAt(x,z)-.009,z),polar(.67,i,.57),h,2.45*i,1,0x77a245)
+ }
 }
 function onStone(root,S){
  const R=rng(105213),F=rng(4745318)

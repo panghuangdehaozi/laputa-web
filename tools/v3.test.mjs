@@ -254,6 +254,21 @@ test('The garden, bridge, tower and gate steps work in both directions',()=>{
     assert.equal(waterSide({x,z,y:support}),id==='cistern')
  }
 })
+test('The sundial lane curves into the small bridge with no blind mitre or missing footing',async()=>{
+ const {roads}=await import('../v2/庭院.js')
+ const line=roads.find(row=>row.at(-1)[1]===30.693)
+ const path=line.map(([x,z])=>[x,z])
+ let last
+ for(let i=1;i<path.length;i++){
+    const [x,z]=path[i],a=path[i-1]
+    const angle=Math.atan2(x-a[0],z-a[1])
+    if(last!=null)assert.ok(Math.abs(angle-last)<.38,'abrupt change of bearing '+(angle-last))
+    last=angle
+ }
+ travel(path)
+ travel(path.reverse())
+})
+
 test('A weathered garden avenue keeps its centre while its shoulders recede in distinct patches',()=>{
  const flags=surface.children.find(o=>o.userData.surface==='path').geometry.attributes.position
  const spans=Array.from({length:20},()=>[0,0])

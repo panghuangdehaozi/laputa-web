@@ -1,4 +1,4 @@
-import {landingEdge,kerb,inGarden,ponds,pillars,towers} from './庭院.js'
+import {landingEdge,kerb,inGarden,ponds,pillars,towers,roads} from './庭院.js'
 import {bankHeight} from '../v3/水系.js'
 import {polar,sin,cos,TAU,hypot,max,min} from './造型.js'
 const spokes=784,courses=148
@@ -62,7 +62,7 @@ const terraces=corbeilles.map(([x,z,r])=>{
    return [x,z,r,low+.24*(centre-low)]
 })
 export function grassland(W){
- const N=spokes,rows=[]
+ const N=spokes,rows=[],[u0,z0]=roads[1].at(-1)
  const heights=[0,3,6,9,10,11]
  for(let m=1;m<=courses;m++)heights.push(11+22.45*m/courses)
  for(const radius of heights){
@@ -74,6 +74,10 @@ export function grassland(W){
        // The shoulder feathers into the meadow instead of ending in a drop.
        const verge=kerb(x,z)
        let height=meadowHeight(x,z,verge)
+       if(z>z0-.91&&Math.abs(x-u0)<1.03){
+          const lip=curve((z-z0+.52+.18*sin(8.63*x)+.113*cos(z*12.3-x*3.63))*2.62)
+          height+=.027*lip*curve((1.-Math.abs(x-u0))*2.3)*curve((z0+.59-z)*3.1)
+       }
        for(const [u,v,r,level] of terraces){
           if(Math.abs(u-x)>1.03||Math.abs(v-z)>1.03)continue
           const g=curve((r+.714-hypot(x-u,z-v))/.584)
