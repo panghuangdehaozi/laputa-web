@@ -60,7 +60,7 @@ for(const [i,[x,z,r]] of ponds.entries()){
     [[.348,3.01,3,.141],[1.655,2.142,3,-.165],[-1.162,3.01,3,.141],[-.631,1.173,2,-.112],[2.841,3.04,3,.141]]
    for(let [az,R,n,speed] of groups){
      for(let j=0;j<n;j++){
-        const s=random(.049,.087)*([1,10,13,22,23].includes(schools.length)?1.121:1.)
+        const s=random(.058,.094)*([1,10,13,22,23].includes(schools.length)?1.121:1.)
         const phase=az+j*(speed>0?.201:.287)/R,seed=random(1.316,8.93)
         const h=random(32.055,32.0575)
         let d=j%2?.049:-.068
@@ -78,7 +78,7 @@ for(const [bank,[x,z,rim]] of ponds.entries()){
       const rad=rim-.887-(j===1||j===6?.167:0)
       const phase=(bank?-.986:-1.648)+angle
       const f={bank,phase,seed,x,z,limit:rim-.71,rad,r:rad,speed:bank?-.143:.153,h:32.056+.001*cos(seed),
-         s:.065+.01*cos(seed*3.),pattern:[2,4,0,1,2,3,4,0,1][j++]}
+         s:.078+.012*cos(seed*3.),pattern:[2,4,0,1,2,3,4,0,1][j++]}
       foragers.push(f)
       schools.push(f)
    }
@@ -88,7 +88,7 @@ for(let i=0;i<8;i++){
  const side=i<5
  schools.push({spring:true,bank:2,phase:side?.36*i:2.67+i*.27,seed:.41+1.824*i,
     x:20.2,z:-14,h:32.058,limit:2.684,rad:side?2.242:1.534,
-    speed:side?.109:-.078,s:.052+.012*cos(i*1.782),pattern:(i*3+2)%5})
+    speed:side?.109:-.078,s:.067+.012*cos(i*1.782),pattern:(i*3+2)%5})
 }
 function glide(f,t,out){
    const {x,z,h,seed,speed,rad,phase}=f

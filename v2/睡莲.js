@@ -1,3 +1,4 @@
+import {shoalGardens} from '../v3/浅滩.js'
 import {irises} from './菖蒲.js'
 import * as T from 'three'
 import {D,rng,polar,PI,TAU,sin,cos,max,min,lerp,v} from './造型.js'
@@ -265,4 +266,5 @@ export function lilies(root){
  }
  irises(B)
  B.commit(root)
+ shoalGardens(root)
 }

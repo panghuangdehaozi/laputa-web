@@ -308,6 +308,34 @@ test('Both travellers independently scatter the litter, including a companion wa
  }
 })
 
+test('Three wading pools have rooted underwater leaves, stones below the swimmers and open sightlines',async()=>{
+ const {shoalGardens}=await import('../v3/浅滩.js')
+ const root=new Group()
+ shoalGardens(root)
+ assert.equal(root.children.length,3)
+ const pools=[[17.3,19.65,4.61],[24.35,-5.24,4.15],[20.2,-14,0]]
+ for(const [i,{geometry:g,userData:o}] of root.children.entries()){
+    const [x,z,r]=pools[i]
+    const {position:p,uv}=g.attributes
+    let roots=0,tips=0,scree=0
+    const directions=new Set()
+    for(let j=0;j<p.count;j++){
+       const u=p.getX(j)-x,v=p.getZ(j)-z,y=p.getY(j)
+       const far=r?Math.hypot(u,v):Math.max(Math.abs(u)/1.641,Math.abs(v)/3.078)
+       assert.ok(far<(r||1)&&y<32.074&&y>=32.029,'geometry escaped the water '+[i,u,y,v])
+       directions.add(Math.floor(5*Math.atan2(u,v)/Math.PI))
+       if(uv.getX(j)<-500){
+          scree++
+          assert.ok(y<(r?32.048:32.05))
+       }else if(uv.getY(j)>.9)tips++
+       else if(uv.getY(j)<.001)roots++
+    }
+    assert.equal(o.surface,'pad')
+    assert.ok(roots>75&&scree>120&&tips>80&&directions.size>=6)
+    assert.ok(g.index.count<100000)
+ }
+})
+
 test('Koi avoid the same submerged foot before and after a change of leader',()=>{
  const world=new Group()
  koi(world)

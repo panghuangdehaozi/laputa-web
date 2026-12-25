@@ -186,8 +186,13 @@ vec3 washes(vec2 st){return texture2D(uWashes,st).rgb;}
 // Sparse strokes of sky between ripples. Each little family stays at a
 // world position, turns across the view and blinks at a different rate.
 float glint(vec2 p,float a,float len,float beam,float pixel){
-   float d=length(vec2(max(0.,abs(p.x)-len),p.y));
-   return a*(1.-smoothstep(max(0.,beam-pixel),beam+pixel,d));
+   // A broken brushstroke narrows into the highlights at either end.
+   // Give distant marks a pixel of coverage without thickening near ones.
+   float x=abs(p.x)/(len*(.523+.533*a));
+   float width=beam*(1.-.873*smoothstep(.176,1.07,x));
+   float d=length(vec2(max(0.,x-1.)*len,p.y));
+   float aa=max(.00043,pixel);
+   return a*(1.-smoothstep(max(0.,width-aa),width+aa,d))*(1.-.75*smoothstep(.76,1.25,x));
 }
 float skyMarks(vec2 xz,vec2 right,float chop){
    vec2 s=xz*1.31;
@@ -202,9 +207,9 @@ float skyMarks(vec2 xz,vec2 right,float chop){
    float drift=sin(t*.86)*.024;
    vec2 p=vec2(dot(q,right),dot(q,vec2(-right.y,right.x)));
    p+=vec2(drift,.4*drift+.013*(chop-.5));
-   float b=.008+.007*k.y+min(.016,.486*pixel);
+   float b=.0031+.0046*k.y+min(.014,.542*pixel);
    p.x+=.0055*sin(p.y*86.+t)*cos(p.x*27.+t*.5);
-   p.y+=.003*cos(p.x*29.+t*.7);
+   p.y+=.0023*cos(p.x*29.+t*.7)+p.x*(.082*k.z-.041);
    // A quiet eddy can carry one stroke. A sharper crest breaks into
    // uneven flecks on either side, each with its own length and rhythm.
    vec3 glints=fract(k.yzx*vec3(31.83,23.48,41.57));
@@ -1494,7 +1499,13 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          // The springs are shallow and green, but share the blue shade
          // of the adjacent street. Preserve the fish and the lilies.
          float depth=(1.-.32*shoal)*(.63+.37*smoothstep(.92,8.3,distance(p,cameraPosition)));
-         final=mix(final,final*vec3(.33,.53,.686)+vec3(.007,.037,.068),depth);
+         float vermilion=smoothstep(.047,.229,final.r-final.g);
+         vec3 tint=mix(vec3(.436,.608,.719),vec3(.97,.79,.793),vermilion);
+         final=mix(final,final*tint+vec3(.003,.027,.058),depth);
+         // Even at the bank, a shallow look should catch some of the
+         // actual crown and colonnade. Looking down reveals the floor.
+         float skim=pow(1.-clamp(V.y,0.,1.),1.52);
+         final=mix(final,echo,(.026+.337*skim)*(1.-.772*vermilion)*(.69+.31*sun));
       }
       float flashes=skyMarks(p.xz,vec2(viewMatrix[0].x,viewMatrix[2].x),lace.g);
       final=mix(final,mix(vec3(.842,.987,1.),gold,uHour),flashes*(.607+.418*sun));
@@ -1588,7 +1599,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       stone.x+=.5*mod(floor(stone.y),2.);
       vec2 lip=abs(fract(stone)-.5);
       float seam=smoothstep(.441,.502,max(lip.x,lip.y));
-      float age=smoothstep(.32,.577,ooze.r*.31+.69*silt.g);
+      float age=smoothstep(.31,.631,ooze.r*.31+.69*silt.g);
       float rocks=dot(washes(p.xz*16.52+.216*detail.gr),vec3(.487,.354,.159));
       vec3 sand=mix(vec3(.063,.246,.217),vec3(.425,.512,.281),jade);
       sand*=.596+.763*rocks;
@@ -1598,7 +1609,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec2 st=p.xz*3.6+.376*ooze.rg;
       vec2 caustic=washes(st+vec2(.113,-.109)*uTime).rg+washes(st*1.471-uTime*.067).gb;
       float ray=1.-smoothstep(.008,.068,abs(caustic.r+.322*caustic.y-1.302));
-      final+=vec3(.161,.207,.106)*sun*ray*jade;
+      final+=vec3(.112,.162,.084)*sun*ray*jade;
       final*=mix(vec3(1.),vec3(.92,.74,.817),uHour);
    }
    if(uKind>45.5&&uKind<46.5&&uNoPaint<.5){
@@ -1621,6 +1632,15 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       pigment+=edgeBand*vec3(.147,.115,.012);
       pigment=mix(pigment,vec3(.047,.254,.203),.293*(1.-sun));
       final=mix(final,pigment,smoothstep(.0,.013,vInk.y)*.899);
+      if(vInk.x< -350.){
+         float stem=vInk.y;
+         float seam=1.-smoothstep(.026,.17,abs(vInk.x+400.));
+         vec3 ink=c*(.86+.231*sun+.134*paint.b);
+         if(vInk.x> -500.)ink+=vec3(.122,.108,.014)*stem*seam;
+         else ink*=.763+.354*washes(p.xz*32.).b;
+         if(vInk.x< -670.)ink*=.76+.401*sun+.228*paint.g;
+         final=ink*(.87+.17*up);
+      }
    }
    if(uKind>46.5&&uKind<47.5&&uNoPaint<.5){
       float brush=sin(27.*vInk.x+.84*sin(8.*vInk.y));
@@ -1644,7 +1664,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 pigment=mix(c,c*vec3(1.31,.691,.55),orange);
       vec3 scales=washes(p.xz*vec2(42.,28.));
       float glisten=pow(max(.0,dot(N,normalize(uSun+normalize(cameraPosition-p)))),27.);
-      final=pigment*vec3(1.11,1.039,1.09)*(.597+.446*up)+vec3(.012,.043,.056);
+      final=pigment*vec3(1.31,1.121,1.08)*(.611+.468*up)+vec3(.012,.036,.043);
       final+=scales.r*(.123*glisten+.029*edge);
    }
 #endif
@@ -2325,7 +2345,20 @@ export function painter(root,TEX,env){
        if(uKind>45.5&&uKind<47.5&&!wildflower){
            float hush=sin(1.73*uTime-position.z*1.526-.49*position.x)+.44*cos(2.96*uTime+3.191*position.x-3.97*position.z);
            float next=smoothstep(32.106,32.347,position.y);
-           transformed.y+=.00076*hush*smoothstep(31.982,32.072,position.y);
+           if(uv.x< -350.){
+              if(uv.x> -500.){
+                 vec2 pull=vec2(.0121*hush,.0053*sin(1.222*uTime-position.x*2.17));
+                 for(int i=0;i<2;i++){
+                    vec4 who=i==0?uWalker:uCompanion;
+                    vec2 d=position.xz-who.xz;
+                    float n=length(d);
+                    float touch=(1.-smoothstep(.066,.236,n))*(1.-smoothstep(.052,.184,abs(position.y-who.y)));
+                    pull+=.043*who.w*touch*d/max(.03,n);
+                 }
+                 transformed.xz+=pull*uv.y*uv.y;
+                 transformed.y-=.134*length(pull)*uv.y;
+              }
+           }else transformed.y+=.00076*hush*smoothstep(31.982,32.072,position.y);
            transformed.xz+=next*.0112*vec2(hush,.29*sin(3.51*uTime-3.3*position.z)+.218*hush);
        }
        if(uKind>49.5&&uKind<50.5){

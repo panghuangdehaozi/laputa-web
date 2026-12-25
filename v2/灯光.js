@@ -870,7 +870,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
         if(!o.visible)continue
         const key=o.userData.surface,owner=o.userData.source
         const d=away||(o.geometry.boundingBox?.distanceToPoint(cam.position)??0)
-        if((d>19&&key==='fallen')||(d>33&&key==='carp'))o.visible=false
+        if((d>19&&key==='fallen')||(d>33&&(key==='carp'||key==='pad'&&owner?.startsWith('shallows'))))o.visible=false
         if((d>82&&(owner==='sentinel'||owner==='flapter'))||(d>32&&key==='corolla'))o.visible=false
         if(d>33&&(key==='tuft'||key==='pollen'||key==='twigs'))o.visible=false
         if(d>73&&(key==='frond'||key==='moor'||key==='sash')&&owner!=='terraces')o.visible=false
