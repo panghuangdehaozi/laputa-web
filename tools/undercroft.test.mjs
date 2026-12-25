@@ -565,6 +565,34 @@ test('The real quay camera also sees struck coins before the hall switches to th
  assert.equal(room.palace.children.filter(o=>o.isInstancedMesh).length,main.length)
 })
 
+test('The outer weights are stepped, joined to the upper slides and distinct from the central press',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {item}=assembleRoom('heart').courses.find(o=>o.mode===5)
+ const {position:p,fibre}=item.geometry.attributes
+ const mass=new Map()
+ for(let i=0;i<p.count;i+=48){
+    const phase=fibre.getX(i)>>12
+    const group=mass.get(phase)||[]
+    const y=Array.from({length:48},(_,j)=>p.getY(i+j))
+    group.push([Math.min(...y),Math.max(...y)])
+    mass.set(phase,group)
+ }
+ const cuts=new Set()
+ for(let id=1;id<=10;id++){
+    const slabs=mass.get(id).sort((a,b)=>a[0]-b[0])
+    assert.ok(slabs.length>=3,'free gap above suspended section '+id)
+    let top=slabs[0][0]
+    cuts.add(Math.round(10*(slabs[0][1]-top)))
+    for(const [floor,cap] of slabs){
+       assert.ok(floor<=top+.012,'separated plates '+[id,floor,top])
+       top=Math.max(top,cap)
+    }
+    assert.ok(slabs[0][0]>engine+7.3&&top<engine+29,'counterweight outside clear headroom')
+ }
+ assert.ok(cuts.size>=4,'same profile throughout the room')
+ assert.ok(mass.has(14))
+})
+
 test('A suspended register has a single motion phase and separate coordinates on each face',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {item}=assembleRoom('heart').courses.find(o=>o.mode===5)

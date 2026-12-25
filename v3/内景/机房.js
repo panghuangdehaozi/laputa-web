@@ -279,7 +279,7 @@ export function longStair(p){
 
 // The unused high bits carry a stone's index. All six faces rise as a
 // single body, and the double-cut lines remain sharp at a child's height.
-function tablet(b,[x,y,z],w,h,d,c,a,code){
+function tablet(b,[x,y,z],w,h,d,c,a,code,collar=false){
  const C=cos(a),S=sin(a),size=[w/2,h/2,d/2]
  const trim=Math.min(.22,w*.054,h*.054,d*.12)
  for(let j=0;j<3;j++)for(const sign of steps){
@@ -294,7 +294,7 @@ function tablet(b,[x,y,z],w,h,d,c,a,code){
           const U=2048+(k?1990:2039)*u,V=2048+(k?1990:2039)*v
           // X carries the common piston phase. Y carries only the
           // engraving, so changing faces cannot split a moving block.
-          const side=j*2+(sign===1?1:0)
+          const side=j*2+(sign===1?1:0)+(collar?6:0)
           const t=b.point([x+X*C+Z*S,y+Y,z-X*S+Z*C],c,k?.94:.48,code*4096+U,V+side*4096)
           if(k===1&&u===1&&v===-1){
              b.strip(4)
@@ -417,9 +417,19 @@ export function stoneEngine(p){
  // is off-centre. Light catches its underside before its lettering.
  for(let i=0;i<10;i++){
     const a=i*tau/10+.24,r=11.6+R(-.49,.69),low=R(9.14,14.35)
-    tablet(m,rim(a,r,y+low+3.53),5.688,7.51,5.53,tones[(2*i+1)%4],a,i+1)
-    tablet(m,rim(a,r+.43,y+low+9.58),5.02,4.12,5.33,tones[i%4],a,i+1)
-    const tip=rim(a,r,y+low+11.19)
+    // A shoulder, narrow slide and iron shoe distinguish banks even
+    // in silhouette. The throat travels with the stone on either side.
+    const [W,H,D,neck]=[[4.14,5.76,4.74,2.64],[5.71,7.49,5.53,3.41],
+       [5.39,4.24,5.23,1.99],[3.81,8.23,4.61,2.41],[5.57,6.43,5.56,3.78]][i%5]
+    const foot=y+low-.225,lip=foot+H,shoulder=y+low+(i%5===3?9.12:8.31)
+    const top=y+low+11.64
+    const cast=(x,base,h,w,d,c,cap=false)=>tablet(m,rim(a,x,base+h/2),w,h,d,c,a,i+1,cap)
+    cast(r,foot,H,W,D,tones[(2*i+1)%4])
+    cast(r+.14,lip-.12,shoulder-lip+.31,neck,neck+.17,band,true)
+    cast(r,lip-.27,.48,W+.206,D+.18,i%2?gilt:verdigris,true)
+    cast(r+.43,shoulder,top-shoulder,i%3?5.02:5.57,i%3?5.33:4.38,tones[i%4])
+    if(i%5===2||i%5===0)cast(r+.12,lip+(shoulder-lip)*.58,.402,neck+1.01,neck+.98,gilt,true)
+    const tip=rim(a,r+.25,y+low+10.34)
     const cap=rim(a,r*1.5,y+38.61)
     b.beam(tip,cap,.427,verdigris,.692,9)
     const joint=t=>tip.map((u,k)=>u+(cap[k]-u)*t)
@@ -441,6 +451,9 @@ export function stoneEngine(p){
     if(i%2===0)shaft(air,rim(a,r*.72,y+39.83),rim(a,r*.74,y-.1),1.811,6.7,0x02111a)
  }
  tablet(m,[0,y+18.24,0],10.1,10.28,10.1,tones[2],.21,14)
+ tablet(m,[0,y+13.24,0],10.28,.69,10.28,gilt,.21,14,true)
+ tablet(m,[0,y+12.49,0],7.04,1.22,7.04,verdigris,.21,14,true)
+ tablet(m,[0,y+11.84,0],6.11,.48,6.11,gilt,.21,14)
  // The main piston slides inside a broad upper bearing. The secondary
  // guides terminate at the ceiling instead of disappearing into air.
  disk(b,0,y+21.87,0,2.88,22.61,dark,32)
@@ -659,5 +672,36 @@ export function wheelRoom(p){
     b.box([0,y,112.17],[9.71-i*.48,.46,4.16],i===2?gilt:band)
  }
  l.tube(Array.from({length:27},(_,j)=>[5.82*cos(j*PI/26),deck+7.472+5.82*sin(j*PI/26),114.093]),[.083,.083],0x5ec3c7,6,36,0,0)
+ // A root has split the left keystone, reached the bridge and
+ // worked around the fixed lamp. The wheel still lifts behind it.
+ const stem=[[3.2,26,105],[-1.4,20,109],[-2.7,16.3,113.9],[-4.38,14.05,114.25],
+    [-5.94,11.72,114.04],[-5.96,9.28,114.47],[-6.61,6.53,114.02],[-6.17,3.58,114.24],[-5.71,1.71,114.27],[-5.81,.065,117.7]]
+ const root=(f,k=0)=>{
+    const i=Math.min(8,Math.floor(f)),s=f-i
+    const [x,h,d]=stem[i].map((v,j)=>v+(stem[i+1][j]-v)*s)
+    const w=.719-.058*f
+    return [x+w*Math.sin(f*2.86+k),deck+h,d+w*Math.cos(f*2.86+k)]
+ }
+ b.tube(stem.map(([x,h,d])=>[x,deck+h,d]),[1.16,1.08,.69,.66,.558,.482,.424,.334,.203,.011],0x534832,12,63,31,.119)
+ for(let k=0;k<6;k++){
+    const start=.37+.577*k
+    const twig=Array.from({length:36},(_,i)=>root(start+i/35*(8.97-start),k*2.043))
+    b.tube(twig,[.177,.216,.149,.13,.077,.021],k%3?0x655932:0x434332,6,59,k,.076)
+ }
+ // Lamp glass and brass dogs sit clear of the walkway and door track.
+ for(let j=0;j<17;j++){
+    const t=(j+.5)*PI/17
+    const key=r=>[r*cos(t),deck+7.48+r*sin(t),114.15]
+    b.beam(key(5.68),key(6.29+(j%4===0?.4:0)),.154,gilt,.239,6)
+    if(j%4===0)l.beam(key(5.81),key(6.54),.161,j===8?amber:jade,.193,6)
+ }
+ for(const s of steps){
+    b.box([s*4.69,deck+.006,146.28],[.32,.013,68.26],gilt)
+    for(let i=0;i<17;i++){
+       const d=114.56+4*i
+       b.box([s*4.49,deck+.017,d],[.64,.018,.64],band,PI*.25)
+       l.box([s*4.49,deck+.03,d],[.21,.013,.21],i%4?0x386b70:azur,PI*.25)
+    }
+ }
  for(let j=0;j<7;j++)annulus(b,0,deck-21.736,z,2.42+4.778*j,2.16,band)
 }

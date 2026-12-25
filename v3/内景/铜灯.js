@@ -444,12 +444,29 @@ const fragment=strideShade+`
                 // The low faces of a few counterweights mate with
                 // the old copper sockets in the mosaic below them.
                 float sideID=floor(letters.y);
-                if((sideID==2.&&mod(phaseID,3.)==2.)||(sideID==5.&&phaseID==6.&&p.y<62.)){
+                if(sideID>=6.){
+                   vec2 d=abs(uv-.5);
+                   float seam=smoothstep(.38,.435,max(d.x,d.y));
+                   float stripe=1.-smoothstep(.019,.048+aa,abs(d.x-.31));
+                   float warm=step(dye.b,dye.r*.911);
+                   vec3 alloy=mix(vec3(.13,.297,.307),vec3(.459,.281,.115),warm);
+                   c=alloy*(.33+.62*patina+.36*side+.094*grain)*(1.-.48*seam);
+                   c+=stripe*alloy*(.27+.55*energy+.26*live);
+                   c+=pow(max(0.,dot(N,normalize(L+V))),22.)*alloy*.79;
+                }else if((sideID==2.&&mod(phaseID,3.)==2.)||(sideID==5.&&phaseID==6.&&p.y<62.)){
                    vec2 d=uv-.5;
                    float r=length(d),v=atan(d.y,d.x+.00004);
                    float ring=abs(r-.372);
                    float tooth=step(.114,r)*smoothstep(.68,.89,cos(v*12.))*(1.-smoothstep(.25,.345,r));
                    float groove=min(min(ring,abs(r-.318)),abs(r-.117));
+                   if(phaseID==14.){
+                      // Four long index lines turn slowly against
+                      // the fixed teeth under the central bearing.
+                      float spokeAngle=cos(4.*v-hour*.276);
+                      float pointer=smoothstep(.931,.984,spokeAngle)*step(.142,r)*(1.-step(.309,r));
+                      tooth+=3.2*pointer;
+                      groove=min(groove,abs(r-.257));
+                   }
                    float washer=1.-smoothstep(.014,.018+aa,groove);
                    float aperture=1.-smoothstep(.092,.11+aa,r);
                    vec3 gilt=vec3(.51,.302,.133)*(.69+.52*patina);
