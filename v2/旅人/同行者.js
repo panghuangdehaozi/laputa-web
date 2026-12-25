@@ -36,7 +36,7 @@ export function cutCloth(boy){
 }
 const v=()=>new T.Vector3(),m=()=>new T.Matrix4()
 export function shadowKit(){
- return {uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uPendant:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},
+ return {uScull:{value:new T.Vector4()},uMateScull:{value:new T.Vector4()},uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uPendant:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},
     uCompanion:{value:new T.Vector4()},uCompanionL:{value:v()},uCompanionR:{value:v()},uCompanionGlide:{value:new T.Vector4()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
 }
 // Both puppets use the same light atlas. The fast local pass contains only
@@ -179,9 +179,18 @@ export function companions(scene,env,gl,rim,hi){
     }
     if(!excludeActor)shadows(crew[0],true)
  }
- function footing(p,data,where,left,right,glide){
+ const port=v(),starboard=v()
+ function footing(p,data,where,left,right,glide,scull){
     const at=data.poseAt||data.at
     where.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
+    // The palette is in metres relative to the actor, while the
+    // pool shader runs in world coordinates. Keep separate strokes
+    // so a change of lead never borrows the other child's splash.
+    if(data.swim>.01){
+       port.setFromMatrixPosition(p.link['hand-1'].matrixWorld).applyMatrix4(p.root.matrixWorld)
+       starboard.setFromMatrixPosition(p.link.hand1.matrixWorld).applyMatrix4(p.root.matrixWorld)
+       scull.value.set(port.x,port.z,starboard.x,starboard.z)
+    }else scull.value.set(100,100,100,100)
     const leap=data.leap?.stage==='air'?data.leap:null
     const vx=leap?.speedX??0,vz=leap?.speedZ??0
     const speed=Math.hypot(vx,vz)
@@ -204,7 +213,7 @@ export function companions(scene,env,gl,rim,hi){
     root.position.copy(at)
     root.rotation.set(0,data.heading,0)
     light(p)
-    footing(p,data,env.uWalker,env.uLSole,env.uRSole,env.uGlide)
+    footing(p,data,env.uWalker,env.uLSole,env.uRSole,env.uGlide,env.uScull)
     const leap=data.leap?.stage==='air'?data.leap:null
     const vx=leap?.speedX??0,vy=leap?.velocity??0,vz=leap?.speedZ??0
     root.localToWorld(jewelWorld.copy(p.uniforms.jewel.value))
@@ -234,7 +243,7 @@ export function companions(scene,env,gl,rim,hi){
     p.root.position.copy(data.poseAt||data.at)
     p.root.rotation.set(0,data.heading,0)
     light(p)
-    footing(p,data,env.uCompanion,env.uCompanionL,env.uCompanionR,env.uCompanionGlide)
+    footing(p,data,env.uCompanion,env.uCompanionL,env.uCompanionR,env.uCompanionGlide,env.uMateScull)
  }
  return {load,display,cache,aboard,accompany,setQuality}
 }

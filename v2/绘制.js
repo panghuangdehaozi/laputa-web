@@ -129,7 +129,7 @@ uniform float uReflect;
 uniform float uKind;
 uniform float uTime;
 uniform float uHour;
-uniform vec4 uWalker,uGlide,uPendant,uCompanion,uCompanionGlide;
+uniform vec4 uWalker,uGlide,uPendant,uCompanion,uCompanionGlide,uScull,uMateScull;
 uniform float uScreen,uLeafVein,uCluster,uWalkstone;
 uniform sampler2D uFluidTex,uUnderwaterTex;
 uniform vec4 uFluidWindow;
@@ -1435,17 +1435,37 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
               if(swimmer<=0.||length(d)<distance(p.xz,shoreAt)){
                  swimmer=contact;shoreAt=actorAt.xz;
               }
-              float speed=smoothstep(.1,2.27,motion.z);
-              float along=dot(d,motion.xy)-.018*speed;
-              float across=dot(d,vec2(-motion.y,motion.x));
-              float radius=length(vec2(along,across*.74))+speed*along*.805;
-              float wave=radius+.011*(lace.b-.5)+.0026*sin(56.*across+3.64*uTime);
-              float fade=immersion*(1.-smoothstep(.051,.174,radius))*(1.-smoothstep(.216,.462,length(d)));
-              float ripple=sin(328.*wave-6.41*uTime);
-              float rim=1.-smoothstep(.001,.006,abs(wave-.031-.002*ripple));
-              float lines=smoothstep(.793,.98,ripple)*smoothstep(.032,.065,wave);
-              wake+=fade*(.043+.73*rim+.42*lines)*(.261+.739*smoothstep(.32,.61,lace.g));
-              displacement+=d*(.91*fade*ripple);
+              // Two tapering chevrons follow the shoulders. Leave the
+              // quiet centre transparent so the street stays readable.
+              float speed=smoothstep(.096,2.18,motion.z);
+              vec2 tangent=vec2(-motion.y,motion.x);
+              float along=dot(d,motion.xy);
+              float across=dot(d,tangent);
+              float aft=-along;
+              float tail=smoothstep(-.026,.061,aft)*(1.-smoothstep(.057,.164+.151*speed,aft));
+              float train=47.*aft-uTime*5.25+1.36*sign(across)+2.11*lace.r;
+              float wobble=.012*(lace.b-.5)+.003*sin(68.*across+37.*aft-uTime*4.6);
+              float line=abs(across)-.014-.273*max(0.,aft)-wobble*1.7-
+                 (.004+.022*max(0.,aft))*sin(train+.86*sin(24.*aft+5.71*uTime));
+              float ripple=sin(237.*line+35.*aft+4.88*uTime);
+              float broken=smoothstep(.314,.67,.71*lace.g+.29*jitter.r);
+              float spray=1.-smoothstep(.001,.017+.039*max(0.,aft),abs(line));
+              float flecks=smoothstep(.05,.9,.5+.5*sin(train+.42*sin(uTime*4.15)));
+              float flare=tail*spray*speed*(.13+.89*broken)*(.46+.47*ripple)*(.27+.82*flecks);
+              float roll=length(vec2(along-.013,across*1.37))+.53*wobble;
+              float bow=(1.-smoothstep(.001,.012,abs(roll-.026)))*smoothstep(-.033,.026,along);
+              wake+=immersion*(flare+(.082+.36*speed)*bow*(.35+.65*broken));
+              displacement+=immersion*tangent*sign(across)*(.087*flare*ripple+.019*bow);
+              vec4 stroke=j==0?uScull:uMateScull;
+              for(int hand=0;hand<2;hand++){
+                 vec2 q=p.xz-(hand==0?stroke.xy:stroke.zw);
+                 float radius=length(q)+.31*wobble;
+                 float fleck=1.-smoothstep(.006,.022,radius);
+                 float edge=1.-smoothstep(.002,.008,abs(radius-.019));
+                 float lip=immersion*(.21+.47*speed)*(.24+.76*broken);
+                 wake+=lip*(.58*fleck+.67*edge);
+                 displacement+=q*(4.1*lip*(edge-fleck));
+              }
            }
         }
       }

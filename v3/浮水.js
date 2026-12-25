@@ -28,34 +28,49 @@ export function floatPose(w,n){
    if(!(g>.0001))return
    const {paddle:pace,clock:t}=w,{m}=w.actor
    const a=tau*w.stroke,slide=cos(a),pull=sin(a)
-   const tilt=.174+.638*pace+(.037+.071*pace)*slide
-   const arch=.028-.067*pull
-   const bob=(.016+.013*pace)*sin(a-.85)+.009*cos(2.13*t)
+   // Breaststroke. Extend in the glide, rise through the outsweep,
+   // then gather the heels while the hands return under the chin.
+   // The head clears the water before the shoulders, not in lockstep.
+   const drive=pace*(.79+.21*smooth(.96,2.06,w.speed))
+   const breath=(1-cos(a+.32))*.5
+   const tilt=.201+.979*drive+(.04+.124*pace)*cos(a+.14)
+   const arch=.011-.062*pull-.069*breath*pace
+   const bob=(.013+.024*pace)*sin(a-.873)+.009*cos(2.13*t)
    const line=clamp((level-w.at.y)*10,.59,1.1)
    // Hold the shoulder just over the surface during the catch. Ease back
    // towards the soles at the shelf so the head cannot dip below the bank.
-   const y=max(m.seat*unit-.022,line+.064+bob-
+   const y=max(m.seat*unit-.022,line+.059+bob-.024*drive*(1.-breath)-
       unit*((m.waist-m.seat)*cos(tilt)+(m.shoulder-m.waist)*cos(tilt+arch)))
    const blend=(o,x,y,z)=>o.quaternion.slerp(euler(x,y,z),g)
-   n.hips.position.lerp(V(.014*sin(t*2.8),y,-.111*pace-.028*slide),g)
-   blend(n.hips,tilt,.062*sin(t*2.),-.072*w.twist)
+   n.hips.position.lerp(V(.014*sin(t*2.8),y,-.232*drive-.043*slide),g)
+   blend(n.hips,tilt,.072*sin(t*2.),-.072*w.twist-.063*drive*sin(a-.43))
    blend(n.waist,arch,.041*sin(a+.51),.039*sin(a+.86*t))
-   blend(n.head,-tilt-arch-.052+.064*slide+clamp(.27*w.up,-.078,.124),
+   blend(n.head,-tilt-arch-.052+(.064+.315*drive)*(.5+.5*slide)+clamp(.27*w.up,-.078,.124),
       clamp(.405*w.look,-.542,.542)+.083*sin(t*1.96),-.036*sin(2.58*t))
    for(const s of both){
       const stroke=a+.08*s
       const tuck=.5-.5*cos(stroke+.4),sweep=.5+.5*sin(stroke-.08)
-      const kick=.5+.5*sin(stroke+1.88+s*.27)
-      blend(n['leg'+s],-.411*kick+.17*pace,0,s*(.097+.257*kick))
-      blend(n['knee'+s],.36+.69*kick,0,-s*.129*kick)
-      blend(n['shoe'+s],.4-.18*kick,s*.17,0)
+      const kick=.5-.5*cos(stroke-.392+s*.113)
+      const draw=kick*kick*(.82+.18*drive)
+      const flare=.5-.5*cos(stroke-1.06)
+      blend(n['leg'+s],-.267*kick-.32*draw+.086*drive,s*.09*draw,s*(.076+.277*flare))
+      blend(n['knee'+s],.198+.683*draw+.121*flare,s*.163*draw,-s*.142*kick)
+      blend(n['shoe'+s],.482-.467*draw,s*(.084+.228*draw),-.073*s*flare)
       const arm=n['arm'+s],elbow=n['elbow'+s],hand=n['hand'+s]
-      const cross=lerp(.136+.124*sweep,.254*sweep-.069*slide,pace)
-      const push=lerp(.178-.162*tuck,.338-.321*tuck,pace)
-      const wrist=loc(arm).add(V(s*cross,-.097-.074*tuck+.029*pull,push))
+      const extend=.5+.5*cos(stroke-.052)
+      const wide=(.5+.5*cos(stroke-1.785))**2
+      const cross=lerp(.127+.093*sweep,.467*wide-.079+.033*tuck,pace)
+      const push=lerp(.172-.126*tuck,.077+.366*extend+.028*sin(2*stroke),pace)
+      // Keep a small elbow bend even at full reach. Feather the
+      // outside of the sweep before solving the wrist rather than
+      // stopping the hand abruptly at a locked elbow.
+      const d=V(s*cross,-.079-.096*tuck+.034*pull,push)
+      const limit=elbow.position.length()+hand.position.length(),f=d.length()/limit
+      if(f>.892)d.multiplyScalar((.892+.098*(1.-exp(-10.204*(f-.892))))/f)
+      const wrist=loc(arm).add(d)
       const saved=g<.999?[arm,elbow,hand].map(b=>b.quaternion.clone()):null
-      reach(arm,elbow,hand,wrist,V(s*.81,-.41,-.78),
-         euler(-1.18+.426*tuck,s*(.36+.48*pull),s*.67))
+      reach(arm,elbow,hand,wrist,V(s*.81,-.38+.332*wide,-.58),
+         euler(-1.41+.588*tuck,s*(.117+.629*pull),s*(.277+.713*wide)))
       if(saved)for(const [i,b] of [arm,elbow,hand].entries())b.quaternion.slerp(saved[i],1-g)
       grasp(n,s,.26+.36*tuck)
       if(!w.boy){

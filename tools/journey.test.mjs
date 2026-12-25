@@ -221,6 +221,32 @@ test('Backing down the flight leaves the next landing visible without yawing the
  }
 })
 
+test('At speed the swimmers extend, sweep wide and glide with the chin clear of the channel',async()=>{
+ const {level}=await import('../v3/水系.js')
+ for(const boy of [true,false]){
+    const w=await route.teleportTo({spawn:[-5.13,16.995,180,32.065,29,.459]},boy,0)
+    const n=w.actor.link,place=name=>n[name].getWorldPosition(new Vector3())
+    let near=2,wide=0,forward=0,chin=2,tilt=0,reach=0,count=0,spread=0
+    for(let t=0;t<214;t++){
+       route.step(1/60,{y:t<24?0:1,run:true})
+       route.frame(1/60,48,false,!t)
+       if(w.swim<.94||w.paddle<.93)continue
+       const l=place('hand-1'),r=place('hand1'),neck=place('head'),a=place('arm1'),p=place('hips')
+       const angle=Math.atan2(neck.z-p.z,neck.y-p.y)
+       chin=Math.min(chin,neck.y-(level-w.at.y)*10)
+       wide=Math.max(wide,r.x-l.x);near=Math.min(near,r.x-l.x)
+       forward=Math.max(forward,r.z-a.z)
+       reach=Math.max(reach,r.distanceTo(a));tilt+=angle
+       if(angle>1.)spread++
+       count++
+    }
+    const length=n.elbow1.position.length()+n.hand1.position.length()
+    const result=[boy,count,spread/count,near,wide,forward,reach,chin,tilt/count]
+    assert.ok(count>=56&&spread/count>.44&&chin>.014&&near<.225&&wide>.878&&forward>.935*length&&reach<.995*length,'short stroke or submerged '+result)
+    route.exit()
+ }
+})
+
 test('Both swimmers and their wake stay in frame through the turn in the deep canal',async()=>{
  const dt=1/60
  for(const boy of [true,false]){
