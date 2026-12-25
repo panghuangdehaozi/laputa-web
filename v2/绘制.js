@@ -1407,10 +1407,33 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
         }
         if(uTarn>.5){
            vec2 d=p.xz-actorAt.xz;
-           float immersion=smoothstep(.028,.091,p.y-actorAt.y)*(1.-smoothstep(.111,.15,p.y-actorAt.y));
-           if(immersion>0.&&dot(d,d)<.216){
+           float depth=p.y-actorAt.y;
+           float contact=smoothstep(.001,.026,depth)*(1.-smoothstep(.111,.15,depth));
+           if(contact>0.&&dot(d,d)<.216){
+              float immersion=contact*smoothstep(.032,.085,depth);
+              // While fording, each ankle pushes a separate crescent.
+              // Shift towards the knee as the water rises, then hand
+              // the displaced surface to the single swimming wake.
+              if(depth<.09&&dot(d,d)<.029){
+                 vec3 footA=j==0?uLSole:uCompanionL;
+                 vec3 footB=j==0?uRSole:uCompanionR;
+                 float damp=contact*(1.-smoothstep(.049,.09,depth));
+                 for(int foot=0;foot<2;foot++){
+                    vec3 sole=foot==0?footA:footB;
+                    float press=smoothstep(-.002,.014,p.y-sole.y);
+                    vec2 leg=p.xz-mix(sole.xz,actorAt.xz,.62*smoothstep(.003,.077,depth));
+                    float radius=length(leg);
+                    float arc=radius+.0037*(lace.r-.47)+.0017*sin(uTime*5.3+float(foot)*2.);
+                    float ring=sin(274.*arc-uTime*7.43);
+                    float lip=1.-smoothstep(.0012,.0061,abs(arc-.014));
+                    float rip=smoothstep(.69,.97,ring)*smoothstep(.017,.029,radius);
+                    float fade=damp*press*(1.-smoothstep(.017,.071,radius));
+                    wake+=fade*(.608*lip+.296*rip)*(.392+.676*lace.g);
+                    displacement+=leg*fade*(.892*ring+.36*lip);
+                 }
+              }
               if(swimmer<=0.||length(d)<distance(p.xz,shoreAt)){
-                 swimmer=immersion;shoreAt=actorAt.xz;
+                 swimmer=contact;shoreAt=actorAt.xz;
               }
               float speed=smoothstep(.1,2.27,motion.z);
               float along=dot(d,motion.xy)-.018*speed;
@@ -1421,7 +1444,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
               float ripple=sin(328.*wave-6.41*uTime);
               float rim=1.-smoothstep(.001,.006,abs(wave-.031-.002*ripple));
               float lines=smoothstep(.793,.98,ripple)*smoothstep(.032,.065,wave);
-              wake+=fade*(.043+.73*rim+.42*lines)*smoothstep(.32,.61,lace.g);
+              wake+=fade*(.043+.73*rim+.42*lines)*(.261+.739*smoothstep(.32,.61,lace.g));
               displacement+=d*(.91*fade*ripple);
            }
         }

@@ -119,6 +119,54 @@ test('All shoals clear the arch stones and submerged roots across their full orb
  fish.geometry.dispose()
 })
 
+test('The collapsed ends are real dry banks with room to swim past their toes',()=>{
+ // Probe the turf and the adjacent blind channel from the same frame.
+ const deg=Math.PI/180
+ for(const [a,u,z,wet] of [[0,-3.91,20.637,-3.44],[0,3.967,26.53,3.19],
+     [-47.28,-1.98,31.18,-1.31],[-28.43,2.52,31.43,1.89],[64.3,-3.94,30.539,-3.18]]){
+    const at=l=>[l*Math.cos(a*deg)+z*Math.sin(a*deg),z*Math.cos(a*deg)-l*Math.sin(a*deg)]
+    const bank=at(u),channel=at(wet)
+    assert(shore(...bank)>.092,'collapsed end '+a+' at '+bank)
+    assert(track.probe(bank[0],bank[1],level,.173,.21)>level,'no walkable return')
+    assert.equal(reservoir(...bank),undefined)
+    travel([[...bank,level],channel,bank])
+    assert(shore(...channel)<-.144,'narrowed the swim channel '+a)
+    assert.equal(waterLevelAt(channel[0],level-.04,channel[1]),level)
+ }
+})
+
+test('Swimmers can scramble onto open turf around the entire network without a false fall',()=>{
+ let approaches=0
+ // Start below the waterline, step onto the silt and continue up to the
+ // lawn. Use the moving character footprint rather than safe spawn space.
+ for(const b of basins)for(const e of b.lines){
+    for(let s=.197;s<e.L-.115;s+=.228){
+       const x=e.x+s*e.a/e.L,z=e.z+s*e.b/e.L
+       const point=t=>[x+t*e.nx,z+t*e.nz]
+       if(edge(b,...point(-.354))>-.345||edge(b,...point(.208))<.174)continue
+       const [u,v]=point(-.354),y=track.probe(u,v,level,.168,.206)
+       if(!Number.isFinite(y)||y>level-.066)continue
+       const p=new Vector3(u,y,v),walker={}
+       for(let j=0;j<92;j++){
+          const moved=track.move(p,.007*e.nx,.007*e.nz,walker)
+          assert(!walker.leftGround,'lost footing at '+b.id+' / '+p.toArray())
+          if((p.x-x)*e.nx+(p.z-z)*e.nz>.165){
+             approaches++
+             break
+          }
+          if(moved<.002||j===91){
+             // The column bases, the animal ledge and tower walls are
+             // solid. An overhang of grass cannot act like a wall.
+             const ahead=track.contact(p.x+.008*e.nx,p.y,p.z+.008*e.nz,.051)
+             assert.match(ahead?.wall??'',/^(post|tower|shoreline_)/,'blocked by the bank at '+p.toArray())
+             break
+          }
+       }
+    }
+ }
+ assert.ok(approaches>590,'too few clear returns '+approaches)
+})
+
 function travel(stops){
  let [u,v,y=32.08]=stops[0]
  const p=new Vector3(u,track.probe(u,v,y,.2,.23),v)

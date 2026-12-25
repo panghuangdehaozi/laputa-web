@@ -326,6 +326,42 @@ function waterside(W,plant){
     }
  }
 }
+// Thin strips of sedge where surviving joints collect soil. Leave the
+// straight edges of the old wharf and the bays of cut stone in view.
+// The ashlar takes its height from the same lip as the underwater walk.
+function margins(W,plant){
+ const R=rng(29314)
+ for(const b of basins){
+    if(b.id===2)continue
+    for(const e of b.lines){
+       if(b.id===1&&e.x< -5.6&&e.u> -8.4||b.id===0&&e.z===28.28&&e.u<e.x)continue
+       if(e.L<.638)continue
+       const angle=Math.atan2(e.nx,e.nz)
+       const at=(t,d,h)=>v(e.x+t*e.a+e.nx*d,level+h,e.z+t*e.b+e.nz*d)
+       const lean=R(.01,.27)
+       for(let k=lean;k<e.L;k+=R(.78,1.58)){
+          if(R()<.266)continue
+          const span=min(e.L-k,R(.224,.824))
+          if(span<.155)continue
+          const m=Math.ceil(span*15)
+          const wet=R(.044,.109)
+          for(let j=0;j<=m;j++){
+             const u=j/m,t=(k+u*span)/e.L
+             const r=(.517+.536*sin(u*Math.PI))*R(.059,.125)
+             const d=.016-wet*sin(u*Math.PI)+R(-.028,.034)
+             const p=at(t,d,.022)
+             W.tint('bush')
+             W.oval(p,1.414*r,r*.361,r*.746,angle+R(-.32,.32),j%3?0:1)
+             if(j%2)plant.spray(at(t,d+r*.57,.038),R(.046,.139),j===3&&k<.44)
+             if(j%3===1)for(let l=0;l<4;l++){
+                plant.ivyLeaf(at(t+R(-.034,.032)/e.L,d-r*.538,.038+R(-.01,.019)),
+                   angle+3.14+R(-.621,.642),R(.019,.046),l%2?1:-1)
+             }
+          }
+       }
+    }
+ }
+}
 export function wildBanks(W){
  const R=rng(384430),plant=rushes(W,27911)
  W.group('shoreline','水庭 · 缺口、叶丛与旧柱','lawn')
@@ -384,5 +420,6 @@ export function wildBanks(W){
  }
  gardenScreen(W,plant)
  waterside(W,plant)
+ margins(W,plant)
  plant.finish()
 }

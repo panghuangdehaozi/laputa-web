@@ -22,10 +22,7 @@ function border(W,p,R){
     function pt(t,d,y){
        return v(e.x+t*e.a+d*lerp(u0[0],u1[0],t),y,e.z+t*e.b+d*lerp(u0[1],u1[1],t))
     }
-    // Shallow, sloping footing under the lip, continuous at each mitre.
-    // A walker can scramble out anywhere, including a return corner.
-    ledge.push([pt(0,-.34,level-.111),pt(0,-.117,level-.034),
-       pt(0,-.046,level+.008),pt(0,.003,level+.013),pt(0,.077,level+.013)])
+    const lip=[]
     // The first bank of the big opening has a surviving flagstone sill.
     const sill=id===0&&(e.z===28.28&&e.a<0||e.z===23.41&&e.a>0)||id===1&&i===12
     const count=round?1:max(1,Math.round(e.L/(sill?.415:short?.59:.318)))
@@ -56,7 +53,8 @@ function border(W,p,R){
           const wave=sm*.016+hum*.009
           const y=level+.036+max(-.012,wave*.613)
           const reach=max(0,.72*cos(1.613*x+.92*z)+.59*sin(2.98*z-1.28*x)+.26*sm)
-          const f=stone?width-.014+wave*1.93:-.034+wave-.024*max(0,sm)-reach*min(.223,e.L*.231)
+          const f=stone?width-.014+wave*1.93:max(-.123,-.033+wave-.015*max(0,sm)-reach*min(.082,e.L*.174))
+          lip.push([t,stone?-.027:min(f,0)])
           const cap=stone?min(y,ht-.003+.009*sm):y
           grass.push([pt(t,f+.027,level-.014),pt(t,f-.006,cap-.013),
              pt(t,f,cap),pt(t,f+.041,cap+.004),pt(t,max(.214,f+.07),y),
@@ -70,12 +68,22 @@ function border(W,p,R){
        }
        seed+=R(.745,1.254)
     }
+    // Grow the submerged ramp with the sod, not just the underlying
+    // masonry. A continuous toe under the overhang gives both walking
+    // and swimming a gradual change of support, even on a diagonal.
+    for(const [q,[t,d]] of lip.entries()){
+       const u=sill&&q>1&&q<lip.length-2?.019:min(d,lip[q-1]?.[1]??-.038,lip[q+1]?.[1]??-.038)
+       ledge.push([pt(t,-.343,level-.108),pt(t,u-.092,level-.013),
+          pt(t,u-.032,level+.008),pt(t,u+.009,level+.022),
+          pt(t,.067,level+.026),pt(t,.321,level+.016)])
+    }
  }
  // Closed in plan, open across the bank profile. Closing the profile
  // instead would span two treads with an invisible triangle.
  for(const rows of [grass,seam,ledge])rows.push(rows[0])
  tint('lawn');put(skin(grass,true,false))
- tint('facing');put(skin(seam,true,false));put(skin(ledge,true,false))
+ put(skin(ledge,true,false))
+ tint('facing');put(skin(seam,true,false))
  tint('bush')
  for(const [p,e] of roots){
     const d=R(.031,.075)
