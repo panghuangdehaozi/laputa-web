@@ -8,6 +8,23 @@ const compactShaders=require('./shader-pack.cjs')
 const {sourceImages}=require('../v2/构建.cjs')
 const {screen,style}=require('../v2/面板.cjs')
 const target=['chrome95','safari16.4','firefox113']
+// All three entries and Three itself are built by a single esbuild call.
+// Only shorten directly invoked math methods, never DOM names, scene
+// properties, shader uniforms or message keys shared via structured clone.
+const mathMethods=[
+  'addScaledVector','multiplyScalar','divideScalar','applyQuaternion',
+  'fromBufferAttribute','applyMatrix4','applyMatrix3','setFromMatrixPosition',
+  'setFromMatrixScale','subVectors','addVectors','multiplyVectors',
+  'distanceTo','distanceToSquared','distanceToPoint','manhattanDistanceTo',
+  'multiplyMatrices','crossVectors','lerpVectors','setFromUnitVectors',
+  'setFromAxisAngle','setFromEuler','applyAxisAngle','applyNormalMatrix',
+  'setFromRotationMatrix','intersectsSphere','transformDirection','setFromProjectionMatrix',
+  'expandByPoint','setScalar','setFromMatrixColumn','setFromNormalAndCoplanarPoint',
+  'projectOnVector','projectOnPlane','clampScalar','updateMatrixWorld',
+  'updateWorldMatrix','updateProjectionMatrix','computeVertexNormals','computeBoundingSphere',
+  'computeBoundingBox','getWorldPosition','getWorldDirection'
+]
+const mangleProps=new RegExp('^('+mathMethods.join('|')+')$')
 // Bundle the entry and the two workers together. Store shared code (notably
 // Three.js and the two fallback builders) exactly once. Hash the final bytes
 // including rewritten import URLs so immutable caching is safe across deploys.
@@ -16,7 +33,7 @@ function scripts(emit){
     entryPoints:{world:'ui/launch.js',city:'v2/造城线程.js',tailor:'v2/旅人/裁衣线程.js'},
     inject:['ui/inputs.js'],define:{PAGES:'true',MODULE_WORKERS:'true'},
     bundle:true,format:'esm',splitting:true,outdir:'dist',write:false,metafile:true,
-    platform:'browser',minify:true,target,charset:'utf8',sourcemap:false,legalComments:'none'
+    platform:'browser',minify:true,mangleProps,target,charset:'utf8',sourcemap:false,legalComments:'none'
   })
   const files=new Map(build.outputFiles.map(f=>[basename(f.path),compactShaders.dictionary(compactShaders(f.text))]))
   const urls=new Map(),active=new Set(),shared=new Set()
@@ -68,3 +85,4 @@ module.exports=async function pages(emit){
   add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
   return {media,...scripts(emit),css:style(transformSync)}
 }
+module.exports.mathMethods=mathMethods

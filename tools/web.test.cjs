@@ -35,6 +35,27 @@ test('Pages artifact only references local, content-addressed assets',()=>{
   assert.match(headers,/public, no-cache, no-transform/)
   assert.match(headers,/script-src 'self';/)
 })
+test('All three Pages entries use the same shorthand for math methods, keeping public data keys',()=>{
+  const T=require('three'),{mathMethods}=require('./pages.cjs')
+  const prototypes=[T.Vector3,T.Sphere,T.Matrix3,T.Matrix4,T.Quaternion,T.Object3D,T.Box3,T.Plane,T.Frustum,T.PerspectiveCamera,T.BufferGeometry].map(t=>t.prototype)
+  assert.ok(mathMethods.length>0)
+  const names=new Set(mathMethods),{tokenizer}=require('acorn')
+  for(const name of names){
+    assert.ok(prototypes.some(p=>typeof p[name]==='function'),name)
+  }
+  const chunks=readdirSync(join(root,'dist/assets')).filter(k=>k.endsWith('.js')).map(k=>load('assets/'+k).toString())
+  assert.ok(chunks.length>=4)
+  for(const s of chunks){
+    // Also catch hardcoded string lookups not subject to property renaming.
+    for(const {type,value} of tokenizer(s,{ecmaVersion:'latest',sourceType:'module'})){
+      if(type.label==='name'||type.label==='string')assert.ok(!names.has(value),String(value))
+    }
+  }
+  for(const name of ['position','quaternion','rotation','userData','setAttribute','addEventListener','matrixWorld']){
+    assert.ok(!names.has(name))
+    assert.ok(chunks.some(s=>s.includes('.'+name)),name)
+  }
+})
 test('A blocked optional script cannot abort startup, but missing scene code does',()=>{
   const scripts=Array.from(html.matchAll(/<script [^>]*defer src="([^"]+)"/g),m=>m[1])
   assert.equal(scripts.length,2)
