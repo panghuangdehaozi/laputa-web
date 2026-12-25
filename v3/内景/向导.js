@@ -192,35 +192,48 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt){
  // The hip carries the planted foot. The chest turns against it, with
  // the head stabilised above the two bearings, even across a heel strike.
  const lift=sin(.742*t)+.24*cos(1.79*t)
- hip.rotation.set(.008+.024*pace,-.068*shift,-step*.031,'YXZ')
- trunk.rotation.set(.057+lift*.007+tilt*.216+.046*pace+.047*load,
-    .261*look+.173*shift+.081*turn,-step*.018+.012*sin(t*.81)-.031*turn,'YXZ')
- head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.019*load,
+ // The ball joint above the waist compresses on impact. Offset some
+ // of the pitch at the neck so the lens stays on its target.
+ const compress=.112*load+.032*pace*(1.-2*step*step)
+ hip.rotation.set(.008+.024*pace,-.084*shift,-step*.039,'YXZ')
+ trunk.rotation.set(.057+lift*.007+tilt*.216+.042*pace+compress,
+    .263*look+.208*shift+.081*turn,-step*.033+.012*sin(t*.81)-.031*turn,'YXZ')
+ head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.627*compress,
     .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84),'YXZ')
  // Damped motion propagates down the seven linked cuffs. Integrating
  // the absolute angles avoids amplifying a small twitch at the shoulder.
- const follow=1-exp(-dt*37)
- for(let j=0;j<7;j++)drive[j]+=follow*((j?drive[j-1]:shift)-drive[j])
+ // Integrate the midpoint of the upstream cuff over a frame. This
+ // preserves the delay even when rendering at only 30 frames/sec.
+ const follow=1-exp(-dt*43)
+ let target=shift
+ for(let j=0;j<drive.length;j++){
+    const before=drive[j]
+    drive[j]+=(j<7?follow:1-exp(-dt*24))*(target-before)
+    target=.5*(before+drive[j])
+ }
  for(const s of [-1,1]){
     const invite=s===1?hold:0
     let a=0,b=0
     for(let j=0;j<7;j++){
        const balance=sin(.8*t+.4*s-.38*j)
        const k=j/6
-       const swing=.195*s*drive[j]*(1.-.179*k)+.013*balance+.032*load*(k-.57)
+       const swing=(.227-.009*s)*s*drive[j]*(1.-.179*k)+.014*balance+.078*load*(k-.57)
        const aim=-.036-.304*k+swing-1.43*invite*(.257+.844*smoothstep(k,0,.887))
        const lift=.292-.362*k+.039*balance+invite*(.163-.323*k)-.031*step*s
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
        a=aim;b=lift
     }
-    bones['hand'+s].rotation.set(-.152+.066*s*drive[6]-.48*invite,.22*s-.491*s*invite,
-       -.1*s-.13*s*invite,'ZXY')
+    const drag=drive[8]-drive[4],rest=1.-invite
+    bones['hand'+s].rotation.set(-.141+s*(.139*drive[8]+.084*drag)*rest-.48*invite,
+       .22*s-.491*s*invite+.082*drive[7]*rest,
+       -.1*s-.13*s*invite+.086*drag*rest,'ZXY')
     for(let j=0;j<4;j++){
-       const curl=-.129-.044*j+.032*drive[6]*s
+       const flex=.035*drive[7+j]+(.097+.014*j)*(drive[4]-drive[10])
+       const curl=-.129-.044*j+rest*(flex*s-.033*load)
        const extend=smoothstep(invite,.114+.044*j,.709+.044*j)
        bones['digit'+s+'_'+j].rotation.set(curl+.404*extend,-.018*s,extend*(j-1.5)*.074*s)
     }
-    bones['thumb'+s].rotation.set(-.163-.17*invite,-s*.29*invite,s*(.024-.246*invite))
+    bones['thumb'+s].rotation.set(-.163-.17*invite+rest*s*.088*drive[10],-s*.29*invite,s*(.024-.246*invite))
     bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
  }
  bones.perch.rotation.set(-.043*pace-.027*load,.374,.036*step)
@@ -233,7 +246,7 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt){
 export function gardener(group,nav,packet){
  const {bones,rig,joints}=assemble(group,packet)
  const {root,hip}=bones
- const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(7)
+ const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(13)
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
  const api={bones,rig,joints,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
@@ -342,14 +355,17 @@ export function gardener(group,nav,packet){
          const stop=toward(s,swing.advance,.344+speed*speed/6.68)
          swing.brake=stepTo(swing.index,stop,direction)
       }
-      if(swing.brake)dst.lerp(swing.brake,1-exp(-dt*21))
+      if(swing.brake&&swing.age<duration*.802)dst.lerp(swing.brake,1-exp(-dt*21))
       swing.age+=dt
-      const u=min(swing.age/duration,1),k=smoothstep(u,.105,.965)
-      const lift=sin(PI*smoothstep(u,.067,.967))**1.19
+      const u=min(swing.age/duration,1),contact=.846
+      const k=smoothstep(u,.116,contact)
+      const lift=sin(PI*smoothstep(u,.093,contact))**1.04
       // The toe is the pivot on departure and the heel on arrival.
       // The spring compresses only when the load reaches this foot.
-      const roll=.254*smoothstep(u,0,.244)*(1.-smoothstep(u,.281,.613))
-         -.148*smoothstep(u,.472,.737)*(1.-smoothstep(u,.838,1.))
+      // The arc and all horizontal travel end at heel contact. Pin
+      // that point while the front of the boot rotates to the floor.
+      const roll=.324*smoothstep(u,0,.217)*(1.-smoothstep(u,.25,.554))
+         -.237*smoothstep(u,.483,.751)*(1.-smoothstep(u,contact,1.))
       f.angle=roll*(.44+.56*gain)
       f.yaw=source+wrap(direction-source)*k
       const pivot=f.angle>0?.347:-.136
@@ -357,7 +373,9 @@ export function gardener(group,nav,packet){
       f.p.copy(from).lerp(dst,k)
       f.p.y+=lift*(.063+.102*gain)+pivot*sin(f.angle)
       f.p.x+=dz*sin(heading);f.p.z+=dz*cos(heading)
-      balance=-f.side*(.173+.827*sin(PI*u)**.74)
+      // Transfer the pelvis before maximum extension, not after
+      // the other leg has already reached its mechanical stop.
+      balance=-f.side*(.173+.827*sin(PI*min(1,u*1.142))**.74)
       if(u>=1){
          plant(f,dst,direction)
          pause=.078+.031*(1.-gain)
@@ -375,7 +393,7 @@ export function gardener(group,nav,packet){
    shift=chase(shift,clamp(transfer,-1,1),13.8,dt)
    lean=chase(lean,balance,16.,dt)
    const load=impact*exp(-settle*12.)*sin(settle*21.)
-   hip.position.set(.112*lean,1.481-.089*strength+.06*min(1,.31+.79*strength)*lean*lean-.034*load+.003*sin(t),.016)
+   hip.position.set(.122*lean,1.481-.092*strength+.079*min(1,.31+.79*strength)*lean*lean-.047*load+.003*sin(t),.016)
    pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt)
    // Limit the pelvis against the *rolled* ankle line before solving IK.
    for(const f of feet){

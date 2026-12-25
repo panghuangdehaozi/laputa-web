@@ -633,6 +633,40 @@ test('A heavy patrol transfers weight, counter-rotates the shoulders and lets th
  assert.ok(heel>.075&&toe>.185,'heel and toe do not roll')
 })
 
+test('The leading heel takes the load before toe closure and the long fingers follow a settled wrist',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const packet=travel.rooms.get('grove').guide
+ for(const fps of [30,60,120]){
+   const {bones:b,update}=gardener(new Scene(),{probe:()=>groundM/unitM},packet)
+   const reach={chest:[],palm:[],tip:[]}
+   let strike=null,coast=0,strikes=0,twist=0
+   for(let j=1;j<=fps*8;j++){
+     update(null,1/fps)
+     if(j<fps*2)continue
+     b.root.updateMatrixWorld(true)
+     const a=b.foot1
+     const heel=a.localToWorld(new Vector3(0,0,-.136))
+     const toe=a.localToWorld(new Vector3(0,0,.346))
+     if(Math.abs(heel.y)<.0005&&toe.y-heel.y>.013){
+       if(!strike){strike=heel;coast=0;strikes++}
+       else assert.ok(strike.distanceTo(heel)<.001,'heel skating after contact at '+fps)
+       coast++
+     }else if(strike){
+       assert.ok(coast/fps>.032,'toe planted too quickly at '+fps)
+       strike=null
+     }
+     reach.chest.push(b.trunk.rotation.x)
+     reach.palm.push(b.hand1.rotation.x)
+     reach.tip.push(b.digit1_3.rotation.x)
+     twist=Math.max(twist,Math.abs(b.digit1_3.rotation.x-b.digit1_0.rotation.x+.132))
+   }
+   const range=a=>Math.max(...a)-Math.min(...a)
+   assert.ok(strikes>=4,'no roll onto the heel '+strikes)
+   assert.ok(range(reach.chest)>.079&&range(reach.chest)<.17,'chest absorption '+range(reach.chest))
+   assert.ok(range(reach.palm)>.244&&range(reach.tip)>.149&&twist>.02,'stiff hand '+[range(reach.palm),range(reach.tip),twist])
+ }
+})
+
 test('The keeper uncurls separate fingers while stopped, then settles the hand as the visitor leaves',async()=>{
  const {gardener}=await import('../v3/内景/向导.js')
  const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
