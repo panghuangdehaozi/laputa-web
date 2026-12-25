@@ -116,6 +116,11 @@ export function silver(uniforms,channels){
        vec3 R=normalize(cross(F,vec3(0.,1.,0.)));
        vec3 U=cross(R,F);
        vec3 p=position;
+       // The older bream are deeper-bodied. Fry have a narrow tail
+       // and a cooler flank, with the odd warm flash at the operculum.
+       float bream=smoothstep(.771,1.196,stamp.z);
+       p.y*=.83+.52*bream;
+       p.z*=.851+.23*bream;
        float bend=smoothstep(-.173,.805,-p.x);
        p.z+=bend*(.192+.101*response)*sin(s*stamp.y*10.85+5.47*p.x+j);
        p.y+=.267*p.z*sin(j+s*1.3);
@@ -124,6 +129,9 @@ export function silver(uniforms,channels){
        float shine=pow(max(0.,sin(a*6.+j+s*1.213)),8.)*.463;
        float dist=length(cameraPosition-pos);
        vec3 silver=mix(vec3(.233,.646,.671),vec3(.898,.967,.863),.277+.442*silk+shine);
+       float gill=smoothstep(.17,.33,p.x)*smoothstep(.18,.62,silk);
+       silver*=mix(vec3(.794,.941,1.05),vec3(1.133,1.,.756),bream);
+       silver+=vec3(.119,.043,.015)*gill*bream;
        outputLight=mix(vec3(.019,.159,.216),silver*(silk+shine)*stamp.z,
           exp(-.028*d-.068*dist));
        gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);

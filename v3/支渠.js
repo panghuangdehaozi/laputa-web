@@ -40,7 +40,10 @@ export function subchannels(){
        const at=(t,h,j=0)=>v(e.x+t*e.a-j*nx,level-h,e.z+t*e.b-j*nz)
        const wall=(t,d,o,w,h,l)=>box(at(t,d,o),w,h,l,az)
        tint('limestone')
-       wall(.5,depth*.5,-.067,L+.088,depth-.014,.138)
+       // Continue the masonry down into the same cold water as
+       // the horizon. Shallow gravel runs keep their physical bed.
+       const drop=wild||pier?depth:Math.max(10.16,depth)
+       wall(.5,drop*.5,-.067,L+.088,drop-.014,.138)
        tint('coping')
        for(const h of wild?[.776]:pier?[1.874,2.37]:[fall,fall+1.316,fall+3.41]){
           if(well&&(i+Math.floor(h)*3)%23<4)continue
@@ -106,6 +109,27 @@ export function subchannels(){
                 tint('recess');W.put(W.raw([mark,l,p].flatMap(q=>q.toArray()),[0,1,2]))
                 tint('coping');beam(l,p,.02,.018,5)
              }
+             // A few surviving gallery rails and projecting consoles,
+             // staggered across the return wall below the fast shoals.
+             const id=i+3*k+7*j+b.id
+             if(!well&&j>0&&r>.121&&id%4===1){
+                const y=d+.548
+                tint('coping')
+                wall(t,y+.074,.109,2*r+.157,.078,.249)
+                wall(t,y+.024,.126,2*r+.093,.032,.236)
+                for(const s of [-1,1]){
+                   const u=t+s*.842*r/L
+                   beam(at(u,y+.26,.061),at(u,y+.104,.191),.043,.03,5)
+                   wall(u,y-.078,.207,.039,.199,.037)
+                }
+                for(let l=-2;l<=2;l++){
+                   if(id%5===1&&l>0)continue
+                   wall(t+l*r*.29/L,y-.068,.214,.013,.15,.016)
+                }
+                tint('limestone')
+                wall(t-(id%5===1?.293*r/L:0),y-.152,.212,id%5===1?1.17*r:1.91*r,.028,.042)
+                if(id%3)fronds(W,at(t+.051/L,y,.144),rng(1738+id),.178)
+             }
              if(j===0&&R()<.638){
                 const l=at(t,d+.592,.064)
                 box(l,r*2+.092,.068,.19,az)
@@ -124,6 +148,14 @@ export function subchannels(){
           const run=[at(t,.04,.044),at(t+.029,.21,.104),at(t-.047,.582,.171),at(t,.95,.15),at(t+.11,1.52,.041)]
           W.sweep(run,[.043,.038,.029,.018,.002],6,11,.148)
           fronds(W,run[2],R,.29)
+       }
+       if(!well&&L>1.72&&(i+b.id)%2){
+          const t=.32+.197*sin(17*i)
+          const path=[at(t,.052,.109),at(t+.026,.518,.074),at(t-.047,1.19,.137),at(t,2.186,.117),at(t+.039,3.115,.149),at(t+.027,4.17,.051)]
+          tint('root')
+          W.sweep(path,[.045,.047,.036,.029,.014,.002],7,14,.166)
+          for(const s of [-1,1])W.sweep([path[2],at(t+.06*s,1.44,.181),at(t+.1*s,1.96,.096),at(t+.147*s,2.69,.014)],
+             [.022,.014,.009,.001],5,8,.2)
        }
        if(!well&&L>1.74&&R()<.338){
           const t=R(.18,.82)

@@ -59,6 +59,12 @@ test('Every side pool has a submerged return, a real drop and schools clear of t
        low=Math.min(low,min.y)
     }
     assert.ok(low<level-2.5)
+    if([1,2,5,8,10,14].includes(i+1)){
+       // Steep, open wells must continue past the darkest visible
+       // storey. Their far wall used to end in a rectangular cut.
+       const stone=group.children.filter(m=>m.userData.surface==='limestone')
+       assert.ok(stone.some(m=>m.geometry.boundingBox.min.y<=level-9.8),'exposed wall foot '+(i+1))
+    }
  }
 })
 

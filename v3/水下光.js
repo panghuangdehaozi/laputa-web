@@ -161,6 +161,13 @@ void main(){
    // Keep the silhouettes of the spectator galleries visible far down.
    rgb=mix(rgb,vec3(.011,.097,.17),ease(12.6,23.5,D));
    rgb*=mix(vec3(1.),vec3(.613,.587,.754),sundown);
+   #ifdef CISTERN
+   // Fade into the same view-dependent colour as the deep water
+   // dome, after apparent-depth correction, including at dusk.
+   float up=normalize(vec3(v.x,v.y+D*flatWater,v.z)).y;
+   vec3 voidColor=mix(vec3(.012,.092,.166),vec3(.08,.384,.402),smoothstep(-.928,.788,up));
+   rgb=mix(rgb,voidColor*(1.-.381*sundown),ease(3.49,9.75,D+.18*(grains.g-.5)));
+   #endif
    gl_FragColor=vec4(rgb+.009*(phase-.5),1.);
 }`
 
