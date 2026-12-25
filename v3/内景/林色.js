@@ -346,7 +346,15 @@ export function pigments(room,tex,env){
  for(const mesh of [room.flowers,room.tufts,room.ferns]){
    const flowers=mesh===room.flowers
    const end=sight[mesh.name]
-   layer(mesh,mesh.name,'field',flowers?blade.replace('float light=', 'if(c.r>.58){c*=.82+.66*canopy(p);return;} float light='):blade,`
+   layer(mesh,mesh.name,'field',flowers?blade.replace('float light=', 'if(c.r>.58){c*=.67+.49*canopy(p);return;} float light='):blade,`
+      ${flowers?`
+        if(position.y>.75){
+           float bud=1.-smoothstep(.46,1.07,length(instanceMatrix[0].xyz)/max(.01,length(instanceMatrix[1].xyz)));
+           vec2 rim=position.xz-vec2(.127,0.);
+           transformed.xz-=rim*bud*.52;
+           transformed.y+=bud*(.69*length(rim)-.51*rim.x);
+        }
+      `:''}
       vec2 u=vSite.xz;
       vec3 at=vSite+vec3(0.,${groundM.toFixed(3)},0.);
       vec3 nearest=walker.xyz*10.;

@@ -1230,6 +1230,22 @@ test('The worn path stays open between flowering banks, with understory behind t
  }
 })
 
+test('Woodruff by the memorial has tight buds and spread blossoms in separate drifts',()=>{
+ const field=travel.rooms.get('grove').flowers
+ const p=new Vector3(...shrine(0,0,65)),at=new Vector3(),size=new Vector3()
+ const m=field.matrix.clone()
+ let broad=0,buds=0,n=0
+ for(let i=0;i<field.count;i++){
+    field.getMatrixAt(i,m)
+    if(at.setFromMatrixPosition(m).distanceTo(p)>10)continue
+    size.setFromMatrixScale(m)
+    if(size.x<.81*size.y)buds++
+    if(size.x>1.09*size.y)broad++
+    n++
+ }
+ assert.ok(buds>n*.09&&broad>n*.08,[buds,broad,n].join('/'))
+})
+
 test('The butterflies rest on real flowers and keep their local flight when the grass is culled',async()=>{
  const {butterflies}=await import('../v3/内景/花间.js')
  const {flowers}=travel.rooms.get('grove')

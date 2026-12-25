@@ -159,14 +159,21 @@ function shape(kind){
    q.tube([[0,0,0],[.119,.63,-.041],[x,.965,0]],[.017,.012,.009],0x77a34c,3,3)
    const c=q.point([x,.995,0],0xfcb329)
    for(let i=0;i<5;i++){
-     const a=i*tau/5
-     const petal=(d,w,v,col)=>q.point([x+d*cos(a)+w*sin(a),.97+(d*cos(a)+w*sin(a))*.58+v,d*sin(a)-w*cos(a)],col)
-     const p=petal(.049,0,.003,0xffd353)
-     petal(.12,.087,.067,0xfffee0)
-     petal(.197,.048,.082,0xfffdfa)
-     petal(.201,-.037,.076,0xfffdf4)
-     petal(.124,-.083,.051,0xfffce8)
-     q.faces.push(p,p+1,p+2,p+2,p+3,p,p+3,p+4,p,p+4,c,p,p,c,p+1)
+     const a=i*tau/5+r(-.054,.054),scale=r(.89,1.08)
+     const petal=(d,w,h,col)=>{
+        const u=scale*d*cos(a)+w*sin(a)
+        return q.point([x+u,.979+u*.51+h,scale*d*sin(a)-w*cos(a)],col)
+     }
+     const p=petal(.092,0,.021,0xffdf82)
+     petal(.068,.056,.033,0xffedb6)
+     petal(.148,.089,.072,0xfff8e2)
+     petal(.194,.059,.081,0xffffed)
+     petal(.205,.004,.077,0xfffef3)
+     petal(.193,-.057,.09,0xfffffc)
+     petal(.144,-.086,.058,0xfffbeb)
+     petal(.06,-.061,.022,0xffedc5)
+     for(let j=1;j<7;j++)q.faces.push(p,p+j,p+j+1)
+     q.faces.push(c,p,p+1,c,p+7,p)
    }
  }
  return q.geometry()
@@ -262,6 +269,23 @@ export function glade(group,meadow,n){
        if(j<6)flowers.push([x,y,z,t,t,t,phi,0,c])
        else if(j===6)ferns.push([x,y,z,t*2,t*2,t*2,phi,0,0xc1e1b4])
     }
+ }
+ // Plants in the same drift share a colour, but not their age. Keep
+ // the centre in the original local frame so a settling butterfly still
+ // finds the anthers when the flower instances are compacted.
+ const seed=rng(29036)
+ for(const row of flowers){
+    const [x,,z,s]=row
+    const group=sin(x*1.13+.68*z)+.64*cos(z*2.03-x*.41)
+    const size=clamp(seed(.61,1.24)+.174*group,.42,1.31)
+    row[3]*=size
+    row[5]*=size*seed(.86,1.06)
+    row[4]*=seed(.89,1.15)
+    row[7]+=seed(-.18,.35)
+    row[9]=seed(-.28,.31)
+    if(group<-.91)row[8]=s>.22?0xffd3c7:0xffe5c6
+    else if(group>1.04)row[8]=z>0?0xffdf92:0xf4dcb5
+    else if(group>.59&&x<0)row[8]=0xe4e5ff
  }
  const dry=rows=>rows.filter(([x,,z])=>bank(x,z)>.99)
  return {
