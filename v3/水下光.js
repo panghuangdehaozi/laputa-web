@@ -27,9 +27,13 @@ float sq(float x){return x*x;}
 float seed(vec2 p){return fract(52.9821*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 wash(vec2 q){return texture2D(pigment,q).rgb;}
 float opening(vec2 xz){
+   #ifdef CISTERN
+      return .381+.381*smoothstep(.33,.681,wash(xz*.274).g);
+   #else
    vec2 k=abs(xz-vec2(-.14,25.79));
    float clear=(1.-ease(1.07,3.12,k.y))*(1.-ease(2.43,4.32,k.x));
    return max(clear,.69*(1.-ease(.54,1.44,abs(xz.x+3.48)))*(1.-ease(1.9,3.49,abs(xz.y-22.1))));
+   #endif
 }
 float ribbon(vec2 q,float s){
    vec3 a=wash(q*vec2(.158,.273)+vec2(.0161*s,.007*s));
@@ -102,7 +106,9 @@ void main(){
    // stone rim. The centre of the pool still catches direct sunlight.
    float bank=1.-ease(-3.61,-2.42,p.x);
    float lee=bank*(1.-ease(23.,25.,p.z))*(1.-ease(.34,2.76,D));
+   #ifndef CISTERN
    blue=mix(blue,blue*vec3(.411,.596,.739)+vec3(.006,.019,.024),lee);
+   #endif
    vec3 haze=mix(vec3(.018,.143,.226),vec3(.097,.413,.447),day*(.484+.52*pool));
    float falloff=exp(-.096*distanceWater-.075*max(0.,D-6.));
    vec3 rgb=mix(haze,blue,falloff);
@@ -136,6 +142,22 @@ void main(){
    rgb*=1.-.092*ease(1.76,7.3,D)*(1.-pour);
    float fan=opening(skyAt)*day*ease(.407,.667,wash(skyAt*.269+S*.004).r);
    rgb+=vec3(.173,.282,.169)*fan*(.43+.57*along);
+   #ifdef CISTERN
+   vec3 sea=vec3(.011,.091,.171)+vec3(.023,.163,.143)*day;
+   vec3 current=wash(p.xz*3.19+grains.bg*.034);
+   if(matter>3.5&&matter<4.5){
+      float bed=ease(.314,.693,dot(current,vec3(.423,.398,.179)));
+      float pebble=ease(.42,.71,wash(p.xz*12.31+current.gr*.263).b);
+      rgb=mix(rgb*.71,mix(vec3(.17,.31,.239),vec3(.446,.57,.426),bed)*(.77+.32*pebble),.66);
+      rgb+=vec3(.187,.312,.249)*reflected;
+   }
+   float shaftLight=ease(.32,.756,shade.r+.17*grains.b);
+   rgb=mix(sea,rgb*vec3(.69,.851,.903),(.512+.437*shaftLight)*exp(-.164*distanceWater-.081*D));
+   if(matter>4.5){
+      float weed=clamp(.19+.47*along+.292*grains.g+.31*current.g-.182*D,0.,1.);
+      rgb=mix(rgb,mix(vec3(.011,.109,.134),vec3(.254,.574,.281),weed),.827);
+   }
+   #endif
    // Keep the silhouettes of the spectator galleries visible far down.
    rgb=mix(rgb,vec3(.011,.097,.17),ease(12.6,23.5,D));
    rgb*=mix(vec3(1.),vec3(.613,.587,.754),sundown);

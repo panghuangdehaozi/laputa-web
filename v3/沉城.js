@@ -5,7 +5,7 @@ import {mouth,level} from './水系.js'
 // This chamber is drawn through the water aperture. It occupies the closed
 // part of the island, without cutting away a storey of the exterior city.
 // Coordinates, scale, up and lens are shared with the meadow.
-function fronds(W,start,R,length){
+export function fronds(W,start,R,length){
  const {tint,oval,put,skin}=W
  tint('silt')
  oval(start,.096,.052,.08,R(0,TAU),1)

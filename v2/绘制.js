@@ -1457,18 +1457,20 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          vec3 deep=mix(vec3(.018,.113,.203),vec3(.031,.365,.447),
            clamp(.71*basin.g+.45*swell.r+.28*jitter.b+.213*sun-.431,0.,1.));
          deep*=mix(vec3(1.),vec3(.58,.57,.74),uHour);
-         if(uChannel>0.&&p.z>20.&&p.z<28.4&&abs(p.x)<4.5){
+         if(uChannel>0.){
+            bool primary=p.z>20.&&p.z<28.4&&abs(p.x)<4.5;
+            float through=primary?uChannel:min(uChannel,1.-smoothstep(3.7,10.46,distance(cameraPosition,p)));
             vec2 uv=gl_FragCoord.xy*uScreenPixel;
             vec2 offset=vec2(dot(vec2(viewMatrix[0].x,viewMatrix[2].x),displacement),
                              dot(vec2(viewMatrix[0].y,viewMatrix[2].y),displacement));
             vec3 chamber=texture2D(uDrowned,clamp(uv+offset*.084,.001,.999)).rgb;
-            deep=mix(deep,chamber,uChannel);
+            deep=mix(deep,chamber,primary?through:through*(.589+.372*smoothstep(.12,.813,V.y)));
          }
          // Only lift the actual reflection at eye level. Looking down
          // keeps the sunken arch and silver shoals legible even at noon.
          float skim=uReflect*(1.-smoothstep(.012,.382,V.y));
          vec3 glass=echo*mix(vec3(.37,.674,.759),vec3(.519,.744,.786),skim);
-         float mirror=.051+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
+         float mirror=.069+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
          if(swimmer>.001&&uUnderwaterOn>.5&&!isOrthographic&&distance(p.xz,shoreAt)<.32){
             // Refract only the near swimmer's silhouette, never the
             // hidden walking mesh behind this opening into the city.
@@ -1578,7 +1580,25 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       final=waterColor(p,tangentUV,impact,final,grazing,canalEdge,sun,opacityOut);
    }
    if(uKind>22.5&&uKind<23.5&&uNoPaint<.5){
-      final=mix(vec3(.073,.316,.324),vec3(.349,.671,.534),.22+.68*detail.r)*(.69+.31*sun);
+      vec3 silt=washes(.291*p.xz);
+      vec3 ooze=washes(p.xz*2.17+silt.gr*.409);
+      float bank=1.-smoothstep(.084,1.07,poolEdge(p.xz)+.17*silt.r);
+      float jade=smoothstep(.27,.736,.51*silt.b+.28*ooze.g+.24*detail.r);
+      vec2 stone=p.xz*vec2(3.81,5.81)+ooze.rb*.027;
+      stone.x+=.5*mod(floor(stone.y),2.);
+      vec2 lip=abs(fract(stone)-.5);
+      float seam=smoothstep(.441,.502,max(lip.x,lip.y));
+      float age=smoothstep(.32,.577,ooze.r*.31+.69*silt.g);
+      float rocks=dot(washes(p.xz*16.52+.216*detail.gr),vec3(.487,.354,.159));
+      vec3 sand=mix(vec3(.063,.246,.217),vec3(.425,.512,.281),jade);
+      sand*=.596+.763*rocks;
+      vec3 paving=mix(vec3(.166,.402,.356),vec3(.422,.589,.489),.743*ooze.b+.257*silt.r);
+      final=mix(paving*(1.-.471*seam),sand,age)*(.56+.39*sun+.08*up);
+      final=mix(final,vec3(.027,.207,.127),bank*(.241+.497*jade));
+      vec2 st=p.xz*3.6+.376*ooze.rg;
+      vec2 caustic=washes(st+vec2(.113,-.109)*uTime).rg+washes(st*1.471-uTime*.067).gb;
+      float ray=1.-smoothstep(.008,.068,abs(caustic.r+.322*caustic.y-1.302));
+      final+=vec3(.161,.207,.106)*sun*ray*jade;
       final*=mix(vec3(1.),vec3(.92,.74,.817),uHour);
    }
    if(uKind>45.5&&uKind<46.5&&uNoPaint<.5){

@@ -44,12 +44,12 @@ function minnow(){
  return g
 }
 
-export function silver(uniforms){
+export function silver(uniforms,channels){
  const g=minnow(),R=rng(196532),orbit=[],channel=[],stamp=[]
  // Pockets of still water between schools keep the scale of the ruins.
  // Each shoal follows its own current; the nearest fish are small enough
  // to vanish into a highlight at a shallow viewing angle.
- const groups=[
+ const groups=channels||[
    // count, centre, depth, major/minor radii, speed, length, spread
    [13,-.41,25.8,.316,1.93,.801,.153,.079,.571],
    [9,1.35,26.44,.637,1.42,.731,-.214,.119,.573],
@@ -66,14 +66,14 @@ export function silver(uniforms){
    [11,.526,27.207,.239,.864,.384,.32,.054,.792],
    [9,-1.608,26.853,.328,.857,.539,-.341,.069,.91]
  ]
- for(const [index,[n,x,z,d,w,h,speed,L,S]] of groups.entries()){
+ for(const [index,[n,x,z,d,w,h,speed,L,S,az=0]] of groups.entries()){
     const seed=R(0,TAU)
     for(let i=0;i<n;i++){
        const o=(i/(n-1)-.5)*R(.82,1.6)
        const a=seed+o*S+R(-.109,.133)
-       orbit.push(x,level-d+R(-S,S)*Math.min(.451,d*.466),z,a)
-       channel.push(w+R(-.281,.118),h+R(-.23,.18),speed,L*R(.719,1.277))
-       stamp.push(R(0,TAU),R(.741,1.25),R(.713,1.234),index)
+       orbit.push(x,level-d+R(-S,S)*Math.min(.451,d*(channels?.167:.466)),z,a)
+       channel.push(channels?w*R(.65,1):w+R(-.281,.118),channels?h*R(.63,1):h+R(-.23,.18),speed,L*R(.719,1.277))
+       stamp.push(R(0,TAU),R(.741,1.25),R(.713,1.234),az)
     }
  }
  for(const [k,array] of Object.entries({orbit,channel,stamp})){
@@ -86,6 +86,7 @@ export function silver(uniforms){
     attribute float silk;
     uniform float sunkenTime,flatWater;
     uniform vec3 swimmer;
+    uniform vec4 waterFriend;
     varying vec3 outputLight;
     void main(){
        float s=sunkenTime,j=stamp.x;
@@ -93,14 +94,21 @@ export function silver(uniforms){
        float d=32.075-orbit.y;
        vec3 c=orbit.xyz+vec3(channel.x*sin(a),.063*sin(a*3.+j+s*.38),channel.y*cos(a));
        vec3 F=normalize(vec3(channel.x*cos(a),.08*cos(3.*a+j+s*.52),-channel.y*sin(a)))*sign(channel.z);
+       mat2 bendAt=mat2(cos(stamp.w),sin(stamp.w),-sin(stamp.w),cos(stamp.w));
+       c.xz=orbit.xz+bendAt*(c.xz-orbit.xz);
+       F.xz=bendAt*F.xz;
        // The shallow shoals part and dive gently under a swimmer. The
        // envelope follows the same ramp as the stroke animation ashore.
        vec2 fromWake=c.xz-swimmer.xy;
+       float splash=swimmer.z;
+       if(waterFriend.w>.5&&waterFriend.y<32.074&&waterFriend.y>31.9&&distance(c.xz,waterFriend.xz)<length(fromWake)){
+          splash=1.;fromWake=c.xz-waterFriend.xz;
+       }
        float range=length(fromWake);
-       float response=swimmer.z*(1.-smoothstep(.43,1.29,d))*
+       float response=splash*(1.-smoothstep(.43,1.29,d))*
           (1.-smoothstep(.034,.52+.092*sin(j),range));
        vec2 shear=fromWake*inversesqrt(.005+range*range);
-       c.xz+=.152*shear*response;
+       c.xz+=mix(.152,.057,step(.001,abs(stamp.w)))*shear*response;
        c.y-=(.237+.046*sin(j))*response;
        F.xz+=.556*response*shear;
        F.y+=.511*response*dot(F.xz,shear);

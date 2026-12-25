@@ -83,10 +83,24 @@ for(const [bank,[x,z,rim]] of ponds.entries()){
       schools.push(f)
    }
 }
+// A narrower eddy follows the long side of the four-sided spring.
+for(let i=0;i<8;i++){
+ const side=i<5
+ schools.push({spring:true,bank:2,phase:side?.36*i:2.67+i*.27,seed:.41+1.824*i,
+    x:20.2,z:-14,h:32.058,limit:2.684,rad:side?2.242:1.534,
+    speed:side?.109:-.078,s:.052+.012*cos(i*1.782),pattern:(i*3+2)%5})
+}
 function glide(f,t,out){
    const {x,z,h,seed,speed,rad,phase}=f
    const beat=.439*t+seed
    const u=t+.341*sin(beat)+.462*cos(.213*t+1.377*seed)
+   if(f.spring){
+      const a=phase+u*speed,S=sin(a),C=cos(a)
+      const w=rad*.419+.067*cos(seed)
+      out.p.set(x+w*S,h+.001*cos(beat),z+rad*C)
+      out.heading=atan2(w*C*speed,-rad*S*speed)
+      return out
+   }
    const a=phase+u*speed/(f.bank?3.72:4.18)
    const turn=.29*t+.871*seed,follow=.573*t+1.309*seed
    const R=rad+.126*cos(turn)+.041*sin(follow)
@@ -212,7 +226,7 @@ export function shoal(root){
        fish.turn+=(Math.atan2(bend,.077)-fish.turn)*gain
        heading+=fish.turn
        const x=p.x+fish.dx-f.x,z=p.z+fish.dz-f.z
-       const scale=min(1,f.limit/Math.max(.001,Math.hypot(x,z)))
+       const scale=min(1,f.limit/Math.max(.001,Math.hypot(x,z)),f.spring?1.298/max(.001,Math.abs(x)):1)
        p.x=f.x+scale*x;p.z=f.z+scale*z
        if(waves&&f.bank!=null&&n<4&&
           (first&&Math.abs(p.x-first.x)<1.96&&Math.abs(p.z-first.z)<1.96||

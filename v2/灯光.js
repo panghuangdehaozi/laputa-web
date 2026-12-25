@@ -522,7 +522,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     surfaceBoxes.push(new T.Box3(v(b.x0,poolLevel-.004,b.z0),v(b.x1,poolLevel+.004,b.z1)))
  }
  const walk=new T.PerspectiveCamera(65,1,.028,210)
- const street=chamber(gl,TEX,env,empty,resizeTarget,surfaceBoxes[pools.length-basins.length])
+ const street=chamber(gl,TEX,env,empty,resizeTarget,surfaceBoxes.slice(-basins.length))
  const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
  painter(object,TEX,env)
  const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()

@@ -28,6 +28,40 @@ const track=survey(surface)
 const air=airspace(surface)
 air.lens=freeLens(street)
 
+test('Every side pool has a submerged return, a real drop and schools clear of the banks',async()=>{
+ const {subchannels}=await import('../v3/支渠.js')
+ const {halls,routes}=subchannels()
+ assert.equal(halls.length,basins.length-1)
+ const fish=silver({},routes)
+ const {orbit,channel,stamp}=fish.geometry.attributes
+ assert.ok(fish.geometry.instanceCount>=basins.length*5)
+ const counts=new Uint16Array(basins.length)
+ for(let i=0;i<fish.geometry.instanceCount;i++){
+    const x=orbit.getX(i),z=orbit.getZ(i),b=reservoir(x,z)
+    assert.ok(b&&b.id,'must not replace the main cistern')
+    counts[b.id]++
+    assert.ok(orbit.getY(i)<level-.133)
+    const u=stamp.getW(i),c=Math.cos(u),s=Math.sin(u)
+    for(let j=0;j<32;j++){
+       const a=Math.PI*j/16,l=channel.getX(i)*Math.sin(a),r=channel.getY(i)*Math.cos(a)
+       assert.ok(edge(b,x+c*l-s*r,z+s*l+c*r)<-.113,'shoal crosses bank '+b.id)
+    }
+ }
+ for(const [i,group] of halls.entries()){
+    assert.ok(counts[i+1]>=5)
+    const surfaces=new Set(group.children.map(m=>m.userData.surface))
+    assert.ok(surfaces.has('limestone')&&surfaces.has('fronds')&&surfaces.has('recess'))
+    let low=Infinity
+    for(const m of group.children){
+       m.geometry.computeBoundingBox()
+       const {min,max}=m.geometry.boundingBox
+       assert.ok(max.y<level+.001,'protrudes through water '+(i+1))
+       low=Math.min(low,min.y)
+    }
+    assert.ok(low<level-2.5)
+ }
+})
+
 test('The surface, shore lookup, and separate geometry of the submerged street agree',()=>{
  const water=surface.children.find(o=>o.userData.surface==='tarn').geometry
  let area=0
@@ -293,6 +327,31 @@ test('Koi avoid the same submerged foot before and after a change of leader',()=
  assert(second.distanceTo(first)<1e-6)
  assert(simulate(dry,foot).distanceTo(second)<1e-6)
  assert(simulate(far,dry).distanceTo(still)<1e-6)
+})
+
+test('The rectangular spring has a shoal inside the submerged coping through turns and avoidance',()=>{
+ const world=new Group()
+ koi(world)
+ const move=shoal(world)
+ const spring=world.children.flatMap(o=>{
+    o.geometry.computeBoundingBox()
+    const p=o.geometry.boundingBox.getCenter(new Vector3())
+    return Math.abs(p.z+14)<3.08?[{p,o}]:[]
+ })
+ assert(spring.length>=6,'no life under the pads in the spring')
+ const visitor=new Vector3(),fish=new Vector3()
+ let span=0
+ for(let i=0;i<720;i++){
+    visitor.set(20.2+1.21*Math.sin(.037*i),32.042,-14+2.6*Math.cos(.037*i))
+    move(i/10,null,i%2?visitor:null,i%2?null:visitor)
+    for(const {p,o} of spring){
+       fish.copy(p).applyQuaternion(o.quaternion).add(o.position)
+       assert.ok(Math.abs(fish.x-20.2)<1.328&&Math.abs(fish.z+14)<2.761)
+       assert.ok(fish.y>32.05&&fish.y<32.065)
+       span=Math.max(span,fish.distanceTo(p))
+    }
+ }
+ assert.ok(span>3)
 })
 
 test('A sip creates one wake even when the mirror draws again, and distant cameras stop the rig',()=>{

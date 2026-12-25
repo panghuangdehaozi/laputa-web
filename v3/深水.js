@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {subchannels} from './支渠.js'
 import {drownedStreet} from './沉城.js'
 import {objectFragment,objectVertex,ceilingVertex,ceilingFragment} from './水下光.js'
 import {level,mouth} from './水系.js'
@@ -6,15 +7,28 @@ import {silver,plankton} from './银鱼.js'
 import {freeLens} from './潜望.js'
 
 const palette={soffit:-1,recess:0,coping:1,limestone:2,root:3,silt:4,fronds:5}
-export function chamber(gl,TEX,env,empty,resize,opening){
+export function chamber(gl,TEX,env,empty,resize,openings){
  const scene=new T.Scene()
  const shared={sunkenTime:env.uTime,sundown:env.uHour,lantern:env.uSun,
-    swimmer:{value:new T.Vector3()},
+    swimmer:{value:new T.Vector3()},waterFriend:env.uCompanion,
     pigment:{value:TEX.field},limestone:{value:TEX.wash},
     flatWater:{value:0},density:{value:720}}
  const target=new T.WebGLRenderTarget(2,2,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const wetEye=new T.PerspectiveCamera()
- const masonry=drownedStreet()
+ const masonry=drownedStreet(),{halls}=subchannels()
+ const streetFish=silver(shared),dust=plankton(shared)
+ const materials=new Map()
+ for(const group of halls){
+    for(const m of group.children){
+       const key=m.userData.surface
+       if(!materials.has(key))materials.set(key,new T.ShaderMaterial({
+          vertexShader:objectVertex,fragmentShader:objectFragment,side:T.DoubleSide,defines:{CISTERN:1},
+          uniforms:{...shared,matter:{value:palette[key]}}
+       }))
+       m.material=materials.get(key)
+    }
+    group.add(silver(shared,group.routes))
+ }
  for(const m of masonry.children){
     m.material=new T.ShaderMaterial({
        vertexShader:objectVertex,fragmentShader:objectFragment,side:T.DoubleSide,
@@ -38,10 +52,14 @@ export function chamber(gl,TEX,env,empty,resize,opening){
  }))
  far.geometry.translate(0,21,24)
  far.renderOrder=-100
- scene.add(masonry,light,silver(shared),plankton(shared),far)
+ scene.add(masonry,light,streetFish,dust,far,...halls)
  function render(cam,height,inAir){
     shared.density.value=height
     light.visible=!inAir
+    if(!inAir){
+       masonry.visible=streetFish.visible=dust.visible=true
+       for(const h of halls)h.visible=false
+    }
     shared.flatWater.value=inAir?.327*T.MathUtils.smoothstep(cam.position.y,level,level+.72):0
     gl.render(scene,cam)
  }
@@ -59,12 +77,19 @@ export function chamber(gl,TEX,env,empty,resize,opening){
     },
     through(cam,frustum,w,h,quality,state){
        env.uChannel.value=0;env.uDrowned.value=empty
-       if(state.clay||cam.position.y<level||cam.isOrthographicCamera||!frustum.intersectsBox(opening))return
-       const range=opening.distanceToPoint(cam.position)
-       const strength=1.-T.MathUtils.smoothstep(range,9.5,19.5)
+       if(state.clay||cam.position.y<level||cam.isOrthographicCamera)return
+       let strength=0
+       // One shared depth and colour pass for every visible opening.
+       // Aerial panoramas and views away from the shore bypass it.
+       for(let i=0;i<openings.length;i++){
+          const b=openings[i],d=b.distanceToPoint(cam.position)
+          const near=1-T.MathUtils.smoothstep(d,i?4.58:9.5,i?10.48:19.5)
+          const active=near>0&&frustum.intersectsBox(b)
+          if(!i)masonry.visible=streetFish.visible=dust.visible=active
+          else halls[i-1].visible=active
+          if(active)strength=Math.max(strength,near)
+       }
        if(!strength)return
-       // The submerged colour is only needed through one opening. No
-       // extra pass during the distant orbit or when looking out to sea.
        prepare(w,h,quality)
        render(cam,target.height,true)
        env.uChannel.value=strength;env.uDrowned.value=target.texture
