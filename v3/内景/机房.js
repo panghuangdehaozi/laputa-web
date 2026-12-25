@@ -90,6 +90,103 @@ export function signal({aged:b,gold:g,lamp:l},[x,y,z],a,k){
  b.beam(at(0,h),at(0,h+.467),.323,ash,.013,6)
 }
 
+// Castings on the two ends of the drive. Their maximum projection
+// is a fifth of the radius, inside the existing stone shoes.
+function governor({aged:b,gold:g,lamp:l},[x,y,z],a,r,kind){
+ const C=cos(a),S=sin(a),hue=kind===1?amber:kind===2?0x9adfc0:azur
+ const at=(u,v,d=0)=>[x+r*(u*C+d*S),y+r*v,z+r*(d*C-u*S)]
+ const disc=(q,d,u,w,c,n=28)=>q.beam(at(0,0,d),at(0,0,d+.029),u*r,c,w*r,n)
+ const band=(q,t,d,w,c,n=32)=>hoop(q,at(0,0,d),r*t,r*w,c,n,false,a)
+ disc(b,-.026,1.025,.971,dark)
+ disc(b,.002,.94,.94,0x43615b)
+ disc(b,.027,.711,.666,0x233337)
+ band(g,.94,.026,.047,gilt)
+ band(b,.739,.064,.054,verdigris)
+ band(l,.677,.048,.016,hue)
+ const teeth=[0,18,12,21][kind]
+ for(let j=0;j<teeth;j++){
+    const t=tau*j/teeth,u=sin(t),v=cos(t)
+    const heavy=j%3===0
+    if((j+kind)%7===6)continue
+    b.beam(at(u*.758,v*.758,.059),at(u*.913,v*.913,.059),r*(heavy?.064:.031),heavy?gilt:ash,r*.021,6)
+    if(heavy)l.egg(at(u*.829,v*.829,.105),[.024*r,.024*r,.024*r],hue,j,0)
+ }
+ // Worn spokes on one wheel, paired balance arms on another.
+ const count=[0,6,3,4][kind]
+ for(let j=0;j<count;j++){
+    const t=tau*j/count+.42*kind
+    const point=(k,bias=0)=>at(k*sin(t+bias),k*cos(t+bias),.092)
+    g.beam(point(.186),point(.648),.042*r,gilt,.017*r,6)
+    if(kind!==1)b.beam(point(.247),point(.632,.34),.031*r,ash,.016*r,5)
+    if(j%2===0)b.egg(point(.579),[r*.075,r*.075,r*.075],verdigris,t,0)
+ }
+ band(g,.273,.112,.037,gilt)
+ disc(b,.078,.271,.228,ash,12)
+ disc(g,.114,.2,.16,gilt,12)
+ disc(l,.142,.138,.084,hue,8)
+ disc(b,.165,.082,.059,verdigris,6)
+}
+
+function register(p,[x,y,z],a){
+ const {aged:b,gold:g,lamp:l}=p
+ const at=(u,v,d)=>[x+u*cos(a)+d*sin(a),y+v,z+d*cos(a)-u*sin(a)]
+ b.box(at(0,0,.039),[3.98,4.47,.16],dark,a)
+ for(let i=-2;i<=2;i++){
+    const d=1.72-.543*abs(i)+.14*i,x=i*.667
+    b.beam(at(x,-2.21,.256),at(x,-1.63,.256),.19,verdigris,.21,9)
+    b.beam(at(x,d-.12,.256),at(x,2.12,.256),.19,verdigris,.21,9)
+    for(const [u,v,c] of [[-1.73,-1.58,gilt],[d-.22,d+.18,gilt],[d+.29,d+.35,ash]])
+       g.beam(at(x,u,.256),at(x,v,.256),.25,c,.227,10)
+    l.beam(at(x,-1.57,.28),at(x,d-.22,.28),.201,i%2?jade:0x609898,.164,9)
+ }
+ for(const s of steps){
+   b.box(at(0,s*2.14,.212),[4.38,.26,.39],ash,a)
+   b.box(at(s*2.016,0,.14),[.18,4.41,.24],gilt,a)
+ }
+}
+
+// Three different structural spans mark the descent. Their ribs sit
+// outside the rails, leaving the centre open in either direction.
+function yoke(p,at,a,k){
+ const {aged:b,lamp:l,gold:g,contact:f}=p
+ const hue=[0,amber,0x89d8bc,azur][k],h=[0,8.93,10.19,8.57][k]
+ const bar=(q,x,y,z,w,d,t,c)=>q.box(at(x,y,z),[w,d,t],c,a)
+ const w=4.76
+ for(const q of [b,f])bar(q,0,h,0,10.68,1.37,1.19,ash)
+ for(const s of steps){
+    bar(b,w*s,h-1.3,0,1.21,3.45,1.63,band)
+    bar(f,w*s,h-1.3,0,1.18,3.45,1.6,band)
+    for(const v of [-.31,.31])bar(g,0,h+v,s*.61,9.41,.086,.104,gilt)
+    bar(l,0,h,s*.63,9.44,.088,.061,hue)
+    if(k!==3){
+       bar(b,0,h,s*.618,2.52,2.42,.156,dark)
+       governor(p,at(0,h,s*.71),s<0?a+PI:a,1.11,k)
+    }
+    for(const d of steps){
+       const pt=(u,v)=>at(s*u,h+v,d*.648)
+       b.beam(pt(4.74,-2.37),pt(2.14,.37),.33,k===1?gilt:verdigris,.214,8)
+       l.beam(pt(4.48,-2.21),pt(1.84,.42),.067,hue,.031,6)
+       if(k===2)for(let i=0;i<4;i++){
+          const v=-.86-1.38*sin(i*1.14),x=1.44+i*.606
+          b.beam(pt(x,.43),pt(x,v),.138,verdigris,.093,7)
+          g.beam(pt(x,v+.12),pt(x,v-.077),.19,gilt,.164,7)
+          l.beam(pt(x,v-.07),pt(x,v-.41),.146,hue,.089,8)
+       }
+    }
+ }
+ if(k===3){
+    // These roots have reached the lower lock through the crown.
+    for(let i=0;i<8;i++){
+       const side=i%2?1:-1,point=(x,y,d)=>at(side*x,h+y,d)
+       const v=sin(i*1.55),s=cos(3.1*i),x=1.51+.38*i
+       b.tube([point(5.14,1.43,v),point(3.42,1.04,s),point(x,.11,.78*v),
+          point(x-.27,-.88,v),point(x+.16,-2.17+.61*v,.93*s),
+          point(x-.32,-2.71+.44*s,.57*v)],[.29,.357,.263,.193,.077,.009],0x635443,8,29,i,.16)
+    }
+    for(const s of steps)seal(p,at(0,h,.626*s),1.81,s,a,7)
+ }
+}
+
 export function longStair(p){
  const {stone:q,aged:b,lamp:l,mist:m,contact:f}=p
  const {z,end,n,half:w}=descent
@@ -155,6 +252,15 @@ export function longStair(p){
     const tall=j===10?5.34:8.31
     const hue=j%2?gray:band
     arch(q,0,Y-1.11,Z,5.61,1.26,tall+1.11,1.84,hue,0,17)
+    if(j===2||j===5||j===8){
+       const k=(j+1)/3
+       // Anchor the new lintel to the old ribs on both sides.
+       yoke(p,(x,h,d)=>[x,Y+h,Z+d],0,k)
+       for(const s of steps){
+          b.box([s*5.47,Y+8.36,Z],[1.46,3.63,1.29],band)
+          f.box([s*5.47,Y+8.36,Z],[1.44,3.61,1.27],0)
+       }
+    }
     b.box([0,Y+tall+6.26,Z],[3.48,2.44,2.44],dark)
     seal(p,[0,Y+tall+6.29,Z-1.234],2.42,-1,0,j,j%3===0)
     for(const s of steps){
@@ -294,6 +400,14 @@ export function stoneEngine(p){
              l.egg(at(j*2.902,t*3.135,h),[.091,.09,.074],i%2?jade:amber,h,0)
           }
        }
+       // The north and south ends expose opposite sides of the drive.
+       // Their caps remain inside the four iron feet used by the survey.
+       if(i!==2){
+          const yaw=a+(i<2?-1:1)*s*PI/2
+          const at=[r*sin(a)+2.89*sin(yaw),y+3.5,r*cos(a)+2.89*cos(yaw)]
+          if((s===1)===(i%2===0))governor(p,at,yaw,2.115,i<2?1:3)
+          else register(p,at,yaw)
+       }
        const top=y+5.56*count+.7
        block(b,a,r,top,5.92,.39,5.35,ash)
        for(let k=-1;k<=1;k++)block(l,a+k*.026,r,top+.213,.166,.076,3.96,jade)
@@ -381,8 +495,22 @@ export function stoneEngine(p){
 // the outside, and the inspection lights alternate inside the turn.
 function rails(p){
  const {r,a,z,n,half}=spiral
- const {aged:b,lamp:l}=p
+ const {aged:b,lamp:l,contact:f}=p
  const pos=(s,t,d,h)=>[s*d*sin(t),h,z-d*cos(t)]
+ for(const s of steps)for(const [j,i] of [72,162,252].entries()){
+    const t=a+(PI-2*a)*i/n,yaw=s*(PI/2-t),y=engine-(engine-deck)*i/n
+    const [x,,z]=pos(s,t,r,y)
+    const at=(u,h,d)=>[x+u*cos(yaw)+d*sin(yaw),y+h,z-u*sin(yaw)+d*cos(yaw)]
+    yoke(p,at,yaw,j+1)
+    for(const side of steps){
+       const u=side*4.78
+       for(const q of [b,f]){
+          q.box(at(u,4.29,0),[.662,8.62,1.06],ash,yaw)
+          q.box(at(u*.95,1.16,0),[1.17,.741,1.31],band,yaw)
+       }
+       for(const h of [1.58,5.61,6.18])b.box(at(u,h,0),[.818,.216,1.227],gilt,yaw)
+    }
+ }
  for(const s of steps)for(const side of steps){
     const d=r+side*(half-.36)
     const path=(u,h)=>pos(s,a+(PI-2*a)*u,d,engine-(engine-deck)*u+h)

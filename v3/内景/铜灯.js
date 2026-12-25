@@ -353,6 +353,32 @@ const fragment=strideShade+`
              vec3 marker=mix(vec3(.029,.09,.128),vec3(.076,.129,.111),1.-smoothstep(-.42,.59,section));
              marker=mix(marker,vec3(.163,.101,.041),1.-smoothstep(-.72,-.43,section));
              c+=lightPool*marker*(.229+.948*up+.326*patina);
+             // Worn brass paths run from the bearings across the
+             // steps. Their symmetry survives the flight's bend and
+             // their vertical edges line up with the stone risers.
+             float offset=delta*(turn?90.:117.);
+             float height=abs(offset);
+             float w=max(.063,min(.39,aa*.4+.051*distanceFade+.057));
+             float flank=corner-(turn?2.291:2.935);
+             float halo=exp(-.0034*offset*offset);
+             float signet=.432*height+abs(flank);
+             float panel=1.-smoothstep(.73,.82,signet*.369);
+             float lining=min(abs(signet-1.7),abs(signet-.62));
+             float thread=abs(abs(flank)-.26);
+             float leaf=abs(mod(height,5.)-2.);
+             float marquetry=mix(thread+.052*leaf,lining,panel);
+             float trailing=smoothstep(.11,1.,1.-distanceFade);
+             float brass=(1.-smoothstep(.057,.057+w,marquetry))*trailing;
+             float edgeBand=1.-smoothstep(.22,.43,abs(height-6.68));
+             vec3 glaze=mix(vec3(.581,.351,.103),vec3(.175,.479,.452),smoothstep(-.71,-.29,section));
+             glaze=mix(glaze,vec3(.12,.361,.582),smoothstep(.27,.59,section));
+             c+=marker*halo*(.47+.47*shine)+vec3(.098,.069,.021)*edgeBand;
+             c=mix(c,c*.46+glaze*(.37+.72*patina),(.34*edgeBand+.604*brass+panel*.153)*(.41+.44*up)*(.095+.905*halo));
+             c*=1.-.13*panel;
+             float haunch=abs(flank-.196);
+             float fillet=min(1.,smoothstep(.04,.29,haunch))*(1.-smoothstep(.28,.46,haunch));
+             c+=glaze*fillet*(.053+.112*halo)*trailing*(.32+.64*patina+.286*shine);
+             c+=marker*(.14+.863*halo)*exp(-.13*sq(corner-2.71))*(.26+.71*up);
              float trim=1.-smoothstep(.041,.073,abs(corner-(turn?3.238:6.311)));
              c=mix(c,c+vec3(.329,.22,.094),trim*(.21+.52*up));
           }else{
@@ -404,6 +430,25 @@ const fragment=strideShade+`
              c+=tint*.093*wear*window;
              c=mix(c,c*vec3(.657,.826,.96),.39+.45*weather(st*.21));
              c+=tint*step(.5,code)*.134+vec3(.037,.056,.051)*(1.-wear);
+             #if MODE == 5
+                // The low faces of a few counterweights mate with
+                // the old copper sockets in the mosaic below them.
+                float sideID=floor(letters.y);
+                if((sideID==2.&&mod(phaseID,3.)==2.)||(sideID==5.&&phaseID==6.&&p.y<62.)){
+                   vec2 d=uv-.5;
+                   float r=length(d),v=atan(d.y,d.x+.00004);
+                   float ring=abs(r-.372);
+                   float tooth=step(.114,r)*smoothstep(.68,.89,cos(v*12.))*(1.-smoothstep(.25,.345,r));
+                   float groove=min(min(ring,abs(r-.318)),abs(r-.117));
+                   float washer=1.-smoothstep(.014,.018+aa,groove);
+                   float aperture=1.-smoothstep(.092,.11+aa,r);
+                   vec3 gilt=vec3(.51,.302,.133)*(.69+.52*patina);
+                   vec3 hub=mix(c*.273,vec3(.029,.061,.076),.457);
+                   hub+=gilt*(washer*(.596+.379*sin(v+.41))+.22*tooth);
+                   hub+=vec3(.087,.391,.46)*(aperture+.15*tooth)*(.49+energy*live);
+                   c=mix(c,hub,1.-smoothstep(.39,.4+aa,r));
+                }
+             #endif
           }
        #endif
        c+=vec3(.01,.026,.039)+rim*vec3(.037,.065,.065);
