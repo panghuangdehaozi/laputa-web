@@ -22,7 +22,15 @@ const mathMethods=[
   'expandByPoint','setScalar','setFromMatrixColumn','setFromNormalAndCoplanarPoint',
   'projectOnVector','projectOnPlane','clampScalar','updateMatrixWorld',
   'updateWorldMatrix','updateProjectionMatrix','computeVertexNormals','computeBoundingSphere',
-  'computeBoundingBox','getWorldPosition','getWorldDirection'
+  'computeBoundingBox','getWorldPosition','getWorldDirection',
+  // Leave methods called by the unbundled scene viewer public.
+  'copy','fromArray','setXYZ','setIndex','lerp','multiply','sub','invert','premultiply',
+  'lengthSq','dot','lookAt','makeEmpty','updateMatrix','decompose','getVertexPosition',
+  'setDrawRange','isEmpty','getObjectByProperty','addUpdateRange','setFromBufferAttribute',
+  'deleteAttribute','negate','slerp','setUsage','getIndex','getNormalMatrix','addGroup',
+  'localToWorld','getCenter','intersectsBox','makeRotationFromEuler','setFromMatrix3Column',
+  'makeRotationFromQuaternion','makeTranslation','clearUpdateRanges','setHex','getHex',
+  'setComponents','_onChangeCallback'
 ]
 const mangleProps=new RegExp('^('+mathMethods.join('|')+')$')
 // Bundle the entry and the two workers together. Store shared code (notably

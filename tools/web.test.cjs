@@ -37,9 +37,14 @@ test('Pages artifact only references local, content-addressed assets',()=>{
 })
 test('All three Pages entries use the same shorthand for math methods, keeping public data keys',()=>{
   const T=require('three'),{mathMethods}=require('./pages.cjs')
-  const prototypes=[T.Vector3,T.Sphere,T.Matrix3,T.Matrix4,T.Quaternion,T.Object3D,T.Box3,T.Plane,T.Frustum,T.PerspectiveCamera,T.BufferGeometry].map(t=>t.prototype)
+  const prototypes=[T.Vector3,T.Sphere,T.Matrix3,T.Matrix4,T.Quaternion,T.Object3D,T.Box3,T.Plane,T.Frustum,T.PerspectiveCamera,
+     T.BufferGeometry,T.BufferAttribute,T.Mesh,T.Color,T.Vector2,T.Vector4,T.Euler].map(t=>t.prototype)
   assert.ok(mathMethods.length>0)
   const names=new Set(mathMethods),{tokenizer}=require('acorn')
+  assert.equal(names.size,mathMethods.length)
+  for(const method of ['copy','fromArray','setXYZ','_onChangeCallback'])assert.ok(names.has(method),method)
+  // Native objects can travel through the loaders and audio graph.
+  for(const name of ['clone','equals','toArray','getObjectByName','normalize','setPosition','setParameter','add','remove','set','has','toJSON'])assert.ok(!names.has(name),name)
   for(const name of names){
     assert.ok(prototypes.some(p=>typeof p[name]==='function'),name)
   }
