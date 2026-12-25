@@ -243,7 +243,7 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  const assent=smoothstep(idle,1.68,2.295)*(1.-smoothstep(idle,2.38,3.239))
  const nod=drive[12]=chase(drive[12],assent,8.3,dt)
  const grip=drive[11]=chase(drive[11],hold,5.72,dt)
- const compress=.144*load+.041*pace*(1.-2*step*step)+.047*nod
+ const compress=.153*load+.045*pace*(1.-2*step*step)+.052*nod
  hip.rotation.set(.008+.024*pace,-.084*shift,-step*.039,'YXZ')
  trunk.rotation.set(.057+lift*.007+tilt*.216+.042*pace+compress,
     .263*look+.208*shift+.081*turn,-step*.033+.012*sin(t*.81)-.031*turn,'YXZ')
@@ -267,22 +267,26 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
        const balance=sin(.8*t+.4*s-.38*j)
        const k=j/6
        const swing=(.227-.009*s)*s*drive[j]*(1.-.179*k)+.014*balance+.078*load*(k-.57)
-       const aim=-.036-.304*k+swing-1.43*invite*(.257+.844*smoothstep(k,0,.887))
-       const lift=.292-.362*k+.039*balance+invite*(.163-.323*k)-.031*step*s
+       // The shoulder extends first, then the elbow unwinds. Keep
+       // the wrist on the guest side of the chest even as it nods.
+       const reach=s===1?lerp(invite,grip,k)+.052*nod*sin(PI*k):0
+       const aim=-.036-.304*k+swing-reach*(.923+.559*smoothstep(k,.094,.896))
+       const lift=.292-.362*k+.039*balance+reach*(.344-.252*k)-.031*step*s
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
+       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.196*reach)
        a=aim;b=lift
     }
     const drag=drive[8]-drive[4],rest=1.-invite
     const offer=s===1?grip:0,recoil=s===1?nod:0
-    bones['hand'+s].rotation.set(-.141+s*(.139*drive[8]+.084*drag)*rest-.45*offer+.169*recoil,
-       .22*s-.576*s*offer+.082*drive[7]*rest+.13*recoil,
+    bones['hand'+s].rotation.set(-.141+s*(.139*drive[8]+.084*drag)*rest-.404*offer+.222*recoil,
+       .22*s-.369*s*offer+.082*drive[7]*rest+.167*recoil,
        -.1*s-.194*s*offer+.086*drag*rest+.093*recoil,'ZXY')
     for(let j=0;j<4;j++){
        const flex=.035*drive[7+j]+(.097+.014*j)*(drive[4]-drive[10])
        const curl=-.129-.044*j+rest*(flex*s-.033*load)
-       const extend=smoothstep(offer,.125+.05*j,.726+.044*j)
-       const settle=(.058+.039*j)*recoil
-       bones['digit'+s+'_'+j].rotation.set(curl+.433*extend-settle,-.018*s,extend*(j-1.5)*(.086-.043*recoil)*s)
+       const extend=smoothstep(offer,.049+.031*j,.839+.031*j)
+       const settle=(.085+.037*j)*recoil
+       bones['digit'+s+'_'+j].rotation.set(curl+.472*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
     }
     bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
     bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
@@ -368,7 +372,9 @@ export function gardener(group,nav,packet){
    const greeting=attend*smoothstep(idle,.579,1.67)*(1-smoothstep(idle,2.381,5.21))
    // A low pilot should get a dip of the lens without a palm
    // extending into a passing wing.
-   signal=chase(signal,aloft&&greet?0:.912*greeting+.28*end,3.037,dt)
+   // Fold the hand back before a visitor steps underneath it.
+   const room=smoothstep(distance,1.72,3.28)
+   signal=chase(signal,aloft&&greet?0:room*(.973*greeting+.28*end),room<.63?4.5:3.037,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
    if(!greet||aloft||idle>5.39)nav.keeperOffer=null
@@ -445,8 +451,8 @@ export function gardener(group,nav,packet){
    const transfer=(feet[1].local.z-feet[0].local.z+.038)*1.31
    shift=chase(shift,clamp(transfer,-1,1),13.8,dt)
    lean=chase(lean,balance,16.,dt)
-   const load=impact*exp(-settle*12.)*sin(settle*21.)
-   hip.position.set(.122*lean,1.481-.092*strength+.079*min(1,.31+.79*strength)*lean*lean-.067*load+.003*sin(t),.016)
+   const load=impact*exp(-settle*10.3)*sin(settle*17.43)
+   hip.position.set(.122*lean,1.481-.102*strength+.094*min(1,.31+.79*strength)*lean*lean-.089*load+.003*sin(t),.016)
    pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt,idle)
    // Limit the pelvis against the *rolled* ankle line before solving IK.
    for(const f of feet){

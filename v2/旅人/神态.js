@@ -174,7 +174,8 @@ export function attention(w,dt){
          const wait=arc((u+gap)%13.5,.06,.71,4.6,6.22)
          const notice=turn*(.58+.42*wait)
          side=lerp(side,clamp(.82*theta,-.71,.71),notice)
-         shoulders=clamp(theta*.376,-.361,.361)*notice*smooth(.06,.623,u)
+         shoulders=clamp(theta*.532,-.534,.534)*notice*smooth(.06,.623,u)
+         side-=shoulders*.357
          if(w.nav.keeperOffer!=null&&d<.621&&abs(theta)<1.56&&u>.394){
             answer=w.nav.keeperOffer===w.boy?1:-1
          }
@@ -232,7 +233,12 @@ export function attention(w,dt){
       if(exposed)w.lastHorizon=t
       w.keepsake=keepsake
       w.settle=1;w.hat=0;w.release=0;w.wave=first
-      if(first)w.greeted=t
+      if(first){
+         // Pick once, before the elbow lifts. Exchanging the lead or
+         // walking past the keeper cannot swap a raised hand mid-wave.
+         w.greeted=t
+         w.waveSide=answer&&shoulders>0?1:-1
+      }
    }
    if(u<.012)w.stretchAt=0
    if(!w.stretchAt)w.stretchAt=21.38
@@ -339,7 +345,7 @@ function petal(p,t,gain){
    }
 }
 function waveHello(p,t,gain,w){
-   const n=p.link,a=n['arm-1'],e=n['elbow-1'],h=n['hand-1']
+   const n=p.link,s=w.waveSide||-1,a=n['arm'+s],e=n['elbow'+s],h=n['hand'+s]
    const raise=arc(t,.167,1.193,2.496,3.796)*gain
    const bend=arc(t,.116,.997,2.796,3.771)*gain
    const beat=arc(t,.883,1.263,2.292,2.626)
@@ -349,15 +355,17 @@ function waveHello(p,t,gain,w){
    const trail=beat*sin(phase-.591)
    const moving=beat*cos(phase)
    a.position.y+=.015*raise
-   const target=loc(a).add(V(-.231+.034*swing,.125+.011*moving,.099+.017*trail).applyQuaternion(body))
+   const target=loc(a).add(V(s*(.206-.034*swing),.139+.011*moving,.197+.024*trail).applyQuaternion(body))
    const rest=[a,e,h].map(b=>b.quaternion.clone())
    const up=V(.296*trail-.123,1,.143+.073*moving).normalize()
    const y=up.clone().negate()
    const z=V(.16,.155,1).cross(y).normalize()
    const x=y.clone().cross(z)
    const q=new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x,y,z))
+   // Reflect the local palm across the shoulder plane first.
+   if(s>0){q.y=-q.y;q.z=-q.z}
    q.premultiply(body)
-   arm(p,-1,target,q,.024,V(-.837,-1,-.296).applyQuaternion(body))
+   arm(p,s,target,q,.024,V(.837*s,-1,-.296).applyQuaternion(body))
    const twist=new T.Quaternion(0,h.quaternion.y,0,h.quaternion.w).normalize()
    const roll=new T.Quaternion().slerp(twist,.691)
    e.quaternion.multiply(roll)
@@ -365,13 +373,13 @@ function waveHello(p,t,gain,w){
    a.quaternion.slerp(rest[0],1.-raise)
    e.quaternion.slerp(rest[1],1.-bend)
    h.quaternion.slerp(rest[2],1.-arc(t,.348,1.012,2.705,3.555)*gain)
-   hands(n,w,-1,0,0,w.clock)
+   hands(n,w,s,0,0,w.clock)
    for(let j=0;j<4;j++){
-      const key='finger-1_'+j
+      const key='finger'+s+'_'+j
       n[key].rotation.z*=1.-.946*raise
       n[key].rotation.x+=.093*(j-1.5)*raise
       n[key+'b'].rotation.z*=1.-.719*raise
-      n[key+'b'].rotation.z+=.112*beat*gain*sin(9.24*t-2.1-j*.23)
+      n[key+'b'].rotation.z-=s*.112*beat*gain*sin(9.24*t-2.1-j*.23)
       n[key+'c'].rotation.z*=1.-.736*raise
    }
 }

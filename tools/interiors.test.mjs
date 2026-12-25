@@ -1508,6 +1508,50 @@ test('An idle visitor leaves room in the follow lens for a keeper off one should
  for(let j=0;j<15;j++)guide.update(null,1/60)
 })
 
+test('A greeting is lifted on the side of the keeper and remains a single planted gesture',async()=>{
+ const {walker}=await import('../v2/旅人/步法.js')
+ const source=chart('grove')
+ const p=new Vector3(...world(portal(0,0,29)))
+ for(const boy of [false,true])for(const s of [1,-1]){
+    const nav=Object.create(source)
+    Object.defineProperty(nav,'keeper',{value:new Vector3(p.x+ .246*s,p.y,p.z+.291).multiplyScalar(unitM)})
+    nav.keeperOffer=boy
+    const w=walker(nav,await wardrobe.load(boy),p.clone(),0,0)
+    const n=w.actor.link,arm=t=>n['hand'+t].getWorldPosition(new Vector3())
+    let lifted=0,across=0,body=0
+    for(let i=0;i<224;i++){
+       w.step({heading:0,amount:0},1/60)
+       w.pose()
+       if(!w.wave||w.settle<.5)continue
+       const near=arm(s),away=arm(-s)
+       if(near.y>away.y+.3&&near.x*s>.21)lifted++
+       if(away.y>near.y+.15)across++
+       body=Math.max(body,s*(n.waist.rotation.y+n.hips.rotation.y))
+       assert.ok(w.at.distanceTo(p)<.01)
+    }
+    assert.ok(lifted>50&&across===0&&body>.38,JSON.stringify({boy,s,lifted,across,body}))
+ }
+})
+
+test('The keeper offers an open silhouette, then lowers the palm around a close visitor',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const b=g.bones,dt=1/60
+ for(let i=0;i<102;i++)g.update(null,dt)
+ const visitor={at:new Vector3(...world(b.root.position.toArray()))}
+ const samples=[]
+ for(let i=0;i<310;i++){
+    visitor.at.set(b.root.position.x/unitM,groundM/unitM,b.root.position.z/unitM-(i<173?.38:.123))
+    g.update(visitor,dt)
+    const hand=b.root.worldToLocal(b.hand1.getWorldPosition(new Vector3()))
+    const tip=b.root.worldToLocal(b.digit1_1.getWorldPosition(new Vector3()))
+    samples.push({hand,tip})
+ }
+ const wide=samples.slice(112,173).filter(({hand,tip})=>hand.z>1.33&&hand.x>.72&&tip.x>.599)
+ assert.ok(wide.length>30,'wrist turns inward against the chest '+JSON.stringify(samples[149]))
+ assert.ok(samples.slice(256).every(({hand})=>hand.z<.63),'the arm cuts into a passing visitor')
+})
+
 test('A stationary pair answers a moving keeper once with different gestures and can walk away mid-wave',async()=>{
  for(const boy of [true,false]){
     await travel.rooms.prepare('grove')
