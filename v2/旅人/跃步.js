@@ -226,7 +226,10 @@ export function airborne(w,input,dt,plant,touch){
    // Stagger these curves so nothing holds a pose waiting for descent.
    const sweep=smooth(.112,.398,age)
    const gather=smooth(.032,.219,age)*(1.-smooth(.036,.928,drop))
-   const bound=j.stepOff?0:run*smooth(.064,.224,age)*(1.-smooth(.244,.489,age))
+   // The flat start of a flight still needs heel clearance over the
+   // first lip. Use the upcoming grade only for the pose, never lift.
+   const tuck=!j.stepOff&&!j.sailing?max(stair,smooth(.15,.35,w.flight?.grade||0)):0
+   const bound=tuck*run*smooth(.064,.224,age)*(1.-smooth(.244,.489,age))
    const arc=smooth(.01,.183,age)
    const carry=age*(1.-smooth(0,.068,age))
    // The sternum opens before the hips fold. The chest turns towards
@@ -261,13 +264,13 @@ export function airborne(w,input,dt,plant,touch){
       const lateral=s*((w.boy?.074:.068)+(.009+.007*run)*gather)
       // The front knee leads, the lower leg unfolds once to seek ground.
       // Keep the other toe low on ascent and let its heel follow the hip.
-      const front=.013+.036*travel+.026*run+.063*gather+.036*drop
+      const front=.013+.036*travel+.026*run+(.044+.019*tuck)*gather+.036*drop
          +(.058+.061*run)*sweep*(1.-.43*drop)
       const rear=-.202-.139*travel-.086*run+.017*crest-.036*drop+.081*bound
          +(.039+.047*run)*smooth(.175,.419,age)
       const foreAir=lead?front:rear
-      let high=lead?.071+.026*travel+.017*run+.179*gather-.064*drop-.015*sweep:
-         .017+.034*travel+.026*run+.111*bound+(.166-.029*run)*smooth(.111,.377,age)-(.06-.017*run)*drop
+      let high=lead?.071+.026*travel+.017*run+(.141+.038*tuck)*gather-.064*drop-.015*sweep:
+         .017+.034*travel+.026*run+.078*bound+(.166-.029*run)*smooth(.172-.034*stair,.417-.015*stair,age)-(.06-.017*run)*drop
       if(j.stepOff)high*=.412
       const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
       const foot=lerp(toe,j.stepOff?foreAir*.712:foreAir,arc)
