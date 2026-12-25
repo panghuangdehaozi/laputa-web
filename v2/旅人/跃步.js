@@ -278,9 +278,10 @@ export function airborne(w,input,dt,plant,touch){
       const foreAir=lead?front:rear
       let high=lead?.071+.026*travel+.017*run+(.141+.038*tuck)*gather+.027*fold-.064*drop-.015*sweep:
          .017+.034*travel+.026*run+.078*bound+(.013+.057*smooth(.238,.348,age))*fold+(.166-.029*run)*smooth(.172-.034*stair,.417-.015*stair,age)-(.06-.017*run)*drop
-      // The boot kicks up towards the seat on the push-off side while
-      // the other traveller stretches the trailing toe for balance.
-      if(!lead)high+=fold*(w.boy?.074:.011)
+      // On level ground the rear heel follows the knee later. Pull it
+      // up early only to clear a rising flight, so the two boots stay
+      // separated in the chase view through the crest of a long jump.
+      if(!lead)high+=fold*(w.boy?lerp(-.026,.074,tuck):lerp(-.013,.011,tuck))
       if(j.stepOff)high*=.412
       const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
       const foot=lerp(toe,j.stepOff?foreAir*.712:foreAir,arc)

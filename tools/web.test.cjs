@@ -420,6 +420,14 @@ test('Both walkers sprint, gather, keep one lead knee and absorb one touchdown p
     const peak=sprint.air.reduce((a,b)=>a.y>b.y?a:b)
     assert.ok(Math.abs(peak.offset)>.054,'the two boots should read separately from behind at the apex')
     const sign=peak.lead
+    // A still at the top can miss a trailing boot that swaps order
+    // with the lead in the adjacent frames. Check a tap and a partial
+    // hold as well as the full, sustained sprint jump.
+    for(const {air} of [sprint,stepTrace(actor,1,true),stepTrace(actor,24,true)]){
+      const top=air.indexOf(air.reduce((a,b)=>a.y>b.y?a:b))
+      assert.ok(air.slice(top-1,top+2).every(f=>f.lead*f.offset>.054),
+        'front shoe stays above the trailing shoe through the crest')
+    }
     assert.ok(sign*peak.knee>.19&&sign*peak.arm<-.34)
     const middle=sprint.air.slice(17,-10)
     assert.ok(middle.every(f=>f.lead===sign&&sign*f.knee>.12&&sign*f.arm<-.22),
