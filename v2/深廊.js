@@ -21,7 +21,8 @@ const loggias={
    '-4':[[1,0,1.914,'balance']],
    3:[[0,0,1.911,'gate'],[0,1,1.844,'balance']],
    4:[[0,0,1.741,'fallen'],[1,0,1.837,'shutter']],
-   7:[[0,2,1.783,'balance']]
+   7:[[0,2,1.783,'balance']],
+   8:[[0,0,1.759,'fallen'],[1,1,1.864,'shutter']]
  }
 }
 export function wallRooms(panels,n,j){

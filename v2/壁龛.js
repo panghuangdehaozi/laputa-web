@@ -8,7 +8,7 @@ import {polar,PI,TAU,D,rng,max,min,lerp,cos,sin,v} from './造型.js'
 const schedule={
  20:{'-8':'springs','-6':'record','-2':'southWindow',4:'loft',7:'lantern'},
  18:{'-8':'cloisterEnd','-7':'highPair','-4':'springs','-1':'eye',2:'record',4:'daylight',7:'springs'},
- 17:{'-7':'bellCourt','-6':'eye','-4':'doves','-2':'highPair',0:'daylight',3:'eye',4:'bellCourt',7:'record'}
+ 17:{'-7':'bellCourt','-6':'eye','-4':'doves','-2':'highPair',0:'daylight',3:'eye',4:'bellCourt',7:'record',8:'north'}
 }
 export function bayDesign(n,j,defaultStyle){
  return schedule[n][j]||defaultStyle
@@ -17,6 +17,9 @@ export function stonePlan(kind,L,H){
  // The north gallery was walled up in two campaigns. Keep the load-
  // bearing infill on the outside of the port apron, clear of the ship lift.
  if(kind==='bellCourt')return {panels:[[-2.873,.967,3.257,H-3.118,1,1,2],[1.635,.936,5.092,H-1.869,0,1,1]]}
+ // The north stair had a high double lookout. The low, broken half
+ // still carries the bronze rosette above its lintel.
+ if(kind==='north')return {panels:[[-2.865,1.217,3.372,H-4.158,1,1,1],[1.743,1.564,5.102,H-2.476,0,2,2]]}
  if(kind==='cloisterEnd')return {panels:[[.11,.863,L*.75,H-1.991,1,3,2]]}
  if(kind==='infill'){
     return {panels:[[-3.118,1.058,5.841,H-1.832,0,2,2],[2.97,.91,5.679,H-2.618,0,2,1]]}
@@ -298,6 +301,24 @@ export function carving(W,r,a,span,Y,H,t,kind,j,n,plan){
                    tint('stone')
                 }
              }
+         }
+         if(kind==='north'){
+            if(!i)carvingEye(x,f+h+1.174,.101,.807,6)
+            else{
+               const rise=.193*h
+               for(const s of [-1,1]){
+                  const cx=x+s*.197*w
+                  frame(cx,f+.068*h,w*.366,h*.647,1,-.391,.073,15,s<0)
+                  tint('slab')
+                  set(cx,f+.062*h,-.145,w*.374,.174,.741)
+                  for(const q of [-1,1])set(cx+.61*q,f+.062*h-.227,-.018,.277,.362,.438)
+                  if(s>0){
+                     tint('patina')
+                     for(let k=-3;k<=3;k++)set(cx+k*.254,f+.063*h+.5*rise,.122,.036,rise,.054)
+                     set(cx,f+.063*h+rise,.122,1.789,.092,.11)
+                  }
+               }
+            }
          }
          if(kind==='highPair'&&i===0){
             tint('bronze')
