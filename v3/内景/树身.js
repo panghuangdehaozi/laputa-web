@@ -26,8 +26,8 @@ function surface(a,y,extra=0){
 function buttress(wood,spine,radii,seed,density){
  const R=rng(3783+seed)
  const tint=[0x7b6651,0x795e47,0x907958,0x675444,0x948668]
- const steps=density>9?62:39
- wood.tube(spine,radii,tint[seed%5],density>9?27:17,steps,seed,.144)
+ const near=density===17,toe=density===4,steps=near?112:toe?78:density>9?62:39
+ wood.tube(spine,radii,tint[seed%5],density>9?27:toe?23:17,steps,seed,toe?.118:.144)
  // Transport a pair of perpendicular axes down each centreline. When
  // a toe turns across the slope, ridges wrap around its flank instead
  // of staying parallel to an imagined radial line through the tree.
@@ -45,14 +45,17 @@ function buttress(wood,spine,radii,seed,density){
    for(let j=0;j<spine.length;j++){
      const [x,y,z]=spine[j],radius=radii[j],k=j/(spine.length-1)
      const a=angle+.31*sin(seed+i*4+j*1.35)+k*twist
-     const d=radius*(.86+slip*.28+.106*cos(j*2+angle))
+     // Around the clearing most ridges dive back under the bark at
+     // different heights. Only a few follow the full length of the toe.
+     const fold=near&&i%4!==1?min(1,max(0,(k-.415-.205*sin(i*7.6+seed))*4)):0
+     const d=radius*(.86+slip*.28+.106*cos(j*2+angle)-.56*fold)
      const [l,n]=frames[j]
      const u=d*sin(a),h=d*cos(a)
      const s=k**4*(i%2?1:-1)*slip
      line.push([x+u*l.x+h*n.x+s,y+u*l.y+h*n.y,z+u*l.z+h*n.z-s*.47])
-     sizes.push(max(.013,radius*width*(1+.33*sin(.98*j+i*2))))
+     sizes.push(max(.013,radius*width*(1+.33*sin(.98*j+i*2))*(1-.77*fold)))
    }
-   wood.tube(line,sizes,tint[(seed+i)%5],6,steps-6,i,.095)
+   wood.tube(line,sizes,tint[(seed+i)%5],near||toe?10:6,steps-6,i,.095)
  }
 }
 
@@ -66,10 +69,10 @@ function niche(wood){
        [-6.3,5.4,54.6],[-7.8,2.84,57.1],[-10.2,1.08,60.4],[-14.3,.24,63.4],[-18.7,-1,64.6]
     ]:[
        [2,39,43],[3.3,29,45],[3.4,22,49.1],[4.1,16,53.4],[5.8,11,55.3],
-       [5.96,6.8,56.92],[5.12,3.18,58.1],[5.96,1.26,60.98],[8.8,.33,64.3],[12,-.07,66.7],[17,-1.1,67.4]
+       [5.84,7.11,56.39],[5.42,3.68,58.16],[6.73,1.14,61.59],[9.9,.54,62.93],[12.12,-.1,65.47],[17,-1.1,67.4]
     ]
     const widths=s<0?[.38,2.2,3.1,3.38,2.46,2.71,3.08,2.14,.79,.05]:
-       [.23,1.4,2.37,2.72,2.81,2.76,2.14,1.8,.91,.45,.03]
+       [.23,1.4,2.37,2.72,2.81,2.65,2.55,2.11,.96,.45,.03]
     buttress(wood,pts.map(p=>shrine(...p)),widths,119+3*s,17)
     // Branches come over the shoulders. Some return behind the main
     // root, others sweep forwards and stand free of it for several metres.
@@ -79,7 +82,9 @@ function niche(wood){
          const w=max(0,1-y/7.4)
          const edge=2.48+max(0,z-57)*(s<0?.63:.27)
          const u=max(edge,abs(x)+.78*sin(j*1.84+phase)+offset+w*w*R(-2.2,2.21))
-         return shrine(u*s,y+.46*sin(j+phase)-w*w*(i%5)*.47,z+widths[j]*(.82+.29*cos(j*1.49+phase))+w*reach)
+         const recede=i%4===1?0:w*(1+.46*sin(i*5+1.2))
+         return shrine((u+.85*w*sin(i+1.5*j))*s,y+.46*sin(j+phase)-w*w*(i%5)*.47-2*recede,
+             z+widths[j]*(.82+.29*cos(j*1.49+phase)-.91*recede)+w*reach)
        })
        const d=i%4===2?.174:i%3?.073:.039
        wood.tube(path,widths.map((r,j)=>max(.01,r*d*reach*(.84+.21*cos(j*2+phase)))),0x857050,7,44,i,.13)
@@ -88,8 +93,8 @@ function niche(wood){
  // Secondary toes take their own paths into the turf. Leave the
  // guide's standing stone and the depression in front of the slab clear.
  const forks=[
-    [[5.85,10.2,56],[4.3,6.53,58.8],[4.2,4.1,59.6],[4.68,2.4,60.9],[3.96,1.1,62],[3.87,.43,62.95],[3.09,-.35,63.72]],
-    [[4.25,4.49,59.22],[4.6,2.9,60.47],[5.85,1.53,62.91],[7.42,.59,63.8],[7.68,.17,65.08],[8.69,-.53,66.17]],
+    [[5.85,10.2,56],[4.76,6.53,58.8],[4.2,4.29,59.94],[3.59,2.11,60.15],[3.19,1.12,60.95],[3.28,.56,62.48],[2.71,-.43,63.03]],
+    [[5.3,5.92,57.28],[5.7,3.75,60.17],[6.86,2.28,62.91],[6.41,1.18,63.81],[5.85,.84,64.34],[5.93,.28,65.04],[6.94,-.53,66.17]],
     [[-6,11.7,52],[-4.24,8.27,56.12],[-5.33,4.19,57.27],[-5.54,3.05,58.12],[-6.62,2.12,59.38],[-6.92,.69,61.5],[-6.31,-.48,62.96]],
     [[-6.8,5.72,55.36],[-6.94,4.51,57.82],[-8.36,2.82,60.12],[-8.57,1.73,61.4],[-9.94,.71,62.43],[-12.32,-.52,63.63]]
  ]
@@ -97,6 +102,14 @@ function niche(wood){
     const widths=line.map((p,j)=>j?j===line.length-1?.025:1.06*(1-j/line.length)*(.79+.29*sin(j*1.7+i)):.18)
     buttress(wood,line.map(p=>shrine(...p)),widths,49+i,4)
  }
+ // A pair of low forks runs across the slope and sinks into the
+ // turf, separate from the supporting fan behind the old sentinels.
+ for(const [line,radii] of [
+   [[[7.4,5.14,57.65],[8.4,4.2,59.03],[9.84,2.83,59.83],[9.51,1.73,61.27],[8.25,1.29,62.73],[8.1,.89,64.44],[9.03,.08,65.74],[9.26,-.48,67.33]],
+     [.19,.74,1.01,1.12,.86,.41,.29,.06]],
+   [[[-9.82,8.21,54.01],[-9.46,5.72,55.23],[-9.88,4.39,56.82],[-9.63,2.73,58.37],[-10.43,1.63,60.9],[-10.08,.92,62.27],[-8.98,.23,63.21],[-8.89,-.68,64.23]],
+     [.15,.39,.72,.94,.69,.46,.23,.08]]
+ ])buttress(wood,line.map(p=>shrine(...p)),radii,62,4)
  // Knit the crest into the bark without hiding the wings.
  for(let i=0;i<11;i++){
     const s=i%2?1:-1,w=R(.12,.55)

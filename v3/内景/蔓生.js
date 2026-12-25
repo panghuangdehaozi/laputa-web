@@ -236,6 +236,12 @@ export function ivy(group,trunk){
       vine(13,max(.48,length),(t,d)=>portal(x+.11*cos(i+t*6),y-d,facade+.09+.51*t),R(.67,1.13))
     }
  }
+ // The large returning roots have little ledges of their own.
+ // A few isolated rosettes trace them, avoiding the two sentinels.
+ for(const [x,y,w] of [[-8.54,2.14,.67],[-9.22,2.02,.37],[-11.46,1.23,.83],
+     [3.17,3.67,.49],[3.37,3.83,.31],[5.91,2.47,.54],[6.48,2.18,.32],[8.61,1.66,.93],[9.53,1.54,.41]]){
+    pillow(x,y,w,14,false)
+ }
  // Fade from fronds to moss in the same places, even when viewed
  // from below. Do this once in the geometry worker.
  const pos=trunk.geometry.attributes.position

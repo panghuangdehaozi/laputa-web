@@ -154,7 +154,18 @@ const oldBark=`
    hue+=mix(vec3(.005,.009,.009),vec3(.047,.078,.019),crust)*(.15+.51*moss)*crest;
    hue*=mix(.52,1.,smoothstep(51.,63.,throat.y+abs(throat.x)*.6)+smoothstep(12.,20.,abs(throat.x))*.29);
    hue*=mix(vec3(.21,.35,.41),vec3(1.),smoothstep(.0,1.6,p.y+.11*patchy.g));
-   hue=mix(hue,velvet*vec3(.13,.26,.39),.84*smoothstep(.25,.81,coat+.36*(patchy.g-.45)));
+   // On projecting toes the tiny pale islands of lichen are a useful
+   // scale cue. Each island has a dark dried rim and a broken centre.
+   vec2 face=vec2(p.x-.62*p.z,p.y+.44*p.z);
+   vec3 specks=ink(face*1.28+(nap.gr-.5)*.142);
+   float dry=dot(specks,vec3(.29,.45,.26))+.109*(nap.g-.5);
+   float stone=smoothstep(.4,.68,patchy.g+.195*(crest-.52)+.072*stain.b);
+   float splash=stone*smoothstep(.51,.65,nap.r+.16*bright);
+   float scars=smoothstep(.6,.7,dry)*splash;
+   hue*=1.+.29*(specks.r-.5)*stone-.34*scars;
+   hue+=mix(vec3(.071,.098,.037),vec3(.149,.173,.106),specks.b)
+       *splash*smoothstep(.659,.713,dry)*(.21+.84*turn);
+   hue=mix(hue,velvet*vec3(.13,.26,.39),.76*smoothstep(.31,.87,coat+.36*(patchy.g-.45)+.31*(specks.b-.5)));
    float age=smoothstep(-.29,.21,sin(p.x*.15-.09*p.z+.16*p.y)+stain.r*1.86-1.);
    float shadeLine=smoothstep(.36,.82,stain.g*.32+patchy.r*.57+.19*age+.15*stain.b);
    hue=mix(hue*vec3(.21,.32,.53),hue,shadeLine);

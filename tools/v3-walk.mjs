@@ -70,7 +70,7 @@ export const tour=[
  {...stroll('园丁的回望',F-35,0,-4,.47,0),portrait:true},
  {title:'林下的旧守卫',entry:toMeadow,...shrineFrame([-4.66,.846,64.79],[-6.31,1.184,61.83],43)},
  {title:'苔痕与白花',entry:toMeadow,...shrineFrame([1.97,.965,67.43],[3.29,1.948,63.15],45)},
- {title:'守着碑的树',entry:toMeadow,...shrineFrame([0,3.95,82],[0,3.32,58],38)},
+ {title:'守着碑的树',entry:toMeadow,...shrineFrame([0,3.95,82.95],[0,3.21,58],39)},
  {title:'穿过北港大门',entry:{...berthEntry,spawn:[0,-31.057,0,berthEntry.spawn[3],-5,.43]},
     ...frame(under,[.1,114.43,-316.15],[0,115.56,-295],60)},
  indoor('回廊中的浮城',0,-27.62,1.25,0,1,{eye:solar(287,3.7),target:solar(267.63,9.4),fov:61}),
