@@ -344,6 +344,15 @@ const fragment=strideShade+`
              c+=mix(vec3(.049,.119,.148),vec3(.218,.178,.119),shine)*nose*(.64+.52*patina);
              c+=vec3(.025,.052,.061)*up*(.59+.57*shine)*(1.-.68*distanceFade);
              c+=vec3(.023,.036,.041)*(1.-up)*(.673+.327*shine);
+             // The sidelamps change colour down the flight. Their wash
+             // crosses the treads in world space, even with the camera still.
+             float section=turn?(tread-162.)/90.:(tread-195.)/117.;
+             float delta=section-clamp(floor(section+.5),-1.,1.);
+             float edgeD=turn?(lane-4.1):(corner-5.4);
+             float lightPool=exp(-.161*edgeD*edgeD-33.*delta*delta);
+             vec3 marker=mix(vec3(.029,.09,.128),vec3(.076,.129,.111),1.-smoothstep(-.42,.59,section));
+             marker=mix(marker,vec3(.163,.101,.041),1.-smoothstep(-.72,-.43,section));
+             c+=lightPool*marker*(.229+.948*up+.326*patina);
              float trim=1.-smoothstep(.041,.073,abs(corner-(turn?3.238:6.311)));
              c=mix(c,c+vec3(.329,.22,.094),trim*(.21+.52*up));
           }else{

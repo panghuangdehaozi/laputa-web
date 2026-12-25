@@ -315,7 +315,19 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       float copper=.5+.5*sin(world.y*2.3+.41*world.z);
       float line=smoothstep(.17,.82,edge);
       vec3 trim=mix(vec3(.16,.42,.51),vec3(.52,.369,.182),copper*.61);
-      night+=stairs*(trim*(.29*line+.18*edge+.091*max(.0,N.y))+c*vec3(.19,.153,.105));
+      // The two colours of the stair lamps separate the back and the
+      // shaded boots. Keep the pools fixed to the pillars through an orbit.
+      float helix=step(10.,world.z);
+      vec2 radial=normalize(world.xz-vec2(0.,15.1)+.00001);
+      vec2 axis=mix(vec2(.85,.525),radial,helix);
+      vec3 lamp=normalize(vec3(axis.x,.79,axis.y));
+      float goldSide=smoothstep(-.135,.742,dot(N,lamp));
+      float key=.73+.27*smoothstep(-.37,.87,cos(world.z*3.35+2.19*world.y));
+      vec3 cool=mix(trim,vec3(.82,.587,.244),goldSide*.827);
+      float grey=dot(c,vec3(.272,.621,.107));
+      vec3 ink=c+min(c-vec3(grey),vec3(.188))*.345;
+      night+=stairs*(cool*(.39*line+.195*edge+.114*max(.0,N.y))+
+         ink*vec3(.249,.181,.119)+key*goldSide*(.307*ink+.245*edge*cool));
       paper=mix(night,day,gold);
    }else if(roomLight>.5){
       float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);
