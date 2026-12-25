@@ -75,7 +75,12 @@ function assemble(group,packet,asleep=false){
  // A spot of verdigris moves with its plate, even when the arm curls.
  mat.defines={HUSK:+asleep}
  mat.onBeforeCompile=s=>{
-    s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n'+s.vertexShader.replace('#include <project_vertex>',`
+      #if HUSK == 1
+         keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      #endif
+      #include <project_vertex>
+    `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
       ox=vec4(position,glaze.w);
       plateSeed=skinIndex.x*2.734;
@@ -84,7 +89,7 @@ function assemble(group,packet,asleep=false){
         transformed.y+=.005*sin(position.x*14.+position.z*9.)+.004;
       }`)
     s.fragmentShader=`
-      varying vec4 ox;varying float plateSeed;
+      varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;
       float crust(vec2 p){
         vec2 f=fract(p),i=floor(p); f=f*f*(3.-2.*f);
         vec4 k=dot(i,vec2(1.,113.))+vec4(0.,1.,113.,114.);
@@ -165,7 +170,20 @@ function assemble(group,packet,asleep=false){
             // the root, and broken patches of warmer light find the face.
             vec3 dapple=mix(vec3(.033,.043,.061),vec3(.168,.153,.091),flash);
             outgoingLight+=bronze*sheen*dapple*(.139+.675*vault);
-            outgoingLight+=vec3(.036,.083,.093)*rim*(.61+.39*wear);
+            outgoingLight+=vec3(.049,.098,.126)*rim*(.61+.39*wear);
+            // The crown has small gaps above the memorial. Sample in
+            // the garden frame, after skinning, so a sun patch continues
+            // over a joint line without sliding as the viewer moves.
+            vec3 ray=normalize(vec3(-.41,.761,.486));
+            vec2 up=keeperPoint.xz-keeperPoint.y*ray.xz/ray.y;
+            float canopy=.54*crust(up*1.7)+.335*crust(up*5.2)+.125*crust(up*14.);
+            float sunspot=smoothstep(.391,.626,canopy);
+            float facing=dot(inverseTransformDirection(normal,viewMatrix),ray);
+            float crown=smoothstep(1.,3.,keeperPoint.y);
+            float exposed=step(1.1,ox.w)+.36*(1.-step(1.1,ox.w));
+            float light=bronze*exposed*smoothstep(-.36,.62,facing)*(.17+.64*sunspot+.24*crown);
+            outgoingLight+=vec3(.239,.178,.099)*light*(.46+wear);
+            outgoingLight+=vec3(.055,.072,.06)*crown*rim;
          #else
             outgoingLight+=bronze*sheen*(vec3(.051,.057,.069)*vault
               +vec3(.213,.172,.087)*flash+vec3(.295,.234,.151)*smoothstep(.91,1.,key));

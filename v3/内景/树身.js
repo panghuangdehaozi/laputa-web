@@ -27,7 +27,7 @@ function buttress(wood,spine,radii,seed,density){
  const R=rng(3783+seed)
  const tint=[0x7b6651,0x795e47,0x907958,0x675444,0x948668]
  const steps=density>9?62:39
- wood.tube(spine,radii,tint[seed%5],density>9?21:14,steps,seed,.163)
+ wood.tube(spine,radii,tint[seed%5],density>9?27:17,steps,seed,.144)
  // Transport a pair of perpendicular axes down each centreline. When
  // a toe turns across the slope, ridges wrap around its flank instead
  // of staying parallel to an imagined radial line through the tree.
@@ -161,7 +161,7 @@ export function wood(group){
  niche(wood)
  for(const [i,pts] of limbs.entries()){
    const r=R(.8,1.23)
-   wood.tube(pts,[13,11.4,8.4,6.7,5.1,3.5,.7].map(k=>k*r),i%2?0x77634c:0x766452,19,40,i,.123)
+   wood.tube(pts,[13,11.4,8.4,6.7,5.1,3.5,.7].map(k=>k*r),i%2?0x77634c:0x766452,33,56,i,.098)
    // Tall ribs fan out of the bole under each fork and curve into
    // its underside. Both ends disappear into the parent wood.
    const a=atan2(pts[1][0],pts[1][2])-M.angle,h=pts[1][1]
@@ -174,7 +174,7 @@ export function wood(group){
       const path=[surface(a+s*.28,h-48+6*s,-4),surface(a+s*.214,h-24+4*s,.72),
          surface(a+s*.143,h-6,1.97),split(2,s?6.1:8.1,4.9*r),
          split(3,s?5.2:6.3,3.66*r),split(4,2.21,1.12)]
-      wood.tube(path,[.23,k*.89,k*1.31,k,k*.57,.072],s?0x8d714c:0x72654d,9,26,i*3+s,.137)
+      wood.tube(path,[.23,k*.89,k*1.31,k,k*.57,.072],s?0x8d714c:0x72654d,14,33,i*3+s,.126)
    }
  }
  const trunk=wood.put(group)

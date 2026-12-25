@@ -190,7 +190,7 @@ export function shell(group){
    const a=i*tau/24
    const line=[pt(a,7),pt(a,32),pt(a,hall.wall)]
    for(let j=1;j<=19;j++)line.push(pt(a,hall.wall+(hall.apex-hall.wall)*sin(j*.065),cos(j*.065)))
-   rings.tube(line,line.map(()=>.152),0xa5baa7,6,48,i,0)
+   rings.tube(line,line.map(()=>.116),0xabccbc,6,49,i,0)
    for(const e of [0,.39,.77]){
       const p=pt(a,hall.wall+(hall.apex-hall.wall)*sin(e),cos(e))
       rings.egg(p,[.462,.387,.41],i%2?0xb6a369:0x829885,a,0)
@@ -198,10 +198,10 @@ export function shell(group){
  }
  for(let a of [0,.39,.77]){
    const line=Array.from({length:97},(_,j)=>pt(tau*j/96,hall.wall+(hall.apex-hall.wall)*sin(a),cos(a)))
-   rings.tube(line,line.map(()=>.128),0xb4c9be,6,96,2,0)
+   rings.tube(line,line.map(()=>.091),0xc2dcd5,6,96,2,0)
  }
  const wall=base.put(group)
- rings.put(group,{transparent:true,opacity:.291,depthWrite:false,emissive:0x384957},false)
+ rings.put(group,{transparent:true,opacity:.154,depthWrite:false,emissive:0x567784},false)
  const pane=batch()
  for(let k=0;k<=20;k++){
    for(let j=0;j<128;j++){
@@ -229,7 +229,7 @@ export function shell(group){
        float gleam=pow(max(0.,dot(r,normalize(vec3(.54,-.74,-.31)))),24.);
        float strip=smoothstep(.4,.45,band)*(1.-smoothstep(.5,.61,band));
        vec3 tone=mix(vec3(.39,.78,.99),vec3(.94,.59,.36),hour);
-       gl_FragColor=vec4(mix(tone,vec3(1.,.971,.85),gleam),.041+.117*grazing*grazing+gleam*(.18+.12*strip));
+       gl_FragColor=vec4(mix(tone,vec3(1.,.971,.85),gleam),.032+.086*grazing*grazing+gleam*(.15+.163*strip));
        #include <colorspace_fragment>
      }`
  }),false)

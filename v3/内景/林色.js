@@ -107,9 +107,19 @@ const oldBark=`
    vec3 nap=ink(vec2(p.x+.36*p.z,p.y-.73*p.z)*.577+.096*patchy.gr);
    vec3 cap=texture2D(paint,p.xz*vec2(.143,.119)+slip*.174).rgb;
    vec3 undercoat=mix(mix(a,b,smoothstep(.25,.91,abs(N.x))),cap,smoothstep(.54,.92,abs(N.y)));
-   float grainMix=.237+.391*turnFibre;
+   // Keep the ribs longitudinal, but cross a knot with a much
+   // shorter wash in metres. Blending three projections avoids a smear
+   // when a broad foot turns horizontal at the edge of the clearing.
+   vec3 weights=pow(abs(N),vec3(3.));
+   weights/=max(.01,dot(weights,vec3(1.)));
+   vec3 offsets=(patchy.yzx-.5)*.246+(nap-.5)*.093;
+   vec3 barkP=p*vec3(.47,.293,.417)+offsets;
+   vec3 chips=texture2D(paint,barkP.zy).rgb*weights.x
+       +texture2D(paint,barkP.xz).rgb*weights.y
+       +texture2D(paint,barkP.xy).rgb*weights.z;
    float printed=step(.001,alongRoot.x);
-   float bright=grain(mix(undercoat,grooves,grainMix*printed))+.06*(patchy.b-.5)+.043*(nap.g-.5);
+   float grainMix=.123+.32*turnFibre;
+   float bright=grain(mix(mix(undercoat,grooves,grainMix*printed),chips,.177+.093*printed))+.08*(patchy.b-.5)+.061*(nap.g-.5);
    float crease=smoothstep(.205,.617,shade+.16*(.5-bright)-.091*stain.r);
    float grainy=smoothstep(.03,.25,bright);
    float cambium=smoothstep(.18,.37,bright+.09*patchy.g);
@@ -124,7 +134,10 @@ const oldBark=`
    wood=mix(wood,velvet,moss);
    wood*=1.+printed*(.387*grainy-.191+.056*turnFibre*sin(74.*along.x+2.*stain.r));
    float crust=smoothstep(.56,.677,.32*nap.r+.29*nap.g+.39*patchy.b);
-   wood*=.971+.27*(nap.b-.47)+.136*crust;
+   float flakes=smoothstep(.09,.254,grain(chips)+.129*(nap.g-.54));
+   float knots=smoothstep(.473,.649,.37*patchy.r+.29*nap.b+.34*stain.g);
+   wood*=.953+.32*(nap.b-.47)+.151*crust+.371*(flakes-.46)*knots;
+   wood=mix(wood,vec3(.087,.156,.093),.26*crest*crust*flakes);
    wood*=.94+.56*(stain.b-.51)+.29*(patchy.g-.5);
    float lit=dot(N,vec3(-.825,.482,.296));
    float turn=smoothstep(-.65,.24,lit+bright*.17);
