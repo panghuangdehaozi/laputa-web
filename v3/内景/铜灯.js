@@ -301,6 +301,8 @@ const fragment=strideShade+`
           c=mix(c,c*.33+vec3(.156,.091,.035),detail);
           c+=vec3(.162,.143,.096)*detail*step(0.,coin.x-coin.y);
           c*=1.-.266*smoothstep(6.,14.,dist);
+          // Let contact darken the specular edge as well as its base.
+          c*=.488+.512*smoothstep(.182,.465,dye.r);
        }else if(vault>.7){
           float gem=smoothstep(.237,.61,max(dye.b-dye.r,dye.r-dye.g-.21));
           c+=gem*dye*(.136+rim*.481+.189*band);

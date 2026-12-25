@@ -97,6 +97,16 @@ export function batch({bark=false}={}){
  function box(p,size,col,angle=0){
    emit(new T.BoxGeometry(...size).rotateY(angle).translate(...p),col)
  }
+ // Rotate only the new part of a batch about its local foot while
+ // both the mesh and its contact colour are still in working units.
+ function onSlope(origin,dx,dz){
+   const start=positions.length,o=v(...origin),p=v()
+   const q=new T.Quaternion().setFromUnitVectors(v(0,1,0),v(-dx,1,-dz).normalize())
+   return ()=>{
+      for(let i=start;i<positions.length;i+=3)
+         p.fromArray(positions,i).sub(o).applyQuaternion(q).add(o).toArray(positions,i)
+   }
+ }
  function geometry(){
    const g=new T.BufferGeometry()
    g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
@@ -108,7 +118,7 @@ export function batch({bark=false}={}){
  function put(group,props={},shadow=true){
    return mesh(group,geometry(),new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.96,...props}),shadow)
  }
- return {point,strip,egg,box,tube,beam,emit,put,geometry,faces}
+ return {point,strip,egg,box,tube,beam,emit,put,geometry,faces,onSlope}
 }
 export function shaderDetail(material,mode){
  const bark=mode==='bark'

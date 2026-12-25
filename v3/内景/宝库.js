@@ -277,13 +277,26 @@ function jewel(q,[x,y,z],r,a,c){
     q.faces.push(point(i+.5,.612,.573,1.36),point(i+1.5,.612,.573,1.36),point(0,0,.573,1.36))
  }
 }
-function coffer(p,x,Z,angle,s,open){
+export function coffer(p,x,Z,angle,s,open){
  const {aged:b,gold:g,contact:f}=p
  const pt=(u,h,d)=>[x+(u*cos(angle)+d*sin(angle))*s,y+h*s,Z+(d*cos(angle)-u*sin(angle))*s]
  const box=(q,u,h,d,w,H,l,c)=>q.box(pt(u,h,d),[w*s,H*s,l*s],c,angle)
  stain(p,x,Z,s*2.17,s*1.42,angle)
  box(f,0,.63,0,2.61,1.24,1.62,0)
- box(b,0,.64,0,2.515,1.178,1.54,0x321c1c)
+ if(!open)box(b,0,.64,0,2.515,1.178,1.54,0x321c1c)
+ else{
+    box(b,0,.486,0,2.515,.876,1.54,0x321c1c)
+    for(const s of sides){
+       box(b,0,1.048,s*.748,2.49,.341,.083,0x4f2024)
+       box(b,s*1.225,1.048,0,.08,.341,1.531,0x6c2a26)
+       box(g,0,1.22,s*.768,2.712,.073,.144,patina)
+       box(g,s*1.271,1.22,0,.188,.073,1.57,patina)
+       for(const h of [1.17,1.26]){
+          box(g,0,h,s*.726,2.513,.016,.037,gold)
+          box(g,s*1.205,h,0,.044,.016,1.408,gold)
+       }
+    }
+ }
  for(const side of sides){
     for(const d of sides){
        box(g,side*1.15,.081,d*.653,.259,.15,.261,patina)
@@ -311,9 +324,11 @@ function coffer(p,x,Z,angle,s,open){
     g.egg(stone,[.057*s,.174*s,.142*s],gold,angle,0)
     g.egg(pt(1.397*side,.731,0),[.044*s,.119*s,.102*s],green,angle,0)
  }
- for(const h of [.12,.25,1.06,1.22])box(g,0,h,0,2.73,.073,1.68,patina)
+ for(const h of open?[.12,.25]:[.12,.25,1.06,1.22])box(g,0,h,0,2.73,.073,1.68,patina)
  for(const u of [-1.19,-.69,0,.69,1.19]){
-    box(g,u,.66,0,.095,1.21,1.71,gold)
+    if(open){
+       for(const d of sides)box(g,u,.66,.773*d,.095,1.21,.168,gold)
+    }else box(g,u,.66,0,.095,1.21,1.71,gold)
     for(const d of [-.873,.873])for(const h of [.32,.98])
        g.egg(pt(u,h,d),[s*.044,s*.048,s*.045],leaf,4,0)
  }
@@ -350,16 +365,42 @@ function coffer(p,x,Z,angle,s,open){
     g.tube(Array.from({length:10},(_,j)=>lid(u,PI*j/9,1.23)),[s*.086,s*.086],gold,6,13,0,0)
  }
  if(open){
-    box(b,0,1.237,0,2.46,.041,1.457,0x711f29)
-    const cast=rng(441+Math.floor(x*151))
-    for(let i=0;i<143;i++){
-       const u=cast(-1.116,1.116),v=cast(-.589,.573)
-       mint(g,pt(u,1.255+cast(0,.037),v),s*cast(.064,.14),i%6?gold:0xeec98b,cast(-.21,.31),cast(-.29,.32),i)
+    // Nothing spans an open case. The rim surrounds a low velvet
+    // lining and an uneven drift whose slope also supports each coin.
+    box(b,0,.926,0,2.426,.041,1.436,0x581b22)
+    const cast=rng(441+Math.floor(x*151)),side=cast(-.334,.37),offset=cast(-.145,.037)
+    const bank=(u,v)=>{
+       const soft=Math.max(0,1-(u/1.223)**2)*Math.max(0,1-(v/.718)**2)
+       const hill=Math.exp(-1.74*(u-side)**2-4.91*(v-offset)**2)
+       return .953+soft*(.291+.309*hill+.037*sin(6.57*u+7.18*v)+.039*cos(13*v-3*u))
     }
-    for(let i=0;i<15;i++){
-       const r=s*cast(.086,.217)
-       jewel(g,pt(cast(-1.036,1.031),1.307+r*.177/s,cast(-.403,.453)),r,i+angle,
-         [0xbd1924,0x147561,0x164e94,0xebaf60,0x993870][i%5])
+    const tones=[0x93561d,0xc48623,0xdfb149,0xfbcd61,0xffde83]
+    for(let i=0;i<=16;i++){
+       const d=i*.089-.712
+       for(let j=0;j<=24;j++){
+          const u=(j-12)*.101
+          g.point(pt(u,bank(u,d),d),tones[Math.floor(cast(0,4.99))],.22+.59*cast()*min(1,(.718-abs(d))*7))
+       }
+       if(i)g.strip(25,false,true)
+    }
+    for(let i=0;i<214;i++){
+       const u=cast(-1.146,1.146),v=cast(-.619,.619)
+       const r=min(cast(.061,.131),.705-abs(v),1.211-abs(u))
+       const gradient=(a,b)=>(bank(u+a,v+b)-bank(u-a,v-b))/(2*r)
+       const dx=gradient(r,0),dz=gradient(0,r)
+       const steep=1/Math.hypot(1,dx,dz)
+       const tmin=Math.min(.72-abs(v),1.22-abs(u))
+       const c=tones[Math.floor(cast(tmin<.167?0:1,tmin<.167?2.74:4.99))]
+       mint(g,pt(u,bank(u,v)-.011+cast(.0,.016),v),s*r*steep,c,dx+cast(-.17,.215),dz+cast(-.19,.215),i+angle,8)
+    }
+    const stones=[]
+    for(let i=0;i<43&&stones.length<12;i++){
+       const r=cast(.075,.16),u=cast(-1.01,1.01),d=cast(-.369,.45)
+       if(stones.some(([x,z,q])=>Math.hypot(x-u,z-d)<(r+q)*1.024))continue
+       if(d>.17&&abs(u-.7)<r+.081)continue
+       stones.push([u,d,r])
+       jewel(g,pt(u,bank(u,d)+.133*r,d),s*r,angle+i,
+         [0xbd1924,0x147561,0x164e94,0xebaf60,0x993870][stones.length%5])
     }
     // The inside of the curved lid still has a beaten sun and wings.
     // All of the strips are fitted to the inner stave radius.
@@ -385,9 +426,10 @@ function coffer(p,x,Z,angle,s,open){
     const row=[]
     for(let i=0;i<=32;i++){
        const k=i/32
-       const v=i<16?.419+k*.925:.882+.09*sin(min(1,(k-.5)*4.5)*PI*.5)
-       const h=1.387+.031*sin(k*8.7)-1.682*max(0,k-.53)
-       row.push(pt(.679-.396*k+.074*sin(k*6.),h,v))
+       const u=.679-.396*k+.074*sin(k*6.)
+       const v=i<16?.169+k*1.426:.882+.09*sin(min(1,(k-.5)*5.2)*PI*.5)
+       const h=k<.5?max(bank(u,v)+.049,1.313-.613*(v-.762)**2):1.309-1.54*max(0,k-.53)
+       row.push(pt(u,h,v))
     }
     g.tube(row,[s*.014,s*.014],patina,4,34,0,0)
     let remain=0
@@ -402,7 +444,7 @@ function coffer(p,x,Z,angle,s,open){
        remain-=len
     }
     g.egg(row[32],[s*.088,s*.112,s*.076],gold,7,1)
-    g.egg(pt(.263,.539,1.021),[s*.064,s*.081,s*.054],0x12659a,0,1)
+    g.egg(pt(.263,.585,1.021),[s*.064,s*.081,s*.054],0x12659a,0,1)
  }
 }
 function diadem(q,x,h,z,s){
@@ -449,7 +491,12 @@ function mound(p,x,z,w,H,d,R,seed){
     const k=1+.106*cos(a*3+seed)+.082*sin(7*a+t)+.026*cos(13*a+2.34*seed)*t
     const f=t*(1-t)
     const ripple=sin(7*a+1.61*seed)*.162+.098*cos(18*t+5*a)+.042*cos(29*t-9*a)+R(-.048,.048)
-    const h=H*((1-t**1.79)**1.36*(1.-.187*t)+ripple*f)
+    // Different angles of repose and an off-axis saddle give the
+    // banks individual silhouettes while keeping the surveyed peak.
+    const angle=a-1.478*seed
+    const pressure=.27*sin(2.78*seed+1.)*cos(angle)+.21*cos(2*angle+.71*t)
+    const fall=1.714+.317*cos(1.41*seed)
+    const h=H*((1-t**fall)**(1.4+.22*sin(seed*.88))*(1.-.157*t)+(ripple+pressure)*f)
     return [x+w*sin(a)*t*k,y+max(.003,h),z+d*cos(a)*t*k]
  }
  const rows=Array.from({length:rings+1},(_,j)=>
@@ -474,20 +521,29 @@ function mound(p,x,z,w,H,d,R,seed){
     const a=(i*2.399+seed*1.41+2.88)%tau,t=i===0?.089:i===5?.64:R(.27,.94)
     const [u,h,v,dx,dz]=face(a,t)
     const s=i===0?.804:i===5?.676:R(.32,.81)
-    const foot=s*(crown?.55:.386)
+    const foot=s*(crown?.55:profiles[(seed+i)%4][0][1])
     if(wares.some(([X,Z,r])=>Math.hypot(X-u,Z-v)<(r+foot)*1.78))continue
     wares.push([u,v,foot])
-    const base=max(y+.002,h-.023-foot*min(1.09,Math.hypot(dx,dz))*.98)
+    const tilt=min(i%3===2?.84:.48,.546/max(.1,Math.hypot(dx,dz)))
+    const base=max(y+.002,h-.032-foot*min(1.09,Math.hypot(dx,dz))*(1-tilt))
+    const settle=[g,p.aged].map(q=>q.onSlope([u,base,v],dx*tilt,dz*tilt))
     if(crown)diadem(g,u,base,v,s)
     else urn(p,u,base,v,s,seed+i)
+    for(const turn of settle)turn()
+ }
+ // Project the contacts slightly away from the western openings. The
+ // broad shadow survives the switch from stamped coins to painted metal.
+ const contact=(x,z)=>{
+    let dark=1
+    for(const [u,v,r] of wares){
+       const k=((u+.123-x)**2+.728*(v+.124-z)**2)/(r+.714)**2
+       dark=min(dark,.009+.991*min(k*k*1.26,1))
+    }
+    return dark
  }
  for(let j=0;j<=rings;j++){
     for(const pos of rows[j]){
-       let shadow=1
-       for(const [u,v,r] of wares){
-          const k=((u+.039-pos[0])**2+(v+.081-pos[2])**2)/(r+.646)**2
-          shadow=min(shadow,.024+.976*min(k*k*1.431,1))
-       }
+       const shadow=contact(pos[0],pos[2])
        p.coins.point(pos,tones[Math.floor(R(0,4.89))],shadow*R(.59,.862))
     }
     if(j)p.coins.strip(facets,true,true)
@@ -515,6 +571,7 @@ function mound(p,x,z,w,H,d,R,seed){
        const [u,h,v,dx,dz]=face((a+tau+metal(-.077,.077))%tau,radius)
        if(wares.some(([x,z,r])=>Math.hypot(x-u,z-v)<r))continue
        const r=metal(.043,.108)
+       if(contact(u,v)<.43)continue
        const count=i===0&&radius>.6?Math.floor(metal(1,5)):1
        for(let l=0;l<count;l++){
           mint(g,[u,h-.002+r*.205*l,v],r,tones[Math.floor(metal(1,5.99))],

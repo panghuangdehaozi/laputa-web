@@ -327,6 +327,45 @@ test('A loose coin is a closed bevelled solid sitting on the surveyed slope',asy
  assert.ok(Math.max(...height)>.009&&Math.max(...height)<.03)
 })
 
+test('Tools settle on their own slope without transforming earlier objects in the batch',async()=>{
+ const {batch}=await import('../v3/内景/造型.js')
+ const q=batch()
+ q.point([1,-9,3],0)
+ const settle=q.onSlope([2,5,9],.7,-.28)
+ for(const p of [[2,5,9],[2,6,9],[3,5,9],[2,5,10]])q.point(p,0)
+ settle()
+ const p=q.geometry().attributes.position
+ const read=i=>new Vector3().fromBufferAttribute(p,i)
+ assert.deepEqual(read(0).toArray(),[1,-9,3])
+ assert.deepEqual(read(1).toArray(),[2,5,9])
+ const up=read(2).sub(read(1)),normal=new Vector3(-.7,1,.28).normalize()
+ assert.ok(up.distanceTo(normal)<1e-6)
+ for(const i of [3,4])assert.ok(Math.abs(read(i).sub(read(1)).dot(up))<1e-6)
+})
+
+test('Open coffers have a recessed liner, rising spill and raised rim, with no crossbars across the mouth',async()=>{
+ const {coffer}=await import('../v3/内景/宝库.js')
+ const {batch}=await import('../v3/内景/造型.js')
+ const {Mesh,Raycaster,MeshBasicMaterial,DoubleSide}=await import('three')
+ const material=new MeshBasicMaterial({side:DoubleSide})
+ for(const x of [5.18,-4.87,7]){
+    const parts={gold:batch(),aged:batch(),contact:batch(),shade:batch()}
+    coffer(parts,x,-266,0,1,true)
+    const group=[parts.gold,parts.aged].map(p=>new Mesh(p.geometry(),material))
+    const height=(u,d,objects=group)=>{
+       const ray=new Raycaster(new Vector3(x+u,dock+4,-266+d),new Vector3(0,-1,0))
+       return ray.intersectObjects(objects,false)[0]?.point.y-dock
+    }
+    assert.ok(height(.025,.273,[group[1]])<1.056,'wood completely fills opening')
+    assert.ok(height(-.466,.802)>1.237)
+    for(const u of [-1.137,.693,1.121])assert.ok(height(u,.62)<1.23,'contents level with rim')
+    const bank=[-.47,-.2,0,.2,.47].map(u=>height(u,.05))
+    assert.ok(Math.max(...bank)>1.447,'flat veil of coins')
+    for(const m of group)m.geometry.dispose()
+ }
+ material.dispose()
+})
+
 test('Gilt slopes use the visible coins as their walking surface and chests block their own lids',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const room=assembleRoom('heart')
