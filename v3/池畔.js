@@ -10,12 +10,12 @@ const wrap=(t,n)=>t-n*Math.floor(t/n)
 // trails its tail over the side. Size is one nose-to-rump length.
 export const family=[
  //   x     z     size   bearing    phase   temperament
- [-.153,.016,.063, 2.89,  3.17,.62],
- [-.093,.028,.069,  .14,  6.37,.26],
- [-.036,.051,.063,-3.02,  1.89,.83],
+ [-.153,.016,.058, 2.89,  3.17,.62],
+ [-.093,.028,.073,  .14,  6.37,.26],
+ [-.036,.051,.053,-3.02,  1.89,.83],
  [ .019,.078,.061,  .11,  4.25,.48],
- [ .073,.025,.074,  .02,  0.37,.08],
- [ .134,.035,.049,-3.48,  8.31,.93]
+ [ .073,.025,.079,  .02,  0.37,.08],
+ [ .134,.035,.043,-3.48,  8.31,.93]
 ].map(([u,d,size,yaw,phase,shy],i)=>({
  x:sill.x+u,z:sill.z+d,size,yaw,phase,shy,i,
  nestX:sill.x+u*1.278+.004*sin(phase),nestZ:sill.z+.298+.018*cos(4*phase)
@@ -104,7 +104,9 @@ function support(size,pitch,stretch,inhale,sip){
  const low=atan2(b*c,d*c-a*s)
  const depth=hypot(b*c,d*c-a*s)
  const reach=.471-(sill.y-level)/size
- const roll=Math.acos(min(1,reach/depth))*rise(sip,.18,1)
+ // A kit tucked down behind the group can be shorter than the lip.
+ // Only a drink needs the reach angle. A dry crouch rests on its belly.
+ const roll=sip>.18?Math.acos(max(-1,min(1,reach/depth)))*rise(sip,.18,1):0
  const t=low+roll
  return {height:depth*cos(roll)-.013,
     contact:-(a*c+d*s)*cos(t)-b*s*sin(t)}

@@ -29,12 +29,12 @@ const vertexShader=`
     vec3 n=normal,q=position;
     paint=brush;
     dye=sin(mood.w*2.416+.531);
-    age=0.;
+    age=1.-smoothstep(.045,.076,rest.w);
     if(brush.x==1.){
        // Stretch the spaces between rings along the same centreline that
        // carries the painted grooves. Neither end of the tail moves.
        float t=q.z+.126*dye*q.z*(1.-q.z);
-       q.xy*=.977+.047*dye*q.z;
+       q.xy*=.951+.087*dye*q.z+.068*age;
        vec3 centre,tangent;
        bend(t,centre,tangent);
        vec3 right=normalize(cross(vec3(-.064,1.,.041),tangent));
@@ -45,7 +45,12 @@ const vertexShader=`
     }else{
        if(brush.x==0.){
           float fleck=smoothstep(-.27,.29,q.z+.231*dye-.112*sin(12.*q.x+3.*mood.w));
-          paint.y*=1.+.086*dye*fleck;
+          // Softer cheek fur on the young, longer guard hairs in a
+          // broken stripe down the older animals' backs.
+          float chin=1.-smoothstep(-.313,.019,q.z);
+          float bib=chin*(1.-smoothstep(-.077,.164,q.y))*smoothstep(-.477,-.302,q.z);
+          paint.y*=1.+.126*dye*fleck+.234*bib+.064*age;
+          paint.z=sin(8.*q.z+7.*q.x+2.31*dye)*.5+.5;
        }
        if(brush.x==2.)q.y+=n.y*brush.y*(mood.x-1.);
        if(brush.x==3.)q.y+=brush.z*brush.z*tail.w*.103;
@@ -56,7 +61,7 @@ const vertexShader=`
        q.xy*=1.+tail.y*smoothstep(-.31,.158,q.z);
        q.z*=tail.z;
        q.y*=turn.w;
-       q.x*=1.-.242*(tail.z-1.);
+       q.x*=(1.-.242*(tail.z-1.))*(1.+.077*age-.051*dye);
        q.xy=lean*q.xy;
        q.yz=pitch*q.yz;
        n.xy=lean*n.xy;
@@ -90,16 +95,20 @@ const fragmentShader=`
     vec3 c;
     if(paint.x<.5){
        c=mix(vec3(.182,.181,.226),vec3(.391,.377,.368),fill);
-       c+=.056*rim+.034*w+vec3(.018,.001,-.016)*dye;
+       c+=.069*rim+.037*w+vec3(.043,.011,-.022)*dye;
+       c+=vec3(.042,.037,.031)*age+.034*(paint.z-.5);
        c*=tone*mix(1.,paint.y,.746);
        c=mix(c,pen,.831*edge);
     }else if(paint.x<1.5){
-       float phase=4.94*age-.188+.036*N.x;
+       float phase=4.94*age-.188+.066*N.x+.044*dye;
+       float bend=smoothstep(.12,.88,age)*(.71+.29*N.y);
        float d=abs(fract(phase+.5)-.5),a=.65*fwidth(phase);
        float groove=1.-smoothstep(.008,.028+a,d);
        c=mix(vec3(.091,.222,.294),vec3(.218,.473,.543),fill);
        c+=vec3(.092,.147,.13)*rim;
-       c*=tone*mix(vec3(.941,.985,1.024),vec3(1.068,1.067,.982),.5+.5*dye);
+       c*=tone*mix(vec3(.752,.839,1.065),vec3(1.045,1.161,.91),.5+.5*dye);
+       c+=vec3(.042,.064,.079)*bend;
+       c+=vec3(.091,.127,.119)*smoothstep(.019,.094,d)*(1.-smoothstep(.094,.256,d))*max(0.,N.y);
        c=mix(c,vec3(.03,.081,.123),.92*max(edge,groove*.88));
     }else if(paint.x<2.5){
        float glint=dot(N,normalize(V+vec3(-.487,.762,-.363)));

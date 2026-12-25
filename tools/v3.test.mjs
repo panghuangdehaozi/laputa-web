@@ -287,6 +287,19 @@ test('The sill is walkable and the map landing leaves the colony undisturbed',()
  for(let j=0;j<=180;j++)assert(sample(j/30,visitor).every(p=>p.run===0))
 })
 
+test('A small and a grown shore creature can turn on the shared ledge without swapping order',()=>{
+ const list=colony()
+ const sizes=family.map(v=>v.size)
+ assert.ok(Math.max(...sizes)>1.72*Math.min(...sizes))
+ for(let i=0;i<900;i++){
+    const group=list(i/36)
+    for(let j=1;j<group.length;j++){
+       const a=group[j-1],b=group[j]
+       assert.ok(b.x>a.x&&Math.hypot(a.z-b.z,a.x-b.x)>.25*(a.size+b.size),'overlapping bodies at '+[i,j])
+    }
+ }
+})
+
 test('Individual drinks reach the pool and the nearest dragonfly draws a delayed pounce',()=>{
  const sample=colony(),still=colony(),drinking=new Set(),hunters=new Set()
  let previous
