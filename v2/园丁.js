@@ -232,7 +232,8 @@ function forelimb(b,s){
  for(let finger=0;finger<4;finger++){
    const x=s*(finger-1.5)*.059
    const length=[.274,.305,.281,.227][finger]
-   const path=[[x,-.227,0],[x-.006*s,-.232-length*.41,.004],[x-.024*s,-.231-length*.736,.031],[x-.059*s,-.228-length,.062]]
+   b.node('digit'+s+'_'+finger,'hand'+s,x,-.227,0)
+   const path=[[0,0,0],[-.006*s,-.005-length*.41,.004],[-.024*s,-.004-length*.736,.031],[-.059*s,-.001-length,.062]]
    const r=[.031,.032,.031,.0275][finger]
    for(let i=0;i<3;i++){
       b.bead(path[i],r*.933,groove,8,5)
@@ -242,7 +243,8 @@ function forelimb(b,s){
    }
    b.bead(path[3],r*.658,old,9,6)
  }
- let thumb=[[-.082*s,-.071,.02],[-.148*s,-.133,.032],[-.197*s,-.205,.051],[-.212*s,-.29,.086]]
+ b.node('thumb'+s,'hand'+s,-.082*s,-.071,.02)
+ let thumb=[[0,0,0],[-.066*s,-.062,.012],[-.115*s,-.134,.031],[-.13*s,-.219,.066]]
  for(let j=0;j<3;j++){
     b.bead(thumb[j],.039,shaft)
     b.rod(V(...thumb[j]).lerp(V(...thumb[j+1]),.12),V(...thumb[j]).lerp(V(...thumb[j+1]),.916),.041-.004*j,ochre,.039-.004*j)

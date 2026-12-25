@@ -187,29 +187,44 @@ function assemble(group,packet,asleep=false){
  return {rig,bones,joints}
 }
 
-function pose(bones,t,yaw,look,tilt,pace,shift,step,hold){
+function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt){
  const {trunk,hip,head}=bones
- const breath=sin(.76*t)+.24*cos(1.82*t)
- const lean=.035*pace
- hip.rotation.set(.014,.041*shift,-step*.026,'YXZ')
- trunk.rotation.set(.065+breath*.012+tilt*.17+lean,.287*look-shift*.117,-step*.023+.028*sin(t*.81),'YXZ')
- head.rotation.set(.084+tilt*.52+.039*sin(.64*t),.77*look+.044*sin(.49*t),.036*look+.034*cos(t*1.11),'YXZ')
+ // The hip carries the planted foot. The chest turns against it, with
+ // the head stabilised above the two bearings, even across a heel strike.
+ const lift=sin(.742*t)+.24*cos(1.79*t)
+ hip.rotation.set(.008+.024*pace,-.068*shift,-step*.031,'YXZ')
+ trunk.rotation.set(.057+lift*.007+tilt*.216+.046*pace+.047*load,
+    .261*look+.173*shift+.081*turn,-step*.018+.012*sin(t*.81)-.031*turn,'YXZ')
+ head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.019*load,
+    .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84),'YXZ')
+ // Damped motion propagates down the seven linked cuffs. Integrating
+ // the absolute angles avoids amplifying a small twitch at the shoulder.
+ const follow=1-exp(-dt*37)
+ for(let j=0;j<7;j++)drive[j]+=follow*((j?drive[j-1]:shift)-drive[j])
  for(const s of [-1,1]){
+    const invite=s===1?hold:0
     let a=0,b=0
     for(let j=0;j<7;j++){
        const balance=sin(.8*t+.4*s-.38*j)
-       const swing=pace*.19*s*shift*(1.-j*.057)+.024*balance
-       const invite=s===1?hold:0
-       const aim=-.081-.011*j+(.18-.91*j/6)*.26+swing-.8*invite*(.43+.57*j/6)
-       const lift=.28-.058*j+.049*balance+invite*.19
+       const k=j/6
+       const swing=.195*s*drive[j]*(1.-.179*k)+.013*balance+.032*load*(k-.57)
+       const aim=-.036-.304*k+swing-1.43*invite*(.257+.844*smoothstep(k,0,.887))
+       const lift=.292-.362*k+.039*balance+invite*(.163-.323*k)-.031*step*s
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
        a=aim;b=lift
     }
-    bones['hand'+s].rotation.set(-.14+.09*s*shift,.22*s,-.1*s,'ZXY')
+    bones['hand'+s].rotation.set(-.152+.066*s*drive[6]-.48*invite,.22*s-.491*s*invite,
+       -.1*s-.13*s*invite,'ZXY')
+    for(let j=0;j<4;j++){
+       const curl=-.129-.044*j+.032*drive[6]*s
+       const extend=smoothstep(invite,.114+.044*j,.709+.044*j)
+       bones['digit'+s+'_'+j].rotation.set(curl+.404*extend,-.018*s,extend*(j-1.5)*.074*s)
+    }
+    bones['thumb'+s].rotation.set(-.163-.17*invite,-s*.29*invite,s*(.024-.246*invite))
     bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
  }
- bones.perch.rotation.set(-.032*pace,.374,0)
- bones.finch.rotation.set(-.09+.034*sin(4.37*t),.11,.052*step)
+ bones.perch.rotation.set(-.043*pace-.027*load,.374,.036*step)
+ bones.finch.rotation.set(-.09+.034*sin(4.37*t),.11,.012*step)
  bones.birdhead.rotation.set(.19*sin(2.24*t),.46*Math.tanh(sin(1.42*t)*6.1),.063*cos(3.11*t))
  bones.warble.rotation.x=.08*(1.-cos(35*t))*exp(-(((t%8)-4)**2))
  bones.root.rotation.y=yaw
@@ -218,6 +233,8 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold){
 export function gardener(group,nav,packet){
  const {bones,rig,joints}=assemble(group,packet)
  const {root,hip}=bones
+ const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(7)
+ let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
  const api={bones,rig,joints,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
  let s=4.8,goal=finish,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
@@ -229,7 +246,7 @@ export function gardener(group,nav,packet){
  }
  function stepTo(index,s,heading){
    const foot=feet[index],{p}=track(s)
-   const point=v(foot.side*.246,0,-foot.side*.038)
+   const point=v(foot.side*.246,0,-foot.side*.019)
    point.applyAxisAngle(vertical,heading).add(p)
    point.y=atHeight(point.x,point.z)
    return point
@@ -255,10 +272,14 @@ export function gardener(group,nav,packet){
    const direction=goal?1:-1
    const axis0=track(s).axis+(goal?0:PI)
    const forward=1-smoothstep(abs(wrap(axis0-yaw)),.3,1.04)
-   const pace=(1.46+.133*sin(s*.29)+.074*sin(s*.91))*forward
+   const pace=(1.405+.124*sin(s*.29)+.071*sin(s*.91))*forward
    const desired=greet?0:min(pace,gap*2.45)
    speed=toward(speed,desired,dt*(desired>speed?1.94:3.34))
-   s=toward(s,goal,speed*dt)
+   // Never pull the stance leg behind a departing body when the last
+   // placement came from a pivot, or from standing with a visitor.
+   const drag=swing?-(feet[next].local?.z||0):max(0,-(feet[0].local?.z||0),-(feet[1].local?.z||0))
+   const stepRate=1.-smoothstep(drag,.533,.628)
+   s=toward(s,goal,speed*dt*stepRate)
    const {p,axis}=track(s)
    const straight=axis+(goal?0:PI)
    const a=visitor?atan2(dx(visitor),dz(visitor)):straight
@@ -280,7 +301,7 @@ export function gardener(group,nav,packet){
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
    tilt=chase(tilt,greet?atan2(1.7,max(1.2,distance)):end*.27,2.7,dt)
    const greeting=attend*smoothstep(idle,.65,1.8)*(1-smoothstep(idle,3.4,6.4))
-   signal=chase(signal,.71*greeting+.28*end,2.55,dt)
+   signal=chase(signal,.934*greeting+.28*end,2.83,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
    if(!greet||idle>5.39)nav.keeperOffer=null
@@ -292,45 +313,76 @@ export function gardener(group,nav,packet){
       const reply=range(second)<6.2&&!clear(visitor)&&clear(second)?second:visitor
       nav.keeperOffer=!!reply.boy
    }
-   strength=chase(strength,clamp(speed*.64,0,1),5.43,dt)
-   if(!swing){
-      // The landing point is fixed at lift-off. A change of mind can
-      // shorten the following stride, never slide the planted sole.
+   strength=chase(strength,clamp(speed*.653,0,1),5.43,dt)
+   settle+=dt
+   if(!swing&&settle>=pause){
+      // Aim for mid-stance, not the current root. The time on both
+      // feet and the first half of the next stride consume this lead.
       const f=feet[next]
-      const duration=lerp(.412,.354,smoothstep(speed,.35,2.1))
-      const expected=speed+.64*min(max(0,desired-speed),2.13*duration)
-      const advance=toward(s,goal,expected*duration*1.42)
-      const direction=yaw+turn*duration*.73+wrap(track(advance).axis-axis)*.51
-      const dst=stepTo(next,advance,direction)
-      if(dst.distanceTo(f.p)>.084||abs(wrap(direction-f.yaw))>.24){
-         swing={f,from:f.p.clone(),source:f.yaw,dst,direction,duration,age:0}
+      const duration=.451+.116*strength-.081*smoothstep(speed,1.08,1.84)
+      const expected=speed+.554*min(max(0,desired-speed),1.84*duration)
+      const room=max(.19,.983+(feet[1-next].local?.z||0))
+      const advance=toward(s,goal,min(room,expected*(duration*1.491+.072)))
+      const bearing=yaw+turn*duration*.891+wrap(track(advance).axis-axis)*.59
+      const dst=stepTo(next,advance,bearing)
+      const reach=dst.distanceTo(f.p)
+      if(reach>.084||abs(wrap(bearing-f.yaw))>.24){
+         swing={f,from:f.p.clone(),source:f.yaw,dst,direction:bearing,duration,age:0,
+            gain:smoothstep(reach,.081,1.173),index:next,advance}
          next=1-next
       }else if(feet[1-next].p.distanceTo(stepTo(1-next,s,yaw))>.134)next=1-next
    }
-   let transfer=0,balance=0
+   let balance=0
    if(swing){
-      const {f,from,source,dst,direction,duration}=swing
+      const {f,from,source,dst,direction,duration,gain}=swing
+      if(greet&&!swing.brake&&swing.age<duration*.569){
+         // A visitor can interrupt a long stride. Shorten only the
+         // airborne landing, with a continuous finish onto the heel.
+         const stop=toward(s,swing.advance,.344+speed*speed/6.68)
+         swing.brake=stepTo(swing.index,stop,direction)
+      }
+      if(swing.brake)dst.lerp(swing.brake,1-exp(-dt*21))
       swing.age+=dt
-      const u=min(swing.age/duration,1),k=smoothstep(u,.015,.976)
-      const lift=sin(PI*u)**1.4
-      f.p.copy(from).lerp(dst,k)
-      f.p.y+=lift*(.095+.101*strength)
-      f.angle=.15*sin(tau*u)*lift
+      const u=min(swing.age/duration,1),k=smoothstep(u,.105,.965)
+      const lift=sin(PI*smoothstep(u,.067,.967))**1.19
+      // The toe is the pivot on departure and the heel on arrival.
+      // The spring compresses only when the load reaches this foot.
+      const roll=.254*smoothstep(u,0,.244)*(1.-smoothstep(u,.281,.613))
+         -.148*smoothstep(u,.472,.737)*(1.-smoothstep(u,.838,1.))
+      f.angle=roll*(.44+.56*gain)
       f.yaw=source+wrap(direction-source)*k
-      transfer=f.side*(k*2-1)
-      balance=-f.side*lift
-      if(u>=1){plant(f,dst,direction);swing=null}
+      const pivot=f.angle>0?.347:-.136
+      const dz=pivot*(1.-cos(f.angle)),heading=f.yaw+.118*f.side
+      f.p.copy(from).lerp(dst,k)
+      f.p.y+=lift*(.063+.102*gain)+pivot*sin(f.angle)
+      f.p.x+=dz*sin(heading);f.p.z+=dz*cos(heading)
+      balance=-f.side*(.173+.827*sin(PI*u)**.74)
+      if(u>=1){
+         plant(f,dst,direction)
+         pause=.078+.031*(1.-gain)
+         settle=0;impact=.247+.753*gain
+         swing=null
+      }
    }
-   shift=chase(shift,transfer,21.,dt)
-   lean=chase(lean,balance,16.2,dt)
    root.position.copy(p)
-   hip.position.set(.056*lean,1.482-.074*strength+.045*abs(lean)+.008*sin(t),.016)
-   pose(bones,t,yaw,look,tilt,strength,shift,lean,signal)
+   root.rotation.y=yaw
    for(const f of feet){
-      const foot=f.local??=v()
-      foot.copy(f.p).sub(p).applyAxisAngle(vertical,-yaw)
-      const l=(foot.x-.24*f.side-hip.position.x)**2+(foot.z-.016)**2
-      hip.position.y=min(hip.position.y,foot.y+.207+sqrt(max(0,1.313**2-l)))
+      f.local??=v()
+      f.local.copy(f.p).sub(p).applyAxisAngle(vertical,-yaw)
+   }
+   const transfer=(feet[1].local.z-feet[0].local.z+.038)*1.31
+   shift=chase(shift,clamp(transfer,-1,1),13.8,dt)
+   lean=chase(lean,balance,16.,dt)
+   const load=impact*exp(-settle*12.)*sin(settle*21.)
+   hip.position.set(.112*lean,1.481-.089*strength+.06*min(1,.31+.79*strength)*lean*lean-.034*load+.003*sin(t),.016)
+   pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt)
+   // Limit the pelvis against the *rolled* ankle line before solving IK.
+   for(const f of feet){
+      const ball=ankle.set(0,.212,0).applyAxisAngle(horizontal,f.angle)
+         .applyAxisAngle(vertical,wrap(f.yaw-yaw)+.118*f.side).add(f.local)
+      const h=socket.set(.24*f.side,0,0).applyQuaternion(hip.quaternion)
+      const l=(ball.x-h.x-hip.position.x)**2+(ball.z-h.z-.016)**2
+      hip.position.y=min(hip.position.y,ball.y-h.y+sqrt(max(0,1.319**2-l)))
    }
    for(const f of feet)anchorLeg(bones,f.side,f.local,wrap(f.yaw-yaw),f.angle)
    return api

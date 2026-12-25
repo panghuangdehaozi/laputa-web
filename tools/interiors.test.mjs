@@ -520,6 +520,88 @@ test('The keeper patrols both ways, yields to either child, waits with planted f
  assert.ok(home&&highest>86&&lowest>3&&lowest<13,'missed return journey '+[highest,lowest])
 })
 
+test('A heavy patrol transfers weight, counter-rotates the shoulders and lets the distal cuffs follow',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const b=g.bones,dt=1/120
+ let doubles=0,strokes=0,raised=false,load=0,span=0,lag=0,lean=0,contrast=0,heel=0,toe=0
+ const palm=new Vector3(),center=new Vector3()
+ for(let j=0;j<1200;j++){
+   g.update(null,dt)
+   if(j<240)continue
+   const a=b.foot1,d=b['foot-1']
+   const z=a.position.z-d.position.z
+   if(a.position.y>.052&&!raised){strokes++;raised=true}
+   if(a.position.y<.015)raised=false
+   if(a.position.y<.007&&d.position.y<.007)doubles++
+   b.root.updateMatrixWorld(true)
+   palm.copy(b.root.worldToLocal(b.hand1.getWorldPosition(palm)))
+   center.copy(b.root.worldToLocal(b.sleeve1_0.getWorldPosition(center)))
+   heel=Math.max(heel,-a.rotation.x);toe=Math.max(toe,a.rotation.x)
+   span=Math.max(span,Math.abs(z))
+   if(d.position.y>.121)load=Math.max(load,b.hip.position.x)
+   lean=Math.max(lean,Math.abs(b.hip.position.x))
+   contrast+=z*center.z
+   let top=b.sleeve1_0.rotation.x,lower=0
+   for(let i=0;i<7;i++)lower+=b['sleeve1_'+i].rotation.x
+   lag=Math.max(lag,Math.abs((lower-top)+.291))
+   assert.ok(palm.y>.568,'arm clips the paving')
+   const lead=new Vector3(0,.003,.346).applyQuaternion(a.quaternion).add(a.position)
+   const back=new Vector3(0,.003,-.133).applyQuaternion(a.quaternion).add(a.position)
+   assert.ok(Math.min(lead.y,back.y)>-.002,'rolled through floor')
+ }
+ assert.ok(strokes>=5&&strokes<=8,'right foot cycles in eight seconds '+strokes)
+ assert.ok(doubles>94&&doubles<347,'no double-support interval '+doubles)
+ assert.ok(span>.727&&span<1.12,'step length '+span)
+ assert.ok(load>.076&&lean<.152,'missing load over stance leg '+load)
+ assert.ok(contrast<-6.2,'shoulder follows same-side leg '+contrast)
+ assert.ok(lag>.092&&lag<.444,'sleeves move as a bar '+lag)
+ assert.ok(heel>.075&&toe>.185,'heel and toe do not roll')
+})
+
+test('The keeper uncurls separate fingers while stopped, then settles the hand as the visitor leaves',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const b=g.bones,dt=1/60
+ for(let i=0;i<120;i++)g.update(null,dt)
+ const visitor={at:new Vector3(...world(b.root.position.toArray())).add(new Vector3(0,0,-.38))}
+ const fingers=[0,1,2,3].map(i=>b['digit1_'+i])
+ assert.ok(fingers.every(Boolean),'no articulated grip')
+ const closed=fingers.map(f=>f.rotation.x)
+ let forward=0,open=0
+ for(let i=0;i<540;i++){
+   g.update(i<335?visitor:null,dt)
+   const p=b.root.worldToLocal(b.hand1.getWorldPosition(new Vector3()))
+   if(i>152&&i<212){
+     assert.ok(g.speed<.02)
+     forward=Math.max(forward,p.z)
+     open=Math.max(open,Math.min(...fingers.map((f,j)=>f.rotation.x-closed[j])))
+   }
+ }
+ assert.ok(open>.145&&forward>1.027,'no open palm '+[open,forward])
+ assert.ok(fingers.every((f,j)=>Math.abs(f.rotation.x-closed[j])<.13))
+})
+
+test('Stopping in any part of a stride cannot wrench the planted leg on restart',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const packet=travel.rooms.get('grove').guide
+ for(let k=0;k<36;k++){
+    const g=gardener(new Scene(),{probe:()=>groundM/unitM},packet)
+    const p=180+k*2,b=g.bones
+    const visitor={at:new Vector3()}
+    let y
+    for(let i=0;i<780;i++){
+       if(i===p)visitor.at.set(...world(b.root.position.toArray())).add(new Vector3(-.18,0,-.22))
+       g.update(i>=p&&i<p+288?visitor:null,1/60)
+       if(y)assert(Math.abs(b.hip.position.y-y)<.028,'hip snapped on restart '+k+' '+i)
+       y=b.hip.position.y
+       assert(y>1.33&&y<1.54)
+       assert(Math.abs(b.foot1.position.z)<.757&&Math.abs(b['foot-1'].position.z)<.757)
+    }
+    assert.ok(g.speed>1.06,'has not resumed')
+ }
+})
+
 test('Both children stay on the dry flags beside the water when approaching and leaving the litter',async()=>{
  const {x,y,z}=sill
  for(const boy of [false,true]){
