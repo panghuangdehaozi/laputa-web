@@ -50,12 +50,17 @@ export function floatPose(w,n){
    for(const s of both){
       const stroke=a+.08*s
       const tuck=.5-.5*cos(stroke+.4),sweep=.5+.5*sin(stroke-.08)
-      const kick=.5-.5*cos(stroke-.392+s*.113)
+      // Let the heels fold first. They turn out under the surface,
+      // sweep back and close as the arms finish extending. Treading
+      // water keeps the shorter, wider kick used at the edge.
+      const kick=.5-.5*cos(stroke-.293+s*.038)
       const draw=kick*kick*(.82+.18*drive)
-      const flare=.5-.5*cos(stroke-1.06)
-      blend(n['leg'+s],-.267*kick-.32*draw+.086*drive,s*.09*draw,s*(.076+.277*flare))
-      blend(n['knee'+s],.198+.683*draw+.121*flare,s*.163*draw,-s*.142*kick)
-      blend(n['shoe'+s],.482-.467*draw,s*(.084+.228*draw),-.073*s*flare)
+      const press=(.5+.5*cos(stroke-4.36))**3
+      const flare=lerp(.5-.5*cos(stroke-1.06),press,drive)
+      const recovery=draw*drive
+      blend(n['leg'+s],-.267*kick-.32*draw+.092*drive-.231*recovery,s*(.09*draw-.173*recovery),s*(.076+.299*flare+.196*recovery-.059*drive))
+      blend(n['knee'+s],.198+.683*draw+.121*flare+.993*recovery,s*(.163*draw-.336*recovery),s*(.236*press*drive-.142*kick))
+      blend(n['shoe'+s],.482-.467*draw-.371*recovery,s*(.084+.228*draw+.253*recovery),-.073*s*flare)
       const arm=n['arm'+s],elbow=n['elbow'+s],hand=n['hand'+s]
       const extend=.5+.5*cos(stroke-.052)
       const wide=(.5+.5*cos(stroke-1.785))**2

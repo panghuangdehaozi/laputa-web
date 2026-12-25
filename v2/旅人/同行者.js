@@ -1,3 +1,4 @@
+import {level,reservoir} from '../../v3/水系.js'
 import {skyStone} from './苍光.js'
 import * as T from 'three'
 import {shaders,fitClass} from './衣纹.js'
@@ -74,7 +75,7 @@ export function companions(scene,env,gl,rim,hi){
     }
     g.setAttribute('fitPart',key);g.setAttribute('selvage',sel)
     const uniforms={...extra,...common,ownShade:{value:common.ownShade.value},gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
-       paletteTex:{value:tex},district:{value:null},cityShade:{value:m()},wetness:{value:new T.Vector2()}}
+       paletteTex:{value:tex},district:{value:null},cityShade:{value:m()},wetness:{value:new T.Vector3()}}
     const root=new T.Group();root.scale.setScalar(.1);root.visible=false
     scene.add(root)
     const mesh=(parent,fragmentShader,options={})=>{
@@ -171,7 +172,7 @@ export function companions(scene,env,gl,rim,hi){
     for(const p of actors){
        if(p===excludeActor)continue
        p.root.visible=true;p.mask.visible=!excludeActor
-       p.uniforms.wetness.value.set(0,0)
+       p.uniforms.wetness.value.set(0,0,0)
        p.uniforms.ownShade.value=excludeActor?unshadowed:common.ownShade.value
        p.root.position.copy(plane.at)
        p.root.quaternion.copy(plane.rotation)
@@ -180,6 +181,11 @@ export function companions(scene,env,gl,rim,hi){
     if(!excludeActor)shadows(crew[0],true)
  }
  const port=v(),starboard=v()
+ function damp(p,data){
+    const {x,y,z}=data.at
+    const submerged=y<level&&y>level-.119&&reservoir(x,z,.04)
+    p.uniforms.wetness.value.set(data.wetness||0,data.soak??.38,submerged?10*(level-y):0)
+ }
  function footing(p,data,where,left,right,glide,scull){
     const at=data.poseAt||data.at
     where.value.set(at.x,at.y,at.z,1+(data.rest?.weight||0))
@@ -207,7 +213,7 @@ export function companions(scene,env,gl,rim,hi){
     if(!p){stillActor=null;env.uWalker.value.w=env.uPendant.value.w=0;shine(null);return}
     active=p
     const {root}=p,at=data.poseAt||data.at
-    p.uniforms.wetness.value.set(data.wetness||0,data.soak??.38)
+    damp(p,data)
     root.visible=true;p.mask.visible=true
     p.uniforms.ownShade.value=common.ownShade.value
     root.position.copy(at)
@@ -239,7 +245,7 @@ export function companions(scene,env,gl,rim,hi){
     p.mask.visible=false
     p.root.visible=true
     p.uniforms.ownShade.value=unshadowed
-    p.uniforms.wetness.value.set(data.wetness||0,data.soak??.38)
+    damp(p,data)
     p.root.position.copy(data.poseAt||data.at)
     p.root.rotation.set(0,data.heading,0)
     light(p)

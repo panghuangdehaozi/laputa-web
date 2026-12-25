@@ -244,14 +244,22 @@ void main(){
 `
 // The film patterns are in metres. Keep the rig in a stable local frame,
 // so its creases and the painted face do not change across city tiles.
-const paints=`
+// Reserve a small alpha step on the opaque, submerged costume and line
+// work. This marks the covered pixels for the depth copy without a new
+// texture or a second draw of either character.
+const wetMask=`
+uniform vec3 wetness;
+float coverage(vec3 q){
+   return wetness.z>0.&&q.y<wetness.z+.052?251./255.:1.;
+}
+`
+const paints=wetMask+`
 varying vec3 eye;
 uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
 uniform float dayEnd,sunTime,upperLeaves,roomLight;
 uniform vec4 writing;
-uniform vec2 wetness;
 uniform vec3 sunDirection;
 uniform mat4 gardenPose;
 uniform sampler2D leafField;
@@ -347,12 +355,13 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
 }
 `
 export const shaders={sleeves,paints,
- edges:`
+ edges:wetMask+`
  #include <clipping_planes_pars_fragment>
  uniform float roomLight;
+ varying vec3 place;
  varying vec4 shadeInk;void main(){
      #include <clipping_planes_fragment>
      vec3 c=shadeInk.rgb;
-     gl_FragColor=vec4(vec3(.079,.041,.046)+c*vec3(.17,.157,.173),1.);
+     gl_FragColor=vec4(vec3(.079,.041,.046)+c*vec3(.17,.157,.173),coverage(place));
      if(roomLight>.5&&roomLight<1.5)gl_FragColor.rgb=pow(gl_FragColor.rgb,vec3(2.22));
  }`}

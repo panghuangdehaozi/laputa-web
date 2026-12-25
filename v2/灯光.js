@@ -187,10 +187,10 @@ export function screens(gl,TEX,stage,hi,warm=false){
     minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  const copyScene=new T.Scene()
  const copy=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
-    uniforms:{...u,uEncoded:env.uEncoded},vertexShader,depthTest:false,depthWrite:false,
+    uniforms:{...u,uEncoded:env.uEncoded,uChannel:env.uChannel},vertexShader,depthTest:false,depthWrite:false,
     fragmentShader:`${shared}
     uniform sampler2D src;
-    uniform float uEncoded;
+    uniform float uEncoded,uChannel;
     void main(){
        // The depth test and RGB must refer to the same texel, even at 75%.
        vec2 q=depthCenter(uv0);
@@ -198,7 +198,14 @@ export function screens(gl,TEX,stage,hi,warm=false){
        // Orthographic views focus at 190 (near 5). Store linear depth
        // relative to that plane so half floats still resolve the shallow bed.
        float packedZ=uEncoded>.5?log2(1.+z)/9.:z-(persp<.5?185.:0.);
-       gl_FragColor=vec4(texture2D(src,q).rgb,packedZ);
+       vec4 sampleAt=texture2D(src,q);
+       if(uChannel>0.){
+          // The nearest blue byte carries one coverage bit. Keep the
+          // depth precision unchanged on both RGBA8 and half-float GPUs.
+          float body=step(250.5,sampleAt.a*255.)-step(254.5,sampleAt.a*255.);
+          sampleAt.b=(2.*floor(sampleAt.b*127.+.5)+body)/255.;
+       }
+       gl_FragColor=vec4(sampleAt.rgb,packedZ);
     }`
  }))
  copy.frustumCulled=false;copyScene.add(copy)
@@ -723,10 +730,16 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
        gl.shadowMap.needsUpdate=true
     }
  }
- function surfacePass(cam,w,h,clay){
+ function surfacePass(cam,w,h,clay,hero){
     env.uScreenPixel.value.set(1/w,1/h)
-    if(!clay&&quality.preset!=='low'){
-       const scale=quality.preset==='medium'?.75:1
+    // An opaque deep pool replaces its colour with the submerged street.
+    // Even low quality needs a small silhouette pass while a traveller is
+    // swimming. Leave it off for the other water types and on the bank.
+    const low=quality.preset==='low'
+    const swimming=hero&&env.uChannel.value>0&&
+       (hero.actor.uniforms.wetness.value.z>0||travel.friend?.actor.uniforms.wetness.value.z>0)
+    if(!clay&&(!low||swimming)){
+       const scale=low?.4375:quality.preset==='medium'?.75:1
        resizeTarget(underwater,Math.max(1,Math.round(w*scale)),Math.max(1,Math.round(h*scale)))
        gl.setRenderTarget(underwater);gl.render(copyScene,lens)
        env.uUnderwaterOn.value=1
@@ -935,7 +948,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(!visibleWater)cam.layers.enable(sprayLayer)
    try{gl.render(scene,cam)}
    finally{cam.layers.disable(sprayLayer)}
-   if(visibleWater)surfacePass(cam,w,h,state.clay)
+   if(visibleWater)surfacePass(cam,w,h,state.clay,hero)
    pick(null)
    // Resolve the multisample colour before testing coverage. The wing film,
    // thin vegetation and every partially covered edge still need the sky.

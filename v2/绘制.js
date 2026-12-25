@@ -393,6 +393,16 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          float local=1.-smoothstep(.091,.207,distance(cameraPosition,p));
          float open=max(local,max(mask,fade)*limb);
          if(uScreen<3.5)open=max(1.-smoothstep(.055,.089,distance(cameraPosition,p)),mask*limb);
+         if(uCompanion.w>.5&&uScreen>3.5&&dot(rel,rel)<2.25){
+            // A smaller corridor for the trailing traveller. Keep the
+            // screen tight at their shoulders and release it behind them.
+            vec3 mateRay=cameraPosition-uCompanion.xyz-vec3(0.,.093,0.);
+            float k=dot(cameraPosition-p,mateRay)/max(.0001,dot(mateRay,mateRay));
+            vec3 miss=cameraPosition-p-mateRay*k;
+            float radiusMate=mix(.135,.046,clamp(k,0.,1.));
+            float coat=1.-smoothstep(radiusMate,radiusMate+.058,length(miss*vec3(1.,.684,1.)));
+            open=max(open,coat*(1.-smoothstep(.946,1.043,k))*smoothstep(.0,.017,k));
+         }
          if(p.y>40.){
             // Leave space around the shoulders and trailing hair.
             float pocket=length((p-uWalker.xyz-vec3(0.,.088,0.))*vec3(1.,.73,1.));
@@ -1465,6 +1475,16 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
                  float lip=immersion*(.21+.47*speed)*(.24+.76*broken);
                  wake+=lip*(.58*fleck+.67*edge);
                  displacement+=q*(4.1*lip*(edge-fleck));
+                 // A softer, wider pair of eddies trails the soles. They
+                 // come up as the heels open, then merge in the glide.
+                 vec3 heel=j==0?(hand==0?uLSole:uRSole):(hand==0?uCompanionL:uCompanionR);
+                 vec2 trail=p.xz-heel.xz+motion.xy*(.009+.006*lace.r);
+                 float fan=abs(dot(trail,tangent))+.36*abs(dot(trail,motion.xy));
+                 float fold=1.-smoothstep(.002,.012,abs(fan-.014+.36*wobble));
+                 float skim=1.-smoothstep(.011,.044,p.y-heel.y);
+                 float drift=immersion*speed*skim*(1.-smoothstep(.014,.048,length(trail)));
+                 wake+=drift*(.084+.347*fold)*(.38+.73*broken);
+                 displacement+=trail*(1.92*drift*fold);
               }
            }
         }
@@ -1519,7 +1539,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          float skim=uReflect*(1.-smoothstep(.012,.382,V.y));
          vec3 glass=echo*mix(vec3(.37,.674,.759),vec3(.519,.744,.786),skim);
          float mirror=.069+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
-         if(swimmer>.001&&uUnderwaterOn>.5&&!isOrthographic&&distance(p.xz,shoreAt)<.32){
+         if(swimmer>.001&&uUnderwaterOn>.5&&uChannel>0.&&!isOrthographic&&distance(p.xz,shoreAt)<.32){
             // Refract only the near swimmer's silhouette, never the
             // hidden walking mesh behind this opening into the city.
             vec2 uv=gl_FragCoord.xy*uScreenPixel;
@@ -1528,8 +1548,12 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             vec3 pos=mix(cameraPosition,p,z);
             float layer=p.y-pos.y;
             float body=(1.-smoothstep(.061,.092,layer))*(1.-smoothstep(.087,.124,length(pos.xz-shoreAt)));
-            if(z>=1.)deep=mix(deep,wet.rgb*vec3(.71,.944,.96)+.025*deep,
-               body*swimmer*.947*exp(-14.1*max(0.,layer)));
+            if(z>=1.&&mod(floor(wet.b*255.+.5),2.)>.5){
+               float near=body*swimmer*.964*exp(-7.38*max(0.,layer));
+               vec3 cloth=wet.rgb*vec3(.953,1.071,1.079)+vec3(.004,.019,.025);
+               deep=mix(deep,cloth*(.969+.104*lace.g),near);
+               mirror*=1.-.42*near;
+            }
          }
          final=mix(deep,glass,mirror);
          float silver=smoothstep(.614,.759,.46*lace.g+.29*jitter.g+.25*swell.r);
@@ -2334,8 +2358,10 @@ export function painter(root,TEX,env){
    if(!mesh.isMesh)continue
    let mat=mesh.material
    const {surface,foliage}=mesh.userData||{}
-    const plant=surface==='fir'||surface==='bush'||
-       foliage&&['spray','trails','sprigs','frond','twigs','pollen','camphor','varieties'].includes(surface)
+    // Shore plants are sculpted directly into solid batches, so they
+    // have no cutout flag. They can still come between the eye and a swimmer.
+    const plant=surface==='fir'||surface==='bush'||surface==='frond'||
+       foliage&&['spray','trails','sprigs','twigs','pollen','camphor','varieties'].includes(surface)
    const petals=surface==='corolla'&&/^flowerbeds/.test(mesh.userData?.source)
    const crownSpray=surface==='spray'&&mesh.userData?.source==='canopy'
    const stem=surface==='twigs'&&mesh.userData?.source==='canopy'

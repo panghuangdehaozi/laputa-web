@@ -195,6 +195,39 @@ async function qualityCycle(p){
   console.log('Repeated low targets',first.targets)
   await checkCanal(p)
   await checkSlantedDepth(p)
+  await checkDivingPool(p)
+}
+// Low omits the full-screen depth copy while viewing the water from
+// land, but a swimmer needs a silhouette over the old submerged street.
+async function checkDivingPool(p){
+  const evidence=await p.evaluate(async()=>{
+    voyage.setQuality({preset:'low',drs:false})
+    const frame=()=>new Promise(resolve=>{
+       const tick=voyage.tick
+       voyage.tick=(...args)=>{voyage.tick=tick;tick(...args);resolve(args[5])}
+    })
+    const w=await frame(),ferry=w.ferry,original=[]
+    const gl=document.getElementById('model').getContext('webgl2')
+    w.returnTo(w.nav,w.at.clone().set(-5.13,31.971,16.995),Math.PI)
+    w.ferry=ferry
+    let water
+    sceneOf(w).traverse(m=>{
+       if(m.userData.surface!=='tarn')return
+       const draw=m.onAfterRender
+       original.push([m,draw])
+       m.onAfterRender=function(...args){
+          draw.apply(this,args)
+          if(w.swim<.96)return
+          const program=gl.getParameter(gl.CURRENT_PROGRAM)
+          const uniform=k=>gl.getUniform(program,gl.getUniformLocation(program,k))
+          water=[uniform('uUnderwaterOn'),uniform('uChannel')]
+       }
+    })
+    for(let i=0;i<90&&!water;i++)await frame()
+    for(const [m,draw] of original)m.onAfterRender=draw
+    return water
+  })
+  assert.ok(evidence&&evidence[0]===1&&evidence[1]>.94,'Lost swimmer or channel in low quality '+JSON.stringify(evidence))
 }
 async function checkCanal(p){
   const results=await p.evaluate(async()=>{

@@ -296,6 +296,7 @@ test('At speed the swimmers extend, sweep wide and glide with the chin clear of 
     const w=await route.teleportTo({spawn:[-5.13,16.995,180,32.065,29,.459]},boy,0)
     const n=w.actor.link,place=name=>n[name].getWorldPosition(new Vector3())
     let near=2,wide=0,forward=0,chin=2,tilt=0,reach=0,count=0,spread=0
+    const kicks=[]
     for(let t=0;t<214;t++){
        route.step(1/60,{y:t<24?0:1,run:true})
        route.frame(1/60,48,false,!t)
@@ -306,12 +307,21 @@ test('At speed the swimmers extend, sweep wide and glide with the chin clear of 
        wide=Math.max(wide,r.x-l.x);near=Math.min(near,r.x-l.x)
        forward=Math.max(forward,r.z-a.z)
        reach=Math.max(reach,r.distanceTo(a));tilt+=angle
+       const toe=place('shoe1'),left=place('shoe-1')
+       kicks.push({span:toe.x-left.x,fromHip:p.z-toe.z,y:toe.y-(level-w.at.y)*10,phase:w.stroke})
        if(angle>1.)spread++
        count++
     }
     const length=n.elbow1.position.length()+n.hand1.position.length()
     const result=[boy,count,spread/count,near,wide,forward,reach,chin,tilt/count]
     assert.ok(count>=56&&spread/count>.44&&chin>.014&&near<.225&&wide>.878&&forward>.935*length&&reach<.995*length,'short stroke or submerged '+result)
+    const spans=kicks.map(g=>g.span)
+    const catchLeg=kicks.filter(g=>g.phase>.43&&g.phase<.65).map(g=>g.fromHip)
+    const coast=kicks.filter(g=>g.phase>.03&&g.phase<.18).map(g=>g.fromHip)
+    const extension=Math.max(...coast)-Math.min(...catchLeg)
+    const kickWidth=Math.max(...spans)-Math.min(...spans)
+    assert.ok(extension>.214&&kickWidth>.245&&Math.min(...spans)>.07,'heels should recover before closing '+[extension,kickWidth,Math.min(...spans)])
+    assert.ok(kicks.every(g=>g.y<.018),'heel emerged from the water')
     route.exit()
  }
 })
