@@ -162,16 +162,20 @@ export function pair(wardrobe){
    if(held>0)held-=dt
    // On a quick about-face the old shoulder offset swings across the
    // leader. Turn on the spot together before chasing a new position.
+   const stairs=w.riser>.21||other.riser>.27
+   // A stair reversal has two separate landmarks: the leader's turn
+   // and the partner's plant. While either is incomplete, face down
+   // the new flight instead of chasing a shoulder around the old one.
    const turn=abs(wrap(w.heading-w.wish))
-   if(airborne||w.rest||w.ferry.ride||!w.asked||gap>2.85||turn<.35)turning=false
+   const finishing=turning&&abs(wrap(other.heading-w.wish))>.47
+   if(airborne||w.rest||w.ferry.ride||!w.asked||gap>2.85||turn<.35&&!finishing)turning=false
    else if(turn>1.91&&gap<2.27&&w.speed<2.56)turning=true
-   const pan=dt*(turning?7.36:4.1)
-   axis+=clamp(wrap(w.heading-axis),-pan,pan)
+   const pan=dt*(turning?9.63:4.1)
+   axis+=clamp(wrap((turning?w.wish:w.heading)-axis),-pan,pan)
    const run=w.speed>2.13,dx0=cos(axis),dz0=-sin(axis)
    const forward=(a.x-b.x)*(-dz0)+(a.z-b.z)*dx0
    const lateral=(b.x-a.x)*dx0+(b.z-a.z)*dz0
    if(side*lateral<-.032&&gap<2.45)side=-side
-   const stairs=w.riser>.21||other.riser>.27
    const edge=onDeck(w)||w.rest
    const door=Math.abs(a.x+7)<.73&&Math.abs(a.z-15.84)<1.48&&Math.abs(a.y-32.06)<.33
    const offset=edge?1.21:1.45,lag=edge?.14:.25+.32*T.MathUtils.smoothstep(w.speed,.65,3.43)
@@ -231,13 +235,15 @@ export function pair(wardrobe){
    const hurry=run||d>1.25||(other.hurry&&d>.52)
    const pace=min(hurry?7.064:stairs?1.65:1.48,w.speed+d*1.93,d*(hurry?5.3:3.46))
    const amount=waiting?0:clamp(pace/(hurry?stairs?3.47:other.boy?6.78:6.48:stairs?other.boy?1.627:1.566:other.boy?1.486:1.397),0,1)
-   const pivot=turning||waiting&&abs(wrap(axis-other.heading))>.32
+   const hold=(stairs||!edge&&!narrow&&!door)&&!airborne&&w.asked&&gap<2.14&&abs(lateral)>.087&&
+       abs(wrap(axis-w.wish))<.29&&forward<.006
+   const pivot=turning||hold||waiting&&abs(wrap(axis-other.heading))>.32
    // On a shared stair the shoulder target can be a few centimetres
    // away at take-off. Aim along the flight while closing that small
    // lateral error, rather than pivoting towards the opposite handrail.
    const nearby=stairs&&!airborne&&w.speed>.24&&gap>1&&forward>=0&&d<1.65
    const bearing=nearby?axis+atan2(side*offset-lateral*unitM,max(.56,forward*unitM-lag)):atan2(dx,dz)
-   const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting?axis:bearing,pivot,run:hurry,
+   const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting||hold?axis:bearing,pivot,about:turning,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,
       pressed,jump:held>0,glideLead:w.leap?.sailing&&w.leap.stage==='air'?w:null}
    other.step(input,dt)

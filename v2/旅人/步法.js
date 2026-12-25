@@ -246,8 +246,8 @@ function motor(w,input,dt){
    // A seated half-turn is a planned transfer of weight. Keep manual
    // reversals responsive, but let this pivot span several foot plants.
    const sitting=(w.rest?.stage===1||w.visit||w.ferry?.ride)&&input.pivot
-   const pivotRate=manual?smooth(.39,1.74,abs(dir)):0
-   w.hairpin=manual&&desire?w.riser*smooth(.43,1.27,abs(dir)):0
+   const pivotRate=manual||input.about?smooth(.39,1.74,abs(dir)):0
+   w.hairpin=(manual||input.about)&&desire?w.riser*smooth(.43,1.27,abs(dir)):0
    const cap=sitting?min(limit,boy?3.51:3.29,Math.sqrt(18.4*abs(dir))):lerp(limit,8.92,pivotRate)
    const requested=clamp(dir*13,-cap,cap)
    w.rate=follow(w.rate,requested,sitting?9.45:21.8,dt)
@@ -284,6 +284,10 @@ function motor(w,input,dt){
       target=lerp(target,walk,brake)
       if(brake)w.speed=lerp(w.speed,min(w.speed,walk),brake)
    }
+   // Brake before the partner's planted turn, while the body is
+   // still facing the old tread. Residual sprint speed through a full
+   // half-circle would carry the supporting foot into the other lane.
+   if(input.about&&abs(dir)>2.14)w.speed=min(1.49,w.speed)
    if(input.pivot)target=0
    target*=1.-.447*w.transfer*(1.-.652*grip)
    let skim

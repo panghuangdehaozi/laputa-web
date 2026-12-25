@@ -150,6 +150,55 @@ test('A stair U-turn transfers the load before lifting the next foot and reaches
  }
 })
 
+test('A returning pair keeps its walking lanes and pivots just once on the long stair',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {entry}=(await routes())[1],dt=1/60
+ for(const boy of [true,false])for(const run of [true,false]){
+    const w=await route.teleportTo(entry,boy,0)
+    const mate=route.friend
+    let near=2,away=0,old=0,once=0,settled=0,off=0,wide=0
+    for(let t=0;t<316;t++){
+       route.step(dt,{y:t<14?0:t<204?1:-1,run:run&&(t<204||t>227),jump:run&&t>=74&&t<96})
+       route.frame(dt,48,false,!t)
+       if(t<203)continue
+       const {z,x}=mate.at
+       if(t===203){old=z;once=x;continue}
+       const lateral=Math.abs(x-w.at.x)*10
+       near=Math.min(near,lateral)
+       wide=Math.max(wide,lateral)
+       off=Math.max(off,Math.abs(x-once)*10)
+       if(z>old+.0001)settled++
+       if(settled>1)away=Math.max(away,old-z)
+       old=z
+       const turn=Math.abs(Math.atan2(Math.sin(mate.heading-w.wish),Math.cos(mate.heading-w.wish)))
+       if(turn<1.22)assert.ok(Math.cos(mate.wish-w.wish)>.35,'aimed back up the steps '+[boy,run,t])
+       if(t>=265)assert.ok(turn<.45,'has not faced the downhill landing '+[boy,run,t,turn])
+    }
+    assert.ok(near>1.14&&wide<1.77&&off<.23,'chased a rotating shoulder '+[boy,run,near,wide,off])
+    assert.ok(settled>53&&away<.0002,'resumed the climb after turning '+[boy,run,settled,away])
+    route.exit()
+ }
+})
+
+test('The partner at a stair landing never turns back to an abandoned shoulder slot',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {entry}=(await routes())[0],dt=1/60
+ for(const boy of [true,false]){
+    const w=await route.teleportTo(entry,boy,0)
+    let turned=false
+    for(let t=0;t<206;t++){
+       route.step(dt,{y:t<84?1:-1})
+       route.frame(dt,48,false,!t)
+       if(t<84)continue
+       const alignment=Math.cos(w.wish-route.friend.heading)
+       if(turned)assert.ok(alignment>.05,'turned up the wrong lane '+[boy,t,alignment])
+       turned||=alignment>.42
+    }
+    assert.ok(turned&&route.friend.speed>.71)
+    route.exit()
+ }
+})
+
 test('Backing down the flight leaves the next landing visible without yawing the steering axes',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const {entry}=(await routes())[1],dt=1/60
