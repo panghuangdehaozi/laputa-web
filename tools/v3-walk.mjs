@@ -84,11 +84,41 @@ export const tour=[
  indoor('门后的飞行石',0,18.67,sea(stoneDeck),180,0,{seconds:13.65,run:true})
 ]
 
+// Off-album inspection lenses. Keep the older, less flattering views
+// of the sill and stairs as well as full-body and in-flight angles.
+export const inspections=[
+ {title:'塔顶双人正面',entry:visits[1],pairView:[.2,.336,.103,46]},
+ {title:'塔顶双人背面',entry:visits[1],pairView:[-2.84,.356,.105,44],boy:true},
+ {title:'鼓翼机侧翼',cruise:4.125,wing:[1.08,.742,.206,48]},
+ {title:'鼓翼机后座',cruise:5.677,wing:[-2.54,.581,.263,53]},
+ {...stroll('林下全身',F-35,0,-4,.47,0),keeper:[.571,5.51,2.59,1.74,47]},
+ indoor('宝箱一侧',1.65,-23.93,1.25,0,1,frame(under,[7.74,115,-264.63],[5.19,113.79,-266],61)),
+ indoor('回旋梯低机位',4,15.1,sea((engine+stoneDeck)/2),180,1,{
+    ...frame(under,[37.15,12.6,157.3],[38.5,17,144],64),seconds:.53,run:true
+ }),
+ offset('望云室原机位',1.661,1.564,32.085,166,2,{
+    bench:true,seconds:7.6,...frame(hill,[1.77,.875,.191],[1.356,1.841,.161],63)
+ })
+]
+
 // Executed by Playwright in the offline viewer. Keep this function
 // self-contained so no globals are needed by the published game.
 export async function arrive({plate,width,height},studio=window.study){
  const travel=studio.scene.travel
  const {entry,boy=false,up=0,yaw=0,seconds=0,heading,dusk=false,run=false,bench=false}=plate
+ if(plate.cruise){
+    await studio.scene.outfit()
+    const nav=studio.navigation()
+    const n=Math.round(plate.cruise*60)
+    for(let i=0;i<n;i++)nav.cruiseOnly(1/60)
+    const {at,rotation}=nav.plane
+    const [angle,d,h,fov]=plate.wing,deg=180/Math.PI
+    const p=at.clone().set(Math.sin(angle)*d,h,Math.cos(angle)*d).applyQuaternion(rotation)
+    const distance=p.length()
+    const state=nav.frame({live:true,time:n/60,dt:1/60,sun:48,height},width,height)
+    return studio.render(0,width,{...state,focus:at.toArray(),distance,span:distance*2*Math.tan(fov/(2*deg)),
+       az:deg*Math.atan2(p.x,p.z),el:deg*Math.atan2(p.y,Math.hypot(p.x,p.z))})
+ }
  const ship=entry.layer==='dock'
  await travel.teleportTo(entry,boy,2.5,ship)
  if(up||yaw)travel.orbit(yaw,up)
@@ -98,13 +128,22 @@ export async function arrive({plate,width,height},studio=window.study){
  const state={...travel.frame(1/60,48,dusk,true),height}
  if(ship)state.scaleStudy=true
  let {eye,target,fov}=plate
- if(plate.portrait){
+ if(plate.pairView){
+    const [bearing,d,h,lens]=plate.pairView
+    const p=travel.hero.at.clone().lerp(travel.friend.at,.5)
+    const a=travel.hero.heading+bearing
+    eye=[p.x+Math.sin(a)*d,p.y+h,p.z+Math.cos(a)*d]
+    target=[p.x,p.y+.079,p.z]
+    fov=lens
+ }
+ if(plate.portrait||plate.keeper){
     const base=travel.rooms.get('grove').guide.bones.root
-    const a=base.rotation.y+.33,p=base.position
+    const [bearing,d,h,k,lens]=plate.keeper||[.33,2.21,2.39,2.63,46]
+    const a=base.rotation.y+bearing,p=base.position
     const facing=(d,h)=>[(p.x+Math.sin(a)*d)/10,32.06+h/10,(p.z+Math.cos(a)*d)/10]
-    eye=facing(2.21,2.39)
-    target=facing(0,2.63)
-    fov=46
+    eye=facing(d,h)
+    target=facing(0,k)
+    fov=lens
  }
  if(eye){
     const [x,y,z]=eye.map((v,j)=>v-target[j])

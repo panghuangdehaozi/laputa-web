@@ -44,13 +44,14 @@ function camera([title,from,focus,fov,options],index){
 }
 async function capture(){
  execFileSync(process.execPath,[require.resolve('../v2/构建.cjs')],{stdio:'inherit'})
- const list=views.map(camera)
- const {tour,arrive}=await import('./v3-walk.mjs')
- for(const plate of tour){
+ const check=process.argv.includes('--inspect'),folder=check?'检查':'实景'
+ const list=check?[]:views.map(camera)
+ const {tour,arrive,inspections}=await import('./v3-walk.mjs')
+ for(const plate of check?inspections:tour){
     const serial=String(list.length+1).padStart(2,'0')
-    list.push({title:plate.title,plate,serial,file:'实景/'+serial+'_'+plate.title+'.jpg'})
+    list.push({title:plate.title,plate,serial,file:folder+'/'+serial+'_'+plate.title+'.jpg'})
  }
- const subset=process.argv.slice(2).map(Number)
+ const subset=process.argv.slice(2).filter(arg=>arg!=='--inspect').map(Number)
  if(subset.some(n=>!Number.isInteger(n)||n<1||n>list.length))throw Error('Unknown plate')
  const browser=await chrome()
  try{
@@ -64,7 +65,7 @@ async function capture(){
     await page.waitForFunction(()=>window.study||window.failed,undefined,{timeout:120000})
     const failure=await page.evaluate(()=>window.failed)
     if(failure)throw Error(failure)
-    fs.mkdirSync(out('实景'),{recursive:true})
+    fs.mkdirSync(out(folder),{recursive:true})
     for(const {file,i,state,plate,serial} of list){
        if(subset.length&&!subset.includes(+serial))continue
        const payload=plate?await page.evaluate(arrive,{plate,width,height}):
@@ -79,7 +80,7 @@ async function capture(){
        console.log(file)
     }
  }finally{await browser.close()}
- if(subset.length)return
+ if(check||subset.length)return
  const album=fs.readFileSync(join(__dirname,'v3-album.html'),'utf8')
  const plates=list.map(({title,serial,file})=>({title,serial,file}))
  const dest=out('实景图册.html')
