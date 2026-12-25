@@ -276,6 +276,34 @@ test('A stair vault tucks the trailing boot, unfolds once and loads the landing 
  }
 })
 
+test('A running leap has a clear high arm for several frames and the trailing heel folds in the air',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ for(const [i,{entry}] of (await routes()).entries())for(const boy of [true,false]){
+    const w=await route.teleportTo(entry,boy,0),n=w.actor.link
+    const point=(part,s)=>n[part+s].getWorldPosition(new Vector3())
+    let lift=0,tuck=0,catchAt,press=0
+    const on=i===1?74:36
+    for(let t=0;t<on+65;t++){
+       route.step(1/60,{y:t<12?0:1,run:true,jump:t>=on&&t<on+21})
+       route.frame(1/60,48,false,!t)
+       const j=w.leap
+       if(j?.stage==='air'){
+          const s=-j.side,hand=point('hand',s),shoulder=point('arm',s)
+          const arm=point('elbow',s).distanceTo(shoulder)
+          lift+=+(hand.y-shoulder.y>.24*arm)
+          const heel=w.feet[j.landing===1?0:1].mark
+          tuck=Math.max(tuck,heel.y-w.at.y)
+       }
+       if(j?.stage==='land'){
+          catchAt??=n.waist.rotation.x
+          press=Math.max(press,n.waist.rotation.x-catchAt)
+       }
+    }
+    assert.ok(lift>=5&&tuck>.024&&press>.073,'running silhouette unchanged '+[i,boy,lift,tuck,press])
+    route.exit()
+ }
+})
+
 test('The follow lens keeps both sets of boots in frame over a stair jump and its landing',async()=>{
  const {routes}=await import('./v3-motion.cjs')
  const dt=1/60

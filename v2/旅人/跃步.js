@@ -114,7 +114,7 @@ export function prepareLeap(w,input,dt){
       // shoulders and wrists drop through, before handing back to gait.
       const t=j.t,run=w.running
       const load=j.sailing?smooth(.61,2.42,j.open):0
-      const settle=lerp(.362+.096*load,.238+.031*load,run)
+      const settle=lerp(.362+.096*load,.238+.031*load,run)+(!j.sailing&&!j.stepOff?.021*run:0)
       const peak=lerp(.101+.023*load,.083+.016*load,run)
       const q=clamp(t/peak)
       const sink=.38*smooth(0,peak,t)+.62*q*(2.-q),rise=smooth(peak,settle,t)
@@ -230,6 +230,9 @@ export function airborne(w,input,dt,plant,touch){
    // first lip. Use the upcoming grade only for the pose, never lift.
    const tuck=!j.stepOff&&!j.sailing?max(stair,smooth(.15,.35,w.flight?.grade||0)):0
    const bound=tuck*run*smooth(.064,.224,age)*(1.-smooth(.244,.489,age))
+   // Lift the trailing sole into the silhouette once, while the front
+   // boot unfolds. Never advance the planted foot or alter the arc.
+   const fold=j.sailing||j.stepOff?0:run*smooth(.057,.247,age)*(1-smooth(.298,.507,age))
    const arc=smooth(.01,.183,age)
    const carry=age*(1.-smooth(0,.068,age))
    // The sternum opens before the hips fold. The chest turns towards
@@ -269,8 +272,8 @@ export function airborne(w,input,dt,plant,touch){
       const rear=-.202-.139*travel-.086*run+.017*crest-.036*drop+.081*bound
          +(.039+.047*run)*smooth(.175,.419,age)
       const foreAir=lead?front:rear
-      let high=lead?.071+.026*travel+.017*run+(.141+.038*tuck)*gather-.064*drop-.015*sweep:
-         .017+.034*travel+.026*run+.078*bound+(.166-.029*run)*smooth(.172-.034*stair,.417-.015*stair,age)-(.06-.017*run)*drop
+      let high=lead?.071+.026*travel+.017*run+(.141+.038*tuck)*gather+.027*fold-.064*drop-.015*sweep:
+         .017+.034*travel+.026*run+.078*bound+(.013+.057*smooth(.238,.348,age))*fold+(.166-.029*run)*smooth(.172-.034*stair,.417-.015*stair,age)-(.06-.017*run)*drop
       if(j.stepOff)high*=.412
       const toe=clamp(o.z+carry*o.vz,min(-.462,o.z),max(.321,o.z))
       const foot=lerp(toe,j.stepOff?foreAir*.712:foreAir,arc)
@@ -401,16 +404,19 @@ export function leapArms(w,n){
        +s*driveIn*(.281+.557*run)
     const drive=high?-1.314-.081*run-.037*Number(!w.boy):-.49+1.353*run
     const catchArm=high?-.183-.417*run:.23+.559*run
+    // The high wrist crests before the knee. Keep the elbow wide of
+    // the cheek, then open the free hand to balance the landing.
+    const cast=j.stepOff||j.sailing?0:run*air*j.reach
     const release=lerp(air,late,.117)
     let angle=lerp(start,drive,release)
-    angle=lerp(angle,catchArm,.468*late+.532*drop)
-    angle+=press*(.244-.153*high+.198*run)
+    angle=lerp(angle,catchArm,(.468*late+.532*drop)*(1.-.82*cast))
+    angle+=press*(.244-.153*high+.198*run)+cast*(.121*back-.562*high)
     const spread=late*(1.-.268*press)
     const open=.213+.104*Number(bag)+.085*j.duck+
-       (.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
+       cast*(.307-.046*high)+(.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
     const wind=lerp(.336+.693*run,.553+.583*run,wing)
     const turn=lerp(wind,.604+.433*high+.297*run-.268*back,air)
-    const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)
+    const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)-cast*(.273*high+.14*back)
     arm.position.y+=weight*(.021*air+.027*high*air-.026*drop-.011*j.duck)
     arm.position.z+=weight*(high-back)*(.023*air+.007*run-.015*drop)
     arm.rotation.x=lerp(arm.rotation.x,angle,weight)
