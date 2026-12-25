@@ -204,7 +204,7 @@ export function attention(w,dt){
    // nod can decay on the very next stride, without holding the feet.
    if(answer<0&&t-(w.nodded??-20)>11)w.nodded=t
    const thanks=t-(w.nodded??-20)
-   w.keeperNod=blend(w.keeperNod||0,answer<0?arc(thanks,.447,.816,.892,1.317):0,12.74,dt)
+   w.keeperNod=blend(w.keeperNod||0,answer<0||thanks<1.317&&w.nav.keeperOffer!=null&&w.speed<2.1?arc(thanks,.395,.746,.883,1.317):0,12.74,dt)
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)

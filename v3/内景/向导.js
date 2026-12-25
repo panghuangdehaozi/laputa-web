@@ -284,7 +284,14 @@ export function gardener(group,nav,packet){
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
    if(!greet||idle>5.39)nav.keeperOffer=null
-   else if(greeting>.102&&nav.keeperOffer==null)nav.keeperOffer=!!visitor.boy
+   else if(greeting>.102&&nav.keeperOffer==null){
+      // Beside a fallen sentinel the nearer child may have no elbow
+      // room. Let the other answer before committing either gesture.
+      const second=visitor===w?other:w
+      const clear=p=>!nav.contact?.(p.at.x,p.at.y,p.at.z,.061)
+      const reply=range(second)<6.2&&!clear(visitor)&&clear(second)?second:visitor
+      nav.keeperOffer=!!reply.boy
+   }
    strength=chase(strength,clamp(speed*.64,0,1),5.43,dt)
    if(!swing){
       // The landing point is fixed at lift-off. A change of mind can
