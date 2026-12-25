@@ -34,6 +34,23 @@ export function wing({x,y,z}){
 }
 const wrap=a=>atan2(sin(a),cos(a))
 const {z:Z,r:R,a:A}=spiral
+// The copper ribs and the lamps stand in front of the structural
+// cylinder. Bound the lens by their continuous inner envelope, leaving
+// the door at the top and the lower wheel opening at the centre clear.
+export function spiralLens(at){
+ const z=Z*.1
+ if(at.z<10.49||at.z<11.43&&abs(at.x)<.68)return
+ const r=hypot(at.x,at.z-z)
+ if(r<2.82||r>4.382)return
+ return (from,to,l)=>{
+    const rim=4.354
+    const x=from.x,d=from.z-z,v=to.x-x,w=to.z-from.z
+    if(to.x**2+(to.z-z)**2<=rim*rim)return l
+    const p=x*v+d*w,q=v*v+w*w
+    if(q<.000001)return l
+    return l*max(0,(Math.sqrt(max(0,p*p+(rim*rim-x*x-d*d)*q))-p)/q)
+ }
+}
 // Forward assistance is available from the middle entrance only. Both
 // return flights remain usable, and manual steering always has priority.
 const course=[]

@@ -1,6 +1,6 @@
 import {site} from '../园丁.js'
 import {interiors} from '../../v3/内景/筑室.js'
-import {descentBearing} from '../../v3/内景/地脉.js'
+import {descentBearing,spiralLens} from '../../v3/内景/地脉.js'
 import {threshold,recovery} from '../../v3/内景/门径.js'
 import {pair,gardenBearing} from '../../v3/内景/同行.js'
 import {southMouth,approachGrove} from '../../v3/中轴.js'
@@ -996,6 +996,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // can pass behind a branch or a post while the torso stays clear.
     // Cast from the wearer, then convert the hit to camera arm length.
     const chest=V(at.x,at.y+.093,at.z)
+    const drum=nav.room==='heart'&&spiralLens(at)
     const cover=(phi,bias=0,feet=true)=>{
        eye.copy(focus).add(polar(ideal*cos(phi),yaw+bias,ideal*sin(phi)))
        const origin=limb||float>.03?chest:focus
@@ -1006,7 +1007,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
           const clear=nav.sight(limb,eye,lawn?.023:.016)
           if(clear<reach-.003)sight=min(sight,ideal*clear/reach)
        }
-       return cabinSight(focus,eye,w.ferry,sight>=ideal-.002?ideal:max(.071,sight-.031))
+       const limit=cabinSight(focus,eye,w.ferry,sight>=ideal-.002?ideal:max(.071,sight-.031))
+       return drum?min(limit,drum(focus,eye,ideal)):limit
     }
     let angle=h,room=cover(angle),deflect=0
     const near=min(.29,.828*ideal)
@@ -1122,7 +1124,21 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // hidden boot alone must never collapse the full follow distance.
     if(limb&&arm<ideal)arm=max(arm,cover(rise,heading-yaw,false))
     const reach=min(passMast(focus,heading,attitude,ideal),alongRail(focus,heading,attitude,ideal))
-    const open=min(arm,reach,lerp(ideal,min(ideal,.286),smooth(.421,.967,attitude)*smooth(.04,.408,abs(turn))))
+    // When a pan is about to take the lens past a column, its inner
+    // shoulder sees the jamb first. Use this as advance notice for the
+    // dolly only, without swerving the player's movement frame.
+    let guard=ideal
+    if(drum&&abs(pivot)>.16*dTime){
+       const phi=heading+clamp(.118*pivot/dTime,-.28,.28)
+       eye.copy(focus).add(polar(ideal*cos(attitude),phi,ideal*sin(attitude)))
+       guard=drum(focus,eye,ideal)+.049
+    }else if(hand&&limb&&abs(turn)>.017&&!float){
+       const phi=heading+clamp(turn,-.138,.138)
+       eye.copy(focus).add(polar(ideal*cos(attitude),phi,ideal*sin(attitude)))
+       const hit=nav.sight(chest,eye,.045)
+       guard=max(.139,ideal-eye.distanceTo(chest)+hit)
+    }
+    const open=min(arm,guard,reach,lerp(ideal,min(ideal,.286),smooth(.421,.967,attitude)*smooth(.04,.408,abs(turn))))
     const settle=open>current?6.34:26.36
     const eased=follow(current,open,settle,dt)
     current=max(.084,current+clamp(eased-current,-2.16*dTime,1.71*dTime))

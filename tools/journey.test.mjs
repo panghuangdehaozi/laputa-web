@@ -355,6 +355,33 @@ test('The follower has independent sole positions, soft shade and a clean hand-o
  assert.equal(ink.uCompanion.value.w,0)
 })
 
+test('Turning round the curved shaft keeps the lens inside the bronze ribs, with no one-frame zoom at a post',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {spiral}=await import('../v3/内景/地脉.js')
+ const paths=await routes(),dt=1/90,D=Math.PI/180
+ for(const n of [2,0]){
+    await route.teleportTo(paths[n].entry,!!n,0)
+    let v=route.frame(dt,48,false,true)
+    for(let i=0;i<370;i++){
+       const t=i*dt
+       if(t>.49&&t<3.7){
+          if(n===0)route.orbit(3.65*dt,1.1*Math.sin(3*t)*dt)
+          else if(i%72===0)route.orbit(177*D,0)
+       }
+       route.step(dt,{x:0,y:n&&t%1.6>.83?-1:1,run:t<4})
+       const last=v.distance
+       v=route.frame(dt)
+       if(n){
+          const [x,,z]=v.focus,l=Math.cos(v.el*D)*v.distance
+          const rim=Math.hypot(x+l*Math.sin(v.az*D),z+l*Math.cos(v.az*D)-spiral.z*.1)
+          assert.ok(rim<4.404,'inside the wall relief at frame '+[i,rim])
+       }
+       assert.ok(last-v.distance<.06,'camera snapped at frame '+[n,i,last,v.distance])
+    }
+    route.exit()
+ }
+})
+
 test('A reverse drag after a fast orbit responds on the open tower bridge as well as beside masonry',async()=>{
  for(const sign of [-1,1]){
     await route.enter(sign>0,9)
