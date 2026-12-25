@@ -34,6 +34,7 @@ export const library={
  oldWood:['wash',0x936340,.246,17],
  aquamarine:['wash',0x5393a1,.21,17],
  seaFoam:['wash',0x84ada5,.137,17],
+ indigo:['wash',0x345068,.321,17],
  ceramic:['wash',0x5a9099,.28,17],
  ocherPane:[null,0xf4c984,.1,31],
  fireClay:['wash',0xb76947,.27,17],

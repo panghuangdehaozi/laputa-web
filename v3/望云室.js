@@ -132,9 +132,91 @@ export function lookout(W,local){
     tint('honeyGlass');W.oval(P(0,0,.017),r*.141,r*.141,.006,causeway+az,1)
  }
  stars(.681,.541,0,.116,12)
- stars(1.875,.541,0,.083,6)
+ // A rolling chart over the eastern archive, its horizon drawn from
+ // coordinates on the same sheet as the wall-mounted guide stars.
+ function atlas(origin,width,high,moon=false){
+    const point=(u,h,k=0)=>origin(u*width,h*high,k)
+    const border=(h,m,r,w=1)=>line(m,point(-w,h),point(w,h),r,r,12)
+    const rows=Array.from({length:14},(_,i)=>[-1,1].map(u=>point(u,i/13*2-1,-.002)))
+    tint('indigo')
+    put(skin(rows,false,false));put(skin(rows,true,false))
+    for(const s of [-1,1]){
+       border(s,'oldWood',.007,1.055)
+       border(s*.893,'oldGold',.0013)
+       for(const t of [-1,1])line('oldGold',point(1.036*t,s),point(1.113*t,s),.009,.005,9)
+       line('oldGold',point(s*.94,-.89),point(s*.94,.89),.0013)
+    }
+    if(moon){
+       // The terminator sweeps from left to right over a lunar month.
+       for(let i=-3;i<=3;i++){
+          const phase=.734*i
+          const shape=Array.from({length:16},(_,k)=>{
+             const a=PI*k/15,m=i*.249,t=.187*sin(a)*high/width,h=.159+.174*cos(a)
+             return [point(m+(i<0?-t:t),h,.002),point(m+(i<0?t:-t)*cos(phase),h,.002)]
+          })
+          tint(i?'dial':'honeyGlass')
+          put(skin(shape,false,false));put(skin(shape,true,false))
+          const x=.249*i
+          for(let k=-2;k<=2;k++)line('patina',point(x+.04*k,-.54,.002),point(x+.04*k,k?-.46:-.32,.002),.001)
+       }
+       for(const h of [-.57,.65])border(h,'oldGold',.0013,.88)
+       return
+    }
+    for(const [k,b] of [[.54,0],[.69,0],[.64,.63]]){
+       const edge=Array.from({length:41},(_,j)=>point(k*cos(j*PI/20)*high/width,k*cos(b*2)*sin(j*PI/20),.0003))
+       tint(b?'dial':'patina');W.sweep(edge,edge.map(()=>.0009),4)
+    }
+    const asterism=[[-.818,.214],[-.54,.427],[-.34,.33],[-.208,.026],[.053,-.182],[.32,-.12],[.61,-.36],[.66,-.59],[.381,-.67],[.32,-.12]]
+    let last
+    for(const [u,h] of asterism){
+       const a=point(u,h,.001)
+       if(last)line('dial',last,a,.0012)
+       last=a
+       tint('dial');W.oval(a,.0043,.0043,.0043,0,0)
+    }
+    for(let i=0;i<34;i++){
+       const p=point(.893*sin(i*8.63),.762*cos(i*3.885),.0009)
+       tint(i%3?'oldGold':'dial');W.oval(p,.002,.002,.002,0,0)
+    }
+ }
+ atlas((x,y,z)=>pt(1.844+x,.548+z,.231+y),.168,.114)
+ // A narrow moon register between the two western piers.
+ const wallPlate=(u,h,d)=>pt(.555+.079*u+.996*d,1.903+.996*u-.079*d,.187+h)
+ atlas(wallPlate,.198,.115,true)
  stars(.479,1.218,1.498,.122,8)
  stars(2.009,.973,-1.43,.091,10)
+ // Inset polar chart above the bench. Its compass points to the same
+ // sightlines as the windows. The declination arcs and pointers occupy
+ // the gap between the rotating instrument and the vault.
+ const pole=(a,r,h=.365)=>pt(1.364+sin(a)*r,1.478+cos(a)*r,h)
+ for(const [r,y,m] of [[.462,.383,'patina'],[.453,.374,'indigo'],[.181,.37,'ceramic']]){
+    tint(m);cyl(pole(0,0,y),r,r,.016,64)
+ }
+ for(const r of [.45,.402,.378,.212,.139,.086]){
+    const arc=Array.from({length:65},(_,j)=>pole(PI*j/32,r))
+    tint(r===.402?'patina':'oldGold');W.sweep(arc,arc.map(()=>r===.45?.005:.0022),6)
+ }
+ for(let j=0;j<48;j++){
+    const a=PI*j/24+step*2.5,major=j%6===0
+    line(major?'dial':'oldGold',pole(a,.442),pole(a,major?.348:j%2?.423:.408),major?.0036:.0022)
+    if(major){
+       for(const s of [-1,1]){
+          line('oldGold',pole(a+.44*s,.059),pole(a,j%12?.197:.319),.008,.0013)
+          line('patina',pole(a+.44*s,.059),pole(a,.009),.008,.0021)
+       }
+       tint('honeyGlass');W.oval(pole(a,.369,.358),.008,.005,.008,0,1)
+    }
+ }
+ const starsR=rng(5299)
+ for(let j=0;j<8;j++){
+    let a
+    for(let k=0;k<6;k++){
+       const b=pole(j*PI/4+k*.082+.073,starsR(.235,.35),.364)
+       if(k&&k!==3)line('patina',a,b,.0015)
+       tint(k===3?'dial':'oldGold');W.oval(b,.0047,.004,.0047,0,0)
+       a=b
+    }
+ }
  // The western window, first sight on the chart. The heavy pier
  // and the chart chest are part of the same survey as the floor.
  const scope=(t,h=0,u=0)=>pt(.684+.29*t+.957*u,2.258+.957*t-.29*u,.179+.227*t+h)
@@ -172,7 +254,29 @@ export function lookout(W,local){
     }
  }
  cabinet(.704,.397,.092)
- cabinet(1.828,.341,.107)
+ // Open-sided map case under the tall chart. One bay holds rolls
+ // projecting toward the room, the other holds a stack of field books.
+ for(const h of [.009,.063,.108])brick('oldWood',1.828,.634,h,.353,.012,.154)
+ for(const x of [1.666,1.837,1.985]){
+    brick('teak',x,.634,.053,.014,.105,.147)
+    brick('patina',x,.705,.055,.012,.102,.009)
+ }
+ for(let i=0;i<5;i++){
+    const x=1.689+i*.031
+    for(const h of [.032,.085]){
+       if(h>.04&&(i===1||i===2))continue
+       const tail=.711+.014*sin(i*2.45+h*29)
+       line('dial',pt(x,.584,h),pt(x,tail,h),.0144,.014,10)
+       line('teak',pt(x,tail,h),pt(x,tail+.001,h),.005,.006,10)
+       line('oldGold',pt(x,tail-.02,h),pt(x,tail-.013,h),.015)
+    }
+ }
+ for(let i=0;i<3;i++){
+    const x=1.906+.006*cos(i*2),a=.05*sin(i)
+    brick('dial',x,.637,.023+i*.014,.104,.011,.103,a)
+    brick(i===1?'aquamarine':'teak',x,.637,.029+i*.014,.109,.005,.109,a)
+ }
+ for(let j=0;j<4;j++)brick(j%2?'sash':'ceramic',1.865+.03*j,.654,.084,.028,.029,.079)
  brick('dial',.698,.657,.101,.227,.0027,.113,-.102)
  for(const s of [-1,1]){
     const x=.697+.108*s,z=.655+.011*s
@@ -220,8 +324,8 @@ export function lookout(W,local){
        a=b
     }
  }
- for(const k of [-1,1]){
-    const centre=k<0?.681:1.875
+ {
+    const centre=.681
     for(let i=0;i<=14;i++){
        const a=(i-7)*.175
        const pin=r=>pt(centre+r*sin(a),.54,.187+r*cos(a))
