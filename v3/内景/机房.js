@@ -52,6 +52,44 @@ function sconce(parts,x,h,z,a,warm=false){
  for(let i=-1;i<=1;i++)b.box(pt(0,i*.39,.34),[.591,.062,.073],dark,a)
  shaft(m,pt(0,2.1,.32),pt(0,-1.8,.55),.81,1.29,warm?0x130901:0x041218)
 }
+// The three pairs mark a change of depth. A notched upright counts
+// the stages even in shade. Amber faces the quay, green the root shaft.
+// Local +Z points into the flight, X along the cap of the balustrade.
+export function signal({aged:b,gold:g,lamp:l},[x,y,z],a,k){
+ const at=(u,v,d=0)=>[x+u*cos(a)+d*sin(a),y+v,z-u*sin(a)+d*cos(a)]
+ const hue=[0,amber,0x94d9c4,azur][k]
+ const bar=(q,v,w,h,d,c)=>q.box(at(0,v),[w,h,d],c,a)
+ bar(b,.294,.817,.736,.651,band)
+ bar(b,1.46,.587,1.916,.495,dark)
+ bar(b,2.486,.84,.376,.689,verdigris)
+ for(const v of [.576,.717,2.322,2.692])bar(g,v,.923,.092,.734,gilt)
+ for(const s of steps){
+    b.beam(at(.298*s,.589),at(.298*s,2.673),.117,ash,.086,7)
+    for(let j=0;j<k;j++){
+       const h=1.973-j*.389
+       l.box(at(.311*s,h),[.315,.118,.532],hue,a)
+       l.box(at(0,h,.257*s),[.514,.12,.033],hue,a)
+    }
+    // Two leaves shelter the sight glass. Shorter as the stair descends.
+    const r=.921-.138*k
+    const path=[at(0,2.61),at(s*.39,2.82),at(s*r,3.45),at(.88*s*r,3.84),at(s*.232,4.07)]
+    b.tube(path,[.145,.121,.104,.068,.015],gilt,6,15,0,0)
+    for(let j=0;j<k;j++){
+       const q=.275+j*.224
+       g.beam(at(s*(r-.167),3.071+q),at(s*(r+.128),3.27+q),.068,gilt,.016,5)
+    }
+ }
+ const h=3.81+.152*k
+ b.beam(at(0,2.61),at(0,h),.122,verdigris,.077,9)
+ for(let j=0;j<=k;j++){
+    const low=2.736+(h-2.736)*j/(k+1)
+    const top=low+(h-2.736)/(k+1)
+    l.beam(at(0,low),at(0,top),.223,hue,.196,9)
+    g.beam(at(0,top-.053),at(0,top+.04),.264,gilt,.227,9)
+ }
+ b.beam(at(0,h),at(0,h+.467),.323,ash,.013,6)
+}
+
 export function longStair(p){
  const {stone:q,aged:b,lamp:l,mist:m,contact:f}=p
  const {z,end,n,half:w}=descent
@@ -123,7 +161,12 @@ export function longStair(p){
        f.box([s*6.292,Y+4,Z],[1.33,10,1.85],0)
        stone(q,[s*6.19,Y-1.066,Z],1.59,3.35,2.14,ash,0,.13)
        for(const v of [2.15,tall-.27,tall+.477])b.box([s*6.237,Y+v,Z],[1.64,.23,2.22],v>2.2?dark:gilt)
-       sconce(p,s*5.629,Y+4.33,Z-.2,-s*PI/2,j<2)
+       if(j===2||j===5||j===8){
+          // Cast foot entering the pier below the first cornice.
+          b.beam([s*5.615,Y+1.547,Z],[s*5.442,Y+2.239,Z],.138,band,.461,6)
+          signal(p,[s*5.432,Y+2.17,Z],-s*PI/2,(j+1)/3)
+       }
+       else sconce(p,s*5.629,Y+4.33,Z-.2,-s*PI/2,j<2)
     }
  }
 }
@@ -352,7 +395,9 @@ function rails(p){
        const u=-s*(a+(PI-2*a)*i/n)
        b.box(q,[.29,.235,.73],band,u)
        if(i%18===0||side<0)l.box([q[0],q[1]+.123,q[2]],[.143,.034,.42],side<0?azur:amber,u)
-       if(i%36===0&&i){
+       const marker=side===1?[0,72,162,252].indexOf(i):0
+       if(marker>0)signal(p,q,u,marker)
+       else if(i%36===0&&i){
           const H=1.17+(side<0?.0:.68)
           const top=path(i/n,H+1.27)
           b.beam(q,top,.334,ash,.216,7)

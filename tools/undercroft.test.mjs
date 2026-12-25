@@ -183,6 +183,26 @@ test('Continuous ascent does not feed individual step edges into the camera pitc
  }
 })
 
+test('Navigation lanterns stay in the rail envelope in both directions of the helix',async()=>{
+ const {batch}=await import('../v3/内景/造型.js')
+ const {signal}=await import('../v3/内景/机房.js')
+ const {spiral}=await import('../v3/内景/地脉.js')
+ for(const s of [-1,1])for(let k=1;k<=3;k++){
+    const a=spiral.a+k*.25*(Math.PI-2*spiral.a),r=spiral.r+spiral.half-.36
+    const p={aged:batch(),gold:batch(),lamp:batch()}
+    signal(p,[s*r*Math.sin(a),0,spiral.z-r*Math.cos(a)],-s*a,k)
+    for(const q of Object.values(p)){
+       const pos=q.geometry().attributes.position
+       assert.ok(pos.count>16)
+       for(let i=0;i<pos.count;i++){
+          const r=Math.hypot(pos.getX(i),pos.getZ(i)-spiral.z)
+          assert.ok(r>43.59&&r<44.58,'post crosses the camera path '+r)
+          assert.ok(pos.getY(i)>-.119&&pos.getY(i)<5.14)
+       }
+    }
+ }
+})
+
 test('The camera clears the staircase and keeps its horizon steady at a run in both directions',async()=>{
  for(const [z,h,a] of [[-20.4,1.25,0],[-5.39,-5.6,180]]){
    const w=await travel.teleportTo({room:'heart',spawn:[0,z,a,h,3,.571]},!!a)
