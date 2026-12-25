@@ -1085,7 +1085,8 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const seating=w.rest?.focus||0
     const pitch=adjust?angle:before+clamp(advance,-(2.034-.693*seating)*dTime,(lawn?1.978:3.21-1.73*seating)*dTime)
     const bias=slide*clamp(.932-abs(slide)*.48,.132,.733)
-    const wantedAz=yaw+bias*(1.-smooth(.224,.565,manual))
+    const assistTurn=!drag&&!float?1.-smooth(.121,.32,room):0
+    const wantedAz=yaw+bias*(1.-smooth(.224,.565,manual)*(1.-assistTurn))
     if(adjust||!aligned){
        aligned=true
        heading=wantedAz
@@ -1188,8 +1189,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // Give the shoulders some space during the dolly, without using the
     // head animation or the height of individual treads to set the lens.
     const tightPair=following?smooth(.18,.43,w.riser)*(1.-smooth(.243,.449,current)):0
-    const field=(fov+25*factor+5.74*tightPair+2.28*climb+3.21*framing+10.41*toll)*D
-    const span=current*2*tan(field/2)
+    const field=(fov+13*factor+5.74*tightPair+2.28*climb+3.21*framing+10.41*toll)*D
     // Keep the *width* of the near plane clear when the field opens
     // over a shoulder. The central ray can be parallel to a wall at a
     // distance smaller than a screen corner, especially at a jamb.
@@ -1207,21 +1207,55 @@ export function routesIn(root,wardrobe,mooredShip=null){
     }
     // Past the low shoulder position, tilt the lens about its own centre.
     // Continuing to orbit the feet here would put the eye below the floor.
+    // At a close return the near plane can shear the hair before the
+    // eye touches the masonry. Frame the chest from the same shoulder,
+    // level the lens, and keep the orbit and movement axes unchanged.
+    // Only assist an obstructed follow shot. During a pan the user
+    // controls the angle and the measured corners stay inside the jamb.
+    mount.pan=adjust?0:hand?1:max(0,(mount.pan||0)-dt*2.5)
+    const assist=nav.room==='heart'||nav.berth||w.ferry.ride||w.rest||w.swim>.05?0:
+       1-smooth(.005,.3,mount.pan)
+    const amount=(1-smooth(.138,.319+.123*float,current))*assist
+    const value=adjust?amount:follow(mount.fold||0,amount,amount>mount.fold?22:8,dt)
+    const fold=mount.fold=value<.0001?0:value
+    const free=max(current,(.168+.048*float)*assist)
+    const part=assist*(1-smooth(.165+.092*float,.254+.107*float,current))
+    if(fold>0){
+       focus.lerp(chest,fold*.964)
+       focus.y+=.011*fold
+    }
     const sky=nav.room?min(0,tilt+9*D):0
     skyAngle=adjust?sky:follow(skyAngle,sky,17.2,dt)
     // Reveal the steps below by tilting about the *clear eye*. Pulling
     // the physical aim downhill can put it inside a stair rail and
     // collapse the boom. Ease out when a tight wall shortens the arm.
     const lower=.204*reverse*smooth(.179,.683,current)*(1-smooth(.36,.72,attitude))
-    const lensPitch=max(-83*D,attitude+skyAngle+lower)
+    const request=lerp(attitude,clamp(tiltRequest+.154,.086,.427),fold)+skyAngle+lower
+    const limitPitch=3.25*dTime
+    const lensPitch=mount.el=adjust||!fold?max(-83*D,request):
+       max(-83*D,clamp(request,mount.el-limitPitch,mount.el+limitPitch))
     if(skyAngle||lower){
        const d=current*(cos(attitude)-cos(lensPitch))
        focus.x+=sin(heading)*d;focus.z+=cos(heading)*d
        focus.y+=current*(sin(attitude)-sin(lensPitch))
        if(skyAngle)focus.y=max(focus.y,at.y+.057-current*sin(lensPitch))
     }
+    // Offset along the frame rather than swinging the camera around a
+    // pilaster. The doorway and both movement axes stay on the same side.
+    let yieldToWall=0
+    if(part>0&&nav.room==='grove'){
+       const r=.269,c=cos(heading),s=sin(heading)
+       const wall=nav.contact(at.x,at.y,at.z,r)
+       if(wall){
+          const lateral=c*wall.x-s*wall.z,along=s*wall.x+c*wall.z
+          const gap=r-wall.depth+.148*along
+          if(abs(lateral)>.28&&gap<.049)yieldToWall=clamp((.049-gap)/lateral,-.128,.128)*part
+       }
+    }
+    const x=mount.skip=adjust?yieldToWall:follow(mount.skip||0,yieldToWall,abs(yieldToWall)>abs(mount.skip)?24:10,dt)
+    focus.x+=cos(heading)*x;focus.z-=sin(heading)*x
     return {
-       i:-1,az:heading/D,el:lensPitch/D,distance:current,span,focus:focus.toArray(),
+       i:-1,az:heading/D,el:lensPitch/D,distance:free,shelter:part,span:free*2*tan(field/2),focus:focus.toArray(),
        moveX:0,moveY:0,live:true,time,dt,plain:false,hero:false,traveller:w,
        scaleStudy:w.dockScale,sun,dusk,shafts:.937
     }

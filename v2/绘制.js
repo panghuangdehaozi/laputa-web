@@ -129,6 +129,7 @@ uniform float uReflect;
 uniform float uKind;
 uniform float uTime;
 uniform float uHour;
+uniform float uShelter;
 uniform vec4 uWalker,uGlide,uPendant,uCompanion,uCompanionGlide,uScull,uMateScull;
 uniform float uScreen,uLeafVein,uCluster,uWalkstone;
 uniform sampler2D uFluidTex,uUnderwaterTex;
@@ -334,6 +335,15 @@ vec4 barkPaint(vec2 tile, vec2 warp, vec3 n){
 vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout float opacityOut){
    if(uKind<34.5||uKind>36.5)opacityOut=1.;
    vec3 p=vWorld;
+   // Screen the near side of an obstruction without cutting the ground
+   // beneath the feet, the mirror image or the shadow pass.
+   if(uShelter>0.&&uWalker.w>.5&&dot(cameraPosition-p,cameraPosition-p)<.52){
+      vec3 ray=cameraPosition-uWalker.xyz;
+      vec2 axis=ray.xz/max(length(ray.xz),.001);
+      vec3 rel=p-uWalker.xyz;
+      float front=dot(axis,rel.xz);
+      if(front>mix(.293,-.103,uShelter)&&(rel.y>.008||uGlide.w>.03))discard;
+   }
    if(uWalker.w>.5&&abs(uKind-14.)<.5&&vInk.x>.001){
       float ink=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
       if(vInk.x>ink)discard;

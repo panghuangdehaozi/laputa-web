@@ -121,7 +121,7 @@ export function renderer(c,capture=false){
 // still in the workers. These are the final scene lights and uniforms.
 export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
- const env={...shadowKit(),uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
+ const env={...shadowKit(),uShelter:{value:0},uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
  env.uScurry={value:family.map(()=>new T.Vector3())}
  const key=new T.DirectionalLight(0xfff7ed,1.72)
  const fill=new T.HemisphereLight(0xf5f8ff,0xebf2ff,1.16)
@@ -823,6 +823,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    env.uHour.value=hour
    env.uTime.value=state.time??0
    env.uPx.value=h
+   env.uShelter.value=0
    if(roomPass(state,cam,quality))return
    const realY=cam.position.y
    const immersion=state.diving&&cam===walk?T.MathUtils.smoothstep(poolLevel-realY,-.101,.106):0
@@ -943,6 +944,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    const visibleWater=field.update(cam,state,bounds)
    street.through(cam,bounds,w,h,quality,state)
    poolMirror(cam,state,w,h,quick)
+   env.uShelter.value=state.shelter||0
    pick(cam===walk?cam:null,live,live&&depthHaze.visible)
    gl.setRenderTarget(target)
    if(!visibleWater)cam.layers.enable(sprayLayer)

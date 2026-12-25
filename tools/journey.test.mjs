@@ -969,6 +969,28 @@ test('A held run and repeated mouse turns never wrap the chase camera through th
  }
 })
 
+test('Retreating under the lookout arch and the south windows keeps the lens clear of the leader',async()=>{
+ const {tour}=await import('./v3-walk.mjs')
+ for(const title of ['望云室的星轨仪','窗台外的云海','拱窗下的日光']){
+    const {entry}=tour.find(t=>t.title===title)
+    const w=await route.teleportTo(entry,false,0)
+    let close=0
+    for(let i=0;i<432;i++){
+       const jump=i%194>=64&&i%194<83
+       route.step(1/60,{y:i<155?1:i<286?-1:.897,x:i>300?.475:0,jump,run:true})
+       const view=route.frame(1/60,48,false,!i)
+       const a=view.az*Math.PI/180,b=view.el*Math.PI/180,d=view.distance
+       const eye=new Vector3(...view.focus).addScaledVector(new Vector3(Math.sin(a)*Math.cos(b),Math.sin(b),Math.cos(a)*Math.cos(b)),d)
+       const head=(w.poseAt||w.at).clone();head.y+=.144
+       const spacing=eye.distanceTo(head)
+       assert.ok(spacing>.098,'lens hits the face '+[title,i,spacing])
+       if(spacing<.245)close++
+    }
+    assert.ok(close,'missed the wall turn')
+    route.exit()
+ }
+})
+
 test('Brushing a stair rail or the lookout wall cannot push a slow stick backward',()=>{
  for(const [x,y,z] of [[-31.271,32.07,38.228],[-37.671,22.807,22.891],[-31.233,32.07,38.261]]){
     let clear=0
