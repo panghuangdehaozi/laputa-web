@@ -81,6 +81,76 @@ test('G on the tower cannot pull a walker back to an aircraft still returning ac
  route.exit()
 })
 
+// Signed distance up from the bottom edge of a 16:9 perspective image.
+function bottom(p,v){
+   const D=Math.PI/180
+   const a=v.az*D,b=v.el*D,[x,y,z]=v.focus
+   const back=(p.x-x)*Math.sin(a)+(p.z-z)*Math.cos(a)
+   const depth=v.distance-back*Math.cos(b)-(p.y-y)*Math.sin(b)
+   return .5+((p.y-y)*Math.cos(b)-back*Math.sin(b))*v.distance/(depth*v.span)
+}
+
+test('Backing down the flight leaves the next landing visible without yawing the steering axes',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const {entry}=(await routes())[1],dt=1/60
+ for(const boy of [true,false]){
+    const w=await route.teleportTo(entry,boy,0)
+    let first,gap=1
+    for(let t=0;t<286;t++){
+       route.step(dt,{y:t<14?0:t<204?1:-1,run:t<204||t>227,jump:t>=74&&t<96})
+       const v=route.frame(dt,48,false,!t)
+       if(!t)first=v.az
+       if(t<250)continue
+       const p=w.at.clone()
+       p.z+=.19
+       p.y=route.ground.land(p.x,p.z,p.y,.13,.15)
+       gap=Math.min(gap,bottom(p,v))
+       assert.ok(Math.cos((v.az-first)*Math.PI/180)>.999)
+    }
+    assert.ok(gap>.09,'lower flight lost '+[boy,gap])
+    route.exit()
+ }
+})
+
+test('Both swimmers and their wake stay in frame through the turn in the deep canal',async()=>{
+ const dt=1/60
+ for(const boy of [true,false]){
+    const w=await route.teleportTo({spawn:[-5.13,16.995,180,32.065,29,.459]},boy,0)
+    let gap=1
+    for(let t=0;t<264;t++){
+       route.step(dt,{y:t<24||t>=194?0:1,x:t>=138&&t<208?-.47:0,run:t<101})
+       const v=route.frame(dt,48,false,!t)
+       gap=Math.min(gap,bottom(w.at,v),bottom(route.friend.at,v))
+    }
+    assert.ok(w.swim>.7&&gap>.094,'swimmer clipped '+[boy,gap])
+    route.exit()
+ }
+})
+
+test('The follow lens keeps both sets of boots in frame over a stair jump and its landing',async()=>{
+ const {routes}=await import('./v3-motion.cjs')
+ const dt=1/60
+ for(const [i,{entry}] of (await routes()).entries())for(const boy of [true,false])for(const jump of [36,115]){
+    const w=await route.teleportTo(entry,boy,0),friend=route.friend
+    let gap=1,near=1,far=0
+    for(let j=0;j<jump+76;j++){
+       route.step(dt,{y:j>11?1:0,run:true,jump:j>=jump&&j<jump+21})
+       const v=route.frame(dt,48,false,!j)
+       for(const p of [w,friend]){
+          const head=p.at.clone();head.y+=.163
+          gap=Math.min(gap,1-bottom(head,v),bottom(p.at,v),...p.feet.map(f=>bottom(f.mark,v)))
+       }
+       if(j>=jump+8&&j<jump+31){
+          near=Math.min(near,v.distance)
+          far=Math.max(far,v.distance)
+       }
+    }
+    assert.ok(gap>.025,'clipped at '+[i,boy,jump,gap])
+    assert.ok(far-near<.066,'boom punched in at '+[i,boy,jump,far-near])
+    route.exit()
+ }
+})
+
 test('Calling the flapter retains the walking position, visible bearing and local floor on return',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')

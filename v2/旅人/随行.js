@@ -79,7 +79,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  const company=pair(wardrobe)
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,beside=0,climb=0,aligned=false,gazeOffset=0,skyAngle=0
+ let heading=0,framing=0,beside=0,climb=0,reverse=0,aligned=false,gazeOffset=0,skyAngle=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -240,7 +240,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     look=az;tilt=attitude=pitch*D
     gazeOffset=0
     distance=current=r;level=p.y;fov=51;drift=0
-    slide=side=slope=manual=framing=beside=climb=0;aligned=false
+    slide=side=slope=manual=framing=beside=climb=reverse=0;aligned=false
     focus.copy(p);focus.y+=.105
     return w
  }
@@ -388,7 +388,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
     tilt=attitude=12*D
     heading=look+PI
-    drift=slope=slide=side=framing=beside=climb=gazeOffset=0
+    drift=slope=slide=side=framing=beside=climb=reverse=gazeOffset=0
     current=distance
     aligned=false
     manual=.34
@@ -824,7 +824,12 @@ export function routesIn(root,wardrobe,mooredShip=null){
     passWall(at,dt,adjust||!aligned)
     const guarded=towerSector(at,look+PI+wallView.turn,dt,adjust)
     const yaw=bearing(guarded,dt,adjust)
-    const move=.005+.005*w.strength+.43*drift
+    // Holding back down stairs is intentional. Reveal the lower treads
+    // on this side of the runner without turning the control axes.
+    const back=w.riser*smooth(.1,.41,-w.ramp)*smooth(.21,.81,cos((w.course??w.heading)-yaw))*
+       smooth(.29,.42,distance)*smooth(-.37,-.07,tilt)*(1-smooth(.26,.65,tilt))
+    reverse=adjust?back:follow(reverse,back,back>reverse?5.62:3.91,dt)
+    const move=.005+.005*w.strength+.43*drift-.082*reverse
     // Leave both the head and the visitor in the frame as the gardener
     // turns towards them. A deliberate zoom still wins over this dolly.
     const dx=site.x-at.x,dz=site.z-at.z
@@ -840,15 +845,18 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // and ease back to the player's framing across the next landing.
     const following=company.other
     let pair=0
-    if(following&&!w.leap&&!w.rest&&!w.swim&&!pan){
+    // Keep the framing through a short hop. Bleeding off the extra arm
+    // while the runner was off the steps cut off the lower visitor.
+    if(following&&(!w.leap||!w.leap.sailing&&(climb>.03||w.riser>.21))&&!w.rest&&!pan){
        const p=following.at
        const behind=(p.x-at.x)*sin(yaw)+(p.z-at.z)*cos(yaw)
-       const grade=max(smooth(.048,.189,slope),smooth(.009,.043,at.y-p.y))
-       pair=grade*smooth(.021,.124,behind)*smooth(.293,.386,distance)*(1-smooth(.49,.698,distance))*
-            (1-smooth(.36,.57,at.distanceTo(p)))*smooth(-.32,-.084,tilt)*(1-smooth(.4,.77,tilt))
+       const grade=max(smooth(.048,.189,slope),smooth(.009,.043,at.y-p.y),w.swim)
+       const pitch=lerp(1-smooth(.4,.77,tilt),1,w.swim)
+       pair=grade*smooth(.005,.103,behind)*smooth(.293,.386,distance)*(1-smooth(.49,.698,distance))*
+            (1-smooth(.36,.57,at.distanceTo(p)))*smooth(-.32,-.084,tilt)*pitch
     }
-    climb=adjust?pair:follow(climb,pair,pair>climb?13.4:3.8,dt)
-    const ideal=distance+drift+.084*framing+.127*climb+greet*.102+toll*(1.506-distance)
+    climb=adjust?pair:follow(climb,pair,pair>climb?16.7:3.8,dt)
+    const ideal=distance+drift+.084*framing+.137*climb+.116*reverse+greet*.102+toll*(1.506-distance)
     // Slide the aim over the back rail from either side. React before
     // the line of sight reaches a single thin baluster or finial.
     const rear=w.rest?.focus?smooth(-.164,.635,-cos(w.heading-yaw))*w.rest.focus:0
@@ -877,7 +885,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // nosings. The filtered grade survives individual treads and landings.
     // Leave headroom for a deliberate upward look or a tight zoom.
     const down=w.riser*smooth(.08,.38,-slope)*smooth(-.36,-.05,tilt)*(1-smooth(.27,.64,tilt))
-    const freeTilt=clamp(tilt-(.494+.483*down)*slope-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
+    const freeTilt=clamp(tilt+lerp(-(.494+.483*down)*slope,.094,reverse)-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
     const tiltRequest=lerp(lerp(lerp(freeTilt,max(freeTilt,.573),rim),.109,greet),.249,toll)
     if(adjust||!aligned)mount.pitch=tiltRequest
     else{
@@ -895,7 +903,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     gazeOffset=adjust?gaze:follow(gazeOffset,gaze,9.9,dt)
     const root=clamp(rails*-1.,0,.174)
     focus.set(at.x-sin(yaw)*move+wallView.x,level+floatFocus+.0956+.046*rim-.013*(1.-smooth(.188,.321,current))+.037*root+gazeOffset+.011*w.running+.041*framing-.0109*(w.rest?.focus||0)+.0342*rear,at.z-cos(yaw)*move+wallView.z)
-    focus.y+=.032*w.swim-.019*climb
+    focus.y+=.032*w.swim-.027*climb-.049*reverse
     // Share the frame without rotating the movement axes. Slide only
     // along the lens's right vector and release the moment a drag begins.
     const keeper=nav.keeper
