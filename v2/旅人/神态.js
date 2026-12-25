@@ -426,10 +426,10 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     n['arm'+s].position.y+=.017*gather+breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
     n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
-    const open=slack+(bag?.132+.093*back:.019)+k*.012+.061*stairs*r+abs(w.twist)*.063+.164*catchArm+.042*back+.025*lag-.052*r*front
+    const open=slack+(bag?.132+.093*back:.019)+k*.012+.061*stairs*r+abs(w.twist)*.063+.227*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
     const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
-    const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.276*folded+.074*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
+    const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.342*folded+.122*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
     n['arm'+s].rotation.set(position+.066*gather+.625*pull,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow+.136*pull-(boy?.273:.458)*gather,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
     n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
@@ -566,13 +566,14 @@ export function balance(w,goal,dt){
  const bank=w.bankRest=dt?blend(w.bankRest||0,rollTarget,13.2,dt):rollTarget
  const rotation=euler(.013*k+.044*r+.109*w.peer+.048*(jump?.tuck||0),
     -.137*stride+.023*w.twist-.086*coil-.146*lift,.073*rock-.038*w.twist+.074*coil+.29*lift+bank)
- const swingSpeed=(.013+.011*(1.-r))*k
+ const shiftUp=w.riser*smooth(.086,.346,w.ramp)
+ const swingSpeed=(.013+.011*(1.-r)+.0097*r*shiftUp)*k
  let x=.026*repose-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
  const stagger=(foot[0].mark.z+foot[1].mark.z)*.5
  const support=(1-smooth(.068,.209,abs(foot[0].mark.y-foot[1].mark.y)))*
     smooth(.061,.391,w.idle)*w.riser
  let z=-.039*(jump?.duck||0)*(1.-.519*r)+.008*w.lean-.015*w.brake+.013*r-.031*w.slope*k-.053*w.peer-.018*w.recover+
-    support*clamp(stagger,-.116,.141)
+    support*clamp(stagger,-.116,.141)+(boy?.013:.024)*shiftUp*k*r*(1.-float)
  const airborne=w.leap?.stage==='air'
  const ground=airborne?0:(w.level-w.at.y)*10
  // At a stop, let the feet report the level of their own stone. The
@@ -637,7 +638,7 @@ export function balance(w,goal,dt){
  // point of full extension; the shin can then cross a stair nose without
  // a one-frame change in the height of the head.
  const press=w.riser*smooth(.084,.481,w.ramp)*smooth(.341,1.66,w.pace)*(1.-float)
- y-=press*(boy?.033:.038)
+ y-=press*(boy?.026:.019)
  let ceiling=y+.12
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
@@ -723,11 +724,12 @@ export function perform(w){
  const catchBreath=(.165-.037*breath)*w.recover
  const climb=max(0,w.ramp)*k
  const dip=.292*(w.leap?.duck||0)+.708*w.bobState.sink
- const tilt=.041*k+.156*r+.057*r*smooth(3.68,6.24,w.pace)+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath+.333*dip+.115*(w.leap?.tuck||0)-.127*(w.leap?.stretch||0)
+ const brace=Math.abs(w.twist)*w.riser*(1.-(w.leap?.pose||0))
+ const tilt=.126*brace+.041*k+.156*r+.057*r*smooth(3.68,6.24,w.pace)+.018*sin(2.051*pace)+.14*w.lean+.08*w.slope*k+(.344-.141*r)*climb+.052*load+.308*w.peer+catchBreath+.333*dip+.115*(w.leap?.tuck||0)-.127*(w.leap?.stretch||0)
  const look=w.look+.438*(w.glance||0)+.19*w.twist
  const pumping=k*r*smooth(.081,.34,w.ramp)*max(w.grade,w.riser)
  const roll=-(.093+.081*pumping)*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
- n.waist.rotation.set(tilt+.019*pumping*cos(beat-.32),.129*stride+(.097+.069*pumping)*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
+ n.waist.rotation.set(tilt+.041*pumping*cos(beat-.32),.129*stride+.136*brace*w.twist+(.097+.069*pumping)*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
  n.waist.rotation.y+=.104*w.repose
  n.waist.rotation.z-=.041*w.repose
  const {keepsake,reach,tug,study,admire,gesture,headTilt}=w.expression

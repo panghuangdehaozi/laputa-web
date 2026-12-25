@@ -250,7 +250,10 @@ function motor(w,input,dt){
    w.hairpin=(manual||input.about)&&desire?w.riser*smooth(.43,1.27,abs(dir)):0
    const cap=sitting?min(limit,boy?3.51:3.29,Math.sqrt(18.4*abs(dir))):lerp(limit,8.92,pivotRate)
    const requested=clamp(dir*13,-cap,cap)
-   w.rate=follow(w.rate,requested,sitting?9.45:21.8,dt)
+   // The follower first looks towards the turn. Let the supporting shoe
+   // finish taking the load before following with the shoulders and hips.
+   const react=input.about&&input.pivot?w.riser*smooth(.89,1.93,abs(dir)):0
+   w.rate=follow(w.rate,requested,sitting?9.45:21.8-16.13*react,dt)
    const turn=supportTurn(w,desire&&w.rate*dir>0?Math.sign(dir)*min(abs(dir),abs(w.rate*dt)):0,dt)
    w.heading+=turn
    w.turn=follow(w.turn,turn/dt,13,dt)
@@ -476,6 +479,11 @@ function nominate(w,f,motion,u){
       const dir=heading+clamp(wrap(w.course-heading),-.957,.957)
       const q=at.clone().addScaledVector(ahead(w.course),.1*speed*(time+.046))
          .addScaledVector(across(dir),s*.0105)
+      // On a reversal the inside toe can still be on the upper riser.
+      // Choose its next pivot on this tread, closer to the descending
+      // hip, rather than swivelling on a second stair above the hip.
+      const down=smooth(.13,.39,-(w.flight?.grade||0))
+      if(down)q.addScaledVector(ahead(w.course),down*.0097)
       air.target=settleFoot(w,foothold(w,q,dir,true))
       air.last=u
       return
@@ -760,7 +768,10 @@ function swing(w,f,motion,dt){
    // On the first drop past a landing, let the heel reach its chosen
    // tread. Holding it under the knee can strand it on the upper lip.
    const extend=down*smooth(.35,.729,t)*(w.boy?.0057:.0014)
-   const front=.0303+extend-.0065*w.running+.0056*smooth(3.62,6.59,w.pace)-.0117*sprint*unfold*(1.-smooth(.603,.882,t))
+   // A shorter thigh can't hold the shoe out at full horizontal reach
+   // while lifting it two risers. Let the shin unfold on the way down.
+   const load=ascent*running*smooth(.203,.492,rise)*smooth(.292,.654,t)*(1.-smooth(.831,1.,t))
+   const front=.0303+extend-.0065*w.running-(w.boy?.0031:.0079)*load+.0056*smooth(3.62,6.59,w.pace)-.0117*sprint*unfold*(1.-smooth(.603,.882,t))
    f.mark.addScaledVector(travel,(d>0?ease(d,front):-ease(-d,reach))-d)
    // Unload the heel before turning the shoe. Brake its angular motion
    // along the end of a short pivot so the toe plants without a snap.
@@ -792,6 +803,13 @@ function swing(w,f,motion,dt){
    const excess=max(0,sx-standard)
    const guided=max(width,sx-excess+.00182*Math.tanh(excess/.00182))
    f.mark.addScaledVector(side,s*(spread*smooth(.001,.274,t)+curve*min(0,guided-sx)))
+   if(a.redirect){
+      // Ease off the lateral clearance arc *before* the new heel bears
+      // weight. Applying the sweep at contact can move it off its step.
+      const settle=smooth(.32,.925,t)*w.riser
+      f.mark.x=lerp(f.mark.x,mark.x,settle)
+      f.mark.z=lerp(f.mark.z,mark.z,settle)
+   }
    f.pitch=lerp(a.base,pitch,k)
    f.roll=lerp(a.fromRoll,roll,k)+.022*s*shock
    const toe=a.gather?.195:lerp(.286+.431*step+.48*running,.247+.187*step,smooth(.288,.183,a.duration))

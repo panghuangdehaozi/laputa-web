@@ -195,18 +195,26 @@ test('A stair U-turn transfers the load before lifting the next foot and reaches
  for(const [i,{entry}] of (await routes()).entries())if(i)for(const boy of [true,false]){
     const w=await route.teleportTo(entry,boy,0)
     const az=w.heading,n=w.actor.link
-    let hung=0,stall=0,held=0,unloaded=0,knee=-1,turned=false
+    let hung=0,stall=0,held=0,unloaded=0,knee=-1,turned=false,perched=0
+    let lead=0,answer=0
     for(let t=0;t<286;t++){
        const before=w.heading
        route.step(dt,{y:t<14?0:t<204?1:-1,run:t<204||t>227,jump:t>=74&&t<96})
        route.frame(dt,48,false,!t)
        if(t<204)continue
+       if(!lead&&Math.cos(w.heading-w.wish)>-.89)lead=t
+       if(!answer&&Math.cos(route.friend.heading-w.wish)>-.89)answer=t
        if(t<242&&w.feet.some(f=>f.mark.y>w.at.y+.026))hung++
        if(Math.cos(w.heading-az)>-.95){
           if(w.feet.every(f=>f.air))unloaded++
           held=Math.abs(w.heading-before)<.025?held+1:0
           stall=Math.max(held,stall)
        }else if(t<=243)turned=true
+       if(t>=207&&t<231&&w.feet.some(({s})=>{
+          const k=n['knee'+s].getWorldPosition(new Vector3())
+          const h=n['leg'+s].getWorldPosition(new Vector3())
+          return k.y>h.y-.103
+       }))perched++
        if(t>=255)for(const {s} of w.feet){
           const k=n['knee'+s].getWorldPosition(new Vector3())
           const h=n['leg'+s].getWorldPosition(new Vector3())
@@ -214,6 +222,8 @@ test('A stair U-turn transfers the load before lifting the next foot and reaches
        }
     }
     assert.ok(turned&&stall<=4&&unloaded<=8&&hung<=9,'pivot '+[i,boy,turned,stall,unloaded,hung])
+    assert.ok(answer-lead>=2&&answer-lead<=10,'partner mirrors or misses the reversal '+[i,boy,lead,answer])
+    assert.ok(perched<=4,'frozen knee in stair turn '+[i,boy,perched])
     assert.ok(knee<.045,'downstairs knee above hip '+[i,boy,knee])
     route.exit()
  }
@@ -942,10 +952,11 @@ test('Uphill runners swing both arms past the waist and clear a stair without a 
     // separate tree and may still carry a previous shot's world transform.
     const {link}=w.actor,point=new Vector3()
     const at=name=>link[name].getWorldPosition(point)
-    const hands=[[],[]],knees=[]
+    const hands=[[],[]],knees=[],load=[]
     path(2.3,{y:1,run:true},(_,__,i)=>{
        if(i<42||w.riser<.95)return
        const hipY=at('hips').y
+       load.push(at('hips').x)
        for(const [j,s] of [-1,1].entries()){
           hands[j].push(at('hand'+s).z)
           knees.push(at('knee'+s).y-hipY)
@@ -956,7 +967,8 @@ test('Uphill runners swing both arms past the waist and clear a stair without a 
        const far=Math.max(...depth),near=Math.min(...depth)
        assert.ok(near<0&&far-near>.32,'short uphill arm stroke '+JSON.stringify({boy,near,far}))
     }
-    assert.ok(Math.max(...knees)<.09,'knee too high on the main staircase '+Math.max(...knees))
+    assert.ok(Math.max(...load)-Math.min(...load)>.031,'pelvis fixed on uphill run')
+    assert.ok(Math.max(...knees)<.052,'knee too high on the main staircase '+Math.max(...knees))
  }
 })
 

@@ -69,6 +69,22 @@ vec4 biasFold(vec3 cut){
       response.x+=side*(.917*fold+3.76*flank)*pleat;
       response.y+=(1.73+.79*fold)*pleat;
       response.w=(1.-.199*flex)*response.w+pleat*dot(fill,.173*paint+.123*ink-.151*edge);
+      // On the light bloomers the taut panel follows the kneecap. Carry
+      // the loose cloth towards the cuff, with one diagonal pinch and a
+      // shorter echo running into the shadow behind each bent leg.
+      if(heavy<.5 && kneeBand>0. && flex>.084){
+         float tuck=flex*flex*kneeBand;
+         float crease=y-149.-.317*z+.049*along+.005*along*along-4.76*side;
+         vec2 r=vec2(.191*crease,.223*(crease-18.+.218*z+.18*along));
+         vec2 ridge=exp(-(r+1.19)*(r+1.19));
+         vec2 deep=exp(-r*r);
+         vec2 weights=vec2(flank*(1.-.29*reverse),flank*reverse)*tuck;
+         float folds=dot(weights,2.26*ridge-4.76*deep);
+         response.x+=side*(folds-5.47*tuck*flank);
+         response.z-=tuck*(.178*z*smoothstep(3.,36.,z)+.67*folds*reverse);
+         response.y-=tuck*(4.07*flank-1.34*reverse);
+         response.w+=dot(weights,.251*deep-.13*ridge);
+      }
    }
    if(padSeat.w>.01){
       // Seated pattern. The material is taut over the patella. The
