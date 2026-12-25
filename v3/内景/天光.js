@@ -27,7 +27,7 @@ function daylight(room,q,tex,env){
  sun.shadow.bias=-.00023
  Object.assign(sun.shadow.camera,{left:-109,right:109,top:109,bottom:-109,near:7,far:445})
  sun.shadow.camera.updateProjectionMatrix()
- scene.fog=new T.FogExp2(0x68b8b3,.0039)
+ scene.fog=new T.FogExp2(0x68b8b3,.00339)
  scene.background=new T.Color(0x92cbe2)
  const life=butterflies(room.flowers,room.roost)
  scene.add(sun,sun.target,fill,life.flock)

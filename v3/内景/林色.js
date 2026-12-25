@@ -291,7 +291,7 @@ export function pigments(room,tex,env){
  function layer(mesh,key,slab,detail,flex=''){
     const mat=mesh.material
     const plant=mesh.isInstancedMesh
-    const luminous=key==='bole'?
+    const luminous=key==='foliage'?`outgoingLight+=diffuseColor.rgb*(.18+.61*smoothstep(54.,174.,vSite.y));`:key==='bole'?
       'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
       'outgoingLight=outgoingLight*.41+diffuseColor.rgb*(.28+.14*smoothstep(4.3,9.,vSite.y));':
       key==='arch'?'if(vColor.r>3.)outgoingLight=diffuseColor.rgb;':key==='ivy'?'outgoingLight=diffuseColor.rgb*.44+outgoingLight*.79;':''
@@ -365,7 +365,7 @@ function sprays(m,tex,env){
       #include <uv_vertex>
       vec2 id=instanceMatrix[3].xz;
       vec2 cell=step(vec2(.5),fract(id*.317));
-      vMapUv=(cell+.012+vMapUv*.976)*.5;
+      vMapUv=(cell+.003+vMapUv*.994)*.5;
    `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
       float flutter=sin(clock*1.08+id.x*.46+id.y*.21+position.x*3.);
@@ -374,8 +374,13 @@ function sprays(m,tex,env){
    `)
    s.fragmentShader=s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      diffuseColor.rgb*=vec3(.74,1.42,1.64);
-   `)
+      vec2 falloff=abs(fract(vMapUv*2.)-.5);
+      // The texture is an atlas. Keep a ragged edge, never its square.
+      diffuseColor.a*=1.-smoothstep(.437,.496,max(falloff.x,falloff.y));
+      diffuseColor.rgb*=vec3(.72,1.31,1.63);
+   `).replace('#include <opaque_fragment>',`
+      outgoingLight+=diffuseColor.rgb*(.184+.442*smoothstep(48.,174.,vViewPosition.z));
+      #include <opaque_fragment>`)
  }
  mat.customProgramCacheKey=()=>'groveSprays'
  mat.needsUpdate=true

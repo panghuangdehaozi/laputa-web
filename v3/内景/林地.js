@@ -91,17 +91,51 @@ export function grove(group,parts={}){
  }
  // Split each limb at an actual control point. Small off-axis sprays trail
  // past its tip, leaving a strip of sky between neighbouring branches.
- const twig=rng(871)
+ const twig=rng(871),tuft=rng(71913)
  for(let j=0;j<16;j++){
    const a=tau*j/16+.23
    if(sin(a)>.31&&cos(a)>.2||j===9||j===14)continue
-   const y=82+sin(j*2.82)*7,t=twig(-.119,.097)
-   const joint=ring(a+.093+t,.52,y-3),elbow=ring(a+t-.051,.59,y-1)
-   grove.tube([ring(a+.24,.31,y+8),ring(a+.14,.447,y),joint,elbow],[4.8,3.2,1.7,1.1],0x69533a,12,18,j)
+   const y=81+sin(j*2.82)*11+4.5*cos(j*1.987),t=twig(-.119,.097)
+   const joint=ring(a+.075+t*.74,.52,y-3),elbow=ring(a+t+.004,.59,y-1)
+   const start=ring(a+.244,.315,y+9),fork=ring(a+.156+t*.51,.445,y-.8)
+   grove.tube([start,fork,joint,elbow],[5.2,3.48,1.91,1.06],0x69533a,17,29,j,.116)
+   for(const s of [-1,1]){
+      const nudge=(p,k,h)=>[p[0]+s*k*cos(a),p[1]-h,p[2]-s*k*sin(a)]
+      grove.tube([start,nudge(fork,2.71,1.61),nudge(joint,1.26,1.11),elbow],
+         [.31,1.21,.783,.036],s>0?0x815f39:0x483725,8,23,j+s,.118)
+   }
+   // High up, new wood turns back towards the light. Its smaller
+   // forks and trailing roots give the lower canopy an uneven edge.
+   const [fx,fy,fz]=joint
+   for(const side of [-1,1]){
+      const run=tuft(7,17),rise=tuft(5,19)
+      const lateral=u=>[fx+run*side*u*cos(a)+5*u*sin(a),
+         fy+rise*u-3.18*sin(u*3.2),fz-run*side*u*sin(a)+5*u*cos(a)]
+      const tip=lateral(1)
+      grove.tube([joint,lateral(.24),lateral(.61),tip],[1.26,1.11,.63,.068],0x5e4939,9,15,j,.169)
+      for(let k=0;k<3;k++){
+         const phi=k*2.431+side,w=tuft(1.97,4.11)
+         leaves.mass([tip[0]+w*.64*sin(phi),tip[1]+tuft(-1.61,.88),tip[2]+w*.58*cos(phi)],
+            [w*1.3,.68*w,w],k?0x35704b:0x789746,phi)
+      }
+      const deep=tuft(6,22),root=lateral(.17+side*.14)
+      const curl=u=>[root[0]+u*side*.83+.42*sin(u*6.1),root[1]-deep*u,
+         root[2]+.44*sin(u*5.2)+.81*u*cos(u*2.41)]
+      grove.tube([0,.19,.42,.68,.86,1].map(curl),[.371,.31,.193,.112,.071,.013],0x6a5333,6,19,j+side,.178)
+      for(let k=0;k<6;k++){
+         const u=.103+k*.129,w=tuft(.54,1.51)*(1-u)
+         leaves.mass(curl(u),[w,w*1.57,w*.91],k%2?0x547b38:0x274d35,j-k*.84)
+      }
+   }
    for(let i=0;i<5;i++){
      const b=a+t+.065*(i-2)+twig(-.031,.031),d=twig(.65,.78),h=y+twig(-4,7)
      const p=ring(b,d,h),w=twig(5.6,10.3)
-     grove.tube([i>0&&i<4?elbow:joint,ring(b+.041,d-.083,h-5),ring(b-.012,d-.032,h-4),p],[1.18,.64,.35,.056],0x584232,7,12,i,.153)
+     const from=i>0&&i<4?elbow:joint,m=i-2
+     const branch=(u,v,h)=>[from[0]+(p[0]-from[0])*u+v*cos(b),h,from[2]+(p[2]-from[2])*u-v*sin(b)]
+     const knuckle=branch(.48,m*.774+.49,.6*from[1]+.4*h-2.15)
+     grove.tube([from,knuckle,branch(.82,.484*m-.22,.29*from[1]+.71*h-1.96),p],
+        [1.283,.786,.349,.054],0x645136,9,16,i,.153)
+     grove.tube([knuckle,branch(.693,1.553*m,h-2.08),branch(.79,2.61*m,h-.59)],[.432,.261,.068],0x51402f,6,8,j+i)
      leaves.mass(p,[w,w*.44,w*1.09],i%2?0x597a3e:0x3a6436,b)
      for(let k=0;k<5;k++){
         const phi=b+k*2.39,s=w*twig(.31,.69)

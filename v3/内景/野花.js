@@ -27,12 +27,12 @@ function instances(group,name,shape,items){
 // have fixed bearings, including those seen from directly underneath.
 const lathe=[[-.975,.21],[-.57,.87],[.04,1],[.58,.79],[1,.19]]
 export function canopy(group){
- const q=batch(),R=rng(5031),clusters=[],spray=[],wisps=[]
+ const q=batch(),R=rng(5031),under=rng(137),clusters=[],spray=[],wisps=[]
  function mass([x,y,z],[w,h,d],color,seed){
    const outside=y>134
    const over=y>66&&!outside
-   const n=outside?10:9
-   const jolt=w*.16
+   const n=outside?15:over?13:9
+   const jolt=w*(y>16?.212:.16)
    for(let j=0;j<lathe.length;j++){
      const [b,r]=lathe[j]
      for(let k=0;k<n;k++){
@@ -50,13 +50,29 @@ export function canopy(group){
    }
    // Gold-green cups on top, cool drooping shoots on the shaded edge.
    const list=w>4.7?spray:wisps
-   const N=outside?7:w>3.5?12:8
+   const N=outside?9:over?17:w>3.5?12:8
    for(let i=0;i<N;i++){
      const a=tau*i/N+seed+R(-.21,.21),t=over&&i%2?R(-1.08,-.78):R(-.66,.74)
-     const rad=.91-.39*t*t,reach=R(1.18,2.12)*w*(outside?.61:1)
+     const rad=.918-.39*t*t,reach=R(1.18,2.09)*w*(outside?.51:over?.741:.852)
      const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
-     const b=over?R(1.1,1.96):outside?R(.74,1.37):i%3?R(-.11,.61):R(.7,1.14)
+     const b=over?R(1.1,1.96):outside?R(.82,1.71):i%3?R(-.11,.61):R(.7,1.14)
      list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
+   }
+   // The flat side of a spray vanishes when seen from below. Anchor
+   // smaller, tilted fans right under the low boughs and fold their
+   // outer edges back into the wood, leaving gaps between the shoots.
+   if(y-h>4&&w>1.264){
+      const seen=y>129?4:7
+      for(let j=0;j<seen;j++){
+         const a=seed+2.398*j+under(-.37,.37)
+         const t=j?under(.239,.866):.07
+         const r=under(.66,1.177)*w
+         const dye=new T.Color(color).lerp(new T.Color(0x94c07e),under(.19,.58))
+         const p=y+h*(.421*t*t-under(.992,1.174))
+         const list=j%3?wisps:spray
+         list.push([x+.92*t*w*sin(a),p,z+d*t*cos(a),r,r*under(.619,.991),r,
+            a,1.574+under(-.32,.344),dye,under(-.7,.77)])
+      }
    }
  }
  function finish(){

@@ -1268,6 +1268,17 @@ test('An overhead limb never cancels the solid root enclosing a landing point',(
  assert.ok(Number.isFinite(top)&&top-base>.2&&!nav.inWood(x,top+.087,z),'the outer surface should carry the traveller')
 })
 
+test('The broad forks turn progressively instead of reversing across a narrow elbow',async()=>{
+ const {limbs}=await import('../v3/内景/树身.js')
+ for(const arm of limbs){
+   const points=arm.map(q=>new Vector3(...q))
+   const path=points.slice(1).map((v,i)=>v.clone().sub(points[i]).normalize())
+   for(let i=1;i<path.length;i++){
+      assert.ok(path[i-1].dot(path[i])>.693,'angular break in a canopy limb at '+points[i].toArray())
+   }
+ }
+})
+
 test('The giant limbs sweep in both directions and their tips disappear inside the crown',async()=>{
  const {limbs}=await import('../v3/内景/树身.js')
  const {leaves}=travel.rooms.get('grove')
@@ -1281,6 +1292,22 @@ test('The giant limbs sweep in both directions and their tips disappear inside t
    assert.ok(ray.intersectObject(leaves.shade,false).length,'bare tip at '+p)
  }
  assert.equal(turns.size,2,'all upper branches spiral the same way')
+})
+
+test('Overhead foliage has hanging leaf clusters underneath the near woodland as well as around it',()=>{
+ const {leaves}=travel.rooms.get('grove')
+ let down=0,total=0
+ for(const spray of leaves.spray){
+    const m=spray.instanceMatrix.array
+    for(let i=0;i<m.length;i+=16){
+       if(m[i+13]<16||m[i+13]>53)continue
+       const area=Math.hypot(m[i],m[i+1],m[i+2])*Math.hypot(m[i+4],m[i+5],m[i+6])
+       const projected=Math.abs(m[i]*m[i+6]-m[i+2]*m[i+4])
+       total+=area
+       if(projected>.928*area)down+=projected
+    }
+ }
+ assert.ok(total>0&&down/total>.102,'only the faceted undersides are visible from the path')
 })
 
 test('Overhanging boughs show broken sprays of leaves when viewed straight up',()=>{

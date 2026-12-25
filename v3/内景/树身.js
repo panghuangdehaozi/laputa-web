@@ -110,9 +110,9 @@ function niche(wood){
 // alternately reach across the prevailing wind and bend back into it.
 export const limbs=Array.from({length:14},(_,i)=>{
  const a=i*tau/14+.15*sin(i*2.47),h=tree.firstFork+11+10*sin(3.85*i)
- const bend=.31*cos(i*2.17),s=.124*sin(2.72*i+.3)
- return [[31,-13,0],[45,0,s],[57,17,-s],[78,26,bend*.43],[97,43,bend+s],
-     [134,59,bend*.78],[165,72,bend]]
+ const bend=.31*cos(i*2.17),s=.092*sin(2.72*i+.3),hill=3.43*sin(i*2.68)
+ return [[31,-13,0],[45,0,s*.69],[58,16,s*.31+.12*bend],[77,28+hill,.383*bend-s*.62],
+     [99,42+hill,.68*bend-s*.89],[131,59,.83*bend+s*.17],[165,72,bend]]
    .map(([r,y,u])=>[r*sin(a+u),h+y,r*cos(a+u)])
 })
 

@@ -219,7 +219,14 @@ export function shell(group){
    rings.tube(line,line.map(()=>.091),0xc2dcd5,6,96,2,0)
  }
  const wall=base.put(group)
- rings.put(group,{transparent:true,opacity:.154,depthWrite:false,emissive:0x567784},false)
+ // The edge is visible only near the curved return, where the
+ // sky catches it. Keep the clear span above the forest luminous.
+ const ribs=rings.put(group,{transparent:true,opacity:.085,depthWrite:false,emissive:0x667c86},false)
+ ribs.material.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+       diffuseColor.a*=mix(.249,1.,1.-smoothstep(34.,94.,length(vViewPosition)));
+       #include <opaque_fragment>`)
+ }
  const pane=batch()
  for(let k=0;k<=20;k++){
    for(let j=0;j<128;j++){
