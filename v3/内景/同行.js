@@ -5,6 +5,7 @@ import {joinSeat} from '../../v2/旅人/坐憩.js'
 import {waterDepthAt} from '../../v2/旅人/掠水.js'
 import {startGlide} from '../../v2/旅人/跃步.js'
 import {station} from './向导.js'
+import {shore,level} from '../水系.js'
 import {stepAt,stations,unitM,shrine,memorial} from '../中轴.js'
 
 const {sin,cos,hypot,min,max,atan2,abs,exp}=Math
@@ -30,7 +31,7 @@ export function gardenBearing(w,look,dt){
 // a parapet or aiming at the opposite bank of a pool.
 export function pair(wardrobe){
  let other=null,last=null,axis=0,waiting=false,side=1,stuck=0
- let narrow=0,probe=0,jump=null,tap=0,held=0,returns=0,overGap=false
+ let pass=0,bank=0,narrow=0,probe=0,jump=null,tap=0,held=0,returns=0,overGap=false
  const pos=new T.Vector3(),trail=[],branch=new T.Vector3()
  let perched=false,search=0,turning=false
  // For a steep fork the second clear spot may be ahead or behind the
@@ -53,10 +54,10 @@ export function pair(wardrobe){
     }
     return best<Infinity
  }
- function position(w,r,lag){
+ function position(w,r,lag,course=axis){
     pos.copy(w.at)
-    pos.x+=(cos(axis)*r*side-sin(axis)*lag)/unitM
-    pos.z+=(-sin(axis)*r*side-cos(axis)*lag)/unitM
+    pos.x+=(cos(course)*r*side-sin(course)*lag)/unitM
+    pos.z+=(-sin(course)*r*side-cos(course)*lag)/unitM
     pos.y=w.nav.probe(pos.x,pos.z,w.at.y,.073,.15)
     if(!Number.isFinite(pos.y)||w.nav.contact(pos.x,pos.y,pos.z,.05))return false
     // A submerged landing is traversable, but is not a dry companion
@@ -66,15 +67,28 @@ export function pair(wardrobe){
     return wet<=.001||wet<=.009+waterDepthAt(w.at.x,w.at.y,w.at.z)
  }
  function history(w){
-    last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=narrow=probe=tap=held=0
+    last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=pass=bank=narrow=probe=tap=held=0
     returns=w.returns||0;jump=w.leap
     waiting=true;trail.length=0
     trail.push(w.at.clone())
     w.paired=true
  }
+ // At the water's lip, the stone is wide enough to pass in single
+ // file but the usual shoulder slot puts a walker in tall flowers.
+ function margin(w){
+    const {x,y,z}=w.at
+    if(w.nav.room||w.nav.berth||y<level-.003||y>level+.131)return 0
+    const d=shore(x,z)
+    // A bridge crossing the water is dry paving, not a thin bank.
+    if(d<-.039||d>=.26)return 0
+    const heading=w.wish??w.heading
+    const turn=shore(x+.112*sin(heading),z+.112*cos(heading))
+    return (1-T.MathUtils.smoothstep(d,.052,.26))*(1-T.MathUtils.smoothstep(abs(d-turn),.053,.104))
+ }
  function reset(w,actor){
     history(w)
-    for(const [r,l] of [[1.39,.26],[1.06,.62],[.24,1.48],[0,-1.36],[1.63,1.06],[.34,2.16]]){
+    bank=margin(w)
+    for(const [r,l] of [[1.39-.634*bank,.26+1.09*bank],[1.06,.62],[.24,1.48],[0,-1.36],[1.63,1.06],[.34,2.16]]){
        for(side of [1,-1])if(position(w,r,l))return set(w,actor)
     }
     pos.copy(w.at);pos.x+=.124*cos(axis);pos.z-=.124*sin(axis)
@@ -178,7 +192,39 @@ export function pair(wardrobe){
    if(side*lateral<-.032&&gap<2.45)side=-side
    const edge=onDeck(w)||w.rest
    const door=Math.abs(a.x+7)<.73&&Math.abs(a.z-15.84)<1.48&&Math.abs(a.y-32.06)<.33
-   const offset=edge?1.21:1.45,lag=edge?.14:.25+.32*T.MathUtils.smoothstep(w.speed,.65,3.43)
+   bank+=((edge||stairs||door||airborne?0:margin(w))-bank)*(1-exp(-dt*6.34))
+   // When a walker doubles back along a wet edge, face them as they
+   // pass. Don't steer towards a shoulder target sweeping across the
+   // water or over the animal nests on the inside of the turn.
+   if(bank>.55&&w.asked&&turn>2.01&&gap<3.66&&!pass){
+      const sideGap=(b.x-a.x)*cos(w.wish)-(b.z-a.z)*sin(w.wish)
+      const front=(b.x-a.x)*sin(w.wish)+(b.z-a.z)*cos(w.wish)
+      if(abs(sideGap)>.033&&front>.049)pass=Math.sign(sideGap)
+   }
+   if(pass){
+      const x=sin(w.wish),z=cos(w.wish)
+      const lateral=pass*((b.x-a.x)*z-(b.z-a.z)*x)
+      const behind=(a.x-b.x)*x+(a.z-b.z)*z
+      const hurry=T.MathUtils.smoothstep(w.speed,1.57,4.77)
+      if(bank>.37&&w.asked&&gap<3.95&&!w.leap&&!other.leap&&!pressed&&
+         behind<.151-.169*hurry&&lateral>-.014){
+         // Give a returning runner one extra half-step of room, but
+         // only on clear stone. Turn to watch the leader coming by.
+         const closing=pass*sin((w.course??w.heading)-w.wish)*max(w.hurry?2.64:0,w.speed)
+         const wide=.049+clamp(.036*closing,0,.087)-lateral
+         const drift=wide>.002&&behind<.014&&(lateral<.05||closing>.75)&&
+               position(other,pass*side*.77,0,w.wish)
+         const anticipation=.197*hurry
+         const face=atan2(a.x-b.x+x*anticipation,a.z-b.z+z*anticipation)
+         const move=w.wish+pass*Math.PI*.5
+         other.step({heading:drift?move:face,relative:drift,pivot:!drift,about:true,amount:drift?clamp(.59+wide*15,.59,1):.49},dt)
+         side=pass
+         return
+      }
+      if(behind>0)side=pass
+      pass=0;probe=0;narrow=0
+   }
+   const offset=edge?1.21:1.45-.702*bank,lag=edge?.14:.25+1.203*bank+.32*T.MathUtils.smoothstep(w.speed,.65,3.43)
    if((probe-=dt)<=0&&!airborne&&!stairs&&!door){
       probe=.084
       const hit=!position(w,offset,lag)
@@ -235,13 +281,13 @@ export function pair(wardrobe){
    const hurry=run||d>1.25||(other.hurry&&d>.52)
    const pace=min(hurry?7.064:stairs?1.65:1.48,w.speed+d*1.93,d*(hurry?5.3:3.46))
    const amount=waiting?0:clamp(pace/(hurry?stairs?3.47:other.boy?6.78:6.48:stairs?other.boy?1.627:1.566:other.boy?1.486:1.397),0,1)
-   const hold=(stairs||!edge&&!narrow&&!door)&&!airborne&&w.asked&&gap<2.14&&abs(lateral)>.087&&
+   const hold=(stairs||!edge&&!narrow&&!door)&&!airborne&&w.asked&&gap<2.14&&abs(lateral)>.087-.043*bank&&
        abs(wrap(axis-w.wish))<.29&&forward<.006
    const pivot=turning||hold||waiting&&abs(wrap(axis-other.heading))>.32
    // On a shared stair the shoulder target can be a few centimetres
    // away at take-off. Aim along the flight while closing that small
    // lateral error, rather than pivoting towards the opposite handrail.
-   const nearby=stairs&&!airborne&&w.speed>.24&&gap>1&&forward>=0&&d<1.65
+   const nearby=(stairs||bank>.68&&narrow<=0)&&!airborne&&w.speed>.24&&gap>1&&forward>=0&&d<1.65
    const bearing=nearby?axis+atan2(side*offset-lateral*unitM,max(.56,forward*unitM-lag)):atan2(dx,dz)
    const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting||hold?axis:bearing,pivot,about:turning,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,

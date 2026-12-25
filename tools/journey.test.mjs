@@ -93,6 +93,30 @@ test('A G takeover under a low arch holds station and keeps the chase camera out
  }
 })
 
+test('The pair stagger along the flagstones at the colony and leave each other a passing lane',async()=>{
+ const {sill:s}=await import('../v3/水系.js')
+ const entry={spawn:[s.x-.791,s.z+.127,90,s.y+.01,7,.43]}
+ for(const boy of [true,false]){
+    const lead=await route.teleportTo(entry,boy,0),follow=route.friend
+    let flowers=0,overlap=0,gap=Infinity
+    for(let i=0;i<969;i++){
+       const u=lead.at.x-s.x
+       const stop=i<145||i<543&&u>-.009||i>=543&&u<-.821
+       route.step(1/60,stop?{}:{heading:i<543?Math.PI/2:-Math.PI/2,amount:1})
+       const a=lead.at,b=follow.at
+       assert.ok(follow===route.friend&&!lead.leap&&!follow.leap&&!follow.inWater&&!lead.inWater)
+       gap=Math.min(gap,a.distanceTo(b))
+       if(Math.abs(b.x-s.x)<.263&&b.z>s.z+.219)flowers++
+       // Lateral separation from the water, with the camera beside the
+       // opposite arch. Allow the brief occlusion while they pass.
+       if(i>375&&i<740&&Math.abs(.846*(b.x-a.x)+.533*(b.z-a.z))<.048)overlap++
+    }
+    assert.ok(gap>.049&&flowers<22&&overlap<72,JSON.stringify({gap,flowers,overlap}))
+    assert.ok(follow.at.x<s.x-.57&&lead.at.x<s.x-.8)
+    route.exit()
+ }
+})
+
 test('G meets swimmers above the waterline without treating the water as a wall',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
