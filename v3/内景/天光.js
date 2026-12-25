@@ -162,7 +162,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  // The door blends through an offscreen texture and then presents to
  // the canvas. Start both programs before the visitor reaches the sill.
  // The air view of the water court may be needed on the first step out.
- let warm=false,heart=false,arcade,quay
+ let warm=false,heart=false,arcade,quay,facade
  function northernGallery(state,eye,fraction){
     const p=eye.position
     const near=fraction<1&&p.y>-.65&&p.y<12.5&&p.z< -16.6&&Math.abs(p.x)<29
@@ -175,7 +175,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
        // view, sharing all the gallery buffers and programs with the room.
        arcade=new T.Group()
        arcade.scale.setScalar(1/unitM);arcade.position.y=groundM/unitM
-       const facade=room.palace.clone(false)
+       facade=room.palace.clone(false)
        for(const {item,name,wall} of room.courses){
           if(wall!==2&&(name.startsWith('港内回廊')||name.startsWith('沉降长阶')))facade.add(item.clone())
        }
@@ -196,7 +196,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
        const r=Math.min(distance(w),travel.friend?distance(travel.friend):Infinity)
        room.seal.position.y=13.76*(1-T.MathUtils.smoothstep(r,.53,2.35))
     }
-    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value,eye.position)
+    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value,eye.position,facade)
  }
  function prepare(eye,room){
    const previous=gl.getRenderTarget()

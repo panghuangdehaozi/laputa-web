@@ -111,7 +111,7 @@ function well(b){
 function relief(palace,bank,material){
  const {position:p}=bank.attributes,index=bank.index.array
  const stride=facets*(rings+1),faces=6*facets*rings
- const layers=[],at=new T.Vector3(),base=new T.Vector3()
+ const layers=[],copies=[],at=new T.Vector3(),base=new T.Vector3()
  let coin
  function strike(start){
     if(!coin){
@@ -153,14 +153,28 @@ function relief(palace,bank,material){
     palace.add(instances)
     return instances
  }
- return eye=>{
+ return (eye,facade)=>{
     if(!eye)return
     at.copy(eye).multiplyScalar(unitM)
     at.y-=groundM+crystal.y
     for(let j=0;j*stride<p.count;j++){
        const near=base.fromBufferAttribute(p,j*stride).distanceToSquared(at)<29*29
        if(near&&!layers[j])layers[j]=strike(j*faces)
-       if(layers[j])layers[j].visible=near
+       const pile=layers[j]
+       if(!pile)continue
+       pile.visible=near
+       // Up to the inner lintel we draw the quay view. Instances are
+       // created after its facade, so share both GPU attributes on demand.
+       if(near&&facade&&!copies[j]){
+          const peer=new T.InstancedMesh(coin,material,0)
+          peer.name=pile.name
+          peer.instanceMatrix=pile.instanceMatrix
+          peer.instanceColor=pile.instanceColor
+          peer.count=pile.count
+          copies[j]=peer
+          facade.add(peer)
+       }
+       if(copies[j])copies[j].visible=near
     }
  }
 }
@@ -208,9 +222,9 @@ export function lowerCity(scene,packet,soles){
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
  const scatter=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1))
- function updatePalace(state,friend,atlas,light,eye){
+ function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
-    scatter(eye)
+    scatter(eye,facade)
  }
  return {palace,solids,courses,sunDust,updatePalace}
 }

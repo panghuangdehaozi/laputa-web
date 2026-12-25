@@ -25,7 +25,7 @@ const vertex=`
     #endif
     #if MODE == 1 && defined(USE_INSTANCING)
        // Settle the relief back into the warm underpainting as it recedes.
-       p.y-=.109*smoothstep(10.,18.,length((modelViewMatrix*vec4(p,1.)).xyz));
+       p.y-=.109*smoothstep(10.,18.,length((modelViewMatrix*vec4(p,1.)).xyz)/length(modelViewMatrix[0].xyz));
     #endif
     #if MODE == 5 || MODE == 7
        letters=fibre/4096.;

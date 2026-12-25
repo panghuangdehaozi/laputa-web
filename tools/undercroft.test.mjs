@@ -362,6 +362,33 @@ test('Only nearby piles build extra struck relief and reuse it across a trip to 
  assert.ok(layers.every(m=>m.visible))
 })
 
+test('The real quay camera also sees struck coins before the hall switches to the inner pass',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {world,crystal}=await import('../v3/中轴.js')
+ const {passage}=await import('../v3/内景/门景.js')
+ const room=assembleRoom('heart'),outside=room.palace.clone(false)
+ const eye=new Vector3(...world([1.7,crystal.y+114,-266.3]))
+ const w={at:new Vector3(1.65,1.25,-23.93),nav:room.nav}
+ assert.equal(passage(w),0)
+ const show=()=>room.updatePalace({time:0},null,null,0,eye,outside)
+ show()
+ const active=o=>o.children.filter(t=>t.visible&&t.isInstancedMesh)
+ const main=active(room.palace),port=active(outside)
+ assert.ok(main.length>0)
+ assert.equal(port.length,main.length,'relief drawn only in the hidden room')
+ for(const clone of port){
+   const twin=main.find(t=>t.instanceMatrix===clone.instanceMatrix)
+   assert.ok(twin&&clone.count===twin.count&&twin.instanceColor===clone.instanceColor)
+   assert.equal(clone.geometry,twin.geometry)
+   clone.computeBoundingSphere()
+   assert.ok(clone.boundingSphere.radius<15)
+ }
+ eye.set(0,-7.4,0)
+ show()
+ assert.equal(active(outside).length,0)
+ assert.equal(room.palace.children.filter(o=>o.isInstancedMesh).length,main.length)
+})
+
 test('A suspended register has a single motion phase and separate coordinates on each face',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {item}=assembleRoom('heart').courses.find(o=>o.mode===5)
