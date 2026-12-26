@@ -379,7 +379,12 @@ export function pair(wardrobe){
    // On a shared stair the shoulder target can be a few centimetres
    // away at take-off. Aim along the flight while closing that small
    // lateral error, rather than pivoting towards the opposite handrail.
-   const nearby=(stairs||bank>.68&&narrow<=0)&&!airborne&&w.speed>.24&&gap>1&&forward>=0&&d<1.65
+   // In a straight start the new shoulder mark can still be behind
+   // our feet. Aim down the path and make up that small lateral error
+   // over the next stride instead of taking a sideways step and undoing it.
+   const parallel=!edge&&narrow<=0&&w.asked&&turn<.26&&abs(side*offset-lateral*unitM)<.295&&
+      abs(wrap(other.heading-axis))<.52
+   const nearby=(stairs||bank>.68&&narrow<=0||parallel)&&!airborne&&(w.speed>.24||parallel)&&gap>1&&forward>=0&&d<1.65
    const bearing=nearby?axis+atan2(side*offset-lateral*unitM,max(.56,forward*unitM-lag)):atan2(dx,dz)
    const input={amount:pivot?.43:amount,heading:turning?w.wish:waiting||hold?axis:bearing,pivot,about:turning,run:hurry,
       catchUp:hurry?1+clamp((pace-(stairs?3.45:other.boy?6.78:6.48))*.15,0,.16):1,

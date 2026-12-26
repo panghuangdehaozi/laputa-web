@@ -1587,6 +1587,23 @@ test('Overhanging boughs show broken sprays of leaves when viewed straight up',(
  assert.ok(down>all*.2,'looking up reveals only the rounded backs of leaves')
 })
 
+test('A parallel start on the bridge and in the treasury never calls for a sideways pivot',async()=>{
+ const entry={room:'heart',spawn:[0,-24.41,0,1.25,1,.61]}
+ for(const boy of [false,true])for(const stop of [doorway.destinations[0],entry]){
+    const w=await travel.teleportTo(stop,boy,2.5),mate=travel.friend
+    let offset=0,tip=0
+    for(let i=0;i<54;i++){
+       travel.step(1/60,{y:1,run:true})
+       const heading=mate.heading-w.heading
+       offset=Math.max(offset,Math.abs(Math.atan2(Math.sin(heading),Math.cos(heading))))
+       tip=Math.max(tip,Math.abs(mate.actor.link.waist.rotation.z))
+    }
+    assert.ok(offset<.144,'facing across the path at takeoff '+offset)
+    assert.ok(tip<.107,'excessive initial roll '+tip)
+    assert.ok(mate.pace>5.4&&w.at.distanceTo(mate.at)<.28,'companion left behind')
+ }
+})
+
 test('The same two children arrive on the bridge and cross the sill without a pop',async()=>{
  for(const boy of [false,true]){
    const w=await travel.teleportTo(doorway.destinations[0],boy)
