@@ -13,7 +13,7 @@ export function rushes(W,seed,detail=false){
  const leaves=[],leaf=[],ribs=[],flower=[],petals=[],hue=[]
  // Each side of a blade rolls away from the spine. The tip nods down,
  // with the greatest bend on the longest leaves at the edge of a clump.
- function blade(p,a,w,h,lean){
+ function blade(p,a,w,h,lean,attached=false){
     const i=leaves.length/3,x=sin(a),z=cos(a)
     const roll=.24*sin(3.19*a+p.z),curl=.295*h+.107*lean
     function point(u,t){
@@ -21,7 +21,8 @@ export function rushes(W,seed,detail=false){
        const dx=lean*u*(.647+.353*u),dz=w*t+.137*lean*roll*u*u
        const dy=h*u+wave*curl-.114*h*u*u*u+w*(t*roll-.31*abs(t))
        leaves.push(p.x+x*dx+z*dz,p.y+dy,p.z+z*dx-x*dz)
-       ribs.push(t,u-5)
+       // The pair halfway up a flower bends with that point on its stem.
+       ribs.push(attached?t+8:t,u-5)
     }
     point(0,0)
     const knots=detail&&h>.053?[[.118,.47],[.262,.679],[.412,.884],[.567,1],
@@ -59,8 +60,8 @@ export function rushes(W,seed,detail=false){
        }
        if(j===steps/2){
           const start=v(cx,base.y+.5*h,cz)
-          blade(start,a+1.135,.25*w,.285*h,1.92*w)
-          blade(start,a-1.738,.196*w,.194*h,1.52*w)
+          blade(start,a+1.135,.25*w,.285*h,1.92*w,true)
+          blade(start,a-1.738,.196*w,.194*h,1.52*w,true)
        }
     }
     // A low calyx joins the stem to the cup, including the underside

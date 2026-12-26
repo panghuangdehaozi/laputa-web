@@ -85,7 +85,7 @@ uniform vec3 uLSole,uRSole,uCompanionL,uCompanionR;
 uniform sampler2D uStrideInk;
 uniform sampler2D uStudyFeet;
 uniform float uStudyOn;
-uniform vec4 uSkids;
+uniform vec4 uSkids,uKeel;
 uniform mat4 uStepMatrix;
 ${skylights}
 float heelShade(vec3 p,vec3 sole){
@@ -177,16 +177,22 @@ vec3 surfaceWash(vec3 p,vec3 normal){
 }
 ${poolEdgeGLSL}
 // Normal slope, foam density and signed curvature at the water surface.
-vec4 waterMotion(vec3 p){
+vec4 waterMotion(vec3 p,out float trail){
+   trail=0.;
    vec2 uv=(p.xz-uFluidWindow.xy)/4.2+.5;
    float d=uFluidWindow.w;
    if(d<=0.||abs(p.y-uFluidWindow.z)>.058||max(abs(uv.x-.5),abs(uv.y-.5))>=.5)return vec4(0.);
    vec2 x=vec2(d,0.),z=x.yx;
-   vec3 c=texture2D(uFluidTex,uv).rgb;
+   vec4 c=texture2D(uFluidTex,uv);
+   trail=c.a;
    float l=texture2D(uFluidTex,uv-x).r,r=texture2D(uFluidTex,uv+x).r;
    float b=texture2D(uFluidTex,uv-z).r,f=texture2D(uFluidTex,uv+z).r;
    float gain=1.+uEncoded;
    return vec4(clamp(vec2(l-r,b-f)*gain*.53,vec2(-.23),vec2(.23)),c.b,(4.*c.r-l-r-b-f)*gain);
+}
+vec4 waterMotion(vec3 p){
+   float unused;
+   return waterMotion(p,unused);
 }
 // F2 - F1 is small where adjacent bubbles share a thin film. Warp the
 // two lattices in opposite currents so the cells breathe and break apart.
@@ -1344,7 +1350,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 V=normalize(cameraPosition-p);
       vec3 swell=washes(.267*p.xz+uTime*vec2(.021,-.034));
       vec3 jitter=washes(mat2(.8,.6,-.6,.8)*p.xz*1.237+uTime*vec2(-.067,.038)+.091*swell.rg);
-      vec4 impact=waterMotion(p);
+      float wingTrail;
+      vec4 impact=waterMotion(p,wingTrail);
       vec2 gust=mat2(.93,-.37,.37,.93)*p.xz;
       vec3 lace=washes(gust*3.63+.128*jitter.br+uTime*vec2(.107,-.075));
       float detailFade=1.-smoothstep(.007,.037,length(fwidth(gust)));
@@ -1535,6 +1542,19 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          // actual crown and colonnade. Looking down reveals the floor.
          float skim=pow(1.-clamp(V.y,0.,1.),1.52);
          final=mix(final,echo,(.026+.337*skim)*(1.-.772*vermilion)*(.69+.31*sun));
+      }
+      // Only the moving crests catch the sky. Use the simulated slope,
+      // so a passing wake can split and keep travelling after a turn.
+      if(wingTrail>.003){
+         vec3 gusts=washes(9.1*p.xz+.191*lace.gr+uTime*vec2(-.39,.16));
+         float slope=length(impact.xy);
+         float crest=smoothstep(.006,.048,abs(dot(impact.xy,vec2(.62,-.78)))+.24*slope);
+         float broken=smoothstep(.384,.627, .72*gusts.g+.39*lace.r+.19*(jitter.b-.49));
+         float crestlet=abs(wingTrail+.37*(gusts.b-.5)+.21*(lace.b-.4)-.36);
+         float edge=1.-smoothstep(.013,.086,crestlet);
+         float ridge=(.254*crest+.157*edge)*(.18+.82*broken)*smoothstep(.036,.43,wingTrail);
+         vec3 reflected=mix(vec3(.721,.924,.958),gold,uHour);
+         final=mix(final,reflected,ridge*(.62+.38*sun)*detailFade);
       }
       float flashes=skyMarks(p.xz,vec2(viewMatrix[0].x,viewMatrix[2].x),lace.g);
       final=mix(final,mix(vec3(.842,.987,1.),gold,uHour),flashes*(.607+.418*sun));
@@ -2184,6 +2204,24 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       final+=amber*spread*(.71+.921*uHour)*(.78+.22*detail.r);
    }
    ${windowLight}
+   // A soft sun projection gives the pilot a height cue between the
+   // parked skid contacts and free flight, including the water surface.
+   if(uKeel.w<4.&&uNoPaint<.5&&(uKind<31.5||uKind>37.5)){
+      float lift=uKeel.y-p.y;
+      if(lift>.0&&lift<1.07&&N.y>.12){
+         vec2 d=p.xz-uKeel.xz+uSun.xz*(lift/max(.23,uSun.y));
+         if(dot(d,d)<.32){
+            vec2 fore=vec2(sin(uKeel.w),cos(uKeel.w));
+            vec2 q=vec2(dot(d,vec2(fore.y,-fore.x)),dot(d,fore));
+            float blur=.127*lift;
+            vec2 belly=(q-vec2(.0,.013))/(vec2(.091,.151)+blur);
+            vec2 wing=(q+vec2(.0,.016-.18*abs(q.x)))/(vec2(.223,.069)+blur);
+            float shade=.392*exp(-1.46*dot(belly,belly))+.163*exp(-1.32*dot(wing,wing));
+            float fade=smoothstep(.012,.084,lift)*(1.-smoothstep(.136,1.07,lift));
+            touch=max(touch,shade*fade*smoothstep(.12,.73,N.y)*(.61+.39*sun));
+         }
+      }
+   }
    if(uSkids.w<.179&&abs(p.y-${compass.y-foot.drop})<.012&&uNoPaint<.5&&(uKind<31.5||uKind>37.5)){
       vec2 loc=p.xz-uSkids.xy;
       if(dot(loc,loc)<.104){
@@ -2373,6 +2411,19 @@ export function painter(root,TEX,env){
            bend=mix(bend,.012*pin*pin*(.59*w+wind),petals+blade);
            transformed+=vec3(1.,-.041*wind,.323)*bend;
            #ifdef ANIMALS
+           if((wildflower||uv.y< -3.75)&&uWingJets[0].w+uWingJets[1].w>.001){
+              float leaf=clamp(uv.y+5.,.0,1.);
+              float sway=wildflower?clamp(uv.y+7.,.0,1.):uv.x>6.?.5+.29*leaf:leaf;
+              for(int i=0;i<2;i++){
+                 vec4 jet=uWingJets[i];
+                 vec2 away=position.xz-jet.xz;
+                 float h=jet.y-position.y,r2=dot(away,away);
+                 if(h<.0||h>.69||r2>.26)continue;
+                 float gust=jet.w*sway*sway*(1.-smoothstep(.011,.157,r2))*(1.-smoothstep(.12,.69,h));
+                 transformed.xz+=.028*gust*away*inversesqrt(.004+r2);
+                 transformed.y-=.008*gust;
+              }
+           }
            // Lift the nearest leaves over a passing back. The stem base
            // stays planted and the whole flower moves with its stem.
            if((wildflower||uv.y< -3.75)&&abs(position.x-uScurry[0].x)<.59&&abs(position.z-uScurry[0].y)<.5){
@@ -2481,11 +2532,12 @@ export function painter(root,TEX,env){
            transformed.y+=.0013*sin(phase+uTime*2.254)*lane;
        }
        vInk=uv;
+       if(abs(uKind-5.)<.5&&uv.y< -3.75&&uv.x>6.)vInk.x-=8.;
        if(abs(uKind-28.)<.5&&uv.x<=-2.)vInk.x=fract(-uv.x*.5)*2.;
        vec3 anchor=(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5)?position:transformed;
        vWorld=(modelMatrix*vec4(anchor,1.)).xyz;`)
      const surfaceShader='#define PAINT_'+pass+' 1\n'+fragment
-     if(bank)shader.vertexShader='#define ANIMALS '+bank+'\nuniform vec3 uScurry[ANIMALS];\n'+shader.vertexShader
+     if(bank)shader.vertexShader='#define ANIMALS '+bank+'\nuniform vec3 uScurry[ANIMALS];uniform vec4 uWingJets[2];\n'+shader.vertexShader
      const pigment=specialized?surfaceShader.replace('uniform float uKind;',`const float uKind=${specialized}.;`):surfaceShader
      if(specialized)shader.vertexShader=shader.vertexShader.replace('uniform float uTime,uKind;',`uniform float uTime;const float uKind=${specialized}.;`)
      shader.fragmentShader=shader.fragmentShader

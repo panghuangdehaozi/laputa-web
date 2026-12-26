@@ -33,7 +33,7 @@ const fragmentShader=`
  varying vec2 uv0;
  uniform sampler2D history;
  uniform vec2 shift,centre;
- uniform vec4 lane,feet[2],fish[4],hits[${rippleSlots}];
+ uniform vec4 lane,feet[2],fish[4],jets[2],hits[${rippleSlots}];
  uniform float pixel,clock,encoded,widthHalf;
  uniform int count;
  uniform bool reset;
@@ -44,9 +44,9 @@ const fragmentShader=`
     vec2 d=vec2(dot(p,lane.xy),dot(p,vec2(lane.y,-lane.x)));
     return abs(d.x-lane.z)<=lane.w&&abs(d.y)<=widthHalf;
  }
- vec3 old(vec2 q){
-    if(reset||max(abs(q.x-.5),abs(q.y-.5))>=.5)return vec3(0.);
-    vec3 b=texture2D(history,q).rgb;
+ vec4 old(vec2 q){
+    if(reset||max(abs(q.x-.5),abs(q.y-.5))>=.5)return vec4(0.);
+    vec4 b=texture2D(history,q);
     if(encoded>.5)b.rg=(b.rg-128./255.)*2.;
     return b;
  }
@@ -64,10 +64,10 @@ const fragmentShader=`
  void main(){
     vec2 p=centre+(uv0-.5)*4.2,uv=uv0+shift;
     vec2 heights=vec2(0.);
-    float foam=0.;
+    float foam=0.,trail=0.;
     if(wet(p)){
        vec2 dx=vec2(pixel,0.),dz=dx.yx;
-       vec3 h=old(uv);
+       vec4 h=old(uv);
        float l=neighbor(uv,p,-dx,h.x),r=neighbor(uv,p,dx,h.x);
        float b=neighbor(uv,p,-dz,h.x),f=neighbor(uv,p,dz,h.x);
        float lap=l+r+b+f-4.*h.x;
@@ -75,6 +75,13 @@ const fragmentShader=`
        float added=0.;
        for(int i=0;i<count;i++)push(p-hits[i].xy,hits[i].z,hits[i].w,next,added);
        for(int i=0;i<2;i++){
+          vec4 jet=jets[i];
+          if(jet.w>.0001){
+             vec2 at=p-jet.xy;
+             push(at,jet.z,jet.w,next,added);
+             float q=dot(at,at)/(jet.z*jet.z);
+             trail=max(trail,min(1.,jet.w*57.)*(1.-smoothstep(.48,8.37,q)));
+          }
           vec4 foot=feet[i];
           vec2 d=p-foot.xy;
           float speed=length(foot.zw);
@@ -93,12 +100,23 @@ const fragmentShader=`
        float border=max(abs(uv0.x-.5),abs(uv0.y-.5));
        float fade=1.-smoothstep(.44,.5,border);
        vec2 drift=.29*vec2(l-r,b-f)+(lane.w>0.?.18*lane.xy:vec2(0.));
-       float advected=old(uv-drift*pixel).b;
-       foam=min(1.,max(advected*.945,smoothstep(.035,.22,abs(next-h.x))*.85+added))*fade;
+       // Carry the two crests away from the keel. Express the lateral
+       // drift in world distance so a phone leaves the same width wake.
+       vec2 follow=uv-drift*pixel;
+       float force=jets[0].w+jets[1].w;
+       if(force>.0001){
+          vec2 right=jets[0].xy-jets[1].xy;
+          right/=max(.12,length(right));
+          float side=dot(p-.5*(jets[0].xy+jets[1].xy),right);
+          follow-=right*clamp(side*8.,-1.,1.)*min(.00143,force*.042);
+       }
+       vec4 advected=old(follow);
+       trail=max(trail,advected.a*.948-.005)*fade;
+       foam=min(1.,max(advected.b*.945,smoothstep(.035,.22,abs(next-h.x))*.85+added))*fade;
        heights=vec2(clamp(next,-1.,1.),h.x)*fade;
     }
     if(encoded>.5)heights=clamp(vec2(128./255.)+.5*heights,0.,1.);
-    gl_FragColor=vec4(heights,foam,1.);
+    gl_FragColor=vec4(heights,foam,trail);
  }`
 export function waterField(gl,env,resize){
  const ctx=gl.getContext()
@@ -110,7 +128,7 @@ export function waterField(gl,env,resize){
  const uniforms={history:{value:null},centre:{value:new T.Vector2()},shift:{value:new T.Vector2()},
     pixel:{value:0},clock:{value:0},reset:{value:true},encoded:{value:+!half},
     lane:{value:new T.Vector4(0,0,0,0)},widthHalf:{value:0},hits:{value:vectors(rippleSlots)},count:{value:0},
-    feet:{value:vectors(2)},fish:env.uSkim}
+    feet:{value:vectors(2)},fish:env.uSkim,jets:{value:vectors(2)}}
  const scene=new T.Scene(),lens=new T.OrthographicCamera(-1,1,1,-1,0,1)
  const material=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false})
  const quad=new T.Mesh(new T.PlaneGeometry(2,2),material)
@@ -132,9 +150,9 @@ export function waterField(gl,env,resize){
  }
  const soles=[env.uLSole.value,env.uRSole.value]
  const oldFeet=[new T.Vector3(),new T.Vector3()]
- function update(cam,state,frustum){
+ function update(cam,state,frustum,wake){
     let nearest=-1,best=Infinity,visible=false
-    const w=state.traveller,at=w?.at||cam.position
+    const w=state.traveller,wind=wake?.centre,at=w?.at||wind||cam.position
     for(let i=0;i<zones.length;i++){
        if(!frustum.intersectsBox(zones[i]))continue
        visible=true
@@ -151,7 +169,9 @@ export function waterField(gl,env,resize){
        axis.set(site.s,site.c,(site.start+site.end)/2,(site.end-site.start)/2+.0065)
        uniforms.widthHalf.value=site.w/2+.0145
     }else axis.w=site.path?-1:0
-    const target=w?at:site
+    if(wind)wake.overWater(uniforms.jets.value,site.y)
+    else for(const jet of uniforms.jets.value)jet.w=0
+    const target=w||wind&&best<2.6?at:site
     const x=Math.round(target.x*n/span)*span/n,z=Math.round(target.z*n/span)*span/n
     const reset=active!==nearest||owner!==w||now<previous||Math.max(Math.abs(x-window.x),Math.abs(z-window.y))>=span
     if(reset){

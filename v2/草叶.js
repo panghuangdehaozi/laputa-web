@@ -87,6 +87,7 @@ export function swardMaterial(TEX,env){
     shader.fragmentShader=shader.fragmentShader.replace('uniform float uKind;','const float uKind=30.;')
     shader.uniforms.grassEye={value:target}
     shader.uniforms.rangeG=reach
+    shader.vertexShader='uniform vec4 uWingJets[2];\n'+shader.vertexShader
     shader.vertexShader='attribute vec4 placement; attribute vec4 stock; uniform vec3 grassEye;uniform float rangeG;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        vec3 transformed=position;
        vec2 base=placement.xz;
@@ -105,6 +106,23 @@ export function swardMaterial(TEX,env){
        float ruffle=.57*sin(gust)+.174*cos(2.7*gust+.45*band)+.236*sin(band+turn-3.1*uTime);
        transformed.xz+=vec2(.39,.132)*t*t*(.78+1.256*ruffle);
        transformed.y*=1.-.073*t*ruffle;
+       // Pin the root. Let the air roll the tip outwards and expose
+       // the pale side of the blade as it bends below each wing.
+       if(uWingJets[0].w+uWingJets[1].w>.001){
+          for(int i=0;i<2;i++){
+             vec4 jet=uWingJets[i];
+             vec2 outflow=base-jet.xz;
+             float h=jet.y-placement.y;
+             float r2=dot(outflow,outflow);
+             if(h<.0||h>.73||r2>.31)continue;
+             float width=.269+.357*h;
+             float air=jet.w*(1.-smoothstep(.125,.73,h))*(1.-smoothstep(.0,width*width,r2));
+             float press=t*t*air*(.963+.134*ruffle);
+             transformed.xz+=1.17*press*outflow*inversesqrt(.0026+r2);
+             transformed.y*=1.-.611*press;
+             vColor.rgb*=1.+.212*press;
+          }
+       }
        if(uWalker.w>.5){
           vec3 stepAt=uCompanion.w>.5&&distance(placement.xyz,uCompanion.xyz)<distance(placement.xyz,uWalker.xyz)?uCompanion.xyz:uWalker.xyz;
           vec2 away=base-stepAt.xz;

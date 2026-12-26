@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three'
+import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Vector3,Vector4} from 'three'
 import {programs,settle,uploadCity} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
 import {arrival} from '../v2/取景.js'
@@ -8,6 +8,7 @@ import {koi,shoal} from '../v2/锦鲤.js'
 import {terrace} from '../v2/上城.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {airspace} from '../v2/航行/空域.js'
+import {wingWake} from '../v2/航行/翼流.js'
 import {waterLevelAt} from '../v2/旅人/掠水.js'
 import {navigation} from '../v2/航行/领航.js'
 import {freeLens} from '../v3/潜望.js'
@@ -22,6 +23,40 @@ import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
 import {partitions,districtsOf} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
+
+test('Wing pressure follows both folded spars and clears on parking, cuts and reduced motion',()=>{
+ const plane={at:new Vector3(0,level+.22,0),rotation:new Quaternion(),power:.51,phase:1.1,fold:[1,.25]}
+ const wash=wingWake(),waves=[new Vector4(),new Vector4()]
+ wash.update(plane,0)
+ wash.overWater(waves,level)
+ assert.ok(waves[0].x>.14&&waves[1].x<-.09&&waves[1].x>-.11)
+ assert.ok(waves[0].w>waves[1].w&&waves[1].w>0)
+ for(const y of [level+.32,level-.95]){
+    wash.overWater(waves,y)
+    assert.equal(waves[0].w+waves[1].w,0)
+ }
+ plane.rotation.setFromAxisAngle(new Vector3(0,1,0),Math.PI/2)
+ plane.at.x=.1
+ wash.update(plane,1/60)
+ assert.ok(wash.centre.x>0&&wash.centre.x<.1)
+ assert.ok(wash.jets[0].z<-.14&&wash.jets[1].z>.09)
+ const sample=wash.jets[0].clone()
+ wash.update(plane,1/60)
+ assert.deepEqual(wash.jets[0],sample)
+ plane.at.x=24
+ wash.update(plane,2/60)
+ assert.equal(wash.centre.x,24)
+ plane.at.x=23.8
+ wash.update(plane,0)
+ assert.equal(wash.centre.x,23.8)
+ for(const [p,quiet] of [[plane,true],[{...plane,parked:true}],[null],[{...plane,power:0}]]){
+    wash.update(plane,0)
+    wash.update(p,1/60,quiet)
+    wash.overWater(waves,level)
+    assert.equal(wash.centre,null)
+    assert.equal(wash.jets[0].w+wash.jets[1].w+waves[0].w+waves[1].w,0)
+ }
+})
 
 test('Transparent spill crests and the scaled gallery retain their face order and full shared draw range',()=>{
  const g=new BoxGeometry(),o=new Mesh(g),city=new Group(),calls=[]

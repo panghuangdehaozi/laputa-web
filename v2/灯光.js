@@ -5,6 +5,7 @@ import {seat} from './航行/乘员.js'
 import {winding} from './潮盘.js'
 import {atPad,padShadow,aircraftRange} from './停机坪.js'
 import {berthShadow} from './机坪日影.js'
+import {wingWake} from './航行/翼流.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
@@ -126,6 +127,9 @@ export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
  const env={...shadowKit(),uShelter:{value:0},uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
  env.uScurry={value:family.map(()=>new T.Vector3())}
+ env.uKeel={value:new T.Vector4(0,0,0,9)}
+ const wake=wingWake()
+ env.uWingJets={value:wake.jets}
  const key=new T.DirectionalLight(0xfff7ed,1.72)
  const fill=new T.HemisphereLight(0xf5f8ff,0xebf2ff,1.16)
  const rim=new T.DirectionalLight(0xe1f1ff,1.17)
@@ -139,7 +143,7 @@ export function lighting(gl,TEX,hi){
  env.uRoom={value:0}
  env.uWriting={value:new T.Vector4()}
  const wardrobe=companions(cast,env,gl,rim,hi)
- return {key,rim,scene,cast,env,wardrobe}
+ return {key,rim,scene,cast,env,wardrobe,wake}
 }
 function resizeTarget(rt,w,h,samples=rt.samples){
  const resized=w!==rt.width||h!==rt.height
@@ -514,7 +518,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
 }
 export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,hi),capture=hi){
  let quality
- const {scene,env,key,rim,wardrobe}=stage
+ const {scene,env,key,rim,wardrobe,wake}=stage
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
     effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}=stage.screens??screens(gl,TEX,stage,hi)
@@ -903,6 +907,11 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    const parked=!vehicle||!craft||craft.parked||(!piloting&&!craft.homebound)
    padShadow(env.uSkids.value,parked,craft)
    const flying=parked&&craft&&(craft.parked||atPad(craft.at,.58))?null:craft
+   const keel=env.uKeel.value
+   if(flying&&(piloting||craft.homebound)){
+      const {x,y,z,w}=craft.rotation
+      keel.set(craft.at.x,craft.at.y,craft.at.z,Math.atan2(2*(x*z+w*y),1-2*(x*x+y*y)))
+   }else keel.w=9
    const live=!!state.live||quick
    const close=cam===walk
    const away=close?0:height
@@ -969,6 +978,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    }
    u.cloudiness.value=quality.cloudMode&&skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
    u.cloudFront.value=quality.cloudMode?(updraft?.draw(cam,state,w,h,quick)??0):0
+   wake.update(piloting||craft?.homebound?flying:null,env.uTime.value,state.reduceMotion||state.clay)
    blades(cam,state,quick)
    if(capture&&state.albumStill)blades.finishStill()
    const bosque=cam===walk&&!state.clay&&!hideCrown&&cam.position.y>29.5&&cam.position.y<50&&Math.hypot(cam.position.x,cam.position.z)<37
@@ -985,7 +995,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       else env.uStudyOn.value=0
    }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
-   const visibleWater=field.update(cam,state,bounds)
+   const visibleWater=field.update(cam,state,bounds,wake)
    street.through(cam,bounds,w,h,quality,state)
    if(onlyPad)berth.begin()
    try{
