@@ -18,6 +18,7 @@ function screen(){
       .replace(/<button id="help".*?<\/button>/,'')
       .replace(/<div id="notice".*?<\/div>/,'')
    return shell.replace('<body>','<body class="boot pages" data-download-share="19">')
+      .replace('</nav>',()=>'</nav>\n  '+ui('updates.html'))
       .replace(/<div class="desktop">[\s\S]*?<footer>/,()=>ui('guide.html')+'<footer>')
       .replace('<!-- voyage -->',()=>`
         <button id="mixButton" aria-label="分轨音量" aria-expanded="false">⌄</button>
@@ -28,6 +29,6 @@ function screen(){
 function style(transform){
    const css=study('观景.css')
    const map=between(css,'#atlas{','#arrival{')+css.slice(css.indexOf('/* Compass */'))
-   return transform(ui('screen.css')+'\n'+map+'\n'+ui('voyage.css'),{loader:'css',minify:true,charset:'utf8'}).code
+   return transform([ui('screen.css'),map,ui('voyage.css'),ui('updates.css')].join('\n'),{loader:'css',minify:true,charset:'utf8'}).code
 }
 module.exports={screen,style,asset,ui}

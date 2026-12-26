@@ -35,6 +35,21 @@ test('Pages artifact only references local, content-addressed assets',()=>{
   assert.match(headers,/public, no-cache, no-transform/)
   assert.match(headers,/script-src 'self';/)
 })
+test('The front page and guide share one dated journal, latest entry first',()=>{
+  assert.equal((html.match(/aria-controls="updates"/g)||[]).length,2)
+  assert.equal((html.match(/<dialog id="updates"/g)||[]).length,1)
+  const journal=html.match(/<dialog id="updates"[\s\S]*?<\/dialog>/)[0]
+  const notes=[...journal.matchAll(/<details( open)?>\s*<summary>\s*<time datetime="([\d-]+)">([^<]+)<\/time>/g)]
+  assert.ok(notes.length>=2)
+  assert.equal(notes.length,(journal.match(/<details\b/g)||[]).length)
+  for(const [i,[,open,date,label]] of notes.entries()){
+    assert.equal(!!open,i===0)
+    assert.equal(new Date(date).toISOString().slice(0,10),date)
+    assert.equal(label,date.replaceAll('-','.'))
+    if(i)assert.ok(date<=notes[i-1][2])
+  }
+  assert.doesNotMatch(journal,/\b(?:src|href)=/,'the journal shares the existing cover image')
+})
 test('All three Pages entries use the same shorthand for math methods, keeping public data keys',()=>{
   const T=require('three'),{mathMethods,internal}=require('./pages.cjs')
   const prototypes=[T.Vector3,T.Sphere,T.Matrix3,T.Matrix4,T.Quaternion,T.Object3D,T.Box3,T.Plane,T.Frustum,T.PerspectiveCamera,

@@ -32,7 +32,7 @@ let down,hasMoved=false,scalePreference=null
 const dockCameras=[12,18,19,27,28,29,45,60]
 const evening=Object.fromEntries(evenings.map(v=>[v.i,v.file]))
 const gesture=new Map()
-const gallery=$('gallery'),guide=$(web?'help':'guide'),panel=$('panel')
+const gallery=$('gallery'),guide=$(web?'help':'guide'),panel=$('panel'),updates=$('updates')
 const step=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
 
 
@@ -539,7 +539,7 @@ function tick(now){
     }
     return
  }
- if(!headingOut&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!$('photo').disabled){
+ if(!headingOut&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!updates?.open&&!$('photo').disabled){
     const step=then?now-then:0
     if(!then||step>0){
        const quality=model.getQuality()
@@ -611,7 +611,7 @@ function request(){
  if(!model||backup||ticket)return
  // During navigation the normal frame loop draws the latest camera pose.
  // A second pending frame would starve input and freeze the water on drag.
- if(running&&raf&&!headingOut&&!gallery.open&&!guide.open&&!map.dialog.open)return
+ if(running&&raf&&!headingOut&&!gallery.open&&!guide.open&&!map.dialog.open&&!updates?.open)return
  ticket=requestAnimationFrame(()=>{ticket=0;draw()})
 }
 function fill(number,text){
@@ -1108,7 +1108,7 @@ function keys(){
       unlock();unlockTime=-Infinity
       return
    }
-   if(map.dialog.open)return
+   if(map.dialog.open||updates?.open)return
     if(web&&!guide.hidden){
       if(k==='h'&&!e.repeat||k==='escape')webGuide(false)
       if(k==='n'&&!e.repeat)music()

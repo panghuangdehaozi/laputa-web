@@ -5,6 +5,57 @@ const mobile=matchMedia('(pointer:coarse)').matches || (/Android|iPhone|iPad|iPo
 document.body.classList.toggle('mobile',mobile)
 const lowMotion=matchMedia('(prefers-reduced-motion:reduce)').matches
 let failed=false,entered=false,level=0
+// The journal must work before the world module (or WebGL) is available.
+// Both entrances use one dialog. Its departure button follows the normal
+// readiness gate, so finishing a download never interrupts the reader.
+const updates=byId('updates')
+function syncUpdates(){
+  if(!updates?.open)return
+  const boarding=byId('updatesBoarding')
+  boarding.hidden=entered
+  if(boarding.hidden)return
+  if(failed){
+    byId('updatesStep').textContent='加载未完成，请关闭日志后重试。'
+    byId('updatesPercent').hidden=byId('updatesGo').hidden=true
+    return
+  }
+  byId('updatesStep').textContent=byId('step').textContent
+  byId('updatesPercent').textContent=byId('number').textContent
+  byId('updatesPercent').hidden=!go.hidden
+  byId('updatesGo').hidden=go.hidden
+}
+if(updates?.showModal){
+  function openUpdates(){
+    if(updates.open||document.body.classList.contains('leaving'))return
+    const art=byId('updatesArt')
+    if(!art.src)art.src=byId('art').src
+    updates.showModal()
+    syncUpdates()
+  }
+  byId('coverUpdates').onclick=byId('guideUpdates').onclick=openUpdates
+  byId('closeUpdates').onclick=()=>updates.close()
+  byId('updatesGo').onclick=()=>{
+    if(entered||failed||go.hidden||go.disabled)return
+    updates.close()
+    go.click()
+  }
+  // A drag that starts in the scrollable pages must not dismiss the book.
+  function outside(e){
+    if(e.target!==updates)return false
+    const r=updates.getBoundingClientRect()
+    return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom
+  }
+  let backdrop=false
+  updates.onpointerdown=e=>{backdrop=outside(e)}
+  updates.onclick=e=>{if(backdrop&&outside(e))updates.close()}
+  for(const entry of updates.querySelectorAll('details')){
+    entry.ontoggle=()=>{
+      if(entry.open&&updates.open)entry.scrollIntoView({block:'nearest'})
+    }
+  }
+  // Only an explicit journal link opens the book on arrival.
+  if(location.hash==='#updates')openUpdates()
+}
 function fail(message){
   if(failed)return
   failed=true
@@ -13,6 +64,7 @@ function fail(message){
   loading.hidden=go.hidden=byId('hud').hidden=true
   failure.querySelector('span').textContent=message
   failure.hidden=false
+  syncUpdates()
   document.dispatchEvent(new Event('voyage-end'))
 }
 byId('retry').onclick=()=>location.reload()
@@ -28,12 +80,16 @@ window.addEventListener('error',e=>{
 function progress(value,caption){
   if(failed)return
   const p=Math.max(level,Math.floor(value))
-  if(caption&&byId('step').textContent!==caption)byId('step').textContent=caption
-  if(p===level)return
-  level=p
-  loading.style.setProperty('--p',p+'%')
-  rail.setAttribute('aria-valuenow',p)
-  byId('number').textContent=p+'%'
+  const changed=caption&&byId('step').textContent!==caption
+  if(changed)byId('step').textContent=caption
+  if(p===level&&!changed)return
+  if(p!==level){
+    level=p
+    loading.style.setProperty('--p',p+'%')
+    rail.setAttribute('aria-valuenow',p)
+    byId('number').textContent=p+'%'
+  }
+  syncUpdates()
 }
 const nextPaint=()=>new Promise(resolve=>{
   if(document.hidden)setTimeout(resolve,0)
@@ -51,6 +107,7 @@ async function ready(start,enable,hold=400){
     if(failed)return
     loading.hidden=true
     go.hidden=false
+    syncUpdates()
     go.onclick=()=>{
       if(entered||failed)return
       go.disabled=true

@@ -75,7 +75,26 @@ async function inspect(profile,check){
       await p.addInitScript(data=>localStorage.setItem('laputa_v2_journal_v1',JSON.stringify(data)),
         {seen:landmarks.map(p=>p.id),lit:crystals.map(p=>p.id)})
     }
+    // Keep one real input pending while the visitor reads the journal.
+    // No timing assumptions about the machine's city builders are needed.
+    let releaseMusic
+    if(profile.isMobile){
+      const hold=new Promise(resolve=>{releaseMusic=resolve})
+      await p.route('**/*.mp3',async route=>{await hold;await route.continue()})
+    }
     await p.goto(origin+'/?capture=1',{timeout:90000})
+    if(profile.isMobile){
+      try{
+        await p.locator('#coverUpdates').tap()
+        await p.locator('#updates').waitFor()
+        assert.ok(await p.isHidden('#updatesGo'))
+        assert.ok(await p.evaluate(()=>document.querySelector('#updatesPercent').textContent===document.querySelector('#number').textContent))
+        assert.ok(await p.locator('#updates .entries').evaluate(el=>el.clientWidth>=el.scrollWidth&&el.clientHeight>0))
+        const past=p.locator('#updates details').last()
+        await past.locator('summary').tap()
+        assert.ok(await past.locator('dl').isVisible())
+      }finally{releaseMusic()}
+    }
     await p.waitForFunction(()=>!document.getElementById('go').hidden||!document.getElementById('failure').hidden,null,{timeout:120000})
     assert.equal(await p.locator('#failure').isHidden(),true,issues.join('\n'))
     assert.equal(await p.evaluate(()=>typeof window.study),'undefined')
@@ -118,8 +137,12 @@ async function inspect(profile,check){
       for(const el of [document.body,document.getElementById('dissolve'),document.getElementById('discovery')])
         observer.observe(el,{attributes:true})
     })
-    await p.locator('#go').click()
+    if(profile.isMobile){
+      assert.ok(await p.isVisible('#updates details:last-child dl'),'readiness changed the active entry')
+      await p.locator('#updatesGo').tap()
+    }else await p.locator('#go').click()
     await p.waitForFunction(()=>!document.body.classList.contains('boot'))
+    assert.ok(await p.isHidden('#coverUpdates')&&await p.isHidden('#updates'))
     const mode=expected=>p.waitForFunction(s=>document.body.dataset.camera===s,expected,{timeout:30000})
     await mode('walk')
     await p.waitForFunction(()=>opening.scroll)
@@ -491,6 +514,15 @@ async function keyboard(p,mode){
   assert.equal(await p.locator('#guide').getAttribute('aria-expanded'),'true')
   assert.equal(await p.locator('#help .walkingGuide').isVisible(),true)
   assert.match(await p.innerText('#help'),/轻点小跳，长按跳高/)
+  await p.locator('#guideUpdates').click()
+  await p.locator('#updates').waitFor()
+  assert.ok(await p.isHidden('#updatesBoarding'))
+  for(const k of ['m','g','p','h'])await key(k)
+  assert.equal(await p.getAttribute('body','data-camera'),'walk')
+  assert.ok(await p.isHidden('#atlas')&&await p.isVisible('#updates'))
+  await key('Escape')
+  await p.locator('#updates').waitFor({state:'hidden'})
+  assert.ok(await p.isVisible('#help'),'Escape also dismissed the guide')
   await key('g');await mode('walk');await key('h')
   await key('p');await mode('orbit')
   await drag();await p.mouse.wheel(0,-185)
@@ -644,6 +676,11 @@ async function phone(p,mode){
   assert.equal(await p.locator('#help .touch').isVisible(),true)
   assert.equal(await p.locator('#help .walkingGuide').isVisible(),false)
   assert.ok(await p.locator('#help').evaluate(el=>el.offsetTop+el.offsetHeight<innerHeight*.4))
+  await p.locator('#guideUpdates').tap()
+  assert.ok(await p.isVisible('#updates'))
+  assert.ok(await p.isHidden('#updatesBoarding'))
+  await p.locator('#closeUpdates').tap()
+  assert.ok(await p.isHidden('#updates'))
   await p.locator('#close').tap()
   await mode('walk')
   const client=await p.context().newCDPSession(p)
@@ -701,11 +738,16 @@ test('An early WebGL failure stops the builders and leaves a working retry butto
         terminate(){builders.active--;super.terminate()}
       }
     })
-    await p.goto('http://127.0.0.1:'+http.address().port)
+    await p.goto('http://127.0.0.1:'+http.address().port+'/#updates')
+    await p.locator('#updates[open]').waitFor()
     await p.locator('#failure').waitFor()
     assert.match(await p.textContent('#failure'),/WebGL 2/)
     assert.equal(await p.locator('#retry').isEnabled(),true)
     assert.equal(await p.locator('#go').isHidden(),true)
+    assert.match(await p.innerText('#updatesStep'),/加载未完成/)
+    assert.ok(await p.isHidden('#updatesGo'))
+    await p.mouse.click(3,3)
+    assert.ok(await p.isHidden('#updates')&&await p.isVisible('#retry'))
     assert.ok(await p.evaluate(()=>builders.started>0&&builders.active===0))
     assert.deepEqual(errors,[])
   }finally{
