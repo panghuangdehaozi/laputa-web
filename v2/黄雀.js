@@ -10,20 +10,20 @@ const pair=[-1,1]
 export function spreadWing(b,s,open,stroke,drag=0,beat=0){
  const closed=1-open,bend=(beat-drag)*open
  const up=Math.max(0,bend)
- b['winglet'+s].rotation.set(-.046+.18*open,s*(.137-(1.51+.09*drag)*open+.264*up),s*(.078*closed+stroke),'ZXY')
- b['cover'+s].rotation.z=s*(.116*closed+(1.28+.147*drag)*open-.226*up)
- b['shield'+s].scale.set(1-.34*open,1-.18*open,1-.318*open)
+ b['winglet'+s].rotation.set(-.046+.18*open,s*(.137-(1.51+.09*drag)*open+.068*up),s*(.078*closed+stroke),'ZXY')
+ b['cover'+s].rotation.z=s*(.116*closed+(1.367+.109*drag)*open-.096*up)
+ b['shield'+s].scale.set(1-.49*open,1-.22*open,1-.229*open)
  const flight=b['primaries'+s]
  // Fold at the wrist during recovery, then let the tips catch up.
- flight.rotation.set(-.04+(.175-.14*drag)*open,s*(.259*closed+.536*bend-.061*open),s*(.182*drag-.048)*open,'XYZ')
- flight.scale.set(1,.701+1.02*open-.21*up,.831+.216*open-.083*up)
+ flight.rotation.set(-.04+(.175-.139*drag)*open,s*(.259*closed+.43*bend-.135*up-.061*open),s*(.153*drag-.048)*open,'XYZ')
+ flight.scale.set(1,.701+.944*open-.101*up,.831+.216*open-.03*up)
  // The long leading quills meet the air before the inner vanes. They
  // flex around the wrist, fan on recovery and close on the power stroke.
  for(let i=0;i<9;i++){
     const f=i/8,tip=1-f
     const pin=b['pin'+s+i]
     pin.rotation.set((.5-f)*(.208*bend+.079*open),
-       s*(.401*tip*bend-.133*open*drag*tip*tip),
+       s*(.343*tip*bend-.112*open*drag*tip*tip),
        s*(.203*bend+.049*open*beat)*tip,'YXZ')
  }
 }
@@ -106,12 +106,12 @@ export function songbird(b){
        const tint=long?[0x4f3434,0x654137,0x6c4131,0x7a4a33,0x925936,0xa16133,0xbd7734,0xd49537,0xdfa22e][k]:
           layer===1?0xc4802b:0xf7b52c
        paint(12,8,(a,t)=>{
-          const axis=sin(t*PI),edge=axis**(long?.48:.321)
+          const axis=sin(t*PI),edge=axis**(long?.48:.581)
           const width=sin(a)
-          const vane=(long?10.7:11.7+1.8*bow)*width*edge
+          const vane=(long?10.7:9.51+1.74*bow)*width*edge
           const keel=cos(a)*edge*(long?2.67:1.94-.51*bow)
           const y=(f-.5)*(long?35+28*t*t:48)*(1-.57*(1-t)**4)-2-7*axis+sin(3*f)*3
-          const x=layer===0?3.6:layer===1?8.1:13.7-13*(1-t)**3-2*f+1.1*bow
+          const x=layer===0?3.6:layer===1?7.5:11.5-10.8*(1-t)**3-2*f+1.1*bow
           // Barred secondaries show one broken, creamy line when the
           // primaries fold. The short down blends into the shoulder.
           const gloss=t<.25?0xf8c13b:long?(width<-.66&&t<.915?0xd49949:t>.965?0x543439:tint):

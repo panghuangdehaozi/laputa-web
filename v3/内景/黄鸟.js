@@ -86,13 +86,15 @@ export function companionBird(b){
     const inspect=rest&&!meet?pulse((t+1.51)%9.41,6.29,.54)*quiet:0
     const brush=rest&&!meet?ramp(sin(t*1.15+.39),.927,1)*quiet:0
     const hopAt=(t+1.37)%11.42
-    const hop=rest&&!meet?max(0,1-((hopAt-4.31)/.22)**2)*quiet*(1-.74*pace):0
+    const landedHome=rest&&again>4.5
+    const hop=rest&&!meet&&!landedHome?max(0,1-((hopAt-4.31)/.22)**2)*quiet*(1-.74*pace):0
     const push=pre?ramp(age,0,.136):hand?ramp(age,1.32,1.49):0
     // Look back first. Transfer the weight between four short steps
     // before jumping, rather than spinning both claws on the palm.
     const pivot=hand?clamp((age-.83)/.59,0,1):0
     const about=ramp(pivot,0,1),sway=sin(4*PI*pivot)
     const lead=hand?ramp(age,.68,.96)*(1-ramp(age,1.02,1.38)):0
+    let turnHop=0
     let facing=lerp(.38+.214*sin(t*.97)+.21*meet+.37*stretch,-.34,reply)
     foot.copy(roost)
     base.identity()
@@ -118,10 +120,17 @@ export function companionBird(b){
        // Shift forward onto the higher, moss-lined edge when the
        // keeper bends down. The body counters the roll separately.
        foot.z-=duty.reach*.062
-       if(back)facing=1.34
-       if(rest&&again>4.82){
-          facing=lerp(1.34,facing,ramp(age,.09,.39))
-          foot.y+=.034*max(0,1-((age-.246)/.143)**2)
+       // Finish the flight breast first. The bird looks back across the
+       // shoulders during the little hop, once the claws have taken hold.
+       const home=divert?1.34:2.847
+       if(back)facing=home
+       if(landedHome){
+          // Take the long turn in two hops. Land between them, then
+          // push off more softly and face the cub before chirping.
+          const first=ramp(age,.106,.365),next=ramp(age,.401,.66)
+          facing=lerp(home,facing,divert?first:.5*(first+next))
+          turnHop=4*(first*(1-first)+(divert?0:.58*next*(1-next)))
+          foot.y+=.034*turnHop
        }
     }
     base.multiply(yaw.setFromAxisAngle(up,facing))
@@ -132,8 +141,8 @@ export function companionBird(b){
        const swing=back&&divert?coast*(.36+.64*reach)*ramp(u,0,.32):coast
        if(back&&divert)foot.addScaledVector(carry,age*(1-ramp(u,0,.47)))
        foot.y+=swing*(back?.331:.255)
-       foot.x+=swing*(back?.267:.229)
-       foot.z+=swing*(back?.082:-.049)
+       foot.x+=swing*(back?(divert?.267:-.154):.229)
+       foot.z+=swing*(back&&divert?.082:-.049)
        // Shed the landing angle before flapping. The toes spread to
        // match the next surface only in the last quarter of the arc.
        if(back&&divert){
@@ -145,7 +154,7 @@ export function companionBird(b){
        }
        perch.quaternion.rotateTowards(aiming,11*dt)
     }else{
-       const align=hand?1:1-exp(-dt*(pre?17:9))
+       const align=hand?1:1-exp(-dt*(pre?17:landedHome?31:9))
        if(t===0)perch.quaternion.copy(base)
        else perch.quaternion.slerp(base,align)
     }
@@ -176,14 +185,14 @@ export function companionBird(b){
     // Lifting from the moss and braking use different pitches. The
     // narrow outer primaries lag behind the leading edge of the wing.
     const spread=flying?ramp(u,0,.134)*(1-ramp(u,.86,1)):0
-    const fan=pre?.31*push:flying?.41+.59*spread:max(.39*push,.418*brake,.44*stretch+.31*hop)
+    const fan=pre?.31*push:flying?.41+.59*spread:max(.39*push,.418*brake,.44*stretch+.31*hop+.129*turnHop)
     wing=chase(wing,fan,flying?52:29)
     // Accelerate into the first downstroke. The easy glide in the
     // middle leaves room for two shorter braking strokes on approach.
-    if(flying)flutter+=dt*(out?52.4:55.2)*(1.076-.167*transit+.112*brake)
+    if(flying)flutter+=dt*(out?50.2:53.2)*(1.153-.19*transit+.136*brake-.41*pulse(u,.408,.187))
     else if(wing<.05)flutter=0
     const beat=sin(flutter+.17*sin(flutter)),drag=sin(flutter-1.018)
-    const effort=spread*(1-.31*brake-.224*transit+.085*sin(.43*flutter))
+    const effort=spread*(1-.36*brake-.156*transit+.123*sin(.43*flutter)-.41*pulse(u,.412,.21))
     finch.position.y+=.0053*effort*drag
     finch.rotation.x+=.058*effort*beat
     birdhead.rotation.x-=.041*effort*beat
@@ -210,15 +219,15 @@ export function companionBird(b){
        const planted=mark*ramp(p,0,1)+(1-mark)*ramp(p,2,3)
        const swivel=1.95*(about-planted)
        const stepUp=hand?max(0,s*sway)**2:0
-       finger.rotation.set(-.61*fold-.51*hop-.17*reachToe-.214*stepUp,swivel,0,'YXZ')
-       finger.position.set(s*(.02*cos(swivel)+.003*sin(swivel)+.003*stepUp),.048*fold+.019*hop+.012*stepUp,
+       finger.rotation.set(-.61*fold-.51*hop-.17*reachToe-.31*turnHop-.214*stepUp,swivel,0,'YXZ')
+       finger.position.set(s*(.02*cos(swivel)+.003*sin(swivel)+.003*stepUp),.048*fold+.019*hop+.009*turnHop+.012*stepUp,
           s*(.003*cos(swivel)-.02*sin(swivel))-.039*fold+.015*reachToe)
        // Compress the folded tarsus below the contour of the back,
        // including the high side of the bank on the way home.
        finger.scale.set(1-.33*fold+.23*reachToe,.94-.29*tuck-.391*fold,1-.28*fold+.176*reachToe)
        // Spread before contact, gather around the perch after the breast
        // yields and release one side at a time through the turn.
-       const grip=landed?ramp(age,.046,.133)*(1-.48*ramp(age,.164,.36))*(1-stepUp)*(1-push):0
+       const grip=landed?ramp(age,.046,.133)*(1-.48*ramp(age,.164,.36))*(1-stepUp)*(1-push)*(1-turnHop):0
        b['toes'+s].scale.set(1+.22*reachToe-.23*grip,1,1-.25*grip-.21*fold)
        b['finchEye'+s].scale.y=max(.064,1-.978*blink)
        spreadWing(b,s,open,beatRoll+.018*tick,drag,beat)

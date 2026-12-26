@@ -1925,6 +1925,14 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
        assert.ok(guide.duty.paws.distanceTo(cub.root.position)<1e-5)
        if(bird.state!==states.at(-1))states.push(bird.state)
        assert.ok(before.distanceTo(b.perch.position)<4.5*dt,'sudden change of perch')
+       if(bird.state==='back'){
+          const velocity=toe.subVectors(b.perch.position,before)
+          velocity.y=0
+          if(velocity.length()>.72*dt){
+             const heading=normal.set(0,0,1).applyQuaternion(b.perch.quaternion)
+             assert.ok(velocity.normalize().dot(heading)>.75,'bird turned away before alighting at '+fps+' fps, frame '+i)
+          }
+       }
        before.copy(b.perch.position)
        if(i===fps)front=cub.root.quaternion.clone()
        for(let j=0;j<2;j++){
@@ -2071,9 +2079,13 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
  const w={at:new Vector3(...world(shrine(0,0,71))),nav:{room:'grove'}}
  const eye=new Vector3(...shrine(0,1.41,71))
  let low=30,up=false,close=99
- let peak=0,lastBound=0,settling=0
+ let peak=0,lastBound=0,settling=0,strides=0
  const pose=adult.pose
  adult.pose=state=>{
+    if(state.trot>.96&&state.run>.65){
+       strides++
+       assert.ok(state.air<.06,'high bound during the short turning strides')
+    }
     if(state.run>.78)peak=Math.max(peak,state.air)
     if(state.brace>.5&&state.run>.15){
        settling++
@@ -2099,6 +2111,7 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
     if(low<.06&&p.y>1.72)up=true
  }
  assert.ok(low<.04&&up&&close<2.82)
+ assert.ok(strides>4,'missing the change of gait on the bend')
  assert.ok(settling>=5&&peak>.75&&lastBound<.38*peak,'missing the shorter, low settling step')
  adult.pose=pose
  // Approach mid-run. The animal turns towards the tree before fleeing,

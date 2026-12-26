@@ -259,7 +259,7 @@ function assemble(group,packet,asleep=false,weather=null){
          float sky=smoothstep(-.55,.27,dot(inverseTransformDirection(normal,viewMatrix),vec3(-.54,.81,.23)));
          vec3 warm=diffuseColor.rgb*mix(vec3(.354,.413,.512),vec3(.916,.907,.88),sky);
          outgoingLight=mix(outgoingLight,warm,.51)*(.823+.108*vane+.12*(down-.5)+.047*vault);
-         outgoingLight+=vec3(.0,.027,.023)*(1.-sky)*diffuseColor.g;
+         outgoingLight=outgoingLight*vec3(.896,.951,.94)+vec3(.0,.031,.024)*(1.-sky)*diffuseColor.g;
          // Keep the sunlit cap out of the gold lamp range in moonlight.
          outgoingLight.b=mix(outgoingLight.b,max(outgoingLight.g*.466,outgoingLight.b),plumeNight);
          outgoingLight+=vec3(.062,.048,.019)*rim*sky;

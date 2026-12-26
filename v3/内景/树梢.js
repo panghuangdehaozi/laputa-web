@@ -142,7 +142,8 @@ export function treetop(room){
        // Shorten the last bound while the forepaws are still reaching.
        // Keep the shoulders low until both hocks have caught up.
        const braking=free?smooth((1.38-gap)/1.13):1
-       const span=1+.078*dash-.143*bend-.209*braking
+       const trot=smooth((phase-.605)/.119)*smooth((.884-phase)/.096)
+       const span=1+.078*dash-.143*bend-.209*braking-.244*trot
        parked=free?0:parked+dt
        const ready=smooth((parked-.115)/.268)*smooth(wait/.241)
        const brace=free?smooth((.53-gap)/.357):1-smooth(parked/.22)
@@ -170,7 +171,7 @@ export function treetop(room){
        phase=clamp(phase+direction*move/total,0,1)
        if(!free)wait-=dt
        tread+=move/(adult.size*stride*span)
-       const running=clamp(speed/2.64,0,1)
+       const running=clamp(speed/(2.64-.64*trot),0,1)
        stroll=ease(stroll,running,dt*13)
        track.getPointAt(phase,q)
        const lean=-atan2(towards.y,hypot(towards.x,towards.z))
@@ -187,7 +188,10 @@ export function treetop(room){
        pitch=ease(pitch,tilt,dt*23)
        bank=ease(bank,roll,dt*23)
        drop=ease(drop,offset,dt*32)
-       const bounce=bound(tread,stroll)*(1-.405*bend+.141*dash-.36*incline)*(1-.82*braking)
+       // The forefeet are on the grass while the rear pair is still on
+       // the root. Soften the shoulders until the spine levels out.
+       const impact=direction>0?smooth((.21-q.y)/.151)*smooth(pitch/.49)*stroll:0
+       const bounce=bound(tread,stroll)*(1-.405*bend+.141*dash-.36*incline)*(1-.82*braking)*(1-.993*trot)
        root.position.copy(q)
        if(room.runner)room.runner.set(q.x,q.y,q.z,1-.47*bounce)
        root.position.y+=drop+.069*bounce
@@ -196,7 +200,7 @@ export function treetop(room){
        root.rotation.set(pitch,angle,bank,'YXZ')
        look=ease(look,clamp(wrap(toHead-angle),-.864,.864)*presence*(1-stroll),dt*8)
        forage=ease(forage,smooth((cos(2.11*t)-.43)/.57)*(1-stroll),dt*6)
-       pose({time:t,night,tread,trail:true,span,brace,run:stroll,look:look+.107*sin(1.45*t),
+       pose({time:t,night,tread,trail:true,span,trot,brace:max(brace,impact),run:stroll,look:look+.107*sin(1.45*t),
           listen:(.58+.32*cos(2.8*t))*(1-forage)*ready,sniff:forage*.61*ready,
           pitch:-.33*presence-.41*pitch,air:bounce,turn,nap,groom:smooth((wait-2.55)/.8)*smooth((4.92-wait)/.71)})
        if(near<nearest){
