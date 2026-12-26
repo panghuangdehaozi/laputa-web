@@ -221,8 +221,20 @@ void main(){
       rgb=mix(rgb,mix(vec3(.011,.109,.134),vec3(.254,.574,.281),weed),.827);
    }
    #endif
-   // Keep the silhouettes of the spectator galleries visible far down.
-   rgb=mix(rgb,vec3(.011,.097,.17),ease(12.6,23.5,D));
+   // Low bounced light catches the raised coping one tier after another.
+   // Lose contrast with the distance through water, not all at one height.
+   #ifndef CISTERN
+   float deep=ease(8.65,17.4,D);
+   float rim=matter>.5?(.15+.56*along+.29*max(0.,n.y))*paint:0.;
+   if(matter>.5&&matter<1.5)rim*=1.32;
+   float pathLight=exp(-.074*distanceWater);
+   float wellSun=exp(-.048*sq(p.z-23.96)-.083*sq(p.x+.31));
+   vec3 lower=mix(vec3(.017,.113,.191),vec3(.024,.184,.238),pathLight);
+   lower+=vec3(.012,.142,.126)*wellSun*(.439+.56*clearDay)*(.59+.41*streak);
+   lower+=vec3(.051,.283,.217)*(rim-.49)*pathLight;
+   rgb=mix(rgb,lower,deep*.829);
+   rgb=mix(rgb,vec3(.012,.092,.166),ease(17.1,32.7,D));
+   #endif
    rgb*=mix(vec3(1.),vec3(.613,.587,.754),sundown);
    #ifdef CISTERN
    // Fade into the same view-dependent colour as the deep water
@@ -256,17 +268,16 @@ void main(){
    vec3 look=normalize(world-cameraPosition);
    vec3 ray=normalize(look+vec3(d.x,0.,d.y)*.174);
    vec2 spread=p+ray.xz*1.85;
-   vec2 tile=p*vec2(.722,.843)+wave.rg*.341+ripple.gr*.145;
-   vec2 cell=floor(tile),st=fract(tile);
-   float first=3.,second=3.;
-   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-      vec2 g=vec2(float(i),float(j));
-      vec2 knot=fract(sin(vec2(dot(cell+g,vec2(18.4,392.2)),dot(cell+g,vec2(71.7,254.7))))*1542.17);
-      vec2 offset=g+.5+.349*sin(6.283*knot+.428*t)-st;
-      float range=length(offset);
-      second=min(second,max(first,range));first=min(first,range);
-   }
-   float net=(1.-smoothstep(.004,.064,second-first))*smoothstep(.238,.594,wave.g);
+   // Wind stretches the view of the sky into irregular bands. Crossing
+   // ripples only catch little broken glints, never continuous dark cells.
+   vec2 chop=vec2(.364*p.x+.221*p.y,.691*p.y-.074*p.x);
+   vec2 swell=vec2(.166*wave.g-.034*t,.093*ripple.r+.052*t);
+   vec3 curl=noiseAt(chop*vec2(.362,1.375)+swell);
+   vec3 rill=noiseAt(chop*vec2(.628,2.83)-.164*curl.gr-.047*t);
+   float surge=.62*curl.g+.21*rill.r+.17*wave.b;
+   float net=smoothstep(.36,.78,surge);
+   float silk=1.-smoothstep(.007,.068,abs(surge-.536));
+   float pulse=smoothstep(.372,.82,.58*ripple.b+.42*curl.g);
    float dapple=.31+smoothstep(.272,.726,noiseAt(spread*.061+d*.043).g)*.59;
    vec3 hue=mix(vec3(.173,.557,.571),vec3(.687,.875,.683),dapple);
    vec2 r=p-vec2(-.1,25.8)+d*.286;
@@ -274,7 +285,9 @@ void main(){
    hue=mix(hue,vec3(.164,.441,.379),tree*smoothstep(1.44,2.98,length(r))*.692);
    float depth=smoothstep(1.3,10.91,32.075-cameraPosition.y);
    hue=mix(hue,vec3(.618,.864,.722)+vec3(.023,.054,.073)*dapple,depth*.58);
-   hue-=vec3(.149,.204,.172)*net*(.59+.34*depth);
+   hue+=vec3(.176,.182,.154)*(net-.43)*(.66+.27*depth);
+   hue+=vec3(.217,.194,.128)*silk*pulse;
+   hue=mix(hue,vec3(.237,.648,.795),depth*(.57-.41*dapple)*(1.-net));
    hue+=vec3(.118,.087,.041)*depth*smoothstep(.224,.838,ripple.g);
    vec3 tide=noiseAt(p*vec2(.968,1.491)-wave.rb*.19+ripple.gb*.055);
    float glint=1.-smoothstep(.009,.108,abs(tide.r-.35*ripple.g-.293));

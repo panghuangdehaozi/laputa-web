@@ -70,7 +70,10 @@ export function silver(uniforms,channels){
    [15,-.312,20.075,9.341,1.51,.676,-.252,.126,.956],
    // Fry keep to the warm shallows along the broken flagstones.
    [11,.526,27.207,.239,.864,.384,.32,.054,.792],
-   [9,-1.608,26.853,.328,.857,.539,-.341,.069,.91]
+   [9,-1.608,26.853,.328,.857,.539,-.341,.069,.91],
+   // Smaller, scattered shoals in the still water below the third bridge.
+   [8,.25,24.138,15.827,1.739,1.036,.115,.196,.68],
+   [6,-.126,22.908,18.756,1.902,.817,-.097,.208,.98]
  ]
  for(const [index,[n,x,z,d,w,h,speed,L,S,az=0]] of groups.entries()){
     const seed=R(0,TAU)
@@ -128,6 +131,9 @@ export function silver(uniforms,channels){
        float bream=smoothstep(.771,1.196,stamp.z);
        p.y*=.83+.52*bream;
        p.z*=.851+.23*bream;
+       float stripe=smoothstep(.35,.91,cos(orbit.y*2.09))*(1.-bream);
+       p.y*=1.+.26*stripe;
+       p.x*=1.-.15*stripe;
        float bend=smoothstep(-.173,.756,-p.x);
        // Brief tail kicks alternate with a glide. Direction and route stay
        // independent of the action so a school cannot drift through stone.
@@ -150,6 +156,8 @@ export function silver(uniforms,channels){
        float gill=smoothstep(.17,.33,p.x)*smoothstep(.18,.62,silk);
        silver*=mix(vec3(.794,.941,1.05),vec3(1.133,1.,.756),bream);
        silver+=vec3(.119,.043,.015)*gill*bream;
+       silver*=mix(vec3(1.),vec3(.57,.86,1.09),stripe*(1.-.43*shine));
+       silver*=1.-stripe*.39*smoothstep(.62,.97,cos(43.*p.x-p.y*13.));
        vec3 flank=silver*min(1.126,(silk+shine)*stamp.z);
        flank*=mix(vec3(.84,.911,.991),vec3(1.16,1.13,1.06),band);
        flank*=mix(vec3(1.),vec3(.31,.564,.677),back);
@@ -183,6 +191,10 @@ export function plankton(uniforms){
        p.push(x+R(-.059,.059),y,z+R(-.061,.061))
        r.push(-R(.54,1.39),beat+.24*k+R(-.061,.076))
     }
+ }
+ for(let k=0;k<214;k++){
+    p.push(R(-3.73,3.73),R(11.35,17.2),R(19.62,27.64))
+    r.push(R(.45,1.57),R(0,TAU))
  }
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(p,3))

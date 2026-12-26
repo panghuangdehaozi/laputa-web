@@ -346,7 +346,37 @@ test('The surface, shore lookup, and separate geometry of the submerged street a
     assert(max.y<level+1)
     assert(!surface.children.includes(o))
  }
- assert(street.children.some(o=>o.geometry.boundingBox.min.y<level-16))
+ assert(street.children.some(o=>o.geometry.boundingBox.min.y<0))
+})
+
+test('The lowest free camera still looks into the well, with a causeway and shoals at two depths',async()=>{
+ const {Raycaster,DoubleSide}=await import('three')
+ const proxy=street.children.map(o=>{
+    const m=new Mesh(o.geometry)
+    m.material.side=DoubleSide
+    m.name=o.userData.surface
+    return m
+ })
+ const down=new Raycaster(new Vector3(0,16.34,23.59),new Vector3(0,-1,0))
+ const crossing=down.intersectObjects(proxy,false).find(h=>h.object.name==='coping')
+ assert(crossing&&crossing.point.y<12.5&&crossing.point.y>11)
+ const around=new Raycaster()
+ for(let j=0;j<64;j++){
+    const a=j*Math.PI/32
+    around.set(down.ray.origin,new Vector3(Math.cos(a),0,Math.sin(a)))
+    assert(around.intersectObjects(proxy,false).length,'daylight leak at '+a)
+ }
+ for(const m of proxy)m.material.dispose()
+ const fish=silver({}),{orbit}=fish.geometry.attributes
+ let near=0,far=0
+ for(let k=0;k<orbit.count;k++){
+    const y=orbit.getY(k)
+    if(y<17&&y>15)near++
+    if(y<14&&y>12.5)far++
+ }
+ assert(near>3&&far>3)
+ fish.material.dispose()
+ fish.geometry.dispose()
 })
 
 test('Trailing plants share one submerged draw and leave the crown of the first arch clear',()=>{

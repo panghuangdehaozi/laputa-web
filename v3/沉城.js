@@ -209,7 +209,7 @@ function span(W,x,z,y,rise,r,w,az){
  // Tangled growth around a few joints only. Keep the window row and
  // the middle of the bridge clear for the crossing shoals.
  const water=rng(773+Math.round(y*87))
- for(const s of [-1,1]){
+ if(y>12)for(const s of [-1,1]){
     const side=az+(s<0?PI:0)
     for(const k of s<0?[5.09,5.47,6.32,19.71]:[3.65,4.82,5.04,5.67,6.164,18.32,20.17]){
        const a=k*PI/24
@@ -232,7 +232,7 @@ function span(W,x,z,y,rise,r,w,az){
        return [p(l,h-.084,-d),p(l,h,-d),p(l,h,d),p(l,h-.079,d)]
     })
     tint('coping');put(skin(block))
-    if(j<7||j===9||j===19||j>22){
+    if(y>12?(j<7||j===9||j===19||j>22):(j===4||j===6||j===7||j===17||j===23)){
        tint('silt')
        const L=R(.147,.42)
        W.oval(p(u,top(u)+.015,d-.13),L,L*.21,R(.097,.203),az,1)
@@ -344,6 +344,36 @@ function tendrils(W,R){
  }
 }
 
+// Viewed from above, the street disappears one storey at a time. All the
+// distant arcades use the existing stone and recess buffers. Their outer
+// drum also closes the narrow slits between towers at the lowest viewpoint.
+function lowerWell(W){
+   const {put,skin,tint}=W,centre=v(0,0,23.42)
+   const at=(r,a,y)=>polar(r,a,y,centre.x,centre.z)
+   tint('recess')
+   put(skin(Array.from({length:65},(_,i)=>[at(8.33,i*TAU/64,-7),at(8.33,i*TAU/64,31.86)]),false,false))
+   for(const [low,high,r,count,spin] of [[-4.2,2.45,4.18,11,.144],[2.45,6.12,4.57,14,-.072],[6.12,10.43,5.27,16,.136]]){
+      const da=TAU/count
+      tint('coping')
+      W.lathe(centre,[[r+.81,high],[r-.22,high],[r-.22,high-.08],[r-.045,high-.22],[r-.045,high-.3]],count*4)
+      tint('limestone')
+      for(let i=0;i<count;i++){
+         const start=i*da+spin,h=high-.3
+         const where=(u,y,extra=0)=>at(r+extra,start+da*u,y)
+         const rows=[]
+         for(let k=0;k<=10;k++){
+            const a=k*PI/10,u=.5-.403*cos(a)
+            const edge=h-1.51+1.225*sin(a)
+            rows.push([where(u,h),where(u,edge),where(u,edge,.41),where(u,h,.41)])
+         }
+         put(skin(rows))
+         put(skin([-.097,.097].map(u=>[where(u,low),where(u,h),where(u,h,.42),where(u,low,.42)])))
+      }
+   }
+   span(W,.06,23.59,8.27,2.22,2.247,.346,.721)
+   span(W,-.13,22.06,1.57,2.47,1.96,.318,-.469)
+}
+
 export function drownedStreet(){
  const W=workshop(),R=rng(73921)
  W.group('submerged','城下旧街','limestone')
@@ -366,6 +396,7 @@ export function drownedStreet(){
  span(W,.14,27.836,20.223,2.87,3.48,.409,.194)
  span(W,.23,19.681,15.127,2.761,2.517,.376,.065)
  tendrils(W,R)
+ lowerWell(W)
  const city=W.finish()
  for(const m of city.children)if(m.userData.surface==='fronds')m.userData.foliage=true
  return city
