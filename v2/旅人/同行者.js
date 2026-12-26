@@ -38,18 +38,20 @@ export function cutCloth(boy){
 const v=()=>new T.Vector3(),m=()=>new T.Matrix4()
 export function shadowKit(){
  return {uScull:{value:new T.Vector4()},uMateScull:{value:new T.Vector4()},uWalker:{value:new T.Vector4()},uGlide:{value:new T.Vector4()},uPendant:{value:new T.Vector4()},uLSole:{value:v()},uRSole:{value:v()},
-    uCompanion:{value:new T.Vector4()},uCompanionL:{value:v()},uCompanionR:{value:v()},uCompanionGlide:{value:new T.Vector4()},uStrideInk:{value:null},uStepMatrix:{value:m()}}
+    uCompanion:{value:new T.Vector4()},uCompanionL:{value:v()},uCompanionR:{value:v()},uCompanionGlide:{value:new T.Vector4()},uStrideInk:{value:null},uStepMatrix:{value:m()},uMateMatrix:{value:m()}}
 }
-// Both puppets use the same light atlas. The fast local pass contains only
-// the active character. The large city maps stay cached while the feet move.
+// One sampler and two scissored tiles. A walking partner has an independent
+// depth stamp even when a stationary leader reuses the left half. Flight
+// still draws both seats into a single common projection.
 export function companions(scene,env,gl,rim,hi){
  const shine=skyStone(scene),jewelWorld=v()
  // A seated companion must not sample the walking actor's local shadow.
  const unshadowed=m().makeScale(0,0,0).setPosition(0,0,-1)
- const atlas=new T.WebGLRenderTarget(512,512,{
-   depthTexture:new T.DepthTexture(512,512,T.UnsignedIntType),
+ const partner=m(),atlas=new T.WebGLRenderTarget(1024,512,{
+   depthTexture:new T.DepthTexture(1024,512,T.UnsignedIntType),
    minFilter:T.NearestFilter,magFilter:T.NearestFilter
  })
+ atlas.scissorTest=true
  const stamp=new T.Scene(),sun=new T.OrthographicCamera(-1.18,1.18,1.18,-1.18,.2,7)
  const origin=v().set(0,.756,0),bias=m().makeScale(.5,.5,.5).setPosition(.5,.5,.5)
  const common={ownShade:{value:m()},castInk:{value:atlas.depthTexture},dayEnd:env.uHour,roomLight:env.uRoom||{value:0},
@@ -83,7 +85,7 @@ export function companions(scene,env,gl,rim,hi){
        for(const [key,a] of Object.entries(g.attributes))coarse.setAttribute(key,a)
        coarse.setIndex(new T.BufferAttribute(body.shadow,1))
     }
-    const uniforms={...extra,...common,ownShade:{value:common.ownShade.value},gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
+    const uniforms={...extra,...common,ownShade:{value:common.ownShade.value},shadowTile:{value:0},gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
        paletteTex:{value:tex},district:{value:null},cityShade:{value:m()},wetness:{value:new T.Vector3()}}
     const root=new T.Group();root.scale.setScalar(.1);root.visible=false
     scene.add(root)
@@ -156,8 +158,8 @@ export function companions(scene,env,gl,rim,hi){
  const lastLight=v()
  function setQuality(size,particleScale){
     shine.setQuality(particleScale)
-    if(atlas.width===size)return
-    atlas.setSize(size,size)
+    if(atlas.height===size)return
+    atlas.setSize(2*size,size)
     stillActor=null
  }
  let eye,pixelScale=0
@@ -178,22 +180,31 @@ export function companions(scene,env,gl,rim,hi){
     actor.uniforms.toLocal.value.copy(actor.root.matrixWorld).invert()
     actor.uniforms.light.value.copy(env.uSun.value).transformDirection(actor.uniforms.toLocal.value)
  }
- function shadows(p,air=false){
-    const u=p.uniforms
+ function shadows(p,air=false,mate=false){
+    const u=p.uniforms,local=u.ownShade.value
     origin.set(0,air?.451:.756,air?-.503:0)
     sun.position.copy(origin).addScaledVector(u.light.value,4)
     sun.lookAt(origin);sun.updateMatrixWorld()
-    common.ownShade.value.multiplyMatrices(bias,sun.projectionMatrix).multiply(sun.matrixWorldInverse)
+    local.multiplyMatrices(bias,sun.projectionMatrix).multiply(sun.matrixWorldInverse)
     if(!air){
-       env.uStepMatrix.value.copy(common.ownShade.value).multiply(u.toLocal.value)
+       const tile=mate?env.uMateMatrix:env.uStepMatrix
+       tile.value.copy(local).multiply(u.toLocal.value)
        env.uStrideInk.value=atlas.depthTexture
     }
-    const refresh=gl.shadowMap.needsUpdate
-    gl.shadowMap.needsUpdate=false
-    gl.setRenderTarget(atlas)
-    gl.render(stamp,sun)
-    gl.setRenderTarget(null)
-    gl.shadowMap.needsUpdate=refresh
+    const size=atlas.height,refresh=gl.shadowMap.needsUpdate
+    const prior=gl.getRenderTarget(),auto=gl.autoClear
+    atlas.viewport.set(mate?size:0,0,size,size)
+    atlas.scissor.copy(atlas.viewport)
+    try{
+       gl.shadowMap.needsUpdate=false
+       gl.autoClear=true
+       gl.setRenderTarget(atlas)
+       gl.render(stamp,sun)
+    }finally{
+       gl.setRenderTarget(prior)
+       gl.autoClear=auto
+       gl.shadowMap.needsUpdate=refresh
+    }
  }
  function aboard(actors,plane,excludeActor){
     if(actors!==crew){
@@ -212,6 +223,7 @@ export function companions(scene,env,gl,rim,hi){
        p.root.visible=true;p.mask.visible=!excludeActor
        p.uniforms.wetness.value.set(0,0,0)
        p.uniforms.ownShade.value=excludeActor?unshadowed:common.ownShade.value
+       p.uniforms.shadowTile.value=0
        p.root.position.copy(plane.at)
        p.root.quaternion.copy(plane.rotation)
        light(p,true)
@@ -254,6 +266,7 @@ export function companions(scene,env,gl,rim,hi){
     damp(p,data)
     root.visible=true;p.mask.visible=true
     p.uniforms.ownShade.value=common.ownShade.value
+    p.uniforms.shadowTile.value=0
     root.position.copy(at)
     root.rotation.set(0,data.heading,0)
     light(p)
@@ -282,12 +295,19 @@ export function companions(scene,env,gl,rim,hi){
     if(!p||p===active){env.uCompanion.value.w=0;return}
     p.mask.visible=false
     p.root.visible=true
-    p.uniforms.ownShade.value=unshadowed
+    p.uniforms.ownShade.value=active?partner:unshadowed
+    p.uniforms.shadowTile.value=1
     damp(p,data)
     p.root.position.copy(data.poseAt||data.at)
     p.root.rotation.set(0,data.heading,0)
     light(p)
     footing(p,data,env.uCompanion,env.uCompanionL,env.uCompanionR,env.uCompanionGlide,env.uMateScull)
+    if(active){
+       active.mask.visible=false
+       p.mask.visible=true
+       try{shadows(p,false,true)}
+       finally{active.mask.visible=true;p.mask.visible=false}
+    }
  }
  return {load,display,cache,aboard,accompany,setQuality,lens}
 }

@@ -44,11 +44,22 @@ function daylight(room,q,tex,env){
  return {sun,fill,dusk:null,life,meadow:meadowWindow(room),swarm:glowworms(scene,env,true),visitors:treetop(room),garden:wildflowers(room)}
 }
 
+// Both render passes use one set of silhouettes on the shared threshold.
+// Interpolate the projected tip on the floor, not an on/off change of sun.
+export function doorwayLight(ray,dark,fraction){
+ const end=dark?darkVector:sunVector
+ if(fraction>=1)return ray.copy(end)
+ if(fraction<=0)return ray
+ const k=fraction*Math.max(.08,ray.y)
+ return ray.lerp(end,k/(k+(1-fraction)*end.y)).normalize()
+}
+
 // Reproject the existing per-character depth stamp onto the flagstones.
 // This keeps a very short contact shadow even under the translucent roof.
-function shade(env){
+function shade(env,mate=false){
  const floor=new T.Mesh(new T.PlaneGeometry(.46,.46).rotateX(-Math.PI/2),new T.ShaderMaterial({
-    uniforms:{depthMap:env.uStrideInk,transform:env.uStepMatrix,hero:env.uWalker,left:env.uLSole,right:env.uRSole},
+    uniforms:{depthMap:env.uStrideInk,transform:mate?env.uMateMatrix:env.uStepMatrix,tile:{value:+mate},
+        hero:mate?env.uCompanion:env.uWalker,left:mate?env.uCompanionL:env.uLSole,right:mate?env.uCompanionR:env.uRSole},
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
     vertexShader:`varying vec3 ground;
       void main(){
@@ -58,6 +69,7 @@ function shade(env){
       }`,
     fragmentShader:`varying vec3 ground;
       uniform sampler2D depthMap;
+      uniform float tile;
       uniform mat4 transform;
       uniform vec3 left,right;
       uniform vec4 hero;
@@ -67,7 +79,8 @@ function shade(env){
         if(all(greaterThan(s,vec3(.0)))&&all(lessThan(s,vec3(1.)))){
            vec2 offset=vec2(.004,.0);
            for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-              float z=texture2D(depthMap,s.xy+float(i)*offset+float(j)*offset.yx).r;
+              vec2 tap=s.xy+float(i)*offset+float(j)*offset.yx;
+              float z=texture2D(depthMap,vec2(.5*(tile+clamp(tap.x,.002,.998)),tap.y)).r;
               shadow+=smoothstep(.001,.013,s.z-z);
            }
         }
@@ -88,10 +101,17 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  const air={value:0}
  const door=gateways(gl,stage,target,pick,{aerial:{value:tex.aerial},hour:env.uHour,clock:air})
  const crossing=new T.WebGLRenderTarget(1,1,{depthBuffer:false})
- const sole=shade(env)
+ const sole=shade(env),mate=shade(env,true)
  const shadows=footing(cast)
- cast.add(sole)
- sole.visible=false
+ cast.add(sole,mate)
+ sole.visible=mate.visible=false
+ function stepShadow(screen,walker,nav){
+    if(!walker)return
+    const at=walker.poseAt||walker.at
+    const floor=nav.probe(at.x,at.z,at.y,.019,.083)
+    screen.visible=Number.isFinite(floor)
+    if(screen.visible)screen.position.set(at.x,floor+.0008,at.z)
+ }
  const post=new T.Scene()
  const sun=new T.Vector3()
  const world=new T.Matrix4(),eyeM=new T.Vector3()
@@ -349,7 +369,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    }
    const prev=gl.autoClear
    sun.copy(env.uSun.value)
-   env.uSun.value.copy(dark?darkVector:sunVector)
+   doorwayLight(env.uSun.value,dark,fraction)
    uniforms.level.value=env.uRoom.value=dark?2:1
    try{
       const flying=!!state.pilot
@@ -358,12 +378,10 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
          wardrobe.accompany(travel.friend)
       }
       if(!dark&&!flying){
-         shadows.place(w,travel.friend,room.guide.bones)
-         const at=w.poseAt||w.at
-         const floor=w.nav.probe(at.x,at.z,at.y,.019,.083)
-         sole.visible=Number.isFinite(floor)
-         if(sole.visible)sole.position.set(at.x,floor+.0008,at.z)
-      }else if(!dark)shadows.place({nav:room.nav},null,room.guide.bones)
+         shadows.place(w,room.guide.bones)
+         stepShadow(sole,w,w.nav)
+         if(env.uCompanion.value.w>.5)stepShadow(mate,travel.friend,w.nav)
+      }else if(!dark)shadows.place({nav:room.nav},room.guide.bones)
       else setSoles(room.kit.stone.uniforms.soles,flying?null:env,!!travel.friend)
       gl.setRenderTarget(target)
       if(dark)palaceView(room,cam)
@@ -386,7 +404,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       // The harbour can clone the gallery later, even if the first
       // visit came through the crystal room. Never clone a hidden wall.
       if(dark)palaceView(room,null)
-      sole.visible=false
+      sole.visible=mate.visible=false
       shadows.hide()
       gl.autoClear=prev
       env.uSun.value.copy(sun)
@@ -430,7 +448,7 @@ function footing(cast){
     spots.setMatrixAt(i,m.set(c*r,0,s*w,x, 0,1,0,y+.00114, -s*r,0,c*w,z, 0,0,0,1))
     ink.setX(i,strength)
  }
- function place(hero,other,robot){
+ function place(hero,robot){
    spots.count=0
    const height=p=>hero.nav.probe(p.x,p.z,p.y,.016,.097)
    function stamp(p,r,w,angle=.38){
@@ -440,18 +458,17 @@ function footing(cast){
          dab(p.x,y,p.z,r,w,angle,.736*(1-lift))
       }
    }
-   function local(p,joint,body){
+   function local(p,joint){
       p.setFromMatrixPosition(joint.matrixWorld)
-      if(body)p.applyMatrix4(body.matrixWorld)
-      else{p.y+=groundM;p.divideScalar(unitM)}
+      p.y+=groundM;p.divideScalar(unitM)
       return p
    }
-   function shadow(p,n,body){
+   function shadow(p,n){
       const y=height(p)
       if(!Number.isFinite(y)||Math.abs(y-p.y)>.09)return
-      const shade=body?.404:.467
+      const shade=.467
       function project(out,bone){
-         local(out,n[bone],body)
+         local(out,n[bone])
          const h=Math.max(0,out.y-y)
          out.x+=h*1.04;out.z-=h*.23
       }
@@ -461,30 +478,15 @@ function footing(cast){
          dab((a.x+b.x)*.5,y,(a.z+b.z)*.5,width,width*.71+Math.hypot(x,z)*1.34,
             Math.atan2(x,z),-shade*opacity)
       }
-      if(body){
-         bone('hips','head',.063)
-         bone('head','head',.054)
-         for(const side of ['-1','1']){
-            bone('leg'+side,'knee'+side,.033)
-            bone('knee'+side,'shoe'+side,.027)
-            bone('arm'+side,'hand'+side,.018,.67)
-         }
-      }else{
-         bone('hip','trunk',.096)
-         bone('trunk','head',.149)
-         bone('head','head',.086)
-         for(const i of ['-1','1']){
-            bone('thigh'+i,'shin'+i,.049)
-            bone('shin'+i,'foot'+i,.047)
-            bone('sleeve'+i+'_0','sleeve'+i+'_4',.049)
-            bone('sleeve'+i+'_4','hand'+i,.043)
-         }
+      bone('hip','trunk',.096)
+      bone('trunk','head',.149)
+      bone('head','head',.086)
+      for(const i of ['-1','1']){
+         bone('thigh'+i,'shin'+i,.049)
+         bone('shin'+i,'foot'+i,.047)
+         bone('sleeve'+i+'_0','sleeve'+i+'_4',.049)
+         bone('sleeve'+i+'_4','hand'+i,.043)
       }
-   }
-   if(other){
-      for(const foot of other.feet)stamp(foot.mark,.042,.067,other.heading)
-      stamp(other.at,.156,.136)
-      if(other.actor)shadow(other.at,other.actor.link,other.actor.root)
    }
    if(hero.at)stamp(hero.at,.138,.143)
    robot.root.updateMatrixWorld(true)

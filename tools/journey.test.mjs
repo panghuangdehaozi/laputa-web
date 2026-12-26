@@ -884,6 +884,53 @@ test('A fresh departure puts both travellers on the tower next to two grounded s
  assert.ok(route.hero.at.distanceTo(start)>4.42)
 })
 
+test('Walking partners project separate full silhouettes, including swaps and a cached lead tile',async()=>{
+ const calls=[]
+ let current=null
+ const renderer={shadowMap:{needsUpdate:true},autoClear:false,getRenderTarget:()=>current,
+    setRenderTarget(target){current=target},
+    render(scene){
+       assert.ok(current.scissorTest&&current.scissor.equals(current.viewport))
+       assert.equal(current.width,current.height*2)
+       assert.equal(current.height,current.viewport.w)
+       assert.equal(frame.uStrideInk.value,current.depthTexture)
+       assert.ok(this.autoClear&&!this.shadowMap.needsUpdate)
+       const visible=scene.children.filter(o=>o.visible)
+       assert.equal(visible.length,1)
+       const mask=visible[0]
+       calls.push([mask,current.viewport.toArray(),mask.material.uniforms.shadowTile.value])
+    }}
+ const frame={...shadowKit(),uSun:{value:new Vector3(.9,.83,-.62).normalize()}}
+ const pair=companions(new Scene(),frame,renderer,new DirectionalLight(),false)
+ const state=routesIn(city,pair)
+ await state.enter(false,9)
+ for(const size of [512,256]){
+    pair.setQuality(size,1)
+    const a=state.hero,b=state.friend
+    a.active=false
+    const draw=()=>{pair.display(a,1/60);pair.accompany(b)}
+    calls.length=0
+    draw()
+    for(const [i,p,mat] of [[0,a,frame.uStepMatrix],[1,b,frame.uMateMatrix]]){
+       assert.equal(calls[i][0],p.actor.mask)
+       assert.deepEqual(calls[i][1],[size*i,0,size,size])
+       assert.equal(calls[i][2],i)
+       const anchor=new Vector3(0,.756,0).applyMatrix4(p.actor.root.matrixWorld)
+       const uv=anchor.applyMatrix4(mat.value)
+       assert.ok(Math.abs(uv.x-.5)+Math.abs(uv.y-.5)<1e-5)
+    }
+    const original=frame.uStepMatrix.value.clone()
+    draw()
+    assert.equal(calls.length,3)
+    assert.equal(calls[2][0],b.actor.mask)
+    assert.ok(frame.uStepMatrix.value.equals(original))
+    assert.ok(renderer.shadowMap.needsUpdate&&!renderer.autoClear&&!current)
+    state.change(b.actor)
+ }
+ pair.accompany(null)
+ assert.equal(frame.uCompanion.value.w,0)
+})
+
 test('The follower has independent sole positions, soft shade and a clean hand-off',async()=>{
  await route.enter(false,9)
  for(let swap=0;swap<2;swap++){

@@ -1776,6 +1776,29 @@ test('The entire south sill and its first dry flags stand clear of the old moat'
  for(const x of [-6.16,-7.81])assert.equal(reservoir(x,16.54)?.id,1,'lost canal beside the bridge')
 })
 
+test('Crossing either threshold sweeps the shared shadow continuously across the paving',async()=>{
+ const {doorwayLight}=await import('../v3/内景/天光.js')
+ const {passage}=await import('../v3/内景/门景.js')
+ const project=ray=>ray.clone().divideScalar(ray.y)
+ for(const dark of [false,true])for(const y of [.39,1.18]){
+    const outdoor=new Vector3(1,y,.52).normalize()
+    const indoors=doorwayLight(outdoor.clone(),dark,1)
+    let prior=project(outdoor)
+    for(let i=0;i<=160;i++){
+       const d=(i-80)*.025
+       const at=dark?new Vector3(0,1.25,-20.92+d*.54):new Vector3(...world(portal(0,0,d)))
+       const f=passage({at,nav:{room:dark?'heart':d>0?'grove':null}})
+       const light=doorwayLight(outdoor.clone(),dark,f)
+       const tip=project(light)
+       assert.ok(Math.abs(light.length()-1)<1e-7&&light.y>.19)
+       assert.ok(tip.distanceTo(prior)<.085,'projected feet changed sides in one step')
+       assert.ok(tip.distanceTo(project(outdoor).lerp(project(indoors),f))<1e-6)
+       prior=tip
+    }
+    assert.ok(prior.distanceTo(project(indoors))<.00001)
+ }
+})
+
 test('The two cameras fade by the same amount in both directions across the south door',async()=>{
  const {passage}=await import('../v3/内景/门景.js')
  const at=(d,u=0,h=0,room)=>passage({at:new Vector3(...world(portal(u,h,d))),nav:{room}})

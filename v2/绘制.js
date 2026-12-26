@@ -97,7 +97,7 @@ uniform sampler2D uStrideInk;
 uniform sampler2D uStudyFeet;
 uniform float uStudyOn;
 uniform vec4 uSkids,uKeel;
-uniform mat4 uStepMatrix;
+uniform mat4 uStepMatrix,uMateMatrix;
 ${skylights}
 float heelShade(vec3 p,vec3 sole){
   vec3 q=(p-sole)*vec3(1.,.95,1.);
@@ -117,12 +117,13 @@ float bootShade(vec3 p,vec3 N,vec4 bodyAt,vec3 bootA,vec3 bootB,float shade,floa
    }
    return touch;
 }
-float footfall(vec3 p){
-   vec3 uv=(uStepMatrix*vec4(p,1.)).xyz;
+float footfall(vec3 p,mat4 grid,float tile){
+   vec3 uv=(grid*vec4(p,1.)).xyz;
    if(any(lessThan(uv,vec3(.002)))||any(greaterThan(uv,vec3(.998))))return 0.;
    float s=0.;
    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-      float h=textureLod(uStrideInk,uv.xy+vec2(i,j)*.00236,0.).r;
+      vec2 tap=uv.xy+vec2(i,j)*.00236;
+      float h=textureLod(uStrideInk,vec2(.5*(tap.x+tile),tap.y),0.).r;
       s+=smoothstep(.0001,.0033,uv.z-h);
    }
    return .111111*s;
@@ -825,21 +826,16 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       }
       // A broad sky occlusion is still visible in the tree's shade.
       // Separate it from the small contact patch and the sunlit silhouette.
-      float ink=footfall(p);
+      float ink=footfall(p,uStepMatrix,0.);
       float shade=1.-shadow;
       shadow*=1.-.835*ink;
       touch=bootShade(p,N,uWalker,uLSole,uRSole,shade,ink);
    }
    vec3 mate=uCompanion.xyz-p;
-   if(uWalker.w>.5&&uCompanion.w>.5&&dot(mate,mate)<.179){
-      // The travelling partner shares the sun direction, but has two
-      // independent foot contacts. No second depth pass on the city.
-      vec2 ray=uSun.xz*(.13/max(uSun.y,.38));
-      float t=clamp(dot(mate.xz,ray)/max(.0001,dot(ray,ray)),.0,1.);
-      vec2 k=mate.xz-ray*t;
-      float penumbraBoot=exp(-dot(k,k)*1171.-24.*abs(mate.y))*smoothstep(.35,.74,N.y);
-      touch=max(touch,bootShade(p,N,uCompanion,uCompanionL,uCompanionR,1.-shadow,penumbraBoot));
-      shadow*=1.-.53*penumbraBoot;
+   if(uWalker.w>.5&&uCompanion.w>.5&&dot(mate,mate)<.476){
+      float ink=footfall(p,uMateMatrix,1.);
+      touch=max(touch,bootShade(p,N,uCompanion,uCompanionL,uCompanionR,1.-shadow,ink));
+      shadow*=1.-.835*ink;
    }
    float day=smoothstep(-.16,.78,s+.4*dither);
    float fill=smoothstep(-.7,.58,s);

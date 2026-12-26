@@ -260,6 +260,7 @@ varying vec3 eye;
 uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
+uniform float shadowTile;
 uniform float dayEnd,sunTime,upperLeaves,roomLight;
 uniform vec4 writing;
 uniform vec3 sunDirection;
@@ -294,6 +295,7 @@ float townLight(vec3 p){
 }
 float castShadow(vec3 p){
    vec3 uv=(ownShade*vec4(p,1.)).xyz;
+   uv.x=.5*(clamp(uv.x,.002,.998)+shadowTile);
    float v=textureLod(castInk,uv.xy,0.).r;
    float occ=smoothstep(.0,.00189,uv.z-v);
    return (.32+.68*townLight(p))*(1.-.86*occ);
