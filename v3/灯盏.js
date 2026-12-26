@@ -54,12 +54,13 @@ export function windows(object,quad,u,env){
        g.setAttribute('wick',new Float32BufferAttribute(wax,1))
        const mat=new ShaderMaterial({
           transparent:true,depthTest:false,depthWrite:false,blending:AdditiveBlending,
-          uniforms:{depthBuf:u.depthBuf,pixel:u.pixel,persp:u.persp,uSeason:env.uSeason,uHour:env.uHour,
+          uniforms:{depthBuf:u.depthBuf,front:u.front,cloudFront:u.cloudFront,pixel:u.pixel,persp:u.persp,uSeason:env.uSeason,uHour:env.uHour,
                     uSkyTime:env.uSkyTime,screen:{value:vp}},
           vertexShader:`
              attribute float wick;
              uniform mat4 screen;
-             uniform sampler2D depthBuf;
+             uniform sampler2D depthBuf,front;
+             uniform float cloudFront;
              uniform vec2 pixel;
              uniform vec4 uSeason;
              uniform float uHour,persp,uSkyTime;
@@ -80,6 +81,12 @@ export function windows(object,quad,u,env){
                 float bias=mix(.043,.085,min(1.,wick))+.0047*z;
                 if(wick>1.5)bias=.157+.0021*z;
                 float shine=1.-smoothstep(bias,bias*2.37,cover);
+                // This pass sits on top of the composite. The city depth
+                // alone cannot occlude a light behind a drifting cloud.
+                if(cloudFront>.001&&shine>.001){
+                   float clear=1.-texture2D(front,uv.xy).a*cloudFront;
+                   shine*=clear*clear;
+                }
                 float away=persp>.5?smoothstep(2.1,27.,z):.94;
                 float warm=smoothstep(.02,.94,uSeason.x+.73*uHour);
                 float gain=(.52+.48*away)*(.837+.163*wick);

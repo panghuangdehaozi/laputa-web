@@ -3,11 +3,11 @@ import assert from 'node:assert/strict'
 import {almanac,forecast,skies,period} from '../v3/四时.js'
 import {hilltop} from '../v3/水系.js'
 import {openAir} from '../v3/雨幕.js'
-import {Vector3,Group,Triangle,Raycaster} from 'three'
+import {Vector3,Group,Triangle,Raycaster,PerspectiveCamera} from 'three'
 import {workshop} from '../v2/造型.js'
 import {fortress} from '../v2/城体.js'
 import {signals} from '../v2/门灯.js'
-import {wickSites} from '../v3/灯盏.js'
+import {wickSites,windows} from '../v3/灯盏.js'
 import {scout} from '../v3/塔畔.js'
 import {squirrel,bound,stride} from '../v3/狐松鼠.js'
 import {visitors} from '../v2/飞羽.js'
@@ -34,6 +34,25 @@ test('five pairs of waylights grip real jambs, with a single point for each moun
          assert.ok(height>-.09&&height<.154,'support buried or disconnected')
       }
    }
+})
+
+test('night windows read the live foreground cloud pass even when it starts idle',()=>{
+   const layer=new Group(),cam=new PerspectiveCamera()
+   const u={front:{value:null},cloudFront:{value:0},depthBuf:{value:null}}
+   const env={uSeason:{value:{x:1}},uHour:{value:0}}
+   const refresh=windows(new Group(),layer,u,env)
+   refresh(cam,true)
+   const [halo]=layer.children
+   const uniforms=halo.material.uniforms
+   u.front.value={texture:'crossing'}
+   u.cloudFront.value=.94
+   refresh(cam,true)
+   assert.equal(uniforms.front.value,u.front.value)
+   assert.equal(uniforms.cloudFront.value,.94)
+   assert.equal(uniforms.depthBuf,u.depthBuf)
+   assert.equal(layer.children.length,1)
+   refresh(cam,false)
+   assert.equal(halo.visible,false)
 })
 
 test('one complete visit moves from clear air through showers, sunbreak, sunset, stars and dawn',()=>{
