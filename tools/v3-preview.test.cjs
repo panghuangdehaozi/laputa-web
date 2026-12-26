@@ -77,6 +77,7 @@ async function gallery(mobile){
     await save('start')
     await goTo('cistern')
     assert.equal(await p.locator('#rideLabel').textContent(),'望向水下')
+    assert.equal(await p.locator('#ride kbd').isVisible(),!mobile,'keyboard hint on the wrong input device')
     await save('shore')
     const toggle=()=>mobile?click('#ride'):p.keyboard.press('t')
     const pose=async(t,label,verify=false)=>{
@@ -86,6 +87,7 @@ async function gallery(mobile){
     await toggle()
     await pose(1.46,'across')
     await pose(6.5,'fish',true)
+    assert.equal(await p.locator('#ride kbd').isVisible(),!mobile,'return prompt changed input method')
     const here=await p.evaluate(()=>lastView)
     assert(here.gaze&&here.height<32&&here.at[1]>32)
     if(mobile)await pose(8.62,'arch',true)
