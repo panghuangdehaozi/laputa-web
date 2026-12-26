@@ -304,8 +304,8 @@ function tablet(b,[x,y,z],w,h,d,c,a,code,collar=false){
     }
  }
 }
-// The paving is continuous. A ring with a descending centre allows the
-// viewer to read the weight of the suspended blocks directly overhead.
+// The centre is flush with the floor. Inlay and escapement are shaded
+// on the slab, with the same axis and phase as the moving bearing.
 function annulus(q,x,y,z,r,w,c,n=64){
  for(const d of [r,r+w])for(let j=0;j<n;j++){
     const t=tau*j/n
@@ -314,7 +314,7 @@ function annulus(q,x,y,z,r,w,c,n=64){
  q.strip(n)
 }
 function mosaic(p){
- const {stone:q,aged:b,lamp:l}=p,y=engine
+ const {aged:b,lamp:l}=p,y=engine
  for(const r of [5.79,9.11,12.76,25.8,28.4,36.7,40.71]){
     annulus(b,0,y+.018,0,r,.64,dark,96)
     for(const off of [.07,.42])annulus(b,0,y+.026,0,r+off,.091,gilt,96)
@@ -333,16 +333,7 @@ function mosaic(p){
        block(b,a,19.57,y+.015,.275,.034,12.27,gilt)
        block(b,a,33.12,y+.018,.33,.036,7.83,band)
     }
-    for(const k of steps){
-       const start=b.point(rim(a,i%3?3.76:5.61,y+.057),i%3?verdigris:gilt)
-       b.point(rim(a+k*.129,1.83,y+.057),k===1?ash:dark)
-       b.point(rim(a,.99,y+.057),dark)
-       b.faces.push(start,start+1,start+2)
-    }
  }
- disk(q,0,y+.016,0,1.13,.054,dark)
- annulus(l,0,y+.083,0,.79,.12,azur,36)
- disk(b,0,y+.07,0,.58,.043,gilt,8)
  for(const s of steps){
     for(const [z,d] of [[-46.3,17.98],[75.38,74.22]]){
        b.box([s*3.1,y+.015,z],[.34,.036,d],band)
@@ -454,6 +445,23 @@ export function stoneEngine(p){
  tablet(m,[0,y+13.24,0],10.28,.69,10.28,gilt,.21,14,true)
  tablet(m,[0,y+12.49,0],7.04,1.22,7.04,verdigris,.21,14,true)
  tablet(m,[0,y+11.84,0],6.11,.48,6.11,gilt,.21,14)
+ // Four bronze claws hold the suspended lens. Run their vertical ears
+ // up over the square shoulder so the facing and rim move as one piece.
+ const press=(x,z,h,w,d,v,c,lip=true)=>tablet(m,
+    [x*cos(.21)+z*sin(.21),y+h,z*cos(.21)-x*sin(.21)],w,v,d,c,.21,14,lip)
+ for(const s of steps)for(const t of steps){
+    press(4.693*s,4.693*t,16.05,1.05,1.05,6.32,band)
+    for(const h of [13.54,18.94])press(4.693*s,4.693*t,h,1.259,1.259,.353,gilt)
+    press(3.69*s,3.69*t,12.958,1.219,1.219,.66,gilt)
+    press(3.162*s,3.162*t,12.18,1.066,1.066,1.121,dark)
+    press(2.77*s,2.77*t,11.698,.772,.772,.368,gilt)
+ }
+ for(const s of steps){
+    press(0,4.24*s,12.944,5.62,.584,.757,verdigris)
+    press(4.24*s,0,12.944,.584,5.62,.757,verdigris)
+ }
+ shaft(air,[0,y+11.98,0],[0,y-.6,0],.64,4.08,0x04141a)
+ shaft(air,[0,y+11.97,0],[0,y-.41,0],.18,1.26,0x031116)
  // The main piston slides inside a broad upper bearing. The secondary
  // guides terminate at the ceiling instead of disappearing into air.
  disk(b,0,y+21.87,0,2.88,22.61,dark,32)
@@ -527,16 +535,35 @@ function rails(p){
  for(const s of steps)for(const side of steps){
     const d=r+side*(half-.36)
     const path=(u,h)=>pos(s,a+(PI-2*a)*u,d,engine-(engine-deck)*u+h)
+    // A dressed stone parapet blankets the sawteeth of the structural
+    // blocks. Stay inside the lamp base and leave the step survey alone.
+    const profile=[[-.415,-.214,dark],[-.415,.103,band],[-.41,.148,gilt],
+       [-.407,.213,verdigris],[-.405,1.067,ash],[-.422,1.126,band],
+       [-.415,1.192,gilt],[-.411,1.284,verdigris],[-.338,1.318,ash],
+       [.336,1.318,band],[.41,1.278,dark]]
+    for(let j=0;j<=108;j++){
+       const t=j/108,theta=a+(PI-2*a)*t,h=engine-(engine-deck)*t
+       for(const [offset,v,c] of profile)b.point(pos(s,theta,d+side*offset,h+v),c,.786+.176*cos(.8*j)+.237*sin(2.3*j))
+       if(j)b.strip(profile.length,false)
+    }
     // The cap is not used to resolve steps, so a continuous rake can
     // rest on the risers without vibrating the running camera.
-    const curve=Array.from({length:43},(_,i)=>path(i/42,1.249))
+    const curve=Array.from({length:43},(_,i)=>path(i/42,1.309))
     b.tube(curve,[.147,.147],side<0?gilt:gray,6,78,0,0)
     for(let i=0;i<n;i+=9){
-       const q=path(i/n,1.334)
+       const q=path(i/n,1.362)
        const u=-s*(a+(PI-2*a)*i/n)
        b.box(q,[.29,.235,.73],band,u)
        if(i%18===0||side<0)l.box([q[0],q[1]+.123,q[2]],[.143,.034,.42],side<0?azur:amber,u)
        const marker=side===1?[0,72,162,252].indexOf(i):0
+       if(i%18===0){
+          // A cast strap turns over the stone coping. Its face carries
+          // a small eye in the light of the next beacon.
+          const eye=(v,h)=>pos(s,-u*s,d-side*v,engine-(engine-deck)*i/n+h)
+          b.box(eye(.41,.653),[.343,1.25,.078],band,u)
+          b.box(eye(.44,.962),[.251,.433,.062],gilt,u)
+          l.box(eye(.477,.964),[.086,.19,.021],side<0?jade:amber,u)
+       }
        if(marker>0)signal(p,q,u,marker)
        else if(i%36===0&&i){
           const H=1.17+(side<0?.0:.68)

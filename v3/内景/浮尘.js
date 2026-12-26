@@ -31,6 +31,17 @@ export function glints(group,time,floor){
  }
  return drift(group,{value:1},time,points,color,'拱顶下的金尘')
 }
+// Fine dust in the shaft between the drum and its inlaid dial.
+export function sparks(group,time,y){
+ const R=rng(2327),points=[],color=[]
+ for(let i=0;i<226;i++){
+   const a=R(0,Math.PI*2),h=R(.63,11.51)
+   const r=R(.12,1.16)*(3.1-.177*h)
+   points.push(r*Math.sin(a),y+h,r*Math.cos(a))
+   color.push(...(i%5?[.44,.91,1]:[1,.74,.39]),R(.09,.384))
+ }
+ return drift(group,{value:1},time,points,color,'机轴上的蓝尘')
+}
 
 export function pollen(group,time){
  const R=rng(8303),points=[],color=[]

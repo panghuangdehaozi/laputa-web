@@ -190,6 +190,25 @@ test('Reversing a downhill running jump over the last risers lands on their tops
  }
 })
 
+test('Stopping above a stair keeps the lower landing visible and leaves free look available',async()=>{
+ for(const [x,z,h] of [[0,-12.5,sea((engine+dock)/2)],[4,15.1,sea((engine+deck)/2)],[-4,15.1,sea((engine+deck)/2)]]){
+    await travel.teleportTo({room:'heart',spawn:[x,z,0,h,12,.44]},false,0)
+    const start=travel.frame(1/60,48,false,true)
+    assert.ok(start.el>33&&start.el<43,'treads cover the view '+start.el)
+    let view=start
+    for(let i=0;i<120;i++){
+       travel.step(1/60,{})
+       view=travel.frame()
+    }
+    assert.ok(Math.abs(view.el-start.el)<1,'settled look changed '+[view.el,start.el])
+    travel.orbit(0,-.64)
+    for(let i=0;i<64;i++){
+       travel.step(1/60,{})
+       view=travel.frame()
+    }
+    assert.ok(view.el<8,'blocked intentional upward look '+view.el)
+ }
+})
 test('Continuous ascent does not feed individual step edges into the camera pitch',async()=>{
  for(const [x,z,h] of [[0,-5.81,sea(engine+(dock-engine)*(-58.1-descent.end)/(descent.z-descent.end))+.034],[4,15.1,sea((engine+deck)/2)]]){
     const w=await travel.teleportTo({room:'heart',spawn:[x,z,180,h,3,.571]},false,0)

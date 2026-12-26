@@ -391,6 +391,42 @@ const fragment=strideShade+`
              c+=marker*(.14+.863*halo)*exp(-.13*sq(corner-2.71))*(.26+.71*up);
              float trim=1.-smoothstep(.041,.073,abs(corner-(turn?3.238:6.311)));
              c=mix(c,c+vec3(.329,.22,.094),trim*(.21+.52*up));
+             // Brass feather vanes in the edges of the stairs. Continue
+             // the design across each nosing, with the long point always
+             // towards the crystal. One, two and three lit studs match
+             // the notches on the lamps rather than the camera heading.
+             float run=turn?(atan(abs(p.x),151.-p.z)-${spiral.a})*${spiral.n/(Math.PI-2*spiral.a)}
+                           :(p.z-(${descent.z}.))*${descent.n/(descent.end-descent.z)};
+             run=mix(floor(tread+.004)+f,run,up);
+             float along=mod(run-(turn?0.:6.)+9.,18.)-9.;
+             float width=clamp(fwidth(lane)+.026*fwidth(run),.012,.19);
+             float keep=(1.-smoothstep(.08,.18,width))*(1.-smoothstep(20.,44.,dist));
+             float rail=corner-(turn?1.97:2.38);
+             float brassLine=abs(abs(rail)-.188);
+             float tooth=abs(rail)+.077*abs(along+1.21);
+             float quill=abs(rail)-.108*max(0.,3.39-along);
+             float prong=max(abs(quill),max(along-3.28,-along-1.34)*.13);
+             vec3 metal=mix(vec3(.31,.172,.069),vec3(.91,.676,.286),.17+.69*patina+.104*shine);
+             float groove=min(brassLine,min(prong,abs(tooth-.356)));
+             float skin=1.-smoothstep(.026,.026+width,groove);
+             float banding=1.-smoothstep(.044,.115+width,groove);
+             float inlay=max(banding,1.-smoothstep(.18,.219+width,abs(rail)));
+             vec3 enamel=c*vec3(.248,.368,.363)+vec3(.009,.036,.037);
+             float escutcheon=1.-smoothstep(.39,.447+width,tooth);
+             c=mix(c,enamel,max(escutcheon,inlay)*keep*.92);
+             float oxidized=smoothstep(.52,.74,patina+.154*(grain-.43));
+             metal=mix(metal,vec3(.109,.304,.251),oxidized*.836);
+             c=mix(c,metal,skin*keep*(.33+.328*up)*(.72+.38*grain));
+             float number=floor(clamp(section+1.5,0.,2.));
+             float stud=abs(mod(along+1.21+1.13,2.26)-1.13);
+             float row=step(-1.32-2.26*number,along+1.21)*step(along+1.21,1.13);
+             float cabochon=1.-smoothstep(.087,.105+width,abs(rail)+.158*stud);
+             vec3 glass=mix(vec3(1.19,.58,.137),vec3(.198,.962,.67),smoothstep(-.82,-.28,section));
+             glass=mix(glass,vec3(.119,.772,1.03),smoothstep(.21,.83,section));
+             float wave=.83+.13*cos(run*.138-hour*1.43)+.15*powerUp;
+             c+=glass*keep*row*wave*(.76*cabochon+.142*exp(-8.*rail*rail-1.76*stud*stud));
+             // Broad reflected colour separates bays at walking height.
+             c+=glass*(.058+.152*halo)*(.12+.88*up)*exp(-.49*rail*rail)*(.56+.39*grain);
           }else{
              float t=st.y*.39,offset=.49*hash2(vec2(floor(t),38.));
              float mortar=max(seam(t,.0029),seam(st.x*.26+offset,.0027));
@@ -402,6 +438,54 @@ const fragment=strideShade+`
           float polish=smoothstep(.15,.64,stone+.25*grain)*up;
           c+=polish*(vec3(.085,.294,.34)*water*(engineGlow*.75+.43*hollow)+
              vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
+          // The lower escapement is cut into the slab itself, so the
+          // shoes, contact shadows and sight line agree at glancing angles.
+          // Its four moving needles share the phase of the central press.
+          if(abs(p.y-${engine.toFixed(2)})<.006&&r<9.09&&up>.6){
+             float a=atan(p.x,p.z+.00006)-.21;
+             float aa=clamp(fwidth(r),.006,.12);
+             float band=abs(r-5.22);
+             float tick=max(0.,cos(a*48.));
+             float key=cos(8.*a);
+             float longKey=pow(max(0.,key),8.);
+             float glint=pow(max(0.,cos(a*2.-.83)),3.);
+             vec3 bronze=mix(vec3(.169,.069,.023),vec3(.857,.487,.174),
+                              clamp(.14+.65*patina+.29*glint,0.,1.));
+             vec3 plate=mix(vec3(.012,.035,.051),vec3(.049,.139,.151),.17+.63*grain);
+             float enamel=1.-smoothstep(5.74-aa,5.83+aa,r);
+             float blurred=1.-smoothstep(.037,.105,aa);
+             float flank=abs(mod(a+.392699,.785398)-.392699);
+             float taper=clamp((4.67-r)*.22,0.,.66);
+             float spine=r*flank;
+             float point=max(spine-taper,1.28-r);
+             float pin=1.-smoothstep(-aa,aa,point);
+             float incise=abs(point+.099);
+             float seam=abs(abs(r-2.937)-1.82);
+             float ring=min(min(abs(band-.381),abs(r-5.681)),min(seam,abs(r-.769)));
+             float rim=1.-smoothstep(.031,.051+aa,ring);
+             float teeth=(1.-smoothstep(.126+.213*longKey,.181+.225*longKey,band))*smoothstep(.6,.81,tick);
+             vec3 paint=plate*(.53+.401*water+.37*patina);
+             paint=mix(paint,bronze*(.321+.55*step(0.,sin(8.*a))),pin);
+             paint*=1.-.55*(1.-smoothstep(.023,.046+aa,incise))*pin*blurred;
+             paint=mix(paint,bronze,(rim+.78*teeth*blurred)*(1.-.27*grain));
+             float time=hour*.276;
+             float pointer=cos(4.*a-time);
+             float spoke=1.-smoothstep(.066,.087+aa,r*sqrt(max(0.,1.-pointer))*.35);
+             float hand=spoke*smoothstep(.841,1.53,r)*(1.-smoothstep(3.63,4.64,r));
+             float cut=abs(r-5.22)+.201*(1.-key);
+             float socket=1.-smoothstep(.193,.253+aa,cut);
+             float gem=max(.62*socket,1.-smoothstep(.52,.609+aa,r));
+             float spark=1.-smoothstep(.034,.042+aa,abs(r-.884));
+             float light=.72+.22*powerUp+.13*awake+.086*sin(hour*.72);
+             paint*=.72+.39*patina+.069*stone;
+             paint+=vec3(.113,.623,.736)*(gem*(.77+.21*pointer)+.65*spark+.241*exp(-r*r*.66))*light;
+             paint+=vec3(.891,.627,.253)*hand*(.45+.28*light);
+             float orbit=abs(r-7.36);
+             float arc=(1.-smoothstep(.037,.057+aa,abs(orbit-.201)))*smoothstep(-.86,-.36,key);
+             c=mix(c,c*.51+bronze*.63,arc*blurred);
+             c=mix(c,paint,enamel);
+             c+=vec3(.026,.112,.126)*exp(-.51*sq(r-5.28))*light;
+          }
           c*=grounded(p,N);
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
           // A broken light edge on the actual rise. The broad pools
@@ -473,7 +557,21 @@ const fragment=strideShade+`
                    vec3 hub=mix(c*.273,vec3(.029,.061,.076),.457);
                    hub+=gilt*(washer*(.596+.379*sin(v+.41))+.22*tooth);
                    hub+=vec3(.087,.391,.46)*(aperture+.15*tooth)*(.49+energy*live);
+                   if(phaseID==14.){
+                      float beat=.821+.087*sin(hour*.72)+.24*live;
+                      float jewel=1.-smoothstep(.068,.085+aa,r);
+                      float rim=1.-smoothstep(.008,.014+aa,abs(r-.217));
+                      hub+=vec3(.137,.868,1.13)*(jewel+.56*rim+.23*exp(-r*r*41.))*beat;
+                      hub+=vec3(.741,.453,.128)*washer*(.46+.38*grain);
+                   }
                    c=mix(c,hub,1.-smoothstep(.39,.4+aa,r));
+                }
+                if(phaseID==14.){
+                   float bevel=max(abs(uv.x-.5),abs(uv.y-.5));
+                   float seam=1.-smoothstep(.006,.011+aa,abs(bevel-.419));
+                   float focus=1.-smoothstep(56.,65.,p.y);
+                   c+=vec3(.828,.417,.131)*focus*seam*(.56+.29*energy);
+                   c+=vec3(.035,.235,.284)*focus*(.19+.612*wear)*(.53+.43*powerUp);
                 }
              #endif
           }

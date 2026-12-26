@@ -3,7 +3,7 @@ import {batch,mesh,sin,cos,PI} from './造型.js'
 import {longStair,stoneEngine,wheelRoom} from './机房.js'
 import {treasury,mint,facets,rings} from './宝库.js'
 import {rng} from '../../v2/造型.js'
-import {glints} from './浮尘.js'
+import {glints,sparks} from './浮尘.js'
 import {lampKit} from './铜灯.js'
 import {revive} from './转运.js'
 import {crystal,groundM,unitM} from '../中轴.js'
@@ -45,6 +45,7 @@ export function palaceView(room,cam){
     if(!see)hide(item)
  }
  if(!gallery)hide(room.sunDust)
+ if(!drum)hide(room.blueDust)
 }
 const path=0x8b8b77,limestone=0x766c5a,iron=0x303b42,bronze=0x8c7650
 const slab=(b,x,y,z,w,h,d,c,a=0)=>b.box([x,y-h/2,z],[w,h,d],c,a)
@@ -291,10 +292,11 @@ export function lowerCity(scene,packet,soles){
     }
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
+ const blueDust=sparks(palace,kit.uniforms.hour,engine)
  const scatter=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
     scatter(eye,facade)
  }
- return {palace,solids,courses,purses,sunDust,updatePalace}
+ return {palace,solids,courses,purses,sunDust,blueDust,updatePalace}
 }

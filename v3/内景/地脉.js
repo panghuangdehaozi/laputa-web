@@ -134,6 +134,19 @@ export function stairAt(p,heading){
  const weight=min(1,max(0,(abs(dir)-.52)*2.4))
  return {b,weight,dir,pitch,along,grade:dir*b.rise/pitch}
 }
+// The ground under a stationary visitor is flat on each individual
+// tread. Frame the flight ahead instead, including the mirrored helix.
+// Use the sight line so reversing the controls never reverses the view.
+export function stairVista(at,bearing){
+ const step=stairAt(at,bearing)
+ if(!step||step.dir>=0)return 0
+ const {b,pitch,along,dir}=step,straight=b===flight.straight
+ const length=straight?descent.n:spiral.n
+ if(straight&&abs(at.x)>descent.half*.1)return 0
+ const level=sea(straight?dock:engine)-along*b.rise
+ const edge=min(along,length-along)*pitch
+ return min(1,edge/.74)*min(1,max(0,2.6-abs(at.y-level)*6))*max(0,(-dir-.26)/.74)
+}
 export function aimStep(fit,point,heading,boy){
  const foot=stairAt(point,heading)
  if(!foot||foot.b!==fit.b)return

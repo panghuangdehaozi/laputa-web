@@ -1,6 +1,6 @@
 import {site} from '../园丁.js'
 import {interiors} from '../../v3/内景/筑室.js'
-import {descentBearing,spiralLens} from '../../v3/内景/地脉.js'
+import {descentBearing,spiralLens,stairVista} from '../../v3/内景/地脉.js'
 import {threshold,recovery} from '../../v3/内景/门径.js'
 import {pair,gardenBearing} from '../../v3/内景/同行.js'
 import {southMouth,approachGrove,gate,inPortal} from '../../v3/中轴.js'
@@ -931,7 +931,13 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // Leave headroom for a deliberate upward look or a tight zoom.
     const down=w.riser*smooth(.08,.38,-slope)*smooth(-.36,-.05,tilt)*(1-smooth(.27,.64,tilt))
     const freeTilt=clamp(tilt+lerp(-(.494+.483*down)*slope,.114,reverse)+crest*(.262+.46*max(0,slope))-.085*framing+.223*float+(.701+.306*smooth(1.,2.42,abs(wallView.turn)))*wallView.lift,-16*D,64*D)
-    const tiltRequest=lerp(lerp(lerp(freeTilt,max(freeTilt,.573),rim),.109,greet),.249,toll)
+    // Ease over the uphill edge when the two travellers stop to look
+    // down. A close zoom, a level pan or an upward tilt can still look
+    // past the rail, without pulling the target along the floor.
+    const view=nav.room==='heart'?stairVista(at,yaw+PI):0
+    const vista=smooth(0,.98,view)*smooth(.189,.357,distance)*smooth(-.243,.113,tilt)
+    const pathTilt=lerp(freeTilt,clamp(.586+.55*tilt,tilt,64*D),vista)
+    const tiltRequest=lerp(lerp(lerp(pathTilt,max(pathTilt,.573),rim),.109,greet),.249,toll)
     if(adjust||!aligned)mount.pitch=tiltRequest
     else{
        const [up,rate]=pursue(tiltRequest-mount.pitch,mount.rateY,min(dt,.087),27.3-12.64*mount.care,2.237-.946*mount.care)
