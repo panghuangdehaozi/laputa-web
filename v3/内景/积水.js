@@ -70,7 +70,11 @@ const fragmentShader=`
  uniform float clock,amount,evening;
  void main(){
    vec2 v=p.xz*vec2(.18,.29);
-   vec2 breeze=texture2D(field,v+vec2(clock*.019,.0)).gb-.5;
+   // Bend the front with the broad current. Short glints follow the
+   // smaller ripples in the same sample, leaving a softer trailing arc.
+   vec3 swell=texture2D(field,v+vec2(clock*.019,.0)).rgb-.5;
+   vec2 breeze=swell.gb;
+   float fleck=1.46*swell.g+.83*swell.b+.41*swell.r;
    float tick=clock*1.23;
    vec2 slope=breeze*.006+vec2(.0006,.0009)*sin(v.y*34.+tick+v.x*4.);
    float rim=.0,dip=.0;
@@ -82,15 +86,16 @@ const fragmentShader=`
      float d=length(offset),h=d-.061-t*(1.37-.24*t);
      if(abs(h)>.52)continue;
      vec2 outward=offset/max(.043,d);
-     h+=dot(outward,breeze)*(.021+.049*d);
+     h+=dot(outward,swell.rg)*(.038+.084*d)+.008*swell.b;
      float fade=wave.w*(1.-smoothstep(.0,1.43,t))*(1.-smoothstep(.75,.994,edge));
-     float crest=exp(-33.*h*h)*fade;
+     float crest=exp(-39.*h*h)*fade*(1.-smoothstep(.038,.155,h));
      float phase=h*(43.-8.*t);
      slope+=outward*.0093*crest*sin(phase);
-     float lit=.66+.31*dot(outward,vec2(-.88,.47))+.58*breeze.x;
-     float tip=max(.0,cos(phase));
-     rim+=crest*tip*tip*max(.16,lit);
-     dip+=crest*max(.0,-cos(phase));
+     float lit=dot(outward,vec2(-.88,.47))*.26+fleck;
+     float peak=cos(phase);
+     float tip=smoothstep(.34,.96,peak);
+     rim+=crest*tip*(.186+1.09*smoothstep(-.15,.395,lit));
+     dip+=crest*max(.0,-peak);
    }
    vec2 uv=clip.xy/max(.001,clip.w)*.5+.5+slope;
    float reflection=amount*smoothstep(.0,.055,min(min(uv.x,uv.y),1.-max(uv.x,uv.y)));
