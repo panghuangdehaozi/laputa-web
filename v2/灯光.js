@@ -849,6 +849,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    env.uHour.value=hour
    env.uTime.value=state.time??0
    env.uPx.value=h
+   wardrobe.lens(cam,h)
    env.uShelter.value=0
    if(roomPass(state,cam,quality))return
    const realY=cam.position.y

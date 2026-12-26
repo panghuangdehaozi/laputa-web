@@ -74,10 +74,19 @@ export function companions(scene,env,gl,rim,hi){
        key.setX(i,classes[j]);sel.setXY(i,pt.x,pt.y)
     }
     g.setAttribute('fitPart',key);g.setAttribute('selvage',sel)
+    // A 2.36 m stamp covers at most 512 texels. Its maximum geometric
+    // error is below half a texel. Only the index buffer changes.
+    let coarse=g
+    if(body.shadow){
+       coarse=new T.BufferGeometry()
+       for(const [key,a] of Object.entries(g.attributes))coarse.setAttribute(key,a)
+       coarse.setIndex(new T.BufferAttribute(body.shadow,1))
+    }
     const uniforms={...extra,...common,ownShade:{value:common.ownShade.value},gardenPose:{value:new T.Matrix4()},light:{value:v()},toLocal:{value:m()},
        paletteTex:{value:tex},district:{value:null},cityShade:{value:m()},wetness:{value:new T.Vector3()}}
     const root=new T.Group();root.scale.setScalar(.1);root.visible=false
     scene.add(root)
+    const boarding=new T.Sphere(v(),4.5),walking=new T.Sphere(v().set(0,.736,0),1.79)
     const mesh=(parent,fragmentShader,options={})=>{
        const mat=new T.ShaderMaterial({vertexShader:shaders.sleeves,fragmentShader,uniforms,
           side:T.DoubleSide,clipping:parent===root,defines:{PATTERN:1},...options})
@@ -85,7 +94,7 @@ export function companions(scene,env,gl,rim,hi){
        // Pose textures can move the crew off the centre of the gondola.
        // Include the full boarding reach. The local sole stamp has its
        // own coordinates and must stay independent of camera culling.
-       if(parent===root)o.boundingSphere=new T.Sphere(v(),4.5)
+       if(parent===root)o.boundingSphere=boarding
        else o.frustumCulled=false
        parent.add(o)
        return o
@@ -94,6 +103,7 @@ export function companions(scene,env,gl,rim,hi){
     const line=mesh(root,shaders.edges,{side:T.BackSide,defines:{PATTERN:1,LINES:1}})
     line.renderOrder=1
     const mask=mesh(stamp,'void main(){gl_FragColor=vec4(1.);}',{colorWrite:false})
+    mask.geometry=coarse
     mask.visible=false
     surface.onBeforeRender=()=>{
        uniforms.district.value=rim.shadow.map?.texture??null
@@ -101,6 +111,13 @@ export function companions(scene,env,gl,rim,hi){
        else uniforms.cityShade.value.makeScale(0,0,0) // Outside townLight's shadow bounds.
     }
     return {link,nodes,root,mask,uniforms,surface,line,
+       fit(pixels,aboard){
+          // Keep outline and fabric on the same knots. Two cutoffs
+          // prevent repeated changes while the camera gently follows.
+          const far=pixels<(surface.geometry===coarse?191:157)
+          surface.geometry=line.geometry=far?coarse:g
+          surface.boundingSphere=line.boundingSphere=aboard?boarding:walking
+       },
        footprints:[new T.Vector4(),new T.Vector4()],
        refresh(){
           link.root.updateMatrixWorld(true)
@@ -142,7 +159,19 @@ export function companions(scene,env,gl,rim,hi){
     atlas.setSize(size,size)
     stillActor=null
  }
- function light(actor){
+ let eye,pixelScale=0
+ const look=v(),offset=v()
+ function lens(cam,h){
+    eye=cam
+    look.set(0,0,-1).applyQuaternion(cam.quaternion)
+    pixelScale=.05*h*Math.abs(cam.projectionMatrix.elements[5])
+ }
+ function light(actor,aboard=false){
+    // Use the nearest plausible part of the body. A close camera or
+    // a large print keeps the original full-resolution surface.
+    const d=eye?.isPerspectiveCamera?
+       offset.copy(actor.root.position).sub(eye.position).dot(look)-(aboard?.232:.127):1
+    actor.fit(eye?pixelScale/Math.max(.001,d):Infinity,aboard)
     actor.root.updateMatrixWorld(true)
     actor.uniforms.gardenPose.value.copy(actor.root.matrixWorld)
     actor.uniforms.toLocal.value.copy(actor.root.matrixWorld).invert()
@@ -184,7 +213,7 @@ export function companions(scene,env,gl,rim,hi){
        p.uniforms.ownShade.value=excludeActor?unshadowed:common.ownShade.value
        p.root.position.copy(plane.at)
        p.root.quaternion.copy(plane.rotation)
-       light(p)
+       light(p,true)
     }
     if(!excludeActor)shadows(crew[0],true)
  }
@@ -259,5 +288,5 @@ export function companions(scene,env,gl,rim,hi){
     light(p)
     footing(p,data,env.uCompanion,env.uCompanionL,env.uCompanionR,env.uCompanionGlide,env.uMateScull)
  }
- return {load,display,cache,aboard,accompany,setQuality}
+ return {load,display,cache,aboard,accompany,setQuality,lens}
 }

@@ -25,6 +25,31 @@ const upper=survey(city)
 const ink={...shadowKit(),uSun:{value:new Vector3(0,1,0)}}
 const wardrobe=companions(new Scene(),ink,{},new DirectionalLight(),false)
 const route=routesIn(city,wardrobe)
+
+test('Close garments, distant outlines and projected shadows share a single skinned vertex set',async()=>{
+ for(const boy of [false,true]){
+    const p=await wardrobe.load(boy)
+    p.fit(300,false)
+    const full=p.surface.geometry,stamp=p.mask.geometry
+    assert.ok(stamp.index.count<full.index.count*.68)
+    assert.ok(stamp.index.count>full.index.count*.52)
+    assert.equal(stamp.index.count%3,0)
+    for(const [name,a] of Object.entries(full.attributes))assert.equal(stamp.attributes[name],a)
+    const used=new Uint8Array(full.attributes.position.count)
+    for(const k of full.index.array)used[k]=1
+    assert.ok(stamp.index.array.every(k=>used[k]===1))
+    for(const [pixels,expected] of [[170,full],[129,stamp],[172,stamp],[218,full]]){
+       p.fit(pixels,false)
+       assert.equal(p.surface.geometry,expected)
+       assert.equal(p.line.geometry,expected)
+    }
+    const foot=p.line.boundingSphere
+    assert.equal(foot,p.surface.boundingSphere)
+    p.fit(300,true)
+    assert.ok(p.line.boundingSphere.radius>foot.radius*2)
+    p.fit(300,false)
+ }
+})
 test('A diagonal brush clears the keeper without walking through him or sticking to a tangent',async()=>{
  const {site}=await import('../v2/园丁.js')
  for(const boy of [false,true])for(const [walk,strafe] of [[88,70],[68,74],[88,45],[88,58]]){
