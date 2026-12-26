@@ -6,13 +6,14 @@ import {wellLight} from './水下光.js'
 // A fusiform body turns into a narrow peduncle and two caudal lobes.
 // x is longitudinal, +y dorsal. One buffer also holds pectorals and eyes.
 function minnow(){
- const p=[],colors=[],ix=[]
- function vertex(x,y,z,light){
-    p.push(x,y,z);colors.push(light);return colors.length-1
+ const p=[],colors=[],ix=[],rays=[]
+ function vertex(x,y,z,light,fin=0){
+    p.push(x,y,z);colors.push(light);rays.push(fin);return colors.length-1
  }
- const n=10,rows=[
-    [-.352,.019,.012],[-.218,.038,.028],[-.096,.081,.054],
-    [.081,.118,.076],[.218,.107,.068],[.325,.073,.052],[.403,.021,.017],[.417,.002,.001]
+ const n=12,rows=[
+    [-.352,.019,.012],[-.218,.038,.028],[-.096,.081,.054],[-.012,.105,.069],
+    [.081,.118,.076],[.15,.117,.073],[.218,.107,.068],[.289,.088,.061],
+    [.325,.073,.052],[.384,.041,.032],[.403,.021,.017],[.417,.002,.001]
  ]
  for(let j=0;j<rows.length;j++){
     const [x,h,w]=rows[j]
@@ -24,34 +25,47 @@ function minnow(){
        ix.push(id-n,next-n,next,id-n,next,id)
     }
  }
- function flap(a,b,c,shade){
-    ix.push(...[a,b,c].map((point,i)=>vertex(...point,shade-i*.077)))
+ function flap(a,b,c,shade,fin=0){
+    ix.push(...[a,b,c].map((point,i)=>vertex(...point,shade-i*.077,fin)))
  }
  for(const s of [-1,1]){
-    // Two translucent-looking blades meet at a swept fork. The pale
-    // leading ray stays narrow even when a fish turns broadside.
-    const root=[-.281,s*.008,0],tip=[-.574,s*.126,0],rib=[-.481,s*.063,0]
-    flap(root,[-.417,s*.079,0],tip,.85)
-    flap(root,tip,rib,1.08)
-    flap(root,rib,[-.434,0,0],.728)
-    flap([.147,-.032,s*.06],[.026,-.093,s*.126],[.063,-.008,s*.071],.797)
-    const z=.056*s
-    for(let i=0;i<8;i++){
-       const edge=j=>[.303+.019*cos(TAU*j/8),.024+.018*sin(TAU*j/8),z]
-       flap([.303,.024,.059*s],edge(i),edge(i+1),.167)
+    // The two fans flex behind a narrow peduncle. Each has a thin
+    // leading ray and a notch meeting its partner at the midline.
+    const root=[-.293,s*.008,0],tip=[-.574,s*.126,0],rib=[-.492,s*.071,0]
+    const top=[-.417,s*.097,.007*s]
+    flap(root,[-.379,s*.082,.007*s],top,.948,1)
+    flap(root,top,tip,1.154,1)
+    flap(root,tip,rib,.866,1)
+    flap(root,rib,[-.472,s*.027,-.008*s],.726,1)
+    flap(root,[-.472,s*.027,-.008*s],[-.415,0,0],.918,1)
+    const joint=[.204,-.026,s*.051],tipFin=[.008,-.077,s*.163],base=[.086,.005,s*.071]
+    flap(joint,tipFin,base,.955,2)
+    flap(tipFin,joint,[.075,-.098,s*.149],.677,2)
+    flap([.058,-.076,s*.028],[-.054,-.132,s*.052],[-.039,-.083,s*.026],.816,3)
+    const z=.059*s
+    for(let i=0;i<9;i++){
+       const edge=(j,d)=>[.297+d*cos(TAU*j/9),.021+d*sin(TAU*j/9),z]
+       const a=edge(i,.024),b=edge(i+1,.024),c=edge(i,.017),d=edge(i+1,.017)
+       flap(a,b,c,1.09,4);flap(c,b,d,1.017,4)
+       flap([.297,.021,.063*s],c,d,.119,4)
     }
+    flap([.302,.026,.064*s],[.314,.027,.064*s],[.304,.036,.064*s],1.296,4)
  }
- flap([.127,.101,0],[-.102,.074,0],[-.049,.167,0],.69)
- flap([-.026,-.076,0],[-.18,-.118,0],[-.16,-.04,0],.85)
+ const tip=[.024,.178,0]
+ flap([.166,.093,0],[.041,.091,0],tip,.864,3)
+ flap([.041,.091,0],[-.083,.061,0],tip,.673,3)
+ flap([-.083,.061,0],[-.115,.117,0],tip,.798,3)
+ flap([-.026,-.076,0],[-.18,-.118,0],[-.16,-.04,0],.85,3)
  const g=new T.InstancedBufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
  g.setAttribute('silk',new T.Float32BufferAttribute(colors,1))
+ g.setAttribute('ray',new T.Uint8BufferAttribute(rays,1))
  g.setIndex(ix)
  return g
 }
 
 export function silver(uniforms,channels){
- const g=minnow(),R=rng(196532),orbit=[],channel=[],stamp=[]
+ const g=minnow(),R=rng(196532),orbit=[],channel=[],stamp=[],species=[]
  // Pockets of still water between schools keep the scale of the ruins.
  // Each shoal follows its own current; the nearest fish are small enough
  // to vanish into a highlight at a shallow viewing angle.
@@ -73,26 +87,31 @@ export function silver(uniforms,channels){
    [9,-1.608,26.853,.328,.857,.539,-.341,.069,.91],
    // Smaller, scattered shoals in the still water below the third bridge.
    [8,.25,24.138,15.827,1.739,1.036,.115,.196,.68],
-   [6,-.126,22.908,18.756,1.902,.817,-.097,.208,.98]
+   [6,-.126,22.908,18.756,1.902,.817,-.097,.208,.98],
+   [12,.064,23.499,23.194,1.364,.627,.108,.173,1.159]
  ]
  for(const [index,[n,x,z,d,w,h,speed,L,S,az=0]] of groups.entries()){
     const seed=R(0,TAU)
+    const kind=channels?index%3:[0,1,2,0,1,2,1,0,2,1,0,0,0,2,1,0][index]
     for(let i=0;i<n;i++){
        const o=(i/(n-1)-.5)*R(.82,1.6)
        const a=seed+o*S+R(-.109,.133)
        orbit.push(x,level-d+R(-S,S)*Math.min(.451,d*(channels?.167:.466)),z,a)
        channel.push(channels?w*R(.65,1):w+R(-.281,.118),channels?h*R(.63,1):h+R(-.23,.18),speed,L*R(.719,1.277))
        stamp.push(R(0,TAU),R(.741,1.25),R(.713,1.234),az)
+       species.push(kind&&n>7&&i%6===3?0:kind)
     }
  }
  for(const [k,array] of Object.entries({orbit,channel,stamp})){
     g.setAttribute(k,new T.InstancedBufferAttribute(new Float32Array(array),4))
  }
+ g.setAttribute('species',new T.InstancedBufferAttribute(new Uint8Array(species),1))
  g.instanceCount=orbit.length/4
  const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms,
     vertexShader:`
     attribute vec4 orbit,channel,stamp;
-    attribute float silk;
+    attribute float silk,ray,species;
+    varying vec4 markings;
     uniform float sunkenTime,flatWater;
     uniform vec3 swimmer,lantern;
     ${wellLight}
@@ -126,21 +145,33 @@ export function silver(uniforms,channels){
        vec3 R=normalize(cross(F,vec3(0.,1.,0.)));
        vec3 U=cross(R,F);
        vec3 p=position;
-       // The older bream are deeper-bodied. Fry have a narrow tail
-       // and a cooler flank, with the odd warm flash at the operculum.
-       float bream=smoothstep(.771,1.196,stamp.z);
-       p.y*=.83+.52*bream;
-       p.z*=.851+.23*bream;
-       float stripe=smoothstep(.35,.91,cos(orbit.y*2.09))*(1.-bream);
-       p.y*=1.+.26*stripe;
-       p.x*=1.-.15*stripe;
+       // Same orbit buffer, three silhouettes. Fry dart in the shallows,
+       // gold perch fan their paired pectorals and ribbon fish trail their
+       // long upper and lower tail rays round the sunken bridge.
+       float perch=1.-step(.5,abs(1.-species));
+       float ribbon=step(1.5,species);
+       float fry=1.-perch-ribbon;
+       float age=smoothstep(.69,1.23,stamp.z);
+       float caudal=1.-step(.5,abs(ray-1.));
+       float paired=1.-step(.5,abs(ray-2.));
+       float fin=(1.-step(.5,abs(ray-3.)))*smoothstep(.098,.17,abs(position.y));
+       float wing=paired*smoothstep(.08,.16,abs(p.z));
+       p.y*=.739+.33*age+.574*perch+.163*ribbon;
+       p.z*=.811+.22*age+.35*perch+.173*ribbon;
+       p.x*=1.-.171*perch;
+       float tip=smoothstep(.31,.581,-position.x)*caudal;
+       p.y*=1.+.44*fin*perch+.73*tip*ribbon;
+       p.x+=fin*perch*.062-.032*tip*ribbon;
+       p.y+=wing*(.079*sin(j+s*3.11)+.061*cos(a*1.77)-.021);
+       p.z*=1.+wing*(.131*cos(j+2.19*s)+.189*perch);
        float bend=smoothstep(-.173,.756,-p.x);
        // Brief tail kicks alternate with a glide. Direction and route stay
        // independent of the action so a school cannot drift through stone.
-       float beat=stamp.y*10.85*s+j+.711*sin(2.84*s+j);
+       float beat=stamp.y*(9.1+4.26*fry-1.38*perch)*s+j+.711*sin(2.84*s+j);
        float effort=.31+.69*smoothstep(-.59,.77,sin(3.1*s*stamp.y+j));
        p.z+=bend*(.185*effort+.12*response)*sin(beat+6.71*p.x);
-       float bank=.271*sin(j+s*1.3)+.226*sin(2.*a)*sign(channel.z);
+       p.x+=.043*tip*abs(sin(beat+6.71*p.x));
+       float bank=.26*sin(j+s*1.3)+(.279+.155*perch)*sin(2.*a)*sign(channel.z);
        p.yz=mat2(cos(bank),sin(bank),-sin(bank),cos(bank))*p.yz;
        vec3 pos=c+channel.w*(p.x*F+p.y*U+p.z*R);
        pos.y=mix(pos.y,32.075,flatWater);
@@ -153,23 +184,47 @@ export function silver(uniforms,channels){
        shine+=band*.226*smoothstep(.17,.68,silk);
        float dist=length(cameraPosition-pos);
        vec3 silver=mix(vec3(.233,.646,.671),vec3(.898,.967,.863),.277+.442*silk+shine);
-       float gill=smoothstep(.17,.33,p.x)*smoothstep(.18,.62,silk);
-       silver*=mix(vec3(.794,.941,1.05),vec3(1.133,1.,.756),bream);
-       silver+=vec3(.119,.043,.015)*gill*bream;
-       silver*=mix(vec3(1.),vec3(.57,.86,1.09),stripe*(1.-.43*shine));
-       silver*=1.-stripe*.39*smoothstep(.62,.97,cos(43.*p.x-p.y*13.));
-       vec3 flank=silver*min(1.126,(silk+shine)*stamp.z);
+       float gill=smoothstep(.17,.33,position.x)*smoothstep(.18,.62,silk);
+       silver*=mix(vec3(.827,.988,1.06),vec3(1.13,1.,.789),age);
+       vec3 gold=mix(vec3(.31,.32,.109),vec3(1.42,.907,.331),smoothstep(.33,.94,silk+.32*shine));
+       vec3 reef=mix(vec3(.023,.219,.482),vec3(.435,1.07,1.14),smoothstep(.38,.941,silk));
+       silver=mix(silver,gold,perch*(.47+.231*age));
+       silver=mix(silver,reef,ribbon*(.29+.362*age));
+       silver+=vec3(.173,.089,.032)*gill;
+       silver.r*=1.-.282*smoothstep(1.87,12.4,d);
+       silver.b+=.137*smoothstep(1.5,9.,d);
+       silver=mix(silver,vec3(1.44,.537,.168),.391*perch*max(wing,tip));
+       silver=mix(silver,vec3(.6,.831,.967),ribbon*tip*.708);
+       vec3 flank=silver*min(1.173,(silk+shine)*(.627+.536*age));
+       markings=vec4(position.xy,species+.36*age,ray);
        flank*=mix(vec3(.84,.911,.991),vec3(1.16,1.13,1.06),band);
        flank*=mix(vec3(1.),vec3(.31,.564,.677),back);
-       outputLight=mix(vec3(.019,.159,.216),flank,exp(-.027*d-.064*dist));
+       outputLight=mix(vec3(.019,.159,.216),flank,exp(-.024*d-.053*dist));
        gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
     }`,
     fragmentShader:`
     uniform float sundown;
     uniform vec4 uSeason;
     varying vec3 outputLight;
-    void main(){gl_FragColor=vec4(outputLight*mix(vec3(1.),vec3(.706,.775,.891),sundown)
-       *mix(vec3(1.),vec3(.5,.63,.84),uSeason.x)*(1.-.19*uSeason.y),1.);}
+    varying vec4 markings;
+    void main(){
+       vec3 c=outputLight;
+       vec2 p=markings.xy;
+       float aa=fwidth(p.y)+.003;
+       float detail=1.-smoothstep(.035,.135,fwidth(p.x));
+       if(markings.w<.5){
+          // Broken bands belong to the flank, not to the fins or eyes.
+          float body=(1.-smoothstep(.13,.219,p.x))*smoothstep(-.278,-.145,p.x);
+          float stripe=sin(p.x*(36.+6.*markings.z)+p.y*11.+1.43*sin(p.x*11.+p.y*9.+markings.z));
+          float dark=smoothstep(.23,.91,stripe)*smoothstep(-.067,.043,p.y);
+          float line=1.-smoothstep(.008,.019+aa,abs(p.y-.019+.27*p.x*p.x));
+          if(markings.z>1.5)c*=1.+body*detail*(.31*line-.342*dark);
+          else if(markings.z>.5)c*=1.-.296*dark*detail*body;
+          else c*=1.+body*detail*line*.391;
+       }
+       gl_FragColor=vec4(c*mix(vec3(1.),vec3(.706,.775,.891),sundown)
+         *mix(vec3(1.),vec3(.5,.63,.84),uSeason.x)*(1.-.19*uSeason.y),1.);
+    }
     `})
  const fish=new T.Mesh(g,material)
  fish.frustumCulled=false

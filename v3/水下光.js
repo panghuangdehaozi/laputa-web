@@ -232,6 +232,20 @@ void main(){
    vec3 lower=mix(vec3(.017,.113,.191),vec3(.024,.184,.238),pathLight);
    lower+=vec3(.012,.142,.126)*wellSun*(.439+.56*clearDay)*(.59+.41*streak);
    lower+=vec3(.051,.283,.217)*(rim-.49)*pathLight;
+   // Refracted light reaches the upper faces of the lowest causeway.
+   // The cone narrows and dies out into blue at the next level. Leave
+   // the apertures completely dark so they still read through the water.
+   float late=ease(11.,21.,D)*(1.-ease(22.,34.,D));
+   float off=length((p.xz-vec2(.37,23.2))*vec2(.73,1.11));
+   float glade=exp(-.113*off*off)*(.34+.66*ease(.33,.711,shade.g+.46*grains.r));
+   float gleam=(.14+.62*max(0.,n.y)+.16*along)*(.57+.49*reflected);
+   if(matter>.5){
+      vec3 cold=mix(vec3(.127,.296,.268),vec3(.106,.354,.202),step(4.5,matter));
+      float stream=.53+.47*ease(.31,.59,grains.r*.48+shade.g*.52);
+      lower+=cold*late*(.32+glade)*gleam*paint*(.37+.63*clearDay)*stream*pathLight;
+      lower+=vec3(.077,.19,.112)*wellSun*pathLight*late*max(0.,n.y)*
+          (.51+.57*stream)*(.48+.52*clearDay);
+   }
    rgb=mix(rgb,lower,deep*.829);
    rgb=mix(rgb,vec3(.012,.092,.166),ease(17.1,32.7,D));
    #endif

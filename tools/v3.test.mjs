@@ -285,11 +285,13 @@ test('Every side pool has a submerged return, a real drop and schools clear of t
     const x=orbit.getX(i),z=orbit.getZ(i),b=reservoir(x,z)
     assert.ok(b&&b.id,'must not replace the main cistern')
     counts[b.id]++
-    assert.ok(orbit.getY(i)<level-.133)
+    const radius=channel.getW(i)*.70
+    assert.ok(orbit.getY(i)+.064+radius<level)
+    const recoil=Math.abs(stamp.getW(i))>.001?.057:.152
     const u=stamp.getW(i),c=Math.cos(u),s=Math.sin(u)
     for(let j=0;j<32;j++){
        const a=Math.PI*j/16,l=channel.getX(i)*Math.sin(a),r=channel.getY(i)*Math.cos(a)
-       assert.ok(edge(b,x+c*l-s*r,z+s*l+c*r)<-.113,'shoal crosses bank '+b.id)
+       assert.ok(edge(b,x+c*l-s*r,z+s*l+c*r)<-Math.max(.113,radius+recoil),'shoal crosses bank '+b.id)
     }
  }
  for(const [i,group] of halls.entries()){
@@ -401,6 +403,24 @@ test('Trailing plants share one submerged draw and leave the crown of the first 
  assert(west>120&&east>120,'growth should reach below both springing stones')
 })
 
+test('Fry, perch and ribbon fish share one draw with articulated fins and paired eyes',()=>{
+ const fish=silver({}),{attributes,instanceCount}=fish.geometry
+ const {ray,species,position}=attributes
+ assert.equal(species.count,instanceCount)
+ assert.deepEqual([...new Set(species.array)].sort(),[0,1,2])
+ assert.equal(ray.count,position.count)
+ const sides=id=>new Set(Array.from(ray.array,(n,i)=>n===id?Math.sign(position.getZ(i)):0).filter(Boolean))
+ for(const id of [2,4])assert.deepEqual(sides(id),new Set([-1,1]),'missing pectoral or eye')
+ for(const id of [1,3]){
+    const y=Array.from(ray.array,(n,i)=>n===id?position.getY(i):0)
+    assert(Math.min(...y)<-.1&&Math.max(...y)>.1,'missing upper or lower fin')
+ }
+ const low=Array.from(species.array,(n,i)=>level-attributes.orbit.getY(i)).filter(d=>d>20)
+ assert(low.length>=6,'the lowest arch has no passing shoal')
+ fish.material.dispose()
+ fish.geometry.dispose()
+})
+
 test('All shoals clear the arch stones and submerged roots across their full orbits',()=>{
  const wet=airspace(street),fish=silver({})
  const {orbit,channel}=fish.geometry.attributes
@@ -408,13 +428,14 @@ test('All shoals clear the arch stones and submerged roots across their full orb
  for(let k=0;k<orbit.count;k++){
     const length=channel.getW(k)
     const y=orbit.getY(k)
-    assert(y+.064+length*.19<level)
+    // Include the full spread of the ribbon tail, yaw, bank and fin beat.
+    assert(y+.064+length*.70<level)
     for(let i=0;i<128;i++){
        const a=i*Math.PI/64
        const x=orbit.getX(k)+channel.getX(k)*Math.sin(a)
        const z=orbit.getZ(k)+channel.getY(k)*Math.cos(a)
        for(const height of [y-.063,y,y+.063]){
-          assert(wet.at(x,height,z)>length*.64,'Fish '+k+' intersects masonry near '+[x,height,z])
+          assert(wet.at(x,height,z)>length*.70,'Fish '+k+' intersects masonry near '+[x,height,z])
        }
     }
  }

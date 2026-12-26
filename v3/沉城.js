@@ -239,6 +239,49 @@ function span(W,x,z,y,rise,r,w,az){
        if(j%3!==2)fronds(W,p(u,top(u)+.011,d-.038),R,R(.229,.673))
     }
  }
+ // On the two lower spans just the returns of the coping survive.
+ // Each stone follows the bowed floor. Lengths vary where one end has
+ // fallen in and only the sill suggests where the rail used to run.
+ if(y<16){
+    const rubble=rng(2741+Math.floor(y*703))
+    for(const s of [-1,1]){
+       const edge=s*(w+.062),side=az+(s<0?PI:0)
+       const foot=(u,h,d=0)=>p(u,top(u)+h,edge+s*d)
+       const runs=s>0?[[-.918,-.544,6],[.398,.839,4]]:[[-.69,-.47,3],[.087,.482,5]]
+       tint('coping')
+       for(const [a,b,n] of runs){
+          const left=a*width,right=b*width
+          const rail=(base,fat,h)=>{
+             const ring=[[fat,base],[fat,base+h],[-fat,base+h],[-fat,base]]
+             put(skin(Array.from({length:n+1},(_,j)=>
+                ring.map(([d,k])=>foot(left+(right-left)*j/n,k,d)))))
+          }
+          rail(-.086,.083,.137)
+          for(let i=0;i<=n;i++){
+             const u=left+(right-left)*i/n
+             if(i===0||i===n){
+                W.lathe(foot(u,.019),[[.127,0],[.115,.09],[.088,.134],[.089,.384],
+                   [.129,.411],[.128,.468],[.106,.482],[.09,.53],[.011,.587]],9)
+             }else if(rubble()<.789){
+                W.lathe(foot(u,.041),[[.07,0],[.071,.042],[.045,.074],[.034,.293],[.066,.34],[.066,.368]],7)
+             }
+          }
+          rail(.388,.064,.079)
+          if(n>3){
+             const u=left+(right-left)*rubble(.55,.88)
+             waterFern(W,foot(u,.053,.053),side,rubble(.54,1.22),rubble)
+             tint('coping')
+          }
+       }
+       // A handful of broken flags and trailing ribbons give the ledge
+       // a less regular silhouette from the bank and the bottom of the well.
+       for(let k=0;k<11;k++){
+          const at=foot((k<7?.54:-.53)*width+rubble(-.582,.487),.012,rubble(-.3,-.084))
+          tint(k%3?'silt':'coping')
+          W.oval(at,rubble(.034,.159),rubble(.026,.088),rubble(.068,.17),az+k,1)
+       }
+    }
+ }
 }
 
 function vault(W){
@@ -368,6 +411,13 @@ function lowerWell(W){
          }
          put(skin(rows))
          put(skin([-.097,.097].map(u=>[where(u,low),where(u,h),where(u,h,.42),where(u,low,.42)])))
+      }
+   }
+   const silt=rng(3972)
+   for(const [radius,y,origin,size] of [[4.424,6.12,.26,1.37],[5.21,10.43,1.82,1.87],[5.12,10.43,4.74,1.43]]){
+      for(let i=0;i<6;i++){
+         const angle=origin+silt(-.211,.206)
+         waterFern(W,at(radius,angle,y-.04),angle+PI,size*silt(.387,1.137),silt)
       }
    }
    span(W,.06,23.59,8.27,2.22,2.247,.346,.721)
