@@ -15,7 +15,7 @@ export function tailoring(B,id,tint){
  }
  // Each ring transports the sleeve seam through a bend. Broad normals
  // keep the cotton highlight continuous across the outside of an elbow.
- function tube(n,ink,sections,width,round=true){
+ function tube(n,ink,sections,width,round=true,pleats=0){
     let X=width,start=rings.ps.length/3
     const rgb=tint(ink)
     for(let i=0;i<sections.length;i++){
@@ -31,9 +31,13 @@ export function tailoring(B,id,tint){
        const q=v(),N=v()
        for(let j=0;j<n;j++){
           const a=j*TAU/n,s=sin(a),c=cos(a)
-          q.copy(p).addScaledVector(X,r*s).addScaledVector(Z,h*c).multiplyScalar(.001)
-          N.copy(Z).multiplyScalar(c*r/h).addScaledVector(X,s).addScaledVector(d,slope)
-          B.vert(id,q,N,col)
+          const pucker=pleats&&i>2?.83*cos(3*a+.38*i)+.511*sin(5*a-.31*i):0
+          const fall=pucker*(i>5?.69:.38)
+          q.copy(p).addScaledVector(X,(r+.42*fall)*s).addScaledVector(Z,(h+.49*fall)*c)
+          if(pleats&&i>2)q.addScaledVector(d,pleats*(.96*s+.45*c)*sin(i*.463))
+          q.multiplyScalar(.001)
+          N.copy(Z).multiplyScalar(c*r/h).addScaledVector(X,s).addScaledVector(d,slope-.23*fall)
+          B.vert(id,q,N,fall?col.map(v=>v*(1+.24*fall)):col)
           if(i){
              const k=start+j,l=start+(j+1)%n
              B.tri(id,k-n,l-n,k)
@@ -60,37 +64,51 @@ export function tailoring(B,id,tint){
     const X=normal(forward,d),Z=cross(X,d)
     const sign=style===6||style===11?-k:style===2?(Z.y<0?-1:1):(-k*Z.x>0?1:-1)
     const pos=(x,y,z=0)=>point(hand).addScaledVector(X,x).addScaledVector(d,y).addScaledVector(Z,z*sign).toArray()
-    const bend=style===11?.617:style===6?.85:grips?1.23:style===9||style===8||style===5?.24:.68
-    const len=style===6?.915:grips?.79:style===11?.878:.966
+    const strap=style===11,paper=style===10
+    const bend=strap?.721:style===6?.89:grips?1.13:style===9||style===8||style===5?.238:paper?.66:.725
+    const len=style===6?.91:grips?.77:strap?.918:paper?.81:.936
     tube(8,skin,[
        [mix(end,hand,-.155),2.79,2.414,.928],
-       [mix(end,hand,.19),2.81,2.29,.92],
-       [pos(.03,-.82),3.71,2.08],
-       [pos(-.213,1.82),3.62,1.84],
-       [pos(-.311,2.77,.137),3.18,1.15,.92]
+       [mix(end,hand,.19),2.933,2.479,.829],
+       [mix(end,hand,.514),3.029,2.298,.963],
+       [pos(.04,-.62),3.61,2.036],
+       [pos(-.24,1.427),3.599,1.86,1.02],
+       [pos(-.294,2.862,.137),3.232,1.106,.856]
     ],X)
     // A relaxed little finger trails its neighbour. Only the fingertips
     // fan out when waving. Packages use a close grip over the corner.
     for(let j=0;j<4;j++){
-       const x=2.418-j*1.674,l=[5.54,6.14,5.72,4.59][j]*len
-       const t=bend*(.82+j*.086),spread=style===11?.936:grips?1.041:style>=7?1.453:1.173
-       const dx=style===1||style===6?.81:style===11?.906:1
+       const x=2.42-j*1.64,l=[5.62,6.34,5.76,4.48][j]*len
+       const t=bend*(.768+j*.102),spread=strap?.978:grips?1.014:style===9?1.372:1.087
+       const dx=style===1||style===6?.88:1
+       const root=2.16-.083*(j-1)**2
+       // Two knuckles turn in succession. A relaxed index still reaches
+       // forward as the ring and little fingers roll into the palm.
+       const m=.416*t-.137,b=t*1.41,c=t*2.04
+       let u=root,z=-.194
+       const joint=(portion,angle,s,width,hue)=>{
+          u+=l*portion*cos(angle);z+=l*portion*sin(angle)
+          return [pos(x*s,u,z),width,width*1.092,hue]
+       }
        tube(5,skin,[
-          [pos(x*dx,1.33,-.11),.892,1.18,.954],
-          [pos(x*(dx+.047),1.61+l*.451,.273*t),.81,.946,1.03],
-          [pos(x*spread,1.83+l*(.857-.406*t*t),t*l*.641),.723,.811],
-          [pos(x*spread,1.95+l*(1-.681*t*t),t*l*.829),.446,.429,.918]
+          [pos(x*dx,root-.694,-.085),.931,1.053,.786],
+          joint(.189,m,dx,.944,1.03),
+          joint(.281,m,spread,.833,1.01),
+          joint(.296,b,spread,.736,.86),
+          joint(.182,c,spread,.65,.87),
+          joint(.06,c,spread,.379,.69)
        ],X)
     }
     tube(6,skin,[
        [pos(1.57,-2.797,.48),1.63,1.495],
-       [pos(3.463,-.585,1.33),1.398,1.29],
-       [pos(4.284-.942*bend,1.574,1.91+1.021*bend),1.136,1.08],
-       [pos(4.017-1.33*bend,3.41,2.244+1.383*bend),.55,.548]
+       [pos(3.574,-.759,strap?.0:1.33),1.412,1.29,.971],
+       [pos(4.518-.843*bend,1.447,strap?.352:1.781+1.021*bend),1.165,1.08,.921],
+       [pos(4.537-1.177*bend,3.117,strap?1.346:1.973+1.283*bend),.871,.778,.861],
+       [pos(4.227-1.29*bend,3.789,strap?1.87:2.321+1.329*bend),.462,.492,.706]
     ],X)
  }
  function sleeve(k,style,shoulder,elbow,end,hand,jacket,lining,skin,worker){
-    const roll=worker?.242:.816
+    const roll=worker?.242:.839
     const above=t=>mix(shoulder,elbow,t),below=t=>mix(elbow,end,t)
     // Roll the shoulder into the coat. The line of the sleeve rounds
     // the elbow even where the traveller has folded an arm against a bag.
@@ -102,15 +120,15 @@ export function tailoring(B,id,tint){
        return mix(mix(start,elbow,t),mix(elbow,stop,t),t)
     }
     tube(10,jacket,[
-       [cap,3.19,3.78,.889],[crest,5.821,5.992,.957],
-       [turn,7.326,7.183,1.049],[above(.064),7.882,7.836,1.028],
+       [cap,3.163,3.593,.782],[crest,5.643,6.176,.992],
+       [turn,7.266,7.427,1.068],[above(.064),7.619,7.826,1.062],
        [above(.279),7.549,7.491],[above(.552),6.411,6.346,.918],
        [curve(.04),6.691,6.799,.765],[curve(.171),7.064,7.104,1.057],
        [curve(.369),6.339,6.246,.878],[curve(.56),6.113,6.41,.76],
        [curve(.788),worker?5.71:6.739,worker?5.83:6.685,1.027],
        ...worker?[]:[[curve(1),6.079,6.156],[below(.649),5.67,5.23],
           [below(.736),5.981,5.623,1.045],[below(.847),4.83,4.892,.836]]
-    ])
+    ],null,true,k)
     if(worker)tube(9,skin,[[curve(.688),4.85,4.613,.429],[below(.389),4.97,4.648,.54],
        [below(.519),4.698,4.279,.99],[below(.677),4.103,3.877,1.06],
        [below(.911),3.115,3.036,.964],[mix(end,hand,.024),2.725,2.491,.964]])
@@ -118,9 +136,12 @@ export function tailoring(B,id,tint){
     tube(10,lining,[
        [below(roll-.113),r*.863,r*.872,.745],[below(roll-.066),r*.979,r*.962,.951],
        [below(roll),r,r,1.133],[below(roll+.071),r*.94,r*.967,.775],
-       [below(roll+.118),r*.981,r*.971,1.082],[below(roll+.168),r*.911,r*.909,.616]
+       [below(roll+.118),r*.993,r*.979,1.116],[below(roll+.161),r*.924,r*.912,.774],
+       [below(roll+.182),r*.709,r*.736,.362]
     ])
+    const start=rings.ps.length
     palm(skin,k,style,end,hand)
+    return start
  }
  function trunk(color,x,y,z,w,h,d,corner){
     const a=w/2,b=d/2,c=corner

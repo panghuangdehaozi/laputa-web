@@ -307,9 +307,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float front=dot(axis,rel.xz);
       if(front>mix(.293,-.103,uShelter)&&(rel.y>.008||uGlide.w>.03))discard;
    }
-   if(uWalker.w>.5&&abs(uKind-14.)<.5&&vInk.x>.001){
+   if(uWalker.w>.5&&abs(uKind-14.)<.5&&vInk.x>=1.){
       float ink=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-      if(vInk.x>ink)discard;
+      if(floor(vInk.x)>ink*512.)discard;
    }
    // A moving object that passes between the eye and the traveller is
    // screened as one silhouette. Its shadow and the sun are unchanged.
@@ -1362,28 +1362,32 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 stock=mix(c,vec3(.328,.556,.641),.14);
       final=stock*key+vec3(.023,.057,.098)*(.8+.2*up)+vec3(.081,.092,.062)*edge;
       if(uKind>13.5){
-         float skylight=dot(N,normalize(vec3(-.39,.74,.37)));
-         float soft=smoothstep(-.29,.18,skylight);
-         float broad=.6*soft+.4*max(skylight,0.);
-         vec3 fill=vec3(.693,.729,.807)*(.827+.214*up);
-         vec3 bounce=vec3(.91,.684,.518)*.112*(1.-up);
-         final=c*(fill+bounce+vec3(.564,.49,.389)*broad);
-         final+=vec3(.053,.07,.11)*(.34+.4*up);
-         final+=vec3(.097,.122,.151)*edge*edge*up;
-         final*=1.-.205*edge*edge;
-         // Cool fill off the keel, warm recesses towards the gates.
-         // Keep the broad planes of the uniforms legible from the bridge.
-         float open=dot(N,normalize(vec3(-.581,.51,-.716)));
-         float light=smoothstep(.219,.419,open);
-         float brim=smoothstep(.357,.86,edge);
-         float cuff=smoothstep(1.262,1.396,p.y);
+         // Two value groups like the travellers' coats. A warm reflected
+         // plane sits beside the cooler fold instead of a plastic rim.
+         float hall=smoothstep(-34.4,-31.37,p.z);
          float turn=max(.0,N.z);
-         float hall=smoothstep(-33.01,-31.181,p.z);
-         vec3 warm=vec3(.962,.699,.392);
-         final*=vec3(.819,.887,.952)*(.976+.169*light)*(.74+.26*cuff);
-         final+=(.064+.14*c)*warm*hall*turn;
-         final+=(.14+.083*c)*mix(vec3(.289,.576,.741),warm,hall*turn)*brim*(.44+.83*up);
-         final+=vec3(.076,.108,.131)*light*(.38+edge)*cuff;
+         vec3 lightDir=normalize(vec3(-.57,.77,.17+.44*hall));
+         float key=dot(N,lightDir);
+         float high=smoothstep(-.085,.062,key);
+         float sheen=smoothstep(.44,.67,dot(N,normalize(vec3(.49,.69,-.73))));
+         float face=step(1.,vInk.y);
+         float feet=1.-smoothstep(1.274,1.367,p.y);
+         float sight=1.-smoothstep(.48,1.73,distance(cameraPosition,p));
+         vec2 cloth=vec2(fract(vInk.x),fract(vInk.y));
+         vec3 grain=washes(cloth*1.86+.014);
+         vec3 weave=washes(cloth*vec2(6.2,3.8)+.066*grain.gr);
+         float fiber=dot(grain-.5,vec3(.44,.38,.18))+.58*(weave.r-.5);
+         vec3 shade=mix(vec3(.421,.486,.614),vec3(.942,.901,.848),high);
+         shade+=vec3(.161,.156,.133)*max(key,0.)+vec3(.176,.091,.052)*turn*hall;
+         shade+=vec3(.136,.097,.087)*(1.-up);
+         vec3 reflection=mix(vec3(.426,.617,.805),vec3(.982,.689,.416),hall*turn);
+         final=c*shade+vec3(.014,.017,.029)+.077*reflection*sheen;
+         final+=c*face*vec3(.039,.063,.074);
+         final*=1.+fiber*sight*(.486-.271*face);
+         final*=1.-.22*feet;
+         float edgePaint=smoothstep(.493,.86,edge);
+         final=mix(final,vec3(.027,.019,.031)+.175*c,edgePaint*sight*.566);
+         final+=.063*mix(vec3(.347,.514,.748),vec3(.841,.605,.324),hall)*up*(1.-sight);
       }
    }
 #endif

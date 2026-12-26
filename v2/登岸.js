@@ -1,4 +1,4 @@
-import {DynamicDrawUsage,Sphere} from 'three'
+import {DynamicDrawUsage,Sphere,BufferGeometry,ShaderMaterial,BackSide,Mesh} from 'three'
 import {rng,TAU,sin,cos} from './造型.js'
 
 // A unit of model length is ten metres. Join the two side hatches to
@@ -248,10 +248,45 @@ function occlusion(p,hero,eye){
    const screen=smooth((.059-.022*min(1,u)-side)/.021)*smooth(u/.097)*smooth((1.11-u)/.149)
    return vertical*screen
 }
+// Project one narrow, coloured edge around nearby silhouettes. Both draws
+// reuse the same posed buffers, including the moving draw range. Fade the
+// width to zero well before a person leaves the foreground portion.
+function contours(mesh){
+   const g=new BufferGeometry()
+   for(const [k,a] of Object.entries(mesh.geometry.attributes))g.setAttribute(k,a)
+   g.setIndex(mesh.geometry.index)
+   const m=new ShaderMaterial({
+      side:BackSide,vertexColors:true,depthWrite:false,
+      vertexShader:`varying vec3 dye;
+        void main(){
+           vec4 q=modelViewMatrix*vec4(position,1.);
+           vec3 n=normalMatrix*normal;
+           float near=1.-smoothstep(.36,1.05,length(q.xyz));
+           float width=near*min(.00053,-.000734*q.z);
+           q.xy+=width*n.xy*inversesqrt(.046+dot(n.xy,n.xy));
+           q.z-=width*.97;
+           dye=color.rgb;
+           gl_Position=projectionMatrix*q;
+        }`,
+      fragmentShader:`varying vec3 dye;
+        void main(){gl_FragColor=vec4(vec3(.037,.019,.021)+.155*dye,1.);}`
+   })
+   const lines=new Mesh(g,m)
+   lines.name='北港 · 衣缘'
+   lines.frustumCulled=false
+   lines.visible=false
+   lines.renderOrder=1
+   mesh.add(lines)
+   return lines
+}
+
 function articulate(mesh,rows,ink){
    const {position,normal,uv}=mesh.geometry.attributes
    const mask=uv.setUsage(DynamicDrawUsage).array
    const bind=position.array.slice(),directions=normal.array.slice()
+   // The integer part of U carries the short occlusion fade. Paint stays
+   // attached to the bind pose, including the elbow and finger creases.
+   const paper=j=>.5+3.51*bind[j]-.973*bind[j+2]
    // The adults stand at slightly different heights. Preserve foot
    // contact and the measured stride, varying the rise at the waist.
    for(const e of rows){
@@ -272,7 +307,13 @@ function articulate(mesh,rows,ink){
          e.folding.end=e.bound[e.handed===1?4:2]
          e.folding.elbow[1]+=offset
       }
-      for(let j=e.bound[0]+1;j<e.bound[7];j+=3)bind[j]+=offset*smooth((bind[j]-.05)/.052)
+      const [a,,c,,f,g,h,end]=e.bound
+      for(let j=a,i=2*(a/3);j<end;j+=3,i+=2){
+         mask[i]=paper(j)
+         const palm=j>=e.hands[0]&&j<c||j>=e.hands[1]&&j<f
+         mask[i+1]=5*bind[j+1]+(palm?2:j>=g&&j<h?1:0)
+         bind[j+1]+=offset*smooth((bind[j+1]-.05)/.052)
+      }
       if(e.folding){
          const q=e.folding
          q.base=bind.slice(q.start,q.end)
@@ -366,13 +407,20 @@ function articulate(mesh,rows,ink){
    const focus=new Sphere(undefined,.186)
    const index=mesh.geometry.index.setUsage(DynamicDrawUsage)
    const base=index.array.slice()
+   const lines=contours(mesh)
    let clipped=false
    function schedule(){
       let count=0
-      for(const p of rows){
-         if(!p.inView)continue
-         index.array.set(base.subarray(p.from,p.to),count)
-         count+=p.to-p.from
+      for(const close of [true,false]){
+         for(const p of rows){
+            if(!p.inView||p.drawEdges!==close)continue
+            index.array.set(base.subarray(p.from,p.to),count)
+            count+=p.to-p.from
+         }
+         if(close){
+            lines.geometry.setDrawRange(0,count)
+            lines.visible=count>0
+         }
       }
       index.clearUpdateRanges()
       if(count)index.addUpdateRange(0,count)
@@ -446,6 +494,8 @@ function articulate(mesh,rows,ink){
          const flow=active&&dt>0&&dt<.22
          const hide=cover>(flow&&old>.5?.29:.65)?1:0
          const veil=flow?old+min(6*dt,max(-4.75*dt,hide-old)):hide
+         const edges=!!eye&&veil<.001&&focus.center.distanceToSquared(eye)<1.55
+         if(e.drawEdges!==edges){e.drawEdges=edges;crop=true}
          const weight=1-veil
          if(path){
             leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
@@ -460,7 +510,8 @@ function articulate(mesh,rows,ink){
          }
          if(Math.abs(veil-(e.veil||0))>.0001){
             e.veil=veil
-            mask.fill(veil,2*(a/3),2*(end/3))
+            const level=Math.round(veil*512)
+            for(let j=a,i=2*(a/3);j<end;j+=3,i+=2)mask[i]=level+paper(j)
             uv.addUpdateRange(2*(a/3),2*((end-a)/3));changed=true
          }
          const {temper,stanceShift,speaker}=e

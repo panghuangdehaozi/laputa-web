@@ -1073,6 +1073,35 @@ test('The arrivals leave room for two walkers and an obscured passenger takes th
   const {x,z,yaw,bound:[a,,c]}=person
   const mesh=port.children.find(o=>o.userData.source==='figures')
   const xyz=mesh.geometry.attributes.position.array
+  // Foreground outlines draw a contiguous prefix of the very same stream.
+  // UV paint must survive dithering a person completely out of the way.
+  const line=mesh.children.find(o=>o.name==='北港 · 衣缘')
+  const {index,attributes}=mesh.geometry
+  assert.equal(line.geometry.index,index)
+  for(const [k,v] of Object.entries(attributes))assert.equal(line.geometry.attributes[k],v)
+  const paint=attributes.uv.array
+  for(let j=0;j<paint.length;j+=2)if(!(paint[j]>.011&&paint[j]<.989))assert.fail('paint overflows coverage at '+j)
+  for(const p of rows){
+    const [a,b,c,d,f,g,h]=p.bound
+    assert.ok(b<p.hands[0]&&p.hands[0]<c&&d<p.hands[1]&&p.hands[1]<f)
+    for(const j of p.hands)assert.equal(Math.floor(paint[j/3*2+1]),2)
+    assert.equal(Math.floor(paint[g/3*2+1]),1)
+    assert.ok(g<h&&paint[a/3*2+1]<1)
+  }
+  const seed=paint[a/3*2]
+  const partner=new Vector3(x,1.262,z+.369),observer=new Vector3(x,1.398,z-.268)
+  const leader=partner.clone();leader.x+=.377
+  port.tide(2,leader,observer,null,0)
+  assert.ok(line.visible&&line.geometry.drawRange.count>0&&line.geometry.drawRange.count<index.count)
+  const count=()=>rows.reduce((n,p)=>n+(p.drawEdges&&p.inView?p.to-p.from:0),0)
+  assert.equal(count(),line.geometry.drawRange.count)
+  port.tide(2,leader,observer,null,0,partner)
+  assert.equal(person.drawEdges,false)
+  assert.equal(count(),line.geometry.drawRange.count)
+  assert.ok(Math.abs(paint[a/3*2]-512-seed)<4e-5)
+  port.tide(2,null,new Vector3(3,33,0),null,0)
+  assert.equal(paint[a/3*2],seed)
+  assert.ok(!line.visible&&line.geometry.drawRange.count===0)
   const slice={intersectsSphere:({center:q})=>Math.hypot(q.x-x,q.z-z)<.001}
   // An oblique bystander can face the companion even though the path
   // misses by 1.45 m. Turning the body mustn't invent a crossing.

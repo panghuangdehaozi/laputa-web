@@ -88,7 +88,7 @@ export function harbourCrew(root,arrivals=false){
          const normal=v(sin(ang+a),slope,cos(ang+a))
          const val=(.739+.31*i/(rows.length-1))*(.962+.048*cos(a+.6))
          const ink=[hue[0]*val,hue[1]*val,hue[2]*val]
-         if(wash)wash(ink,i,dx,dz,pt)
+         if(wash)wash(ink,i,dx,dz,pt,normal)
          B.vert(id,pt,normal,ink)
        }
        return start
@@ -137,7 +137,7 @@ export function harbourCrew(root,arrivals=false){
    const handed=pose()<.5?-1:1
    const w=form(.861,1.116)*(lady?.898:worker?1.043:1)
    const load=style===2?sock:jacket
-   const stamps=[]
+   const stamps=[],hands=[]
    const stamp=(...values)=>stamps.push(values)
    if(!path)stamp(x+.005,z-.002,5.36,6.4,cos(yaw),sin(yaw),.304)
    const stance=[-1,1].map(k=>[k,k*form(travelling?7.3:9.1,travelling?10.2:13.5),form(.067,.231)*k])
@@ -208,14 +208,14 @@ export function harbourCrew(root,arrivals=false){
          }
          if(style===11){
             elbow=[k*27.433,104.48,tilt+9.17]
-            end=[delta*.82+k*18.886,117.851,tilt+17.257];hand=[delta*.82+k*13.317,121.381,tilt+18.043]
+            end=[delta*.82+k*18.886,117.851,tilt+17.257];hand=[delta*.36+k*12.936,121.433,tilt+17.684]
          }
          if(style===13){
             elbow=[k*29.443,104,-5.88];end=[k*21.557,90.414,5.835];hand=[k*18.111,85.621,8.663]
          }
       }
       const first=B.get(id).ps.length
-      sleeve(k,style===2||style===12||k===handed?style:0,shoulder,elbow,end,hand,jacket,lining,skin,worker)
+      hands.push(sleeve(k,style===2||style===12||k===handed?style:0,shoulder,elbow,end,hand,load,lining,skin,worker))
       if(k===handed&&style>=7&&style<=9)folding={first,elbow:elbow.map(z=>.001*z)}
    }
    mark()
@@ -234,12 +234,12 @@ export function harbourCrew(root,arrivals=false){
    const shadeRow=[.87,.98,.654,.83,.65,1.088,.936,1.07,1,.952,.718,.497]
    shell(14,load,coatRows,0,(ink,i,u,v,p)=>{
       const cut=sin(9*u+1.4*v+.31*(i>1?i:0)+delta)
-      const fold=i<2?cut*(coat?.107:.071):i===5||i===6?.097*cut:0
+      const fold=i<2?cut*(coat?.232:.187):i===5||i===6?.216*cut:i<10?.142*cut:0
       const joint=Math.abs(u)**5*(i>=6?.36:.115)
       const rail=shadeRow[i]*(1+fold-joint)
       ink[0]*=rail;ink[1]*=rail;ink[2]*=rail+.14*joint
       if(i<2&&!(worker||coat)){
-         p.y+=.00137*cut+.00193*u*stanceShift
+         p.y+=.00198*cut+.00211*u*stanceShift
          p.z+=.0012*cut*v
       }
    })
@@ -258,12 +258,13 @@ export function harbourCrew(root,arrivals=false){
    function strip(color,row,l=.563){
       let last
       for(const [u,y,w,z=l] of row){
-         const line=[-1,0,1].map(k=>{
-            const lateral=u+k*w
-            const p=at(...chest(lateral,y,z+(k?0:.133)))
-            return B.vert(id,p,v(lateral*.043,y>125?.284:.012,1),tint(color))
+         const line=[-1,-.83,0,.83,1].map(k=>{
+            const lateral=u+k*w,edge=Math.abs(k)===1
+            const p=at(...chest(lateral,y,z+(edge?-.061:k?.131:.261)))
+            const dye=tint(color).map(c=>c*(edge?.317:k<0?1.19:k?.879:1.022))
+            return B.vert(id,p,v(lateral*.043+(edge?k*.53:0),y>125?.284:.012,1),dye)
          })
-         if(last)for(let i=0;i<2;i++){
+         if(last)for(let i=0;i<line.length-1;i++){
             B.tri(id,last[i],last[i+1],line[i+1])
             B.tri(id,last[i],line[i+1],line[i])
          }
@@ -332,20 +333,20 @@ export function harbourCrew(root,arrivals=false){
    const hx=delta+.43*turn,hz=tilt+2.74,hy=style===10?turn*.31+handed*.139:turn
    const face=(u,t,d)=>[hx+u*cos(hy)+d*sin(hy),t,hz-u*sin(hy)+d*cos(hy)]
    const chiselled=stitch()>.53&&!lady
-   const cheeks=1+.046*cos(variant*1.73+delta)+(chiselled?.027:0)
-   const jaw=chiselled?.829:.684
+   const cheeks=1+.081*cos(variant*1.73+delta)+(chiselled?.046:0)
+   const jaw=chiselled?.954:lady?.652:.741
    const head=(n,col,profile,shade)=>shell(n,col,profile.map(([y,d,r,b,u=0])=>[...face(u,y,d),r,b]),hy,shade)
    const oval=(ink,u,y,d,w,h,r,n=6)=>shell(n,ink,[
       [...face(u,y-h,d),w*.33,r*.33],[...face(u,y-.34*h,d),w*.964,r*.968],
       [...face(u,y+.37*h,d),.935*w,r*.947],[...face(u,y+h,d),w*.332,r*.342]
    ],hy)
    head(16,skin,[
-      [138.846,5.03,2.92,5.45],[140.73,3.34,7.89*jaw,8.25],[143.98,2.48,7.951*cheeks,9.491],
+      [139.02+stanceShift*.617,5.03,4.134*jaw,5.45],[140.73,3.34,7.89*jaw,8.25],[143.98,2.48,(chiselled?8.591:7.984)*cheeks,9.491],
       [147.92,1.69,9.12*cheeks,10.57],[151,1.197,9.594,10.718],[155,.671,9.89,10.776],[160,.24,9.572,9.62]
    ],(ink,i,u,v)=>{
       // Warm cheeks and the cool occlusion beneath a cap or fringe.
-      const value=[.62,.947,1.119,1.209,1.014,cap?.519:.786,.44][i]
-      const cheek=i===3&&v>0?.156*Math.abs(u*v)*2:0
+      const value=[.561,.912,1.044,1.127,.987,cap?.39:.613,.44][i]
+      const cheek=i===3&&v>0?.207*Math.abs(u*v)*2:0
       ink[0]*=value+cheek*.31
       ink[1]*=value-cheek
       ink[2]*=value+.121*(1-value)-cheek*.64
@@ -355,14 +356,20 @@ export function harbourCrew(root,arrivals=false){
    // away towards the cap instead of outlining a separate set of locks.
    head(38,hair,[
       [143.513,-5.424,5.883,3.468],[144.962,-6.15,7.781,5.492],[147.887,-5.681,9.067,6.917],
-      [151.719,-4.37,10.337,8.713],[155.431,-3.817,10.569,9.171],
+      [151.719,-4.37,10.337,8.713],[153.686,-4.104,10.461,9.12],[155.431,-3.817,10.569,9.171],
       [158.557,-2.194,10.521,10.091],[161,-.52,10.391,11.29],[164.314,-.73,7.141,8.31]
-   ],(ink,i,u,d,p)=>{
-      const t=Math.max(0,1-i*.188),a=Math.atan2(u,-d)+.049*i*stanceShift
+   ],(ink,i,u,d,p,N)=>{
+      const t=Math.max(0,1-i*.16),a=Math.atan2(u,-d)+.049*i*stanceShift
       const tuft=.566*cos(9*a+turn)+.423*sin(5*a+delta)+.292*cos(14*a+2*temper)
       const sheen=.8+.629*cos(10*a+delta)+.419*sin(4*a+.33*i)
-      const shine=[.567,.819,.946,1.17,.894,.706,.674,.714][i]*(1+.258*t*tuft+.112*cos(4*a)+.269*sheen*sin(.72*i))
-      for(let j=0;j<3;j++)ink[j]*=shine
+      const shine=[.517,.699,.867,1.057,1.271,.936,.731,.694,.714][i]*(1+.321*t*tuft+.088*cos(4*a)+.39*sheen*sin(.67*i))
+      const fall=.41+Math.max(0,1-Math.abs(i-3)*.271)
+      const wave=.534*cos(8*a+delta)+.27*sin(11*a+.274*i)
+      for(let j=0;j<3;j++)ink[j]*=Math.max(.25,shine*(1+wave*.431))
+      N.x+=.319*fall*wave*cos(hy)
+      N.z-=.319*fall*wave*sin(hy)
+      p.y+=.00093*fall*wave
+      p.z+=.000733*wave*d
       p.y+=.001*t*(1.797*d-1.338*tuft+.551*u)
       const lean=.001*t*(2.281*stanceShift+.862*sin(turn+1.179)+tuft*u*.645),rise=.00073*t*tuft*d
       p.x+=lean*cos(hy)+rise*sin(hy)
@@ -372,30 +379,32 @@ export function harbourCrew(root,arrivals=false){
    // on the curved face, including those looking over their shoulder.
    head(8,skin,[[146.457,11.86,.568,.661],[147.47,12.338,1.41,1.31],
       [148.21,12.461,1.062,chiselled?1.984:1.422],[150.61,11.31,.609,.51]])
-   const smile=(talking?.657:.198)+.346*sin(delta)
+   const smile=(talking?.889:.472)+.442*sin(delta)
    const eyes=[]
    const skinStart=()=>B.get(id).ps.length
    const lashes=lady?0x4a2c2b:0x463331
-   const irisSpacing=3.90+.319*cos(delta)
+   const irisSpacing=3.88+.354*cos(delta)
    const specs=!worker&&variant!==9&&stitch()<.132
    if(specs)rod(bag,face(-1.486,150.94,12.629),face(1.486,150.94,12.629),.181,.179,4)
    for(const k of [-1,1]){
       const iris=k*irisSpacing,high=151.067+stitch(-.085,.089)
-      const me=face(0,143.745,12.011),corner=face(k*1.988,143.856+smile,11.804)
-      rod(0x743832,me,corner,.231,.137,5)
+      const me=face(0,143.566,12.237),corner=face(k*2.243,143.761+smile,11.826)
+      const lip=face(k*1.527,143.577+.29*smile,12.097)
+      rod(0x69352b,me,lip,.224,.209,5)
+      rod(0x69352b,lip,corner,.212,.125,4)
       const shade=temper>.69?0x353128:0x382626
-      const aperture=1+.13*stanceShift-(worker?.119:0)
+      const aperture=(lady?1.16:1.104)+.126*stanceShift-(worker?.172:0)
       const startEye=skinStart()
       const line=high+aperture*1.479
-      oval(0xffedd8,iris,high,10.684,1.641,1.49*aperture,1.003,8)
-      oval(shade,iris,high+.114,11.285,1.012,1.377*aperture,.711)
-      oval(0xfffaea,iris-.298,high+.73*aperture,11.974,.303,.321,.159,5)
+      oval(0xfff6e4,iris,high,10.724,1.829,1.552*aperture,1.052,8)
+      oval(shade,iris,high+.114,11.317,1.131,1.417*aperture,.731)
+      oval(0xfffef4,iris-.319,high+.691*aperture,12.036,.392,.417,.208,5)
       rod(lashes,face(iris-k*1.391,line-.338,11.573),face(iris+.307*k,line,11.219),.144,.312,4)
       rod(lashes,face(iris+.307*k,line,11.219),face(iris+1.746*k,line-.824,9.986),.329,.163,4)
       eyes.push([startEye,skinStart(),high*.001])
-      const brow=154.533+.377*cos(delta+.22*k)+.448*stanceShift*k
-      rod(hair,face(k*2.09,brow-.689,11.48),face(k*4.137,brow,10.42),.295,.416,5)
-      rod(hair,face(k*4.137,brow,10.42),face(k*6.243,brow-.282,9.006),.429,.203,5)
+      const brow=154.583+.537*cos(delta+.22*k)+.539*stanceShift*k
+      rod(hair,face(k*2.09,brow-(chiselled?.67:.318),11.48),face(k*4.137,brow,10.42),.295,.416,5)
+      rod(hair,face(k*4.137,brow,10.42),face(k*6.243,brow-(lady?.536:.415),9.006),.429,.203,5)
       oval(skin,k*9.221,149.61,.682,1.912,3.035,2.045)
       oval(0xbf7352,k*10.012,149.718,1.322,1.192,1.805,1.185)
       head(6,hair,[[lady?147.77:149.04,6.727,.362,.539,k*8.261],
@@ -414,6 +423,13 @@ export function harbourCrew(root,arrivals=false){
       }
    }
    if(cap){
+      // Small, uneven locks catch the warm edge beneath the visor.
+      if(!worker||temper<.36)for(let i=-1;i<=1;i++){
+         const u=4.76*i,tip=u+1.977*stanceShift+.942*sin(delta+i)
+         const z=11.59-.063*tip*tip,h=155.317+.872*cos(3*temper+i*.9)
+         head(6,hair,[[h,z,.217,.407,tip],[h+1.456,z-.014,1.417,1.147,tip-.888*stanceShift],
+            [158.52,10.512-.067*u*u,2.317,1.716,u]])
+      }
       const wide=variant===1,brim=wide?form(15.86,18.711):form(11.74,13.333)
       const peak=wide?1:variant===0?.964:worker?3.403:3.932
       const lean=stanceShift*(worker?1.009:2.673)
@@ -494,7 +510,9 @@ export function harbourCrew(root,arrivals=false){
             B.vert(id,at(...ticket(x,t,a>0?.103:0)),v(0,-.387,.922),tint(ink))
          B.tri(id,n,n+1,n+2);B.tri(id,n,n+2,n+3)
       }
-      rod(0x775644,ticket(-3,7.19,.096),ticket(2.941,7.19,.096),.277,.284,5)
+      rod(0x775644,ticket(-3,7.19,.096),ticket(2.941,7.19,.096),.267,.264,5)
+      for(let j=0;j<2;j++)rod(0xa27043,ticket(-3,5.419-j,.153),ticket(.41+j,5.419-j,.153),.142,.159,4)
+      bead(0x9a3727,...ticket(2.778,4.122,.248),1.173,1.143,.471,8)
    }else if(style!==4&&style!==8&&style!==12){
       const size=form()<.47?1:.626
       const x0=delta*.71+2
@@ -515,9 +533,12 @@ export function harbourCrew(root,arrivals=false){
          bead(brass,u,92+14*size,-16.27-7.251*size,1.173,1.159,.647)
       }
       if(size===1&&form()>.28){
-         const roll=(t,d=0,h=0)=>[x0+t,126.719+.142*sin(t*.51)+h,tilt-19.067-.047*t+d]
-         tube(10,lining,[[-15.84,4.862],[-15.24,5.947],[-11,6.174],[-8,5.479],
-            [0,6.273],[8,5.479],[11,6.174],[15.28,5.961],[15.81,5.238]].map(([t,r])=>[roll(t),r,r*.965]))
+         const roll=(t,d=0,h=0)=>[x0+t,126.719+.386*sin(t*.51)+h,tilt-19.067-.047*t+d]
+         const blanket=[[-15.84,4.862],[-15.24,5.947],[-11,6.174],[-8,5.479],
+            [-5.09,6.272],[-4.26,6.067],[-3.93,6.311],[.51,6.113],[.928,6.432],[3.78,6.124],[8,5.479],[11,6.174],[15.28,5.961],[15.81,5.238]]
+         tube(10,lining,blanket.map(([t,r])=>[roll(t),r,r*.965]))
+         // Follow the same section as the edge of the roll under each buckle.
+         tube(5,bag,blanket.slice(1,-1).map(([t,r])=>[roll(t,-.957*r,-.298*r),.187]))
          for(const k of [-1,1]){
             rod(belt,roll(k*7.27),roll(k*9.682),6.046,6.018,10)
             const clasp=(t,d,h)=>roll(k*8.456+t,d,h)
@@ -531,7 +552,7 @@ export function harbourCrew(root,arrivals=false){
       }
    }
    mark()
-   rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
+   rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,hands,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
  }
  // The outbound and returning passengers share a hatch. Wait for a
  // friend in the spaces to either side, never on the moving line.
