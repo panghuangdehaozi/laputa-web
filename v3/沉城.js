@@ -7,14 +7,15 @@ import {mouth,level} from './水系.js'
 // Coordinates, scale, up and lens are shared with the meadow.
 export function fronds(W,start,R,length){
  const {tint,oval,put,skin}=W
+ const steps=start.y<18?5:start.y<24?6:8
  tint('silt')
  oval(start,.096,.052,.08,R(0,TAU),1)
  tint('fronds')
  for(let j=0;j<7;j++){
     const a=R(0,TAU),phase=R(0,TAU),L=length*R(.33,1.26)
     const rows=[],down=j<3
-    for(let k=0;k<=8;k++){
-       const t=k/8,s=t*L
+    for(let k=0;k<=steps;k++){
+       const t=k/steps,s=t*L
        const bend=(.582*t+.178*sin(t*4.38))*L
        const x=start.x+sin(a)*bend+.086*s*sin(8*t+phase)
        const z=start.z+cos(a)*bend+.084*s*cos(4.2*t+phase)
@@ -39,19 +40,23 @@ function waterFern(W,base,angle,size,R,slope=0){
  }
  W.tint('fronds')
  const lean=R(-.27,.36),fan=R(.86,1.48)
+ // The lens stays above the lower gallery. Its small blades keep their
+ // silhouette and curl, but do not need a folded midrib in the distance.
+ const far=base.y<13,steps=far?5:base.y<20?6:base.y<24?8:9
  for(let j=0;j<15;j++){
     const start=size*R(-.287,.287),bend=R(-.364,.412)+lean
     const L=size*R(.38,1.274)*fan,phase=R(-PI,PI)
     const drop=j%5<3,width=R(.015,.049),twist=R(-1.44,1.6),rows=[]
-    for(let k=0;k<=9;k++){
-       const t=k/9
+    for(let k=0;k<=steps;k++){
+       const t=k/steps
        const x=start+L*(bend*t+.071*t*sin(5.64*t+phase))
        const y=start*slope+L*(drop?(.408-1.321*t)*t:t*(.724-.634*t*t))
        const d=L*(.304*t+.088*t*sin(6.378*t+phase)+.062*sin(t*PI))-.011
        const w=width*(.09+sin(PI*t))*(1.-.396*t)
        const a=phase*.16+twist*t
        const b=cos(a)*w,c=sin(a)*w
-       rows.push([at(x-b,y,d-c),at(x,y+w*.193,d+w*.51),at(x+b,y,d+c)])
+       const left=at(x-b,y,d-c),right=at(x+b,y,d+c)
+       rows.push(far?[left,right]:[left,at(x,y+w*.193,d+w*.51),right])
     }
     W.put(W.skin(rows,false,false))
  }
