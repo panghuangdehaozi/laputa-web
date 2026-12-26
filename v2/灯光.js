@@ -843,7 +843,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy,showPlane)
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
- const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
+ const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces','waylights'])
  let composed=false
  function replay(){
    if(!composed||gl.getRenderTarget()||gl.shadowMap.needsUpdate)return false
@@ -1102,7 +1102,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       cam.updateMatrixWorld()
       u.belowLens.value=street.crossing(cam,w,h,quality)
    }
-   windowsAtDusk(cam,!state.isolate&&!state.clay&&!state.plain&&!u.doorMix.value&&!immersion)
+   windowsAtDusk(cam,!hideWall&&!state.isolate&&!state.clay&&!state.plain&&!u.doorMix.value&&!immersion)
    gl.setRenderTarget(null);gl.render(quad,lens)
    composed=state.live
  }

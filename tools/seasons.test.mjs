@@ -3,11 +3,38 @@ import assert from 'node:assert/strict'
 import {almanac,forecast,skies,period} from '../v3/四时.js'
 import {hilltop} from '../v3/水系.js'
 import {openAir} from '../v3/雨幕.js'
-import {Vector3,Group,Triangle} from 'three'
+import {Vector3,Group,Triangle,Raycaster} from 'three'
+import {workshop} from '../v2/造型.js'
+import {fortress} from '../v2/城体.js'
+import {signals} from '../v2/门灯.js'
+import {wickSites} from '../v3/灯盏.js'
 import {scout} from '../v3/塔畔.js'
 import {squirrel,bound,stride} from '../v3/狐松鼠.js'
 import {visitors} from '../v2/飞羽.js'
 import {padU,padV} from '../v3/水系.js'
+
+test('five pairs of waylights grip real jambs, with a single point for each mounted lens',()=>{
+   const W=workshop()
+   for(const _ of fortress(W)){}
+   const {children}=W.finish()
+   const lamps=children.filter(m=>m.userData.source==='waylights')
+   const masonry=children.filter(m=>m.userData.source!=='waylights')
+   assert.equal(signals.length,10)
+   const {wax,positions}=wickSites({children:lamps.concat(lamps)})
+   assert.deepEqual(wax.slice().sort(),[2,2,2,2,2,2,2,2,3,3])
+   assert.deepEqual(wickSites({children:lamps.filter(m=>m.userData.surface==='patina')}).wax,[])
+   for(const {light,at,reach,blue} of signals){
+      const i=wax.findIndex((_,j)=>new Vector3().fromArray(positions,j*3).distanceTo(light)<1e-4)
+      assert.equal(wax[i],blue?3:2)
+      const back=at(0,0,0).sub(light).normalize()
+      for(const y of [-.354,-.176,.109]){
+         const [hit]=new Raycaster(at(0,y,reach+.28),back,0,2).intersectObjects(masonry,false)
+         assert.ok(hit,'missing jamb behind lamp')
+         const height=reach+.28-hit.distance
+         assert.ok(height>-.09&&height<.154,'support buried or disconnected')
+      }
+   }
+})
 
 test('one complete visit moves from clear air through showers, sunbreak, sunset, stars and dawn',()=>{
    let prev=forecast('flow')

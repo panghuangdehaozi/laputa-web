@@ -1,4 +1,5 @@
 import {AdditiveBlending,BufferGeometry,Float32BufferAttribute,Matrix4,Points,ShaderMaterial} from 'three'
+import {signals} from '../v2/门灯.js'
 
 // Centroids of small, intact panes and lamp lenses in the authored city.
 // A whole bay is a single distant light. Never seed points in open sky,
@@ -7,6 +8,15 @@ export function wickSites(object){
  const positions=[],wax=[],bins=new Set()
  for(const mesh of object.children){
     const {surface,source}=mesh.userData
+    if(source==='waylights'){
+       if((surface==='iceGlass'||surface==='honeyGlass')&&!bins.has(surface)){
+          bins.add(surface)
+          for(const {light,blue} of signals)if(blue===(surface==='iceGlass')){
+             positions.push(light.x,light.y,light.z);wax.push(blue?3:2)
+          }
+       }
+       continue
+    }
     const wick=surface==='honeyGlass'||surface==='deckLamp'||surface==='lamp'
     if(!wick&&!['windowPane','oldpane','skypane','ocherPane'].includes(surface))continue
     if(/hoist|cart|balance|platform|vessel|sentinel/i.test(source))continue
@@ -53,7 +63,7 @@ export function windows(object,quad,u,env){
              uniform vec2 pixel;
              uniform vec4 uSeason;
              uniform float uHour,persp,uSkyTime;
-             varying float power,core;
+             varying float power,core,beacon;
              float eyeDepth(float d){
                 if(persp<.5)return d*380.;
                 return .028*210./(210.-d*(210.-.028));
@@ -62,31 +72,36 @@ export function windows(object,quad,u,env){
                 vec4 p=screen*vec4(position,1.);
                 gl_Position=vec4(2.,2.,2.,1.);
                 gl_PointSize=1.;
-                power=0.;core=0.;
+                power=0.;core=0.;beacon=wick;
                 if(p.w<=.01||any(greaterThan(abs(p.xyz),vec3(p.w))))return;
                 vec3 uv=p.xyz/p.w*.5+.5;
                 float z=eyeDepth(uv.z);
                 float cover=z-eyeDepth(texture2D(depthBuf,uv.xy).r);
-                float bias=mix(.043,.085,wick)+.0047*z;
+                float bias=mix(.043,.085,min(1.,wick))+.0047*z;
+                if(wick>1.5)bias=.157+.0021*z;
                 float shine=1.-smoothstep(bias,bias*2.37,cover);
                 float away=persp>.5?smoothstep(2.1,27.,z):.94;
                 float warm=smoothstep(.02,.94,uSeason.x+.73*uHour);
                 float gain=(.52+.48*away)*(.837+.163*wick);
                 float phase=dot(position,vec3(3.12,1.19,.78));
+                gain*=mix(.835,1.21,.5+.5*cos(phase*2.1));
                 power=gain*warm*shine*(.923+.047*cos(phase+.87*uSkyTime));
                 if(power<.005)return;
-                float footprint=mix(9.7+2.6*wick,31.+28.*wick,1.-away);
+                float footprint=mix(11.7+3.61*wick,31.+28.*wick,1.-away);
+                if(wick>1.5)footprint=mix(26.,73.,1.-away);
                 gl_PointSize=clamp(footprint/(pixel.y*800.),5.,64.);
                 gl_Position=p;
                 core=away;
              }`,
           fragmentShader:`
-             varying float power,core;
+             varying float power,core,beacon;
              void main(){
                 vec2 q=gl_PointCoord*2.-1.;
                 float r=dot(q,q);
                 float glow=.388*exp(-5.83*r)+(.219+.781*core)*exp(-27.*r);
-                gl_FragColor=vec4(1.,.583,.169,glow*power);
+                vec3 wickTint=beacon>2.5?vec3(.226,.827,1.):vec3(1.,.541,.154);
+                if(beacon>1.5)glow=(.068+.126*core)*exp(-5.8*r)+(.048+.784*core)*exp(-63.*r);
+                gl_FragColor=vec4(wickTint,glow*power);
              }`
        })
        bloom=new Points(g,mat)

@@ -128,6 +128,10 @@ export const cityLight=`
        float fire=smoothstep(.409,.58,c.g-c.b)*smoothstep(.82,.997,c.g);
        float lapis=smoothstep(.214,.487,c.b-c.r)*smoothstep(.733,.992,c.b);
        dark=mix(dark,c,clamp(lamp+fire+.791*lapis,0.,1.));
+       // Keep the reflected amber around a bright lens, too. A red roof
+       // stays on the blue side of the grade unless it catches a lamp.
+       float spill=smoothstep(.134,.459,c.r-c.g)*smoothstep(.216,.641,c.r-c.b)*smoothstep(.34,.893,c.r);
+       dark+=vec3(.36,.131,.018)*spill*(1.-lamp);
        c=mix(c,dark,night)+starLamps(c,z)*night*night;
     }
     return c;

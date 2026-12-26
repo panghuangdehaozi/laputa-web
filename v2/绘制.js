@@ -1,5 +1,6 @@
 import {windowLight} from '../v3/窗光.js'
-import {wetStone} from '../v3/天象.js'
+import {wetStone,moon} from '../v3/天象.js'
+import {signalWash} from './门灯.js'
 import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass,foot} from './停机坪.js'
@@ -64,6 +65,9 @@ export async function palettes(pack,onLoad,textures={field:fieldTexture()}){
 const fragment=`
 uniform sampler2D uWashes;
 ${wetStone}
+#if defined(PAINT_FIXED) || defined(PAINT_STONE)
+${signalWash}
+#endif
 uniform sampler2D uSward;
 uniform sampler2D uPlan;
 uniform sampler2D uMirror;
@@ -959,6 +963,20 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
      float lap=smoothstep(.18,1.63,-p.y);
      float overlay=smoothstep(.452,.73,m*.54+big.g*.46);
      cool*=mix(vec3(1.),vec3(.742,.847,.921),lap*(.85-.46*overlay));
+     // The meridian plates reflect the bright cloud deck in a broken
+     // band. Patina gathers along the actual curved lips and riveted keys.
+     vec3 eye=normalize(cameraPosition-p);
+     float edgeView=1.-abs(dot(eye,N));
+     vec3 viewRay=reflect(-eye,N);
+     vec3 bank=washes(viewRay.xz*.598+viewRay.y*vec2(-.139,.652)+.039*big.bg);
+     float gleam=smoothstep(.423,.697,bank.g+.19*(bank.b-.5));
+     float horizon=1.-smoothstep(.054,.493,abs(viewRay.y+.156+.24*(bank.r-.5)));
+     float plate=smoothstep(.936,.999,abs(dot(normalize(p),N)));
+     float rainline=smoothstep(.57,.768,.56*detail.g+.44*big.r);
+     float lightDeck=(.25+.75*gleam)*(.361+.59*horizon)*(.298+edgeView);
+     cool+=mix(vec3(.054,.183,.224),vec3(.409,.211,.084),uHour)*lightDeck*exposed;
+     cool=mix(cool,cool*vec3(.428,.724,.97),plate*rainline*.69);
+     cool+=vec3(.284,.167,.073)*(1.-plate)*(.309+.811*overlay)*exposed*seam;
      final=mix(final,cool,.886)*mix(.574,.566+.434*exposed,seam);
    }
    // Light from the cloud deck enters the berth from below. The opening
@@ -2280,8 +2298,41 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
 #if defined(PAINT_FIXED) || defined(PAINT_WATER) || defined(PAINT_STONE)
    if(uSeason.x+uSeason.w>.001&&uNoPaint<.5)weatherStone(final,p,N,distance(p,cameraPosition),uKind,detail);
 #endif
+#if defined(PAINT_FIXED) || defined(PAINT_STONE)
+   if(uNoPaint<.5){
+      float watch=clamp(uSeason.x+.49*uHour,0.,1.);
+      if(watch>.002&&((p.y>.31&&p.y<7.96&&r>46.)||(p.y>22.62&&p.y<28.61&&r>31.2&&r<37.8))){
+         gateLight(final,p,N,watch);
+      }
+      if(uSeason.x>.002){
+         vec3 L=${moon};
+         vec3 radial=normalize(vec3(p.x,.1,p.z));
+         float higher=smoothstep(26.,49.,p.y);
+         float outward=smoothstep(-.39,.681,dot(radial,L));
+         float openSky=max(outward,smoothstep(30.,49.,r)*.53);
+         float rim=1.-abs(dot(normalize(cameraPosition-p),N));
+         float silver=max(0.,dot(N,L));
+         float light=silver*(.2+.8*openSky)+.37*rim*rim*(.471+.52*openSky);
+         float bright=smoothstep(.067,.471,final.g);
+         vec3 cool=vec3(.127,.227,.317)*light*(.317+.654*bright);
+         if(p.y>41.&&uKind>4.5&&uKind<5.5){
+            // A cooler band of skylight along the raised clusters. Keep
+            // the shaded leaves behind the towers dark enough to frame them.
+            cool+=vec3(.093,.182,.217)*higher*(.21+bright)*(.39+.67*rim);
+         }else if(abs(uKind-6.)<.5){
+            float arc=smoothstep(.058,.837,rim)*(.33+.71*outward);
+            cool+=vec3(.095,.212,.346)*arc*smoothstep(1.,11.,-p.y);
+         }
+         final+=cool*uSeason.x;
+      }
+   }
+#endif
    vec3 painted=tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
 #if defined(PAINT_GARDEN) || defined(PAINT_METAL)
+   if(abs(uKind-56.)<.5&&uNoPaint<.5){
+      painted=mix(painted,vec3(.179,.839,1.),.196+.183*uSeason.x);
+      painted+=vec3(.147,.256,.319)*(.37+.719*uSeason.x+.17*uHour);
+   }
    if((abs(uKind-40.)<.5||abs(uKind-26.)<.5)&&uNoPaint<.5){
       float wick=clamp(uSeason.x+.51*uHour,0.,1.);
       painted=mix(painted,vec3(1.18,.729,.106),wick);

@@ -55,6 +55,7 @@ export const library={
  oldGold:['rust',0xc89353,1.037,39],
  hawser:['bark',0xc29a66,.125,39],
  honeyGlass:[null,0xffbe58,1,40],
+ iceGlass:[null,0x3088b2,.1,56],
  deckLamp:[null,0xffd898,.24,40],
  cargoGlass:[null,0x20374a,.19,41],
  keeper:[null,0xffffff,1,25],
