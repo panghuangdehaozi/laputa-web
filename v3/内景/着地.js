@@ -1,5 +1,38 @@
 import {unitM,groundM,crystal,sanctum} from '../中轴.js'
 
+// Two render passes share the threshold. Use metres and the same
+// mineral wash on either side of the round opening in the quay.
+export const sillWash=`
+ vec3 returnedLight(vec3 c,vec2 point,float radius,float grainWidth){
+    float run=radius-288.6;
+    float angle=atan(point.x,-point.y);
+    float lamp=abs(fract(angle*4.7746483+.5)-.5);
+    float slit=1.-smoothstep(.023,.216,abs(lamp-.154));
+    float dip=sin(point.x*.87+.32*run)+.44*sin(point.y*3.65+point.x*.56);
+    float edge=1.-smoothstep(.687,.724,abs(angle));
+    float blend=1.-smoothstep(.33,9.8+1.39*dip,abs(run));
+    vec3 slate=vec3(.113,.128,.156)+vec3(.043,.022,.009)*slit+.009*dip;
+    vec3 warm=vec3(.489,.402,.196)+vec3(.096,.061,.031)*slit;
+    vec3 ink=mix(warm,slate,smoothstep(-7.57,4.14,run+.91*dip));
+    // Continue the coursing around the curve without a texture seam or
+    // an abrupt change in the apparent scale of the paving.
+    float row=floor(run*.769+.5);
+    vec2 cell=vec2(angle*141.+.5*row,run*.769);
+    vec2 line=.5-abs(fract(cell+.5)-.5);
+    float gap=min(line.x*1.86,line.y*1.3);
+    vec2 grid=floor(cell+.5);
+    float tone=sin(dot(grid,vec2(3.81,2.33)));
+    float grit=sin(point.x*22.1+dip)*cos(point.y*10.43-dip);
+    float keep=1.-smoothstep(.28,.654,grainWidth);
+    ink*=1.+keep*(.037*grit+.036*tone-.237*(1.-smoothstep(.004,.022,gap)));
+    // Paired narrow brass bands pass continuously under all seven bays.
+    float rim=abs(abs(run)-.237);
+    ink*=1.-.29*keep*(1.-smoothstep(.049,.11,rim));
+    ink+=vec3(.271,.157,.049)*keep*(1.-smoothstep(.016,.037,rim));
+    return mix(c,ink,edge*blend*.932);
+ }
+`
+
 // The palette shared by the palace stair and the stone chamber uses
 // metres relative to the crystal. The actor renderer supplies world units.
 export function setSoles(soles,env,paired){

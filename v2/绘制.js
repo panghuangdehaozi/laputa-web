@@ -1,6 +1,7 @@
 import {windowLight} from '../v3/窗光.js'
 import {wetStone,moon} from '../v3/天象.js'
 import {signalWash} from './门灯.js'
+import {sillWash} from '../v3/内景/着地.js'
 import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass,foot} from './停机坪.js'
@@ -65,6 +66,9 @@ export async function palettes(pack,onLoad,textures={field:fieldTexture()}){
 const fragment=`
 uniform sampler2D uWashes;
 ${wetStone}
+#if defined(PAINT_FIXED)
+${sillWash}
+#endif
 #if defined(PAINT_FIXED) || defined(PAINT_STONE)
 ${signalWash}
 #endif
@@ -394,6 +398,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
    float s=dot(uSun,N);
    float up=N.y*.5+.5;
    float r=length(p.xz);
+#if defined(PAINT_FIXED)
+   float sillPixel=fwidth(r)*10.;
+#endif
    float a=atan(p.x,p.z);
    float sky=clamp((p.y+30.)*.011,0.,1.);
    vec3 c=pow(max(vertexColor,vec3(.0001)),vec3(.4545));
@@ -2369,6 +2376,10 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          final+=cool*uSeason.x;
       }
    }
+#endif
+#if defined(PAINT_FIXED)
+   if(p.z< -20.&&r>28.62&&r<30.22&&abs(p.y-1.25)<.015&&N.y>.88&&uNoPaint<.5)
+      final=returnedLight(final,p.xz*10.,r*10.,sillPixel);
 #endif
    vec3 painted=tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
 #if defined(PAINT_GARDEN) || defined(PAINT_METAL)

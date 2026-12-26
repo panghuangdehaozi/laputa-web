@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {strideShade} from './着地.js'
+import {strideShade,sillWash} from './着地.js'
 import {engine,dock,deck,spiral,descent,nave} from './地脉.js'
 import {crystal,groundM} from '../中轴.js'
 
@@ -48,7 +48,7 @@ const vertex=`
     ray=(-view.xyz*frame)/dot(frame[0],frame[0]);
     gl_Position=projectionMatrix*view;
  }`
-const fragment=strideShade+`
+const fragment=strideShade+sillWash+`
  varying vec3 p,n,dye,ray;
  #if MODE == 1
     varying vec3 coin;
@@ -271,6 +271,9 @@ const fragment=strideShade+`
     float well=smoothstep(88.,109.,p.z);
     float stair=smoothstep(-207.,-190.,p.z)*(1.-smoothstep(-68.,-47.,p.z));
     float r=length(p.xz);
+    #if MODE == 0
+       float sillPixel=fwidth(r);
+    #endif
     float sun=exp(-.00031*sq(r-293.))*(.57+.29*sin(p.x*.93+.18*p.y)+.14*cos(p.z*.51));
     float amber=exp(-.025*sq(abs(p.x)-8.9)-.047*sq(mod(p.z+5.,18.)-9.)-.027*sq(p.y-115.));
     float hole=exp(-.008*sq(p.x-.24*(p.y-112.)+.082*(p.z+239.))-.0015*sq(p.z+239.));
@@ -580,6 +583,8 @@ const fragment=strideShade+`
              c=mix(c,paint,enamel);
              c+=vec3(.026,.112,.126)*exp(-.51*sq(r-5.28))*light;
           }
+          if(p.z< -200.&&r>275.&&abs(p.y-${dock.toFixed(3)})<.055&&N.y>.88)
+             c=returnedLight(c,p.xz,r,sillPixel);
           c*=grounded(p,N);
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
           // A broken light edge on the actual rise. The broad pools

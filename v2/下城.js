@@ -85,7 +85,16 @@ export function port(W){
  quayApron(W,berth)
  // The markers in the GLB are on the finished sill, including masonry
  // that crosses a change of floor finish. Keep the three approach lanes clear.
- for(const i of [14,15,16])at(30.72,TAU*i/30,sill.dock-.059,2.52,.118,1.712)
+ // Cut the last flags on a shallow grade. At grazing angles the old
+ // vertical lip cut off the heel and the front half of its contact shadow.
+ const crest=sill.dock-floor
+ const sillStone=W.raw([-1.26,0,-.148, -1.26,crest,.148, 1.26,crest,.148, 1.26,0,-.148],
+    [0,1,2,0,2,3])
+ for(const i of [14,15,16]){
+    const a=TAU*i/30
+    at(30.868,a,sill.dock-.059,2.52,.118,1.416)
+    put(sillStone,polar(30.012,a,floor),a)
+ }
  for(const k of [-81,45])at(48.3,k*D,sill.outer-.103,5.76,.206,2.641)
  for(const j of [-3,5])at(33.05,(j+.5)*TAU/17+.104,sill.upper-.114,2.69,.228,2.33)
  // Recessed annular ceiling ribs stop short of the vertical ship box.
