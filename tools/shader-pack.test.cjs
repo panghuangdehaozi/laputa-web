@@ -3,6 +3,30 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const pack=require('./shader-pack.cjs')
 
+test('City profiles stay private, exact and independently mutable in the synchronous builder',()=>{
+ const path='['+'[-0,.108,-.27,0xff,4.6e-9,1e4],'.repeat(1700)+']'
+ const points=Array.from({length:84},(_,i)=>'['+i+','+-i+']').join(',')
+ const src='let i=3;const path=()=>{return'+path+'},first=path();first[0][1]=0;'+
+    'const nested=[['+points+'],i++,,'+path+'];return [first[0],path()[0],nested[0][63],nested[1],2 in nested,i,typeof'+path+']'
+ const packed=pack.shared(src,true)
+ assert.ok(packed.length<src.length*.2)
+ assert.doesNotMatch(packed,/\bawait\b|DecompressionStream|new Function|\beval\(/)
+ assert.deepEqual(new Function(packed)(),new Function(src)())
+ assert.equal(pack.shared(src),src)
+ assert.equal(pack.shared('const __laputaPath=2;'+src,true),'const __laputaPath=2;'+src)
+})
+
+test('City packing does not reinterpret computed keys, spread, holes, nonfinite numbers or live expressions',()=>{
+ const flat='1,2,3,4,5,6,'.repeat(32)
+ const path='['+flat.repeat(92)+']'
+ const src='const a='+path+';let i=1;const b=['+flat+',...a,1e999,i++];'+
+   'const obj={["x"+3]:7};return [b.length,b.at(-2),b.at(-1),i,192 in b,obj[('+flat+'"x"+3)],'+
+   'a[('+flat+'2)],"'+path+'".length]'
+ const packed=pack.shared(src,true)
+ assert.ok(packed.length<src.length*.8)
+ assert.deepEqual(new Function(packed)(),new Function(src)())
+})
+
 test('A shared shader archive installs synchronously in a worker, including Unicode and interpolations',()=>{
  const glsl=Array.from({length:2100},(_,i)=>'vec3 forest'+i+' = normalize(mist * viewRay);\n').join('')+'// 雨后\n'
  const code='const n=43;return [`'+glsl+'${n}`,'+JSON.stringify(glsl)+']'

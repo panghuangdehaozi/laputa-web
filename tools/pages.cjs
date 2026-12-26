@@ -57,7 +57,8 @@ function scripts(emit){
   })
   const files=new Map(build.outputFiles.map(f=>{
     const name=basename(f.path),pack=name==='world.js'?compactShaders.entry:compactShaders.shared
-    return [name,pack(compactShaders(f.text))]
+    const city=Object.hasOwn(build.metafile.outputs['dist/'+name].inputs,'v2/模型.js')
+    return [name,pack(compactShaders(f.text),city)]
   }))
   const urls=new Map(),active=new Set(),shared=new Set()
   function publish(file){

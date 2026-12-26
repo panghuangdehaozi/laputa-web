@@ -1,5 +1,5 @@
 'use strict'
-const {tokenizer}=require('acorn')
+const {tokenizer,parse}=require('acorn')
 const {gzipSync,deflateRawSync}=require('node:zlib')
 
 // esbuild deliberately preserves shader strings. Work on actual JS tokens
@@ -62,13 +62,56 @@ module.exports.dictionary=function dictionary(source){
  return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
 }
 
+// Only opt in the city builder. Its paths, profiles and index tables are
+// built once per city, not every frame. Work on complete expressions (never
+// computed properties or destructuring) and keep each evaluation mutable.
+function contours(source,store){
+ const ast=parse(source,{ecmaVersion:'latest',sourceType:'module',allowReturnOutsideFunction:true})
+ const index=new Map()
+ let out='',start=0
+ function literal(n){
+    if(!n)return null
+    if(n.type==='Literal'&&Number.isFinite(n.value))return String(n.value)
+    if(n.type==='UnaryExpression'&&n.operator==='-'&&n.argument.type==='Literal'&&Number.isFinite(n.argument.value))return '-'+n.argument.value
+    if(n.type!=='ArrayExpression')return null
+    const values=[]
+    for(const item of n.elements){
+       const s=literal(item)
+       if(s===null)return null
+       values.push(s)
+    }
+    return '['+values.join(',')+']'
+ }
+ function visit(node){
+    if(!node||!node.type||node.end-node.start<160)return
+    if(node.type==='ArrayExpression'){
+       const numbers=literal(node)
+       if(numbers!==null){
+          if(!index.has(numbers)){index.set(numbers,store.length);store.push(numbers)}
+          out+=source.slice(start,node.start)+'(__laputaPath('+index.get(numbers)+'))'
+          start=node.end
+          return
+       }
+    }
+    for(const key in node){
+       const child=node[key]
+       if(Array.isArray(child))child.forEach(visit)
+       else if(child&&typeof child==='object')visit(child)
+    }
+ }
+ visit(ast)
+ return out+source.slice(start)
+}
+
 // Only the browser entry can await a decode. A shared renderer also runs
 // in the builders, where the message listener must be installed synchronously.
 // Store plain shader text, never JS or the values of runtime expressions.
-function table(source,shared){
+function table(original,shared,city=false){
  const id='__laputaGL'
- if(source.includes(id))return source
+ if(original.includes(id)||city&&original.includes('__laputaPath'))return original
  const shaders=[],indexes=new Map()
+ const source=city?contours(original,shaders):original
+ const paths=shaders.length?'const __laputaPath=i=>JSON.parse('+id+'[i]);\n':''
  let out='',start=0
  for(const {type,value:s,start:a,end:b} of tokenizer(source,{ecmaVersion:'latest',sourceType:'module',allowReturnOutsideFunction:true})){
    const template=type.label==='template'
@@ -79,17 +122,17 @@ function table(source,shared){
    out+=source.slice(start,a)+(template?'${'+ref+'}':ref)
    start=b
  }
- if(!shaders.length)return source
+ if(!shaders.length)return original
  const raw=JSON.stringify(shaders)
- if(shared&&raw.length<32000)return source
+ if(shared&&raw.length<32000)return original
  const bytes=(shared?deflateRawSync:gzipSync)(raw,{level:9}).toString('base64')
  const unpack='Uint8Array.from(atob("'+bytes+'"),c=>c.charCodeAt(0))'
  const header=shared?'const '+id+'=JSON.parse(new TextDecoder().decode(('+decoder()+')('+unpack+')));\n':
    'const '+id+'=await (async()=>{try{const b='+unpack+';'+
    'return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json()}'+
    'catch(e){globalThis.voyage?.fail("画面解压失败，请更新浏览器后重试。");throw e}})();\n'
- const packed=header+out+source.slice(start)
- return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
+ const packed=header+paths+out+source.slice(start)
+ return Buffer.byteLength(packed)<Buffer.byteLength(original)?packed:original
 }
 // Take just the raw inflater from the pinned Three distribution. Keep
 // its local variables private to the expression that decodes the table.
@@ -105,8 +148,8 @@ function decoder(){
  return inflate
 }
 module.exports.entry=source=>table(source,false)
-module.exports.shared=source=>{
+module.exports.shared=(source,city=false)=>{
  const small=module.exports.dictionary(source)
- const dense=table(source,true)
+ const dense=table(source,true,city)
  return Buffer.byteLength(dense)+4096<Buffer.byteLength(small)?dense:small
 }
