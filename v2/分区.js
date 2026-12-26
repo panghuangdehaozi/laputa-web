@@ -204,11 +204,15 @@ export function partitions(gl,object,eye,mirror){
        shadowBounds.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
        fresh=false
     }
+    // The shallow pool reflects only the window around its shoreline.
+    // Preserve the full projection for the actual shader and depth test.
+    const tile=c.userData.windowClip
+    if(tile&&o.frustumCulled&&!tile.bounds.intersectsObject(o))return
     // A gallery and its quay copy share the same metre-scale buffers.
     // Project the actual eye into that mesh's frame for this pass only.
     const local=!group&&g.userData.sections&&g.drawRange.start===0&&g.drawRange.count>=g.index.count
     const bounds=local?localBounds.setFromProjectionMatrix(
-       localVP.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse).multiply(o.matrixWorld)
+       (tile?localVP.copy(tile.clip):localVP.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)).multiply(o.matrixWorld)
     ):depth?shadowBounds:frustum
     const part=local?g.userData.sections:(c===camera||depth)&&!group?parcels.get(o):null
     if(!part){

@@ -1293,6 +1293,39 @@ test('Only planted feet leave ripples, and the low preset skips both reflected p
  assert.equal(prints(),0,'the next visit inherited water rings')
 })
 
+test('The shallow mirror clips both cameras to the same shoreline without changing the lens',async()=>{
+ const {rain,mirror,waterY}=await import('../v3/内景/积水.js')
+ const room=travel.rooms.get('grove'),cast=new Scene(),seen=[]
+ const gl={getRenderTarget:()=>null,setRenderTarget(t){this.map=t},clear(){},compile(){},
+    render(s,c){
+       if(s===cast||s===room.scene)seen.push([c,this.map.scissorTest,this.map.scissor.clone(),this.map.viewport.clone()])
+    }}
+ const env={uTime:{value:2},uHour:{value:0}}
+ const draw=rain(gl,room,cast,{},env)
+ for(const aspect of [.58,1.82]){
+    const eye=new PerspectiveCamera(56,aspect,.08,416)
+    eye.position.set(...shrine(0,4,79))
+    eye.lookAt(...shrine(0,0,62))
+    eye.updateMatrixWorld()
+    const hero=eye.clone()
+    hero.position.set(...world(eye.position.toArray()))
+    hero.near/=unitM;hero.far/=unitM;hero.updateProjectionMatrix();hero.updateMatrixWorld()
+    const full=eye.clone()
+    assert.ok(mirror(eye,full,waterY,.82))
+    draw(eye,hero,{mirrorScale:1,mirrorHz:30})
+    const [[hall,clipped,rect,viewport],[people]]=seen.splice(0)
+    assert.equal(clipped,true)
+    assert.ok(rect.z*rect.w<.57*viewport.z*viewport.w)
+    assert.ok(hall.projectionMatrix.equals(full.projectionMatrix))
+    for(const u of [-3,0,2])for(const z of [61,62,63]){
+       const p=shrine(u,waterY+.06,z)
+       assert.ok(hall.userData.windowClip.bounds.containsPoint(new Vector3(...p)))
+       assert.ok(people.userData.windowClip.bounds.containsPoint(new Vector3(...world(p))))
+    }
+    env.uTime.value+=1
+ }
+})
+
 test('The worn path stays open between flowering banks, with understory behind the trunk too',()=>{
  const {grass,flowers,ferns}=travel.rooms.get('grove')
  const {position:p,trail}=grass.geometry.attributes

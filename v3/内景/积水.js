@@ -5,6 +5,7 @@ const {sin,cos,atan2,hypot,PI,min,abs}=Math
 const ca=cos(memorial.angle),sa=sin(memorial.angle)
 export const waterY=-.011
 const center=new T.Vector3(...shrine(-.78,waterY,62.04))
+const perimeter=112
 const ripple=a=>.929+.109*cos(3*a-.7)+.053*sin(5*a+1.7)+.057*cos(9*a-.3)+.026*sin(19*a)+.012*cos(33*a)
 export function bank(x,z){
  const u=x-center.x,v=z-center.z
@@ -29,7 +30,7 @@ export function mirror(eye,cam,h,scale=1){
 }
 
 function surface(){
- const p=[0,0,0],levels=[0],index=[],count=112
+ const p=[0,0,0],levels=[0],index=[],count=perimeter
  for(let j=0;j<3;j++){
     const stretch=[.79,.96,1][j]
     for(let k=0;k<count;k++){
@@ -155,6 +156,44 @@ function footsteps(env,wakes){
  }
 }
 
+// Cull against the projected shore, keeping the actual lens untouched.
+// A different projection would make specular leaf edges and grazing
+// reflections snap between neighbouring texels as the bounds changed.
+function bankWindow(mesh,map){
+ const edge=mesh.geometry.attributes.position,point=new T.Vector4()
+ const vp=new T.Matrix4(),crop=new T.Matrix4()
+ const views=[0,1].map(()=>({clip:new T.Matrix4(),bounds:new T.Frustum()}))
+ const first=edge.count-perimeter
+ return (mvp,cam,actors)=>{
+    const w=map.width,h=map.height
+    vp.multiplyMatrices(mvp,mesh.matrixWorld)
+    let l=1,r=0,b=1,t=0
+    cam.userData.windowClip=actors.userData.windowClip=null
+    map.scissorTest=false
+    for(let j=first;j<edge.count;j++){
+       point.set(edge.getX(j),0,edge.getZ(j),1).applyMatrix4(vp)
+       if(point.w<.001)return
+       const x=.5+.5*point.x/point.w,y=.5+.5*point.y/point.w
+       l=Math.min(l,x);r=Math.max(r,x);b=Math.min(b,y);t=Math.max(t,y)
+    }
+    // Eight wave slopes plus wind and bilinear filtering, including
+    // waves that can begin before the cached map is refreshed.
+    l=Math.max(0,Math.floor((l-.111)*w)-2);r=Math.min(w,Math.ceil((r+.111)*w)+2)
+    b=Math.max(0,Math.floor((b-.111)*h)-2);t=Math.min(h,Math.ceil((t+.111)*h)+2)
+    const dx=r-l,dy=t-b
+    if(dx<2||dy<2||dx*dy>.94*w*h)return
+    map.scissor.set(l,b,dx,dy)
+    map.scissorTest=true
+    crop.set(w/dx,0,0,(w-r-l)/dx,0,h/dy,0,(h-t-b)/dy,0,0,1,0,0,0,0,1)
+    for(let i=0;i<2;i++){
+       const c=i?actors:cam
+       const {clip,bounds}=c.userData.windowClip=views[i]
+       clip.multiplyMatrices(crop,c.projectionMatrix).multiply(c.matrixWorldInverse)
+       bounds.setFromProjectionMatrix(clip)
+    }
+ }
+}
+
 export function rain(gl,room,cast,tex,env){
  const map=new T.WebGLRenderTarget(1,1),cam=new T.PerspectiveCamera(),actors=new T.PerspectiveCamera()
  const frustum=new T.Frustum(),vp=new T.Matrix4(),mvp=new T.Matrix4()
@@ -167,13 +206,14 @@ export function rain(gl,room,cast,tex,env){
  }))
  mesh.position.copy(center)
  mesh.updateMatrixWorld()
+ const restrict=bankWindow(mesh,map)
  const sheet=new T.Scene()
  sheet.add(mesh)
  gl.compile(sheet,cam)
  const origin=new T.Vector3(0,0,0),dir=new T.Vector3(),aim=new T.Vector3()
  const skip=[room.grass,room.tufts,room.ferns,...room.leaves.spray]
  const masks=new Array(skip.length)
- let time=-9
+ let time=-9,hour
  return (eye,player,q,boy)=>{
     const now=env.uTime.value,dist=eye.position.distanceTo(center)
     step(now,boy)
@@ -183,12 +223,13 @@ export function rain(gl,room,cast,tex,env){
     if(amount.value){
        eye.getWorldDirection(aim)
        const h=Math.round(664*q.mirrorScale),w=Math.round(h*min(eye.aspect,2.3))
-       if(abs(now-time)>=1/q.mirrorHz||dir.dot(aim)<.998||eye.position.distanceTo(origin)>.35||map.width!==w||map.height!==h){
+       if(now<time||now-time>=1/q.mirrorHz||hour!==env.uHour.value||dir.dot(aim)<.998||eye.position.distanceTo(origin)>.35||map.width!==w||map.height!==h){
           if(!mirror(eye,cam,waterY,.82)||!mirror(player,actors,(waterY+groundM)/unitM,.82))return
-          time=now;dir.copy(aim);origin.copy(eye.position)
+          time=now;hour=env.uHour.value;dir.copy(aim);origin.copy(eye.position)
           mvp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
           const output=gl.getRenderTarget()
           map.setSize(w,h)
+          restrict(mvp,cam,actors)
           for(let i=0;i<skip.length;i++)masks[i]=skip[i].visible
           try{
              for(const o of skip)o.visible=false
