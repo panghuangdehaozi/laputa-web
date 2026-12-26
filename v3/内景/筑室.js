@@ -129,7 +129,7 @@ export function assembleRoom(name,packet){
  throw Error('未知的内景')
 }
 export function prebuild(name){
- return transport(assembleRoom(name))
+ return transport(assembleRoom(name),true)
 }
 
 export function interiors(){

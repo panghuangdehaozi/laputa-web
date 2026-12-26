@@ -240,7 +240,12 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       }
       if(!heart&&travel.rooms.ready('heart')){
          heart=true
-         gl.compile(travel.rooms.get('heart').scene,eye)
+         const room=travel.rooms.get('heart')
+         // The first struck coins are seen from the lit quay. Its
+         // shader key includes outdoor shadows, unlike the inner hall.
+         gl.compile(room.coinPass,eye,stage.scene)
+         gl.compile(room.scene,eye)
+         gl.compile(room.coinPass,eye,room.scene)
       }
       gl.compile(post,lens)
       gl.setRenderTarget(null)

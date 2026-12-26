@@ -17,7 +17,7 @@ export function revive({index,attributes,sphere,cuts}){
  if(cuts)g.userData.sections=boxes(cuts)
  return g
 }
-export function transport(room){
+export function transport(room,precast=false){
  const packet={nav:room.nav.packet()}
  packet.nav.shapes=room.nav.shapes
  if(room.nav.room==='grove'){
@@ -33,7 +33,8 @@ export function transport(room){
     packet.roost=room.roost
     packet.rest=room.sleepers.map(o=>o.rig.boundingSphere)
  }else{
-    packet.purses=room.purses
+    if(precast||!room.purses)packet.struck=room.impressions()
+    else packet.purses=room.purses
     packet.courses=room.courses.map(({item,name,mode,wall})=>({
        g:store(item.geometry,mode===1||mode===4),name,mode,wall
     }))

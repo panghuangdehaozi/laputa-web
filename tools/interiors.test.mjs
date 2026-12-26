@@ -1055,6 +1055,27 @@ for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the s
     }
     assert.equal(room.kit.lit.uniforms.powerUp,room.kit.active)
     assert.equal(room.branches.geometry.attributes.position.count,before.branches.geometry.attributes.position.count)
+    const {world,crystal}=await import('../v3/中轴.js')
+    const {dock}=await import('../v3/内景/地脉.js')
+    assert.equal(packet.struck.length,10)
+    assert.equal(packet.purses,undefined,'duplicated the loose stack positions')
+    const relief=()=>room.palace.children.filter(o=>o.isInstancedMesh&&o.name==='金币 · 浮雕')
+    assert.equal(relief().length,0,'uploaded coins before the gallery was visible')
+    const eye=new Vector3(...world([6,crystal.y+dock+1,-264]))
+    room.updatePalace({time:0},null,null,0,eye)
+    assert.ok(relief().length>0&&relief().length<packet.struck.length)
+    const p=new Vector3()
+    for(const heap of relief()){
+       const record=packet.struck.find(o=>o.matrix===heap.instanceMatrix.array)
+       assert.ok(record,'computed again or copied after transfer')
+       assert.equal(heap.instanceColor.array,record.color)
+       assert.equal(heap.count*3,record.color.length)
+       for(let i=0;i<record.matrix.length;i+=16){
+          p.fromArray(record.matrix,i+12)
+          const r=Math.hypot(...record.matrix.subarray(i,i+3))
+          assert.ok(heap.boundingSphere.distanceToPoint(p)<-r-.107,'glint could escape the frustum bound')
+       }
+    }
  }
 })
 

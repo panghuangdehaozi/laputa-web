@@ -145,24 +145,26 @@ function well(b){
  slab(b,0,engine+23,z,99,1.8,99,iron)
 }
 
-// Scatter solid coins over the actual collision triangles. The local
-// relief is generated only on approach, never in the worker, harbour
-// reflection or route survey. All heaps share a single stamped mesh.
-function relief(palace,bank,material,purses){
+// Scatter over the actual collision triangles. The interior builder
+// can ship the instance arrays directly. Even then only near piles
+// enter the GPU, and neither the harbour nor collision survey duplicates
+// the relief. A local build without workers casts each heap on demand.
+function relief(palace,bank,material,purses,struck){
  const {position:p,color:shade}=bank.attributes,index=bank.index.array
  const stride=facets*(rings+1),faces=6*facets*rings
  const layers=[],copies=[],at=new T.Vector3(),base=new T.Vector3()
- let coin
+ const q=batch()
+ mint(q,[0,0,0],1,0xf7d985,0,0,0,12)
+ const coin=q.geometry()
+ // Give the compiler the exact instancing and colour defines without
+ // creating a visible pile or uploading its transforms at startup.
+ const coinPass=new T.InstancedMesh(coin,material,0)
+ coinPass.instanceColor=new T.InstancedBufferAttribute(new Float32Array(0),3)
  function strike(start){
-    if(!coin){
-       const q=batch()
-       mint(q,[0,0,0],1,0xf7d985,0,0,0,12)
-       coin=q.geometry()
-    }
     const random=rng(12798+start),tints=[0xd2ad68,0xe8a24a,0xffdc8f,0xab6138,0xedd993,0xffefae]
     const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
     const spin=new T.Quaternion(),point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
-    const data=[],colors=[],tint=new T.Color()
+    const tint=new T.Color()
     const loose=purses[start/faces],occupied=new Set()
     function face(f){
        a.fromBufferAttribute(p,index[f])
@@ -175,6 +177,19 @@ function relief(palace,bank,material,purses){
     let area=0,carry=random()
     for(let f=start;f<start+faces;f+=3)area+=face(f)
     const density=Math.min(15.74,(7812-loose.length/8)/area)
+    // The fractional carry bounds the total cast. Write straight into
+    // GPU-ready storage without an intermediate list of JS numbers.
+    const capacity=Math.ceil(area*density)+loose.length/8
+    const data=new Float32Array(capacity*16),colors=new Float32Array(capacity*3)
+    const sphere=new T.Sphere()
+    let cursor=0,maxRadius=0
+    function place(r){
+       m.compose(point,rot,size.setScalar(r)).toArray(data,cursor*16)
+       tint.toArray(colors,cursor*3)
+       sphere.expandByPoint(point)
+       maxRadius=Math.max(maxRadius,r)
+       cursor++
+    }
     for(let f=start;f<start+faces;f+=3){
        carry+=face(f)*density
        const count=Math.floor(carry)
@@ -199,39 +214,48 @@ function relief(palace,bank,material,purses){
           point.y+=h
           base.set(n.x+random(-.29,.29),n.y,n.z+random(-.26,.26)).normalize()
           rot.setFromUnitVectors(axis,base).multiply(spin.setFromAxisAngle(axis,random(-3,3)))
-          m.compose(point,rot,size.setScalar(r))
-          m.toArray(data,data.length)
           const pick=random()
           tint.setHex(lode>1.41?(pick<.38?0xe8dfbb:0xffd88a):
              lode< -1.26?(pick<.71?0xbf7842:0x9b5127):tints[Math.floor(pick*tints.length)])
           // A bright token under an urn must still lie in the urn's shadow.
           const occlusion=shade.getX(index[f])*(1-u-v)+shade.getX(index[f+1])*u+shade.getX(index[f+2])*v
           const gain=T.MathUtils.smoothstep(occlusion,.12,.572)
-          tint.multiplyScalar(random(.437,1.084)*(.114+.91*gain)*(.82+.166*lode)).toArray(colors,colors.length)
+          tint.multiplyScalar(random(.437,1.084)*(.114+.91*gain)*(.82+.166*lode))
+          place(r)
        }
     }
     for(let i=0;i<loose.length;i+=8){
        point.fromArray(loose,i)
        base.set(-loose[i+5],1,-loose[i+6]).normalize()
        rot.setFromUnitVectors(axis,base).multiply(spin.setFromAxisAngle(axis,loose[i+7]))
-       m.compose(point,rot,size.setScalar(loose[i+3]))
-       m.toArray(data,data.length)
-       tint.setHex(loose[i+4]).toArray(colors,colors.length)
+       tint.setHex(loose[i+4])
+       place(loose[i+3])
     }
-    const instances=new T.InstancedMesh(coin,material,data.length/16)
-    instances.instanceMatrix.array.set(data)
-    instances.instanceColor=new T.InstancedBufferAttribute(new Float32Array(colors),3)
+    // Include the beveled edge and the shader's descent into the bank.
+    sphere.radius+=1.024*maxRadius+.108
+    return {matrix:data.subarray(0,cursor*16),color:colors.subarray(0,cursor*3),sphere}
+ }
+ function impressions(){
+    return struck??=purses.map((_,j)=>strike(j*faces))
+ }
+ function reveal(j){
+    const {matrix,color,sphere}=struck?.[j]??strike(j*faces)
+    const instances=new T.InstancedMesh(coin,material,0)
+    instances.count=matrix.length/16
+    instances.instanceMatrix=new T.InstancedBufferAttribute(matrix,16)
+    instances.instanceColor=new T.InstancedBufferAttribute(color,3)
+    instances.boundingSphere=new T.Sphere().copy(sphere)
     instances.name='金币 · 浮雕'
     palace.add(instances)
     return instances
  }
- return (eye,facade)=>{
+ function scatter(eye,facade){
     if(!eye)return
     at.copy(eye).multiplyScalar(unitM)
     at.y-=groundM+crystal.y
     for(let j=0;j*stride<p.count;j++){
        const near=base.fromBufferAttribute(p,j*stride).distanceToSquared(at)<29*29
-       if(near&&!layers[j])layers[j]=strike(j*faces)
+       if(near&&!layers[j])layers[j]=reveal(j)
        const pile=layers[j]
        if(!pile)continue
        pile.visible=near
@@ -242,6 +266,7 @@ function relief(palace,bank,material,purses){
           peer.name=pile.name
           peer.instanceMatrix=pile.instanceMatrix
           peer.instanceColor=pile.instanceColor
+          peer.boundingSphere=pile.boundingSphere.clone()
           peer.count=pile.count
           copies[j]=peer
           facade.add(peer)
@@ -249,6 +274,7 @@ function relief(palace,bank,material,purses){
        if(copies[j])copies[j].visible=near
     }
  }
+ return {impressions,scatter,coinPass}
 }
 export function lowerCity(scene,packet,soles){
  const palace=new T.Group()
@@ -296,10 +322,10 @@ export function lowerCity(scene,packet,soles){
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
  const blueDust=sparks(palace,kit.uniforms.hour,engine)
- const scatter=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses)
+ const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
     scatter(eye,facade)
  }
- return {palace,solids,courses,purses,sunDust,blueDust,updatePalace}
+ return {palace,solids,courses,purses,impressions,coinPass,sunDust,blueDust,updatePalace}
 }
