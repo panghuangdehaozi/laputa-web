@@ -159,7 +159,7 @@ function relief(palace,bank,material,purses){
        mint(q,[0,0,0],1,0xf7d985,0,0,0,12)
        coin=q.geometry()
     }
-    const random=rng(12798+start),tints=[0xfad883,0xecaf5b,0xf0cd8a,0xce8d59,0xffedbb,0xffefae]
+    const random=rng(12798+start),tints=[0xd2ad68,0xe8a24a,0xffdc8f,0xab6138,0xedd993,0xffefae]
     const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
     const spin=new T.Quaternion(),point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
     const data=[],colors=[],tint=new T.Color()
@@ -194,17 +194,20 @@ function relief(palace,bank,material,purses){
              if(!occupied.has(key))break
           }
           occupied.add(key)
-          const r=random(.069,.12),h=random(-.022,.107)*r
+          const lode=sin(point.x*1.89+cos(point.z*2.18))+sin(point.z*1.34+point.y*2.81)
+          const r=random(.054,.133),h=random(-.092,.094)*r
           point.y+=h
           base.set(n.x+random(-.29,.29),n.y,n.z+random(-.26,.26)).normalize()
           rot.setFromUnitVectors(axis,base).multiply(spin.setFromAxisAngle(axis,random(-3,3)))
           m.compose(point,rot,size.setScalar(r))
           m.toArray(data,data.length)
-          tint.setHex(tints[Math.floor(random(0,tints.length))])
+          const pick=random()
+          tint.setHex(lode>1.41?(pick<.38?0xe8dfbb:0xffd88a):
+             lode< -1.26?(pick<.71?0xbf7842:0x9b5127):tints[Math.floor(pick*tints.length)])
           // A bright token under an urn must still lie in the urn's shadow.
           const occlusion=shade.getX(index[f])*(1-u-v)+shade.getX(index[f+1])*u+shade.getX(index[f+2])*v
           const gain=T.MathUtils.smoothstep(occlusion,.12,.572)
-          tint.multiplyScalar(random(.457,1.113)*(.133+.94*gain)).toArray(colors,colors.length)
+          tint.multiplyScalar(random(.437,1.084)*(.114+.91*gain)*(.82+.166*lode)).toArray(colors,colors.length)
        }
     }
     for(let i=0;i<loose.length;i+=8){

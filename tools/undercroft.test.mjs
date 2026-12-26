@@ -494,6 +494,28 @@ test('Open coffers have a recessed liner, rising spill and raised rim, with no c
  material.dispose()
 })
 
+test('Closed treasure lids have end boards on both sides, with the brass straps seated on the wood',async()=>{
+ const {coffer}=await import('../v3/内景/宝库.js')
+ const {batch}=await import('../v3/内景/造型.js')
+ const {Mesh,MeshBasicMaterial,Raycaster,DoubleSide}=await import('three')
+ const parts={gold:batch(),aged:batch(),contact:batch(),shade:batch()}
+ coffer(parts,0,-255,0,1,false)
+ const mat=new MeshBasicMaterial({side:DoubleSide})
+ const wood=new Mesh(parts.aged.geometry(),mat),metal=new Mesh(parts.gold.geometry(),mat)
+ for(const sign of [-1,1])for(const d of [-.47,-.18,0,.26,.47]){
+    const ray=new Raycaster(new Vector3(sign*2,dock+1.47,-255+d),new Vector3(-sign,0,0))
+    const cap=ray.intersectObject(wood,false)[0]
+    assert.ok(cap&&Math.abs(cap.point.x-sign*1.27)<.01,'open end board')
+ }
+ for(const u of [-1.218,-.696,0,.696,1.218]){
+    const ray=new Raycaster(new Vector3(u,dock+3,-255.17),new Vector3(0,-1,0))
+    const lid=ray.intersectObject(wood,false)[0].point.y
+    const strap=ray.intersectObject(metal,false).map(hit=>hit.point.y)
+    assert.ok(strap.some(h=>h>lid+.02)&&strap.some(h=>h<=lid&&h>lid-.026),'floating strap')
+ }
+ wood.geometry.dispose();metal.geometry.dispose();mat.dispose()
+})
+
 test('Cups and crowns rest in the struck gold on every slope, including the downhill side',async()=>{
  const {treasury}=await import('../v3/内景/宝库.js')
  const {batch}=await import('../v3/内景/造型.js')

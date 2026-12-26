@@ -87,15 +87,32 @@ function lampstand(parts,X,Z,size=1){
  const {gold:g,lamp:l,aged:q,mist,contact:f}=parts
  stain(parts,X,Z,1.37*size,1.71*size)
  const d=[X,y,Z]
- const spin=(b,rows,c)=>lathe(b,d,rows.map(([h,r])=>[h*size,r*size]),c,10)
+ const spin=(b,rows,c)=>lathe(b,d,rows.map(([h,r,col])=>[h*size,r*size,col]),c,15)
  spin(q,[[0,.84],[.27,.77],[.34,.62],[.48,.56],[.67,.43],[.91,.48],[1.27,.19],[2.94,.14],[3.05,.27],[3.31,.26],[3.46,.56],[3.64,.93],[3.8,.99],[3.85,.92],[3.7,.8],[3.6,0]],0x967145)
  spin(g,[[.58,.44],[.69,.51],[.8,.47],[.92,.51],[1.12,.32]],gold)
  spin(g,[[2.81,.17],[2.87,.28],[2.94,.29],[3.34,.29],[3.47,.49]],gold)
  spin(g,[[3.71,.958],[3.75,1.01],[3.84,.98]],leaf)
- spin(l,[[3.78,.77],[3.96,.58],[4.26,.29],[4.3,.03]],0xffd490)
- for(let i=0;i<6;i++){
-    const p=[X+sin(i*PI/3)*.93*size,y+3.8*size,Z+cos(i*PI/3)*.93*size]
-    g.beam(p,[p[0],p[1]+.62*size,p[2]],.12*size,patina,.011,5)
+ const enamel=size>1?0x26706a:0x843329
+ spin(q,[[.34,.638],[.392,.627],[.415,.604,enamel],[.458,.583,enamel],[.481,.583]],gold)
+ spin(q,[[1.13,.293],[1.22,.242],[1.37,.214,enamel],[1.46,.19],[1.492,.193],[1.52,.158]],gold)
+ spin(g,[[2.66,.159],[2.7,.215],[2.74,.164],[2.81,.162]],patina)
+ spin(q,[[2.955,.296],[2.987,.307,enamel],[3.233,.307,enamel],[3.27,.296]],gold)
+ spin(l,[[3.762,.767,0xfa8023],[3.99,.636],[4.31,.391,0xffefc3],[4.46,.118]],0xffb446)
+ spin(g,[[4.396,.182],[4.455,.231],[4.497,.234],[4.57,.089],[4.712,.033],[4.733,0]],patina)
+ // Copper ribs cup the warm glass. Narrow flutes catch the lamp on
+ // the stem and continue into the five chips of coloured enamel.
+ for(let i=0;i<5;i++){
+    const a=tau*i/5
+    const point=(h,r,u=0)=>[X+sin(a+u)*r*size,y+h*size,Z+cos(a+u)*r*size]
+    g.beam(point(1.42,.185),point(2.71,.16),.028*size,gold,.014*size,5)
+    g.egg(point(3.102,.305),[.061*size,.094*size,.061*size],leaf,a,0)
+    g.tube([point(3.744,.937),point(3.931,.838),point(4.173,.776),
+       point(4.381,.521),point(4.452,.193)],[.081*size,.036*size,.024*size],gold,6,9,0,0)
+    for(const s of sides){
+       g.tube([point(3.761,.943,.46*s),point(3.881,.954,.255*s),
+          point(4.173,.776)],[.019*size,.042*size,.021*size],patina,5,5,0,0)
+    }
+    g.egg(point(4.168,.818),[size*.059,size*.076,size*.059],enamel,a,0)
  }
  f.box([X,y+1.58*size,Z],[1.12*size,3.36*size,1.12*size],0)
  shaft(mist,[X,y+4.92*size,Z],[X,y+3.23*size,Z],1.62*size,1.32*size,0x482101)
@@ -235,8 +252,8 @@ function urn(p,x,h,z,s,i){
     stain(p,x,z,w*1.62,w*1.84)
     if(height*s>.34)lathe(p.contact,d,[[0,w*.84],[height*s,w],[height*s,0]],0,9)
  }
- const wash=[green,gold,0xc37923,0xc79949,0xcfa051,0x8b5332,leaf][type]
- const spin=(object,rows,c)=>lathe(object,d,rows.map(([a,r])=>[a*s,r*s]),c,s>.81?24:16)
+ const wash=[green,0x913c2b,0x8d5127,0xb79150,0xba842c,0x542e25,0x21616b][type]
+ const spin=(object,rows,c)=>lathe(object,d,rows.map(([a,r])=>[a*s,r*s]),c,s>.57?26:18)
  spin(type===0?q:g,profile,wash)
  const [H,r]=profile[k===0?10:k===1?8:k===2?7:10]
  for(const j of [2,6]){
@@ -250,17 +267,43 @@ function urn(p,x,h,z,s,i){
     for(let j=0;j<16;j++){
        const a=tau*j/16
        const d=(r+.015)*s
-       g.egg([x+sin(a)*d,h+Y*s,z+cos(a)*d],[s*.032,s*(j%2?.037:.075),s*.031],leaf,j,0)
+       g.egg([x+sin(a)*d,h+Y*s,z+cos(a)*d],[s*.032,s*(j%2?.037:.075),s*.031],j%4?leaf:0x107577,j,0)
+    }
+    // Follow the vessel's profile so the enamel and metal rim meet
+    // the shoulder even when the vessel is leaning down the bank.
+    const throat=[8,8,5,8][k],a=profile[throat-1],b=profile[throat]
+    const band=(t,lip)=>[(a[0]+(b[0]-a[0])*t),(a[1]+(b[1]-a[1])*t)+lip]
+    spin(g,[band(.11,0),band(.17,.02),band(.72,.02),band(.79,0)],type%2?0x104450:0x622429)
+    for(const t of [.16,.71])spin(g,[band(t-.057,.017),band(t,.039),band(t+.065,.019)],gold)
+    const [height,rad]=band(.44,.029)
+    for(let j=0;j<10;j++){
+       const a=j*tau/10
+       const P=(u,v,dr)=>[x+s*(rad+dr)*sin(a+u),h+s*(height+v),z+s*(rad+dr)*cos(a+u)]
+       const span=(b[0]-profile[throat-1][0])*.147
+       const A=g.point(P(-.116,0,0),patina),B=g.point(P(.116,0,0),gold)
+       const C=g.point(P(0,-span,0),gold),D=g.point(P(0,span,0),leaf)
+       const E=g.point(P(0,0,.071),j%2?leaf:0xffebe0)
+       g.faces.push(A,C,E,C,B,E,B,D,E,D,A,E)
     }
  }
  if(k===0||k===2){
     for(const sign of sides){
        const a=.86*i
        const pt=(dy,dr)=>[x+cos(a)*s*dr*sign,h+dy*s,z+sin(a)*s*dr*sign]
-       g.tube([pt(H-.12,r*.81),pt(H+.06,1.06),pt(H-.39,1.23),pt(H-.9,k?.78:.68)],
-          [.111,.094,.066,.1],gold,6,12,i,.032)
+       const edge=k?.566:.51
+       const curl=[pt(H-.062,r*.876),pt(H+.051,r+.154),pt(H-.107,1.073),pt(H-.351,1.17),
+          pt(H-.648,1.03),pt(H-.83,edge+.097),pt(H-.908,edge)]
+       g.tube(curl,[.084,.071,.064,.055,.039,.073,.087].map(w=>s*w),gold,8,18,i,.018)
+       g.egg(curl[1],[.085*s,.084*s,.085*s],leaf,i,1)
+       g.egg(curl[3],[.076*s,.086*s,.075*s],green,i,1)
     }
  }
+}
+function pearl(g,at,r,kind=0){
+ const lower=kind?0x2b495b:0xac7454
+ const shell=kind?0x1b9393:0xffe2b1
+ lathe(g,at,[[-r,.009*r,lower],[-.74*r,.69*r,lower],[-.28*r,.96*r,shell],
+    [.32*r,.96*r,shell],[.79*r,.64*r,kind?0x68c0b7:0xfff6dd],[r,0,0xffefcb]],shell,10)
 }
 // The stones have a table, a bevel and a dark pavilion. Keep the
 // facets separate to catch a single glint as the camera passes.
@@ -336,6 +379,22 @@ export function coffer(p,x,Z,angle,s,open){
  for(const d of sides){
     box(g,0,.92,.89*d,.44,.36,.12,patina)
     b.egg(pt(0,.95,.96*d),[.061*s,.114*s,.061*s],red,1,0)
+    box(g,0,.772,.951*d,.246,.461,.071,gold)
+    box(b,0,.773,.993*d,.163,.323,.04,0x452620)
+    for(const sign of sides){
+       const jewel=sign===1?0x115c71:0x982634
+       for(const u of [.346,.941]){
+          const step=u===.346?.207:.129
+          const P=(k,h,r)=>pt((u+k)*sign,.641+h,.803*d+r*d)
+          const D=[P(-step,0,0),P(0,.244,0),P(step,0,0),P(0,-.244,0)]
+          for(let k=0;k<4;k++)g.beam(D[k],D[(k+1)%4],.017*s,patina,.021*s,5)
+          const a=g.point(P(-step*.633,0,.003),0x321d24),c=g.point(P(step*.633,0,.003),0x321d24)
+          const e=g.point(P(0,.158,.003),jewel),f=g.point(P(0,-.158,.003),jewel)
+          const o=g.point(P(0,0,.044),jewel,1.53)
+          g.faces.push(a,e,o,e,c,o,c,f,o,f,a,o)
+          g.egg(P(0,0,.056),[.04*s,.043*s,.04*s],leaf,angle,0)
+       }
+    }
  }
  const lid=(u,t,r)=>{
     const X=Math.cos(t)*.791*r,Y=Math.sin(t)*.49*r
@@ -362,8 +421,39 @@ export function coffer(p,x,Z,angle,s,open){
        }
     }
  }
- for(const u of [-1.23,-.71,0,.71,1.23]){
-    g.tube(Array.from({length:10},(_,j)=>lid(u,PI*j/9,1.23)),[s*.086,s*.086],gold,6,13,0,0)
+ // The bands have flat, darkened undersides seated directly against
+ // the lid. Share the stave angles so grazing views show no sky gap.
+ const band=[[-.072,1.089],[-.072,1.184],[-.053,1.218],[.053,1.218],[.072,1.184],[.072,1.089]]
+ for(const u of [-1.218,-.696,0,.696,1.218]){
+    for(let i=0;i<=9;i++){
+       const t=i*PI/9
+       for(const [du,r] of band)g.point(lid(u+du,t,r),r<1.16?patina:gold)
+       if(i)g.strip(band.length)
+    }
+    for(const k of [0,9]){
+       const o=g.point(lid(u,k*PI/9,1.166),gold)
+       for(const [du,r] of band)g.point(lid(u+du,k*PI/9,r),patina)
+       for(let i=0;i<band.length;i++)g.faces.push(o,o+i+1,o+(i+1)%band.length+1)
+    }
+    for(const k of [1,4,8])g.egg(lid(u,k*PI/9,1.213),[s*.029,s*.031,s*.032],leaf,k,0)
+ }
+ if(!open)for(const side of sides){
+    // Fan inlay on the closed end boards. The raised cases retain
+    // their hollow ends so they clear the trays and velvet lining.
+    const U=side*1.273
+    for(let i=0;i<9;i++){
+       const c=invert[i%3],a=b.point(lid(U,0,0),c,.37)
+       b.faces.push(a,b.point(lid(U,i*PI/9,1.103),c),b.point(lid(U,(i+1)*PI/9,1.103),c))
+    }
+    for(const r of [.804,.932]){
+       const line=Array.from({length:16},(_,i)=>lid(U*1.011,i*PI/15,r))
+       g.tube(line,[s*.021,s*.016,s*.021],r<.9?gold:patina,5,15,0,0)
+    }
+    for(let i=1;i<8;i++){
+       g.beam(lid(U*1.009,PI*i/8,.24),lid(U*1.009,PI*i/8,i%2?.598:.727),.025*s,gold,.009*s,5)
+    }
+    g.egg(pt(1.309*side,1.302,0),[.062*s,.145*s,.14*s],gold,angle,1)
+    g.egg(pt(1.355*side,1.307,0),[.052*s,.113*s,.103*s],green,angle,1)
  }
  if(open){
     // Nothing spans an open case. The rim surrounds a low velvet
@@ -392,7 +482,8 @@ export function coffer(p,x,Z,angle,s,open){
        const steep=1/Math.hypot(1,dx,dz)
        const tmin=Math.min(.72-abs(v),1.22-abs(u))
        const c=tones[Math.floor(cast(tmin<.167?0:1,tmin<.167?2.74:4.99))]
-       mint(g,pt(u,bank(u,v)-.011+cast(.0,.016),v),s*r*steep,c,dx+cast(-.17,.215),dz+cast(-.19,.215),i+angle,8)
+       const slopeX=dx*cos(angle)+dz*sin(angle),slopeZ=dz*cos(angle)-dx*sin(angle)
+       mint(g,pt(u,bank(u,v)-.007+cast(0,.012),v),s*r*steep,c,slopeX+cast(-.108,.105),slopeZ+cast(-.111,.128),i-angle,10)
     }
     const stones=[]
     for(let i=0;i<43&&stones.length<12;i++){
@@ -433,13 +524,13 @@ export function coffer(p,x,Z,angle,s,open){
        row.push(pt(u,h,v))
     }
     g.tube(row,[s*.014,s*.014],patina,4,34,0,0)
-    let remain=0
+    let remain=0,bead=0
     for(let i=1;i<row.length;i++){
        const A=row[i-1],B=row[i]
        const len=Math.hypot(...A.map((x,j)=>x-B[j]))
        while(remain<len){
-          const r=s*.046
-          g.egg(A.map((x,j)=>x+(B[j]-x)*remain/len),[r,r,r],0xffedcf,3,1)
+          const r=s*(bead%6===3?.051:.045)
+          pearl(g,A.map((x,j)=>x+(B[j]-x)*remain/len),r,bead++%6===3)
           remain+=s*.093
        }
        remain-=len
@@ -480,6 +571,103 @@ export function mint(q,[x,h,z],r,c,dx=0,dz=0,angle=0,n=9){
  }
 }
 
+// A folded sash winds from the shoulder of a heap to its foot. Search
+// for a clear route past the vessels before cutting it to the gold below.
+// The border and the tassels use the same height samples as the silk.
+function brocade(p,seed,at,surface,wares){
+ const b=p.aged,g=p.gold
+ const azimuth=[1.37,4.12,0,1.78,0,4.92,4.33,1.64][seed]
+ if(!azimuth)return
+ const start=seed%2?.264:.408,end=seed%3?.912:.829
+ const wine=seed===1||seed===6
+ const palette=wine?[0x321520,0x74232a,0xa23637]:[0x121e34,0x134759,0x307b7b]
+ const mid=(a,t)=>at(a+.092*sin(t*6.04+seed)+.134*t,start+(end-start)*t)
+ const span=wine?.556:.682
+ let best=azimuth,cost=Infinity
+ for(let i=-9;i<=9;i++){
+   const a=azimuth+i*.069
+   let penalty=i*i*.0024
+   for(let j=0;j<=16;j++){
+      const [x,,z]=mid(a,j/16)
+      for(const [u,v,,r] of wares){
+         const d=Math.hypot(x-u,z-v)
+         penalty+=max(0,span+r-d)**2*(.57+j/18)
+      }
+   }
+   if(penalty<cost){best=a;cost=penalty}
+ }
+ const C=cos(best),S=sin(best)
+ const loom=(t,u)=>{
+    const [X,,Z]=mid(best,t),s=span*(1+.099*sin(13*t+seed)+.09*t)*u
+    const x=X+C*s,z=Z-S*s
+    const f=.5+.5*sin(9.47*u+2.42*sin(5*t+.42+u)+2*t)
+    const k=sin(t*16.+u*2.+seed)*.5+.5
+    const lift=.019+.058*(1-u**4)+(.032+.061*k)*f**1.7
+    return [x,surface(x,z)+lift,z,f]
+ }
+ const uvs=[-1,-.961,-.913,-.889,-.81,-.768,-.69,-.643,-.535,-.4,-.241,-.11,0,.11,.241,.4,.535,.643,.69,.768,.81,.889,.913,.961,1]
+ for(let k=0;k<=56;k++){
+    for(const u of uvs){
+       const t=k/56+(k===0?.014*cos(8*u):k===56?.016*sin(4*u):0)
+       const [x,h,z,f]=loom(t,u),v=abs(u)
+       const trim=v>.92||v>.69&&v<.8||k===52||k===54
+       const pattern=abs(v-.42)+.099*abs(k%8-4)
+       const ink=trim?0xc29754:pattern<.096?0xffd882:palette[f>.81?2:f<.25?0:1]
+       b.point([x,h,z],ink,.461+.724*f)
+    }
+    if(k)b.strip(uvs.length,false)
+ }
+ for(let j=0;j<=19;j++){
+    const u=j/9.5-1
+    const path=[]
+    for(let k=0;k<7;k++){
+       const t=1+.016*sin(4*u)+k*(.012+.002*sin(5*j))
+       path.push(loom(t,u+.029*sin(k*.72+j)).slice(0,3))
+    }
+    g.tube(path,[.017,.012,.021,.004],j%4?gold:leaf,4,8,j,0)
+ }
+ // A few seed pearls on top of the folds draw the contour from the
+ // front, where the coins underneath are entirely covered.
+ const onCloth=[]
+ for(let j=0;j<=36;j++){
+    const [x,h,z]=loom(.55+.174*cos(j*.103),.851-.0466*j)
+    const r=j===18?.071:.033
+    onCloth.push([x,h+.018,z])
+    if(j===18)jewel(g,[x,h+.053,z],r,seed,wine?0x135852:0x9c1c22)
+    else pearl(g,[x,h+r*.94,z],r,j%7===3)
+ }
+ g.tube(onCloth,[.011,.011],gold,4,36,0,0)
+ const fold=Array.from({length:29},(_,j)=>mid(best,j/28))
+ return (x,z)=>fold.some(([u,,v])=>abs(x-u)<span+.16&&(x-u)**2+(z-v)**2<(span+.08)**2)
+}
+
+// A tarnished orrery, half sunk in the bank. Its rolling hoops meet at
+// the same pair of axle pins, with a separate glass bead on each orbit.
+function orrery(p,x,h,z,s,a){
+ const g=p.gold,b=p.aged,C=cos(a),S=sin(a)
+ const loc=(u,v,w)=>[x+s*(u*C+w*S),h+s*v,z+s*(w*C-u*S)]
+ lathe(g,[x,h,z],[[0,.444],[.12,.459],[.14,.42],[.211,.39],[.293,.189],[.473,.12],[.562,.16]].map(([v,r])=>[v*s,r*s]),patina,20)
+ hoop(g,loc(0,.168,0),.428*s,.026*s,leaf,22,true)
+ const hub=loc(0,1.18,0)
+ b.egg(hub,[.25*s,.248*s,.25*s],0x17596a,a,2)
+ for(let j=0;j<3;j++){
+    const r=[.684,.568,.465][j],inc=[0,1.104,-.79][j]
+    const point=t=>loc(r*cos(t),1.18+r*sin(t)*cos(inc),r*sin(t)*sin(inc))
+    g.tube(Array.from({length:41},(_,i)=>point(i*tau/40)),[s*.035,s*.035],j?gold:leaf,6,42,0,0)
+    const q=point(.973+j*2.07),size=s*(.082+j*.014)
+    g.egg(q,[size,size,size],[0xe9bf74,0xaf2526,0x5bbfb6][j],j,1)
+    if(j===0)for(let i=0;i<24;i++){
+        const t=i*PI/12
+        g.beam(point(t),loc(.61*cos(t),1.18+.61*sin(t),0),s*.017,patina,s*.01,4)
+    }
+ }
+ g.beam(loc(-.82,1.18,0),loc(.82,1.18,0),s*.027,gold,s*.027,7)
+ for(const sign of sides){
+    g.egg(loc(.765*sign,1.18,0),[.062*s,.062*s,.062*s],leaf,0,1)
+    g.tube([loc(0,.326,0),loc(sign*.419,.44,0),loc(sign*.744,.783,0),loc(sign*.761,1.198,0)],
+       [.084*s,.041*s,.036*s],patina,7,19,sign,0)
+ }
+}
 export const facets=56,rings=18
 function mound(p,x,z,w,H,d,R,seed){
  const {gold:g}=p
@@ -546,7 +734,7 @@ function mound(p,x,z,w,H,d,R,seed){
     return y
  }
  for(let i=0;i<14;i++){
-    const crown=i===0||i===5||i===9
+    const crown=i===0&&seed%3!==2||i===5&&seed%2===1||i===9&&seed%2===0
     const a=(i*2.399+seed*1.41+2.88)%tau,t=i===0?.089:i===5?.64:R(.27,.94)
     const [u,h,v,dx,dz]=face(a,t)
     const s=i===0?.804:i===5?.676:R(.32,.81)
@@ -589,6 +777,20 @@ function mound(p,x,z,w,H,d,R,seed){
        g.tube(path,[.017,.024,.013],gold,5,71,seed)
     }
  }
+ if(seed===2||seed===4){
+    const start=seed===2?4.2:1.06
+    for(let j=0;j<42;j++){
+       const [u,h,v,dx,dz]=face(start+.051*(j%2?1:-1)*Math.floor(j/2),.529+.072*(j%4))
+       if(wares.some(([X,Z,,r])=>Math.hypot(X-u,Z-v)<r+.981))continue
+       const base=h-.12
+       const turns=[g,p.aged].map(q=>q.onSlope([u,base,v],dx*.56,dz*.56))
+       orrery(p,u,base,v,.821,seed===2?-1.21:1.61)
+       for(const finish of turns)finish()
+       wares.push([u,v,.341,.48])
+       break
+    }
+ }
+ const covered=brocade(p,seed,face,surface,wares)
  // Project the contacts slightly away from the western openings. The
  // broad shadow survives the switch from stamped coins to painted metal.
  const contact=(x,z)=>{
@@ -616,7 +818,7 @@ function mound(p,x,z,w,H,d,R,seed){
     for(let i=0;i<9;i++){
        const u=i/9
        const [X,Y,Z,dx,dz]=face((a+tau+.247*sin(u*4.2+seed)+spill(-.15,.15))%tau,t+.377*u)
-       if(contact(X,Z)<.62||Y<y+.051)continue
+       if(contact(X,Z)<.62||Y<y+.051||covered?.(X,Z))continue
        const r=i===0?.184:spill(.043,.114)
        const settle=g.onSlope([X,Y,Z],dx,dz)
        if(!i){
@@ -628,6 +830,34 @@ function mound(p,x,z,w,H,d,R,seed){
     }
  }
  const metal=rng(72182+seed),purse=[]
+ // Little towers and fallen stacks collect in eddies on the shallower
+ // side of the spill. Their axes follow the bank rather than world Y.
+ // Store just transforms in the same packet as the surrounding change.
+ const stack=rng(83219+seed)
+ let piles=0
+ for(let j=0;j<59&&piles<9;j++){
+    const a=(x<0?PI*.5:PI*1.5)+stack(-1.281,1.278)
+    const [X,H,Z,dx,dz]=face(a,stack(.528,.966))
+    if(H<y+.028||Math.hypot(dx,dz)>.61||contact(X,Z)<.85||covered?.(X,Z))continue
+    const tone=stack(),peak=stack(7,14)
+    for(let k=0;k<7;k++){
+       const side=a+2.4*k,r=stack(.071,.108)
+       const u=X+.229*Math.sqrt(k)*sin(side),v=Z+.229*Math.sqrt(k)*cos(side)
+       const height=surface(u,v)
+       if(height<y+.009||contact(u,v)<.64||covered?.(u,v))continue
+       const sx=(surface(u+r,v)-surface(u-r,v))/(2*r)
+       const sz=(surface(u,v+r)-surface(u,v-r))/(2*r)
+       if(Math.hypot(sx,sz)>.73)continue
+       const count=Math.max(1,Math.floor(peak*(1-k/7)+stack(-1.2,1.8)))
+       const advance=.207*r/Math.hypot(1,sx,sz)
+       for(let n=0;n<count;n++){
+          const t=advance*n
+          const c=tone>.81?(n%4?0xe9d7a6:0xb98b51):tones[Math.floor(stack(1,5))]
+          purse.push(u-sx*t+stack(-.008,.008),height-.006+t,v-sz*t+stack(-.008,.008),r,c,sx,sz,a+n*.472)
+       }
+    }
+    piles++
+ }
  // Keep these loose pieces as positions, radii, dye and orientation.
  // The chamber only stamps them if their heap is in the foreground.
  // Broken rims of loose metal bank up just outside the pottery.
@@ -638,6 +868,7 @@ function mound(p,x,z,w,H,d,R,seed){
        const a=bearing+tau*j/n+metal(-.15,.15),S=sin(a),C=cos(a)
        const reach=metal(foot+.024,r+.183),X=u+reach*S,Z=v+reach*C
        const radius=metal(.046,.081),h=surface(X,Z)
+       if(covered?.(X,Z))continue
        const dx=(surface(X+radius,Z)-surface(X-radius,Z))/(radius*2)
        const dz=(surface(X,Z+radius)-surface(X,Z-radius))/(radius*2)
        const count=Math.floor(metal(1.03,3.67)+1.33+1.24*sin(a*3))
@@ -669,7 +900,7 @@ function mound(p,x,z,w,H,d,R,seed){
        const [u,h,v,dx,dz]=face((a+tau+metal(-.077,.077))%tau,radius)
        if(wares.some(([x,z,r])=>Math.hypot(x-u,z-v)<r))continue
        const r=metal(.043,.108)
-       if(contact(u,v)<.43)continue
+       if(contact(u,v)<.43||covered?.(u,v))continue
        const count=i===0&&radius>.534?Math.floor(metal(2,9)):1
        for(let l=0;l<count;l++){
           purse.push(u,h-.004+r*.205*l,v,r,tones[Math.floor(metal(1,5.99))],
