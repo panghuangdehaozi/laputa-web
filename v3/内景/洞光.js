@@ -124,6 +124,14 @@ const base=strideShade+`
    vec3 patina=c*vec3(.99,1.07,1.1)*(.65+.46*peel+.088*stripe);
    patina=mix(patina,green,lichen*.61);
    patina+=vec3(.024,.067,.074)*smoothstep(.24,.39,flake)*edge*bounce;
+   // The crystal catches a raised lip, not a continuous bright rail.
+   // The shadow in a groove carries over into the tips of smaller roots.
+   float sap=smoothstep(.28,.69,peel*.46+.21*stripe+.49*weather+.19);
+   float exposed=smoothstep(7.,14.,abs(p.x))*smoothstep(5.,14.,p.z);
+   float glint=smoothstep(.14,.81,edge)*(.3+.7*bounce);
+   patina*=1.-(.053+.174*exposed)*(1.-sap)-.13*glint;
+   patina+=vec3(.011,.014,.018)*exposed;
+   patina+=vec3(.042,.028,.015)*(.38+.72*uplight)*sap*peel*(1.-cavity);
    c=mix(c,patina,printed);
  #elif defined(IRIS)
    // Rolled bronze and a hammered steel centre. Bind the oxidation to

@@ -1,4 +1,4 @@
-import {batch,mesh,cos,sin,PI,v} from './造型.js'
+import {batch,mesh,cos,sin,PI,v,easeRoots} from './造型.js'
 import {crystal as gem} from '../中轴.js'
 import {rng} from '../../v2/造型.js'
 
@@ -22,7 +22,7 @@ export function weave(group,kit,heart){
  const start=[
   [.86,[anchor(12,16),[-2.6,13.4,7.1],[-3.5,10.1,6.2],[-7.2,7.1,8.3],[-7.9,2.2,10.4],[-9.1,.1,10.3],[-6.7,-3.3,9.7],[-6.9,-7.3,8.8],[-4.7,-11.3,6.8],[-.7,-14.1,5.6],anchor(0,-22)]],
   [.63,[anchor(2,21),[6.3,15.6,5],[3.2,10.8,4.8],[4.7,8.2,6.8],[3.8,5.8,8.3],[6.6,2.2,9.8],[6.3,-1.7,9.3],[8.2,-5,8.7],anchor(0,-10)]],
-  [.57,[anchor(1,16),[2,14.3,6.8],[.8,11.1,6.8],[-1.8,10,8.5],[-5.6,7.3,10.8],[-8.2,6.9,11.2],[-11.1,3.1,10.3],anchor(12,0)]],
+  [.57,[anchor(1,16),[2,14.3,6.8],[.8,11.1,6.8],[-1.8,10,8.5],[-5.42,7.13,10.58],[-8.19,5.99,11.9],[-10.34,3.48,10.56],anchor(12,0)]],
   [.56,[anchor(12,9),[-7.1,3.9,6.6],[-8.5,1.6,6.3],[-8.2,-.7,7.3],[-5.7,-4.5,7.7],[-3.9,-9.8,9],[-2.1,-11.2,8.4],[1.2,-12.2,8.6],anchor(1,-16)]],
   [.97,[anchor(0,9),[8.7,6,11],[10.1,2.6,10.7],[9.1,-1.6,11.2],[5.9,-4.7,12.4],[5.7,-6.9,12.6],[2.4,-10.9,10.4],[1.7,-15.7,8.7],anchor(0,-22)]],
   [.45,[anchor(11,-16),[-3.8,-14.2,7.2],[-2.1,-9.7,8.8],[2.2,-8.3,9.7],[3.9,-5,10.3],[7.3,-2.6,10.1],[10.7,-3.2,9.3],anchor(0,0)]],
@@ -47,14 +47,15 @@ export function weave(group,kit,heart){
      route.push(clearance(p,taper))
      radii.push(taper)
    }
-   b.tube(route,radii,wood(),n>=8?n+2:n,route.length*(detail+(jitter?1:0)),R(0,8),.081,true)
-   return route
+   const sweep=n<7?route:easeRoots(route,jitter?.463:.31).map((p,i)=>clearance(p,radii[i]))
+   b.tube(sweep,radii,wood(),n>=8?n+2:n,sweep.length*(detail+(jitter?3:0)),R(0,8),.094,true)
+   return sweep
  }
  // Leave the upper third partially hidden even from the south. These
  // forks grow along the face and catch light through the gaps below.
  start.push(
    [.48,[anchor(2,16),[5.9,12.4,7.1],[2.5,10.9,8.3],[1.65,7.6,8.9],[2.9,6.2,10],[2.6,3.9,11.2],[5.4,2,11.6],[7.7,-.5,11.6],anchor(0,0)]],
-   [.29,[anchor(12,16),[-4.3,13,8.4],[-.7,10.1,10],[2.7,9.3,10.4],[4.1,4,10.8],[6,2.3,11.6],[6.8,-3.9,12.1],anchor(0,-10)]],
+   [.29,[anchor(12,21),[-4.64,14.61,7.33],[-2.71,10.93,8.7],[2.17,8.78,10.43],[4.1,4,10.8],[6,2.3,11.6],[6.8,-3.9,12.1],anchor(0,-10)]],
    [.21,[anchor(12,0),[-9.1,.4,12],[-4.1,-1.3,13.5],[-2.25,-.2,13.7],[1.7,.8,12.4],[4.2,3,11],[5.1,5,10.7],anchor(0,9)]]
  )
  for(const [i,[w,guide]] of start.entries()){
@@ -96,13 +97,18 @@ export function weave(group,kit,heart){
  // outline. Keep the centre clear enough for parallax through the gaps.
  for(const sgn of [-1,1])for(let i=0;i<19;i++){
    const t=R(0,1),a=R(0,6),u=sgn<0?12:0
-   const p=[anchor(u,21)]
+   const p=[anchor(i%3===1?u:u+(sgn<0?-1:1),i%4===1?27:21)]
    for(let k=1;k<=9;k++){
       const h=19-3.85*k
       p.push([sgn*(6+10*t+1.95*sin(.89*k+a)+R(-.9,.9)),h+R(-1.1,1),10+5*t+2*sin(a+k*.53)])
    }
    p.push(anchor(u,-22))
-   limb(p,R(.088,.36),7,3,.47)
+   for(let j=1;j<=5;j++){
+      const twist=a+j*.87,fall=(1-j/6)**2
+      p[j][0]+=(p[0][0]-p[j][0])*.69*fall+sgn*1.63*sin(twist)
+      p[j][2]+=(p[0][2]-p[j][2])*.81*fall+.98*cos(twist)
+   }
+   limb(p,R(.052,.254),7,3,.299)
  }
  // A crooked fork comes towards the viewer from the right shoulder.
  // Its side branches wind back into the larger knots.

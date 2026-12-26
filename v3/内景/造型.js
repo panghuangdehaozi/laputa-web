@@ -24,6 +24,20 @@ export function mesh(group,g,m,shadow=true){
  group.add(item)
  return item
 }
+// Ease a tight bend before sweeping a tube around it. Keep the end
+// knots exact. A short segment next to a long one should not inherit
+// the long segment's momentum and turn back through its neighbour.
+export function easeRoots(points,amount){
+ return points.map((p,i)=>{
+   if(!i||i===points.length-1)return p
+   const a=points[i-1],b=points[i+1]
+   const distance=q=>Math.hypot(q[0]-p[0],q[1]-p[1],q[2]-p[2])
+   const u=distance(a),v=distance(b)
+   const t=(u+.08)/(u+v+.16)
+   return p.map((x,k)=>x+amount*((1-t)*a[k]+t*b[k]-x))
+ })
+}
+
 export function batch({bark=false}={}){
  const positions=[],colors=[],faces=[],c=new T.Color()
  const fibre=bark?[]:null
