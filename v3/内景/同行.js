@@ -330,7 +330,10 @@ export function pair(wardrobe){
       pos.z+=(dz0*offset*side-dx0*lag)/unitM
       if(!airborne&&!stairs&&!door&&!position(w,offset,lag)&&!position(w,.91,.65))pos.copy(a)
    }else{
-      const desired=run?.173:.132
+      // The motor already trails a sprinting target by over a metre.
+      // Through a break in the grove, aim for a more recent footprint
+      // so the pivot past the keeper doesn't cost another full stride.
+      const desired=run?(w.nav.room==='grove'?.064:.173):.132
       let i=trail.length-1
       while(i>0&&trail[i].distanceToSquared(a)<desired*desired)i--
       let k=i

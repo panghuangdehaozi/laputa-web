@@ -28,8 +28,10 @@ export function station(at){
 }
 // A measured out-and-back route. Its clock belongs to the keeper, never
 // to an arrival point, a selected player, or the opening of a door.
+// Follow the outer arc of the path before the grove. Turning later
+// crosses the runners' line; turning wider catches the raised paver.
 const patrol=new T.CatmullRomCurve3([
-  portal(2.32,0,21.6),portal(2.48,0,36),portal(2,0,52),portal(2.58,0,60.8),
+  portal(2.32,0,21.6),portal(2.48,0,36),portal(2.47,0,50),portal(3.72,0,57.06),
   shrine(-38.2,0,108.8),shrine(-28,0,94.3),shrine(-15,0,84.6),
   shrine(-5,0,77.8),shrine(2.08,0,73.36),shrine(4.34,0,66.58)
 ].map(p=>v(...p)))

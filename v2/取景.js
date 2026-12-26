@@ -57,8 +57,12 @@ export function partyLens(cam,view,width,other){
  const depth=view.distance-(x*Math.sin(a)+z*Math.cos(a))*Math.cos(b)
    -(other.at.y+.1-view.focus[1])*Math.sin(b)
  const half=width/(2*view.distance)
+ // When a running pair fans out again after passing the keeper, the
+ // trailing actor briefly fills more of a narrow frame. Shift along the
+ // film plane, leaving the horizontal field and steering axis intact.
+ const run=view.traveller.nav?.room==='grove'?(view.traveller.running||0)*blend(view.distance,.73,.52)*(1-blend(view.distance,.418,.261)):0
  const shift=Math.max(0,Math.abs(across)-.62*half*depth)/Math.max(depth,.12)
- cam.filmOffset=cam.getFilmWidth()*Math.sign(across)*Math.min(shift,.268*half)
+ cam.filmOffset=cam.getFilmWidth()*Math.sign(across)*Math.min(shift,(.268+.309*run)*half)
    *blend(cam.aspect,.94,.54)*(1-blend(depth,.21,.05))*nearParty(view.traveller)
 }
 export function framing(state,w,h){
@@ -69,7 +73,12 @@ export function framing(state,w,h){
    // Keep the two walkers in a single frame without altering the lens
    // in landscape or making the camera boom clip into a wall.
    const lift=state.traveller.nav?.room==='heart'?0:blend(aspect,.94,.54)
-   const extra=Math.min(.81+.09*lift,aspect*(2.16+.25*lift))-native
+   // Ease open as the pair approaches a tall patrol. Distance to the
+   // keeper varies smoothly, unlike the instantaneous gap between feet.
+   const actor=state.traveller,k=actor.nav?.keeper
+   const pass=k&&lift&&actor.nav.room==='grove'?lift*(actor.running||0)*
+      blend(Math.hypot(actor.at.x-.1*k.x,actor.at.z-.1*k.z),.976,.406):0
+   const extra=Math.min(.81+.09*lift+.169*pass,aspect*(2.16+.25*lift+.438*pass))-native
    return extra>0?native+extra*nearParty(state.traveller):native
  }
  if(i===18)return Math.min(1.69,Math.max(1,1.737/Math.max(1,aspect)))

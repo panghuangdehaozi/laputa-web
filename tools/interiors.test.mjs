@@ -968,10 +968,21 @@ test('Leaving the dry flags deliberately still lets the pair cross the shallows 
  assert.ok(deep&&back,'the water and bank must both be accessible to the pair')
 })
 
-test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',async()=>{
+test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',()=>runToStone(travel))
+
+test('Portrait framing keeps both runners in view while passing the keeper and rejoining',async()=>{
+ // The guide has its own continuous clock, independent of map travel.
+ const trip=routesIn(city,wardrobe)
+ await trip.rooms.prepare('grove')
+ const keeper=trip.rooms.get('grove').guide
+ for(let j=0;j<1512;j++)keeper.update(null,1/120,null)
+ await runToStone(trip,true)
+})
+
+async function runToStone(travel,crossing=false){
  const w=await travel.teleportTo(doorway.destinations[0],false)
  const camera=new PerspectiveCamera(),focus=new Vector3(),p=new Vector3()
- let edge=0
+ let edge=0,leader=0,closest=Infinity,apart=Infinity,pan=0,oldX
  let minimum=9,maximum=0,paired=0
  for(let i=0;i<1090&&!doorway.actionAt(w);i++){
     travel.step(1/30,{y:1,run:true})
@@ -986,7 +997,7 @@ test('An uninterrupted forward run from the real bridge reaches the memorial wit
     assert.ok(!other.leap&&!other.swim,'the other walker left the path')
     if(other.speed>.8&&d<.46)paired++
     const view=travel.frame(1/30,48,false)
-    if(i%8===0){
+    if(crossing||i%8===0){
        const D=Math.PI/180,yaw=view.az*D,el=view.el*D
        const span=view.span*framing(view,390,844)
        focus.fromArray(view.focus)
@@ -999,19 +1010,37 @@ test('An uninterrupted forward run from the real bridge reaches the memorial wit
        partyLens(camera,view,span,other)
        camera.updateProjectionMatrix()
        p.copy(other.at);p.y+=.1
-       edge=Math.max(edge,Math.abs(p.project(camera).x))
+       const buddyX=p.project(camera).x
+       edge=Math.max(edge,Math.abs(buddyX))
+       p.copy(w.at);p.y+=.1
+       const x=p.project(camera).x
+       leader=Math.max(leader,Math.abs(x))
+       apart=Math.min(apart,Math.abs(x-buddyX))
+       if(oldX!==undefined)pan=Math.max(pan,Math.abs(x-oldX))
+       oldX=x
+       const keeper=w.nav.keeper
+       if(keeper)for(const {at} of [w,other])
+          closest=Math.min(closest,Math.hypot(keeper.x*.1-at.x,keeper.z*.1-at.z))
     }
  }
  assert.ok(edge<.83,'portrait sprint crops the companion at '+edge)
  assert.equal(doorway.actionAt(w),'descend','missed the tree at '+w.at.toArray())
  assert.ok(paired>240&&minimum>.064&&maximum<1.2,'follow distance '+[paired,minimum,maximum])
+ if(crossing){
+    assert.ok(leader<.62&&edge<.76,'portrait shoulder clearance '+[leader,edge])
+    // The keeper must still be close enough to greet the pair (.486),
+    // with room for both shoulders between the bent path and the paver.
+    assert.ok(closest>.126&&closest<.39&&maximum<.28,'keeper encounter '+[closest,maximum])
+    assert.ok(apart>.43&&pan<.052,'the two runners merge or the lens lurches '+[apart,pan])
+    return
+ }
  const other=travel.friend,old=other.at.clone()
  travel.change(await travel.load(true))
  travel.step(1/60)
  assert.ok(travel.hero.boy&&travel.friend===w&&!w.boy&&travel.hero.at.distanceTo(old)<.04,'swap should keep both travellers in place')
  await travel.teleportTo(doorway.toBridge)
  assert.ok(travel.friend&&!travel.friend.boy&&travel.friend.nav.room==='heart')
-})
+}
 test('Turning the view by hand leaves full control in the forest',async()=>{
  const w=await travel.teleportTo(doorway.destinations[0],true)
  for(let i=0;i<600&&w.at.z>9.85;i++)travel.step(1/30,{y:1,run:true})
