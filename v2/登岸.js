@@ -47,9 +47,17 @@ export function passage(p,d,q){
    const centre=level*smooth((along-.92)/.976)*smooth((5.56-along)/.726)
    const drift=p.lane+.011*sin(t*TAU*4/length+p.phase)
    const offset=drift+(level*.035+centre*.156)*spread
-   q.x=p.side*(x0+offset*c)
+   // Open the stream into two files on either side of the walking lane.
+   // Hold the old door positions aboard, then fan out over the gangway.
+   // The foot sampler below follows exactly the same path as the torso.
+   const u=min(1,max(0,(z0+34.97)/1.94))
+   const fan=smooth(u)
+   const shift=.219*(1-smooth((x0-.94)/2.42))-.183*c*smooth((x0-4.68)/.98)
+   q.x=p.side*(x0+offset*c+shift*fan)
    q.z=z0-offset*s
-   q.s=p.side*s;q.c=c
+   const heading=s+c*shift*6*u*(1-u)/1.94
+   const norm=1/sqrt(heading*heading+c*c)
+   q.s=p.side*heading*norm;q.c=c*norm
    q.y=q.z< -33.109?1.252:1.262
    return q
 }
@@ -206,7 +214,9 @@ function occlusion(p,hero,eye){
    const height=aim+(eye.y-aim)*min(u,1)
    const vertical=smooth((p.y+.205-height)/.032)*smooth((height-p.y+.043)/.045)
    const side=Math.abs(az*dx-ax*dz)/sqrt(r)
-   const screen=smooth((.075+.034*u-side)/.014)*smooth(u/.091)*smooth((1.24-u)/.075)
+   // The cone narrows towards the eye. The old, widening cone erased
+   // walkers at the screen edge even with clear air between the faces.
+   const screen=smooth((.072-.031*min(1,u)-side)/.026)*smooth(u/.097)*smooth((1.11-u)/.149)
    return vertical*screen
 }
 function articulate(mesh,rows,ink){
@@ -342,6 +352,7 @@ function articulate(mesh,rows,ink){
    return (t,hero,eye,frustum,traffic,mate)=>{
       const active=hero&&Math.abs(hero.x)<9&&hero.z< -30&&hero.z> -36&&Math.abs(hero.y-1.25)<.71?hero:null
       if(t===last&&!active&&!foreground&&!frustum&&!clipped&&traffic==null)return
+      const dt=t-last
       clipped=!!frustum
       foreground=!!active
       let changed=false,crop=false
@@ -388,7 +399,9 @@ function articulate(mesh,rows,ink){
             position.addUpdateRange(a,end-a)
             normal.addUpdateRange(a,end-a)
          }
-         const veil=active?max(occlusion(P,active,eye),occlusion(P,mate,eye)):0
+         const hide=active?max(occlusion(P,active,eye),occlusion(P,mate,eye)):0
+         const old=e.veil||0
+         const veil=active&&dt>0&&dt<.22?old+min(6*dt,max(-4.75*dt,hide-old)):hide
          const weight=1-veil
          if(path){
             leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)

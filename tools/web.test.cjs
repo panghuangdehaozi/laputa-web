@@ -1046,11 +1046,12 @@ test('The arrivals leave room for two walkers and an obscured passenger takes th
   const {body,rows}=buildPort(true)
   const port=greet(body,rows)
   const planted=rows.filter(p=>!p.path)
-  for(const p of planted)if(p.z> -32.6&&p.z< -31.52)
-    assert.ok(Math.abs(p.x-6.53*Math.round(p.x/6.53))>=.258,'blocked arrival')
+  for(const p of planted)
+    assert.ok(Math.abs(p.x-6.53*Math.round(p.x/6.53))>=.285,'blocked arrival')
   const {data,width}=port.footholds.image
   for(const p of planted.filter(p=>Math.abs(p.x)<1).slice(0,3)){
-    const mate=new Vector3(p.x,1.262,p.z+.225),lead=mate.clone()
+    // Test full occlusion on the sightline, outside the yielding range.
+    const mate=new Vector3(p.x,1.262,p.z+.369),lead=mate.clone()
     lead.x+=.377
     const eye=new Vector3(p.x,1.398,p.z-.268)
     const u=Math.floor(128*(p.x+8)),v=Math.floor(128*(p.z+35.42))
@@ -1090,6 +1091,47 @@ test('The arrivals leave room for two walkers and an obscured passenger takes th
   assert.ok(Math.min(lift,otherLift)>.005,'stationary feet '+[lift,otherLift])
   assert.ok(peak<.014,'foot jumped in a frame '+peak)
   assert.ok(Math.hypot(prev[0]-first[0],prev[1]-first[1])<.002)
+})
+
+test('The arriving pair can run between the queues without clipping or a flash of disappearing passengers',async()=>{
+  const {Vector3}=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {body,rows}=buildPort(true),port=greet(body,rows)
+  const xyz=port.children.find(o=>o.userData.source==='figures').geometry.attributes.position.array
+  const eye=new Vector3(),mate=new Vector3(),hero=new Vector3()
+  const slice={intersectsSphere:({center:q})=>Math.abs(q.x-hero.x)<.71&&Math.abs(q.z-hero.z)<.91}
+  const short=(x,z,v)=>Math.hypot(x-v.x,z-v.z)
+  for(const lane of [0,6.53,-6.53]){
+    const seen=new Map()
+    port.tide(0,null,null,slice)
+    for(let n=0;n<=172;n++){
+      // At 6.46 m/s the leader steps into the first cross-current after
+      // the initial acceleration. The follower runs 1.7 m behind.
+      const s=n/60,d=.646*(s-.2*(1-Math.exp(-5*s)))
+      hero.set(lane,1.262,-32.43+d)
+      mate.set(lane+.145,1.262,-32.43+Math.max(-.026,d-.173))
+      eye.set(lane,1.344,hero.z-.521)
+      port.tide(s+3.75,hero,eye,slice,null,mate)
+      for(const p of rows){
+        if(!p.inView)continue
+        const before=seen.get(p)
+        if(before)assert.ok(Math.abs((p.veil||0)-before.opacity)<.101,'single-frame cutout')
+        seen.set(p,{opacity:p.veil||0})
+        const a=p.bound[4],b=p.bound[5]
+        let x=0,z=0,count=0
+        for(let k=a;k<b;k+=12){
+          if(xyz[k+1]<1.344||xyz[k+1]>1.412)continue
+          x+=xyz[k];z+=xyz[k+2];count++
+        }
+        assert.ok(count>0)
+        const gap=Math.min(short(x/count,z/count,hero),short(x/count,z/count,mate))
+        assert.ok(gap>.071,'overlap at '+[lane,n,gap])
+        if(lane===0)assert.ok(!p.veil,'unneeded cutout in the main aisle')
+      }
+    }
+    assert.ok(seen.size>10)
+  }
 })
 
 test('North port lifts the ship, docks three walkable bridges and only then releases the queues',async()=>{

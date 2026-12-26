@@ -462,7 +462,7 @@ export function harbourCrew(root,arrivals=false){
        let x,z,turn,free=false
        const gangway=n<bridge
        for(let pass=0;pass<600;pass++){
-          z=gangway?queue(-34.949,zInner-.079):queue(zInner+.107,-31.461+.213*Math.abs(j))
+          z=gangway?queue(-34.949,zInner-.079):queue(zInner+.107,-31.194-.047*Math.abs(j))
           const curve=sin((z+34.9)*3.57+1.63*j)
           const lane=j*6.53*Math.min(-z/32,1)
           const s=n%2===0?-1:1
@@ -473,13 +473,13 @@ export function harbourCrew(root,arrivals=false){
              const b=queue(.041,TAU),d=queue(.156,.219)
              const x0=lead.x+sin(b)*d,z0=lead.z+cos(b)*d
              const far=gangway?.476:.718
-             if(Math.abs(x0-lane)>far||z0<(gangway?-34.933:zInner+.112)||z0>(gangway?zInner-.084:-31.49+.192*Math.abs(j)))continue
+             if(Math.abs(x0-lane)>far||z0<(gangway?-34.933:zInner+.112)||z0>(gangway?zInner-.084:-31.194-.047*Math.abs(j)))continue
              x=x0;z=z0
           }
           if(arrivals&&Math.hypot(x,z+32.6)<.258)continue
           // Keep the sight line from each gangway to the inner arch
           // free for a pair. The travelling queues may cross the aisle.
-          if(!gangway&&Math.abs(x-j*6.53)<.258&&z> -32.6&&z< -31.52)continue
+          if(!gangway&&Math.abs(x-j*6.53)<.285)continue
           if(!clear(x,z)||planted.some(q=>Math.hypot(q.x-x,q.z-z)<(pass<120?.153:.126)))continue
           if(!gangway){
              if(z< -32.74&&Math.abs(x-lane)>.526)continue
