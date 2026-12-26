@@ -1,4 +1,6 @@
 import {skylights} from '../叶隙.js'
+import {panes,leafGaps,stoneBeam,lectern} from '../../v3/内景/投光.js'
+import {gate,unitM,groundM,sanctum} from '../../v3/中轴.js'
 import {billows} from './drape.js'
 const flexible=`
 attribute vec2 links;
@@ -263,7 +265,11 @@ uniform vec4 writing;
 uniform vec3 sunDirection;
 uniform mat4 gardenPose;
 uniform sampler2D leafField;
+uniform float stillAir;
 ${skylights}
+${panes}
+${leafGaps}
+${stoneBeam}
 float hash21(vec2 p){
   vec3 p3=fract(p.xyx*vec3(.11369,.13787,.09987));
   p3+=dot(p3,p3.zyx+19.19);
@@ -301,6 +307,7 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
    }
    vec3 world=(gardenPose*vec4(p,1.)).xyz;
    vec3 paper=c;
+   float airClock=sunTime*(1.-stillAir);
    if(roomLight>1.5){
       float glow=.36+.64*exp(-.043*dot(world.xz,world.xz));
       float edge=pow(max(0.,1.-abs(dot(normalize(faceNormal),normalize(eye-p)))),2.);
@@ -336,10 +343,47 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       vec3 ink=c+min(c-vec3(grey),vec3(.188))*.345;
       night+=stairs*(cool*(.39*line+.195*edge+.114*max(.0,N.y))+
          ink*vec3(.249,.181,.119)+key*goldSide*(.307*ink+.245*edge*cool));
+      // Anchor to the same local origin as the deck. Light from the
+      // open root cage grazes the hat, shoulders and folds of the skirt.
+      vec3 local=-L*${unitM.toFixed(1)}+vec3(${lectern.map(n=>n.toFixed(4))});
+      float chamber=smoothstep(-3.,6.,local.z)*(1.-smoothstep(68.,101.,local.z))
+         *(1.-smoothstep(-9.,3.,local.y));
+      if(chamber>.001){
+         vec3 source=-local+vec3(0.,-5.1,0.);
+         float facing=dot(N,normalize(source));
+         float gap=rootGap(local,airClock);
+         float luminous=stonePulse(airClock)*(.51+.59*writing.w)*(.485+.74*gap);
+         float shine=luminous*(.74+.34*smoothstep(-.07,.654,facing))*smoothstep(-.73,.03,facing);
+         float seam=smoothstep(.043,.513,edge);
+         vec3 reflected=mix(c,ink,.48)*vec3(.647,.703,.769)+vec3(.006,.022,.041);
+         vec3 blueRim=vec3(.123,.562,.749)*(.607+c*.327);
+         float border=seam*(1.-smoothstep(-.31,.59,facing));
+         vec3 star=blueRim*(shine*(1.04*seam+.47*max(0.,facing)+.21*max(0.,N.y))+.44*border);
+         float ankle=1.-smoothstep(.03,.63,local.y-(${sanctum.deck.toFixed(3)}));
+         reflected+=vec3(.051,.208,.271)*(.23+.64*edge)*ankle;
+         reflected+=vec3(.83,.361,.084)*ochre+vec3(.018,.119,.186)*edge;
+         vec3 rgb=reflected+star;
+         vec3 hot=max(rgb-.61,vec3(0.));
+         night=mix(night,rgb-hot*hot/(.395+hot),chamber);
+      }
       paper=mix(night,day,gold);
    }else if(roomLight>.5){
-      float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);
-      vec3 pigment=c*mix(vec3(.62,.624,.589),vec3(1.06,1.021,.923),sun);
+      vec3 m=world*${unitM.toFixed(1)}-vec3(0.,${groundM.toFixed(3)},0.);
+      vec2 along=passageAt(m.xz,vec2(${gate.x.toFixed(4)},${gate.z.toFixed(4)}));
+      float d=-along.y;
+      float inside=smoothstep(.41,10.,d)*(1.-smoothstep(37.,53.,d))*(1.-smoothstep(5.,7.,abs(along.x)));
+      vec3 N=normalize(mat3(gardenPose)*faceNormal);
+      float edge=1.-abs(dot(normalize(faceNormal),normalize(eye-p)));
+      float key=max(0.,dot(N,normalize(vec3(-1.04,1.,.23))));
+      vec3 leaves=leafGap(m,airClock,leafField);
+      vec3 pigment=c*mix(vec3(.541,.567,.648),vec3(1.12,1.07,.932),.36+.64*leaves);
+      float sun=windowLight(vec2(along.x,d),m.y,nearestPane(along.x,d));
+      pigment=mix(pigment,c*(vec3(.647,.68,.72)+sun*vec3(.51,.435,.242)),inside);
+      float pool=mix(smoothstep(.4,.95,leaves.g),sun,inside);
+      pigment+=vec3(.296,.241,.124)*(.46+pool)*(.38*key+.88*key*edge+.132*edge*edge);
+      pigment+=vec3(.024,.057,.038)*(.27+max(0.,-N.y));
+      vec3 hot=max(pigment-.741,vec3(0.));
+      pigment-=hot*hot/(.286+hot);
       paper=pow(max(pigment,vec3(0.)),vec3(2.22));
    }else{
       if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){

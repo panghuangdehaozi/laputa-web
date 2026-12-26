@@ -54,6 +54,7 @@ export function companions(scene,env,gl,rim,hi){
  const origin=v().set(0,.756,0),bias=m().makeScale(.5,.5,.5).setPosition(.5,.5,.5)
  const common={ownShade:{value:m()},castInk:{value:atlas.depthTexture},dayEnd:env.uHour,roomLight:env.uRoom||{value:0},
    writing:env.uWriting||{value:new T.Vector4()},
+   stillAir:env.uStill||{value:0},
    sunDirection:env.uSun,leafField:env.leafField||{value:null},sunTime:env.uTime||{value:0},upperLeaves:env.uTree||{value:0}}
  const cache=new Map(),pending=new Map()
  function make({body,joints},{outfit,extra}){

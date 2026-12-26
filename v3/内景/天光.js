@@ -73,7 +73,8 @@ function shade(env){
         }
         float feet=min(length(ground-left),length(ground-right));
         float d=length(ground.xz-hero.xz);
-        float opacity=(shadow*.034+.44*exp(-feet*feet*2120.)+.17*exp(-d*d*212.))*(1.-smoothstep(.143,.217,d));
+        float opacity=(shadow*.053+.519*exp(-feet*feet*2870.)+.182*exp(-d*d*212.))*(1.-smoothstep(.168,.227,d));
+        opacity=min(.913,opacity);
         gl_FragColor=vec4(.006,.017,.023,opacity);
       }`
  }))
@@ -426,7 +427,7 @@ function footing(cast){
  const world=new T.Vector3(),a=world.clone(),b=a.clone(),m=new T.Matrix4()
  function dab(x,y,z,r,w,angle,strength){
     const s=Math.sin(angle),c=Math.cos(angle),i=spots.count++
-    spots.setMatrixAt(i,m.set(c*r,0,s*w,x, 0,1,0,y+.00056, -s*r,0,c*w,z, 0,0,0,1))
+    spots.setMatrixAt(i,m.set(c*r,0,s*w,x, 0,1,0,y+.00114, -s*r,0,c*w,z, 0,0,0,1))
     ink.setX(i,strength)
  }
  function place(hero,other,robot){
@@ -434,7 +435,10 @@ function footing(cast){
    const height=p=>hero.nav.probe(p.x,p.z,p.y,.016,.097)
    function stamp(p,r,w,angle=.38){
       const y=height(p)
-      if(Number.isFinite(y)&&p.y-y<.039)dab(p.x,y,p.z,r,w,angle,.59)
+      if(Number.isFinite(y)&&p.y-y<.039){
+         const lift=T.MathUtils.smoothstep(p.y-y,.008,.039)
+         dab(p.x,y,p.z,r,w,angle,.736*(1-lift))
+      }
    }
    function local(p,joint,body){
       p.setFromMatrixPosition(joint.matrixWorld)
@@ -445,11 +449,11 @@ function footing(cast){
    function shadow(p,n,body){
       const y=height(p)
       if(!Number.isFinite(y)||Math.abs(y-p.y)>.09)return
-      const shade=body?.246:.268
+      const shade=body?.404:.467
       function project(out,bone){
          local(out,n[bone],body)
          const h=Math.max(0,out.y-y)
-         out.x+=h*.84;out.z-=h*.198
+         out.x+=h*1.04;out.z-=h*.23
       }
       function bone(from,to,width,opacity=1){
          project(a,from);project(b,to)

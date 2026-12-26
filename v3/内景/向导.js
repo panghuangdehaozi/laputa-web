@@ -253,7 +253,32 @@ function assemble(group,packet,asleep=false,weather=null){
             outgoingLight+=bronze*sheen*(vec3(.051,.057,.069)*vault
               +vec3(.213,.172,.087)*flash+vec3(.295,.234,.151)*smoothstep(.91,1.,key));
             outgoingLight+=vec3(.069,.105,.122)*rim*(.54+.46*vault);
-            outgoingLight*=.875+.194*max(vault,rim);
+            // Old armour reflects a broad gold sky on its shoulders
+            // and the green floor under the raised rings of each cuff.
+            vec3 upward=inverseTransformDirection(normal,viewMatrix);
+            float direct=dot(upward,normalize(vec3(-1.04,1.,.23)));
+            float sky=smoothstep(-.56,.67,direct+.08*grain);
+            float ridge=smoothstep(.48,.73,direct+.18*(wear-.54))*smoothstep(.09,.48,upward.y);
+            float reflected=polished.y+.372*polished.x+.276*(wear-.52);
+            float band=smoothstep(-.18,.34,reflected)*(1.-smoothstep(.36,.77,reflected));
+            vec3 bank=mix(vec3(.556,.665,.791),vec3(1.17,1.03,.884),sky);
+            outgoingLight*=bank*(.832+.218*max(vault,rim));
+            outgoingLight+=bronze*sheen*(vec3(.186,.106,.04)*ridge+vec3(.052,.082,.102)*band);
+            outgoingLight+=bronze*vec3(.023,.041,.017)*max(0.,-upward.y);
+            outgoingLight+=bronze*vec3(.078,.105,.092)*rim*(.25+.68*sky);
+         #endif
+      }else if(abs(ox.w-3.)<.09){
+         #if HUSK == 0
+            // A reflected arch and its mullion travel over the convex
+            // glass with the eye. Leave the centre of the lens dark.
+            vec2 uv=polished.xy-vec2(-.241,.54);
+            float pane=max(abs(uv.x)-.346,length(vec2(uv.x,max(0.,uv.y)))-.36);
+            float opening=(1.-smoothstep(-.038,.064,pane))*smoothstep(-.33,-.1,uv.y);
+            opening*=.31+.69*smoothstep(.021,.086,abs(uv.x));
+            float low=1.-smoothstep(.061,.238,abs(polished.y+.41));
+            float clear=1.-smoothstep(.014,.063,diffuseColor.r);
+            outgoingLight+=clear*(vec3(.011,.061,.064)*vault+vec3(.19,.449,.52)*opening);
+            outgoingLight+=vec3(.129,.071,.033)*low*(.29+.67*clear);
          #endif
       }else if(ox.w>5.9){
          float furrow=smoothstep(.292,.756,.63*wear+.37*grain);

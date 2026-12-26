@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {strideShade} from './着地.js'
 import {crystal,sanctum} from '../中轴.js'
+import {stoneBeam,lectern} from './投光.js'
 import {v} from './造型.js'
 
 // A single, crystal-relative lighting field for the roots and the masonry.
@@ -35,6 +36,7 @@ const vertex=`
    gl_Position=projectionMatrix*viewMatrix*point;
  }`
 const field=`
+ ${stoneBeam}
  uniform float powerUp,deck,airTime;
  uniform vec3 origin,slab;
  varying vec3 p,n,dye;
@@ -81,7 +83,8 @@ const base=strideShade+`
    vec3 fromStone=vec3(0.,clamp(p.y*.35,-6.,6.),0.)-p;
    vec3 L=normalize(fromStone);
    float nl=dot(N,L);
-   float bounce=exp(-.00066*dot(fromStone,fromStone))*(.46+.70*powerUp);
+   float pulse=stonePulse(airTime);
+   float bounce=exp(-.00066*dot(fromStone,fromStone))*(.46+.70*powerUp)*(.673+.392*pulse);
    float side=dot(N,normalize(vec3(-.68,.58,.47)));
    float edge=pow(1.-clamp(dot(N,V),0.,1.),2.);
    float lambert=.09+.31*max(.0,nl)+.26*smoothstep(.12,.33,nl+weather*.46)
@@ -112,6 +115,8 @@ const base=strideShade+`
    c*=.53+.47*smoothstep(-10.,16.,p.z+16.*bounce);
    c+=vec3(.032,.045,.047)*smoothstep(56.,82.,r);
    c+=vec3(.075,.22,.23)*bounce*(1.-cavity)*smoothstep(.13,.45,edge);
+   float shaft=rootGap(p,airTime)*pulse;
+   c+=vec3(.084,.386,.467)*bounce*shaft*(.35*lambert+.71*edge)*(1.-cavity);
    c*=.82+.15*smoothstep(.45,.6,side+weather);
    float peel=smoothstep(.026,.214,fibreInk*.72+flake*.46);
    float lichen=smoothstep(.22,.42,weather+.17*max(.0,N.y)+.09*peel);
@@ -206,6 +211,10 @@ const base=strideShade+`
      c*=.5+.5*smoothstep(.14,2.,abs(sx-5.34)+.4*abs(p.z-73.));
      float flick=exp(-.31*sq(B.x+sin(p.z*11.)*.19)-.072*sq(B.z));
      c+=vec3(.47,.18,.039)*powerUp*flick*rough*(.26+.74*ice);
+     float gap=rootGap(p,airTime);
+     float lacuna=smoothstep(.53,.84,gap+.47*weather);
+     float lamp=exp(-sq(.024*(p.z-26.))-.057*p.x*p.x);
+     c+=vec3(.044,.197,.264)*pulse*lamp*(.12+.86*powerUp)*(.36*gap+.74*lacuna*ice);
      c*=grounded(p,N)*(.95-.51*tuft);
      c*=.64+.36*smoothstep(.0,2.9,min(abs(5.5-abs(p.x))+.23*max(0.,54.-p.z),5.));
    }
@@ -245,7 +254,7 @@ const jewel=`
    float seam=min(abs(q.y),min(abs(q.x),abs(q.z)));
    float glint=1.-smoothstep(.0,.029,abs(farPoint.z));
    float shaft=exp(-7.63*r);
-   float core=exp(-34.*r)*(.84+.14*sin(airTime*.87));
+   float core=exp(-34.*r)*stonePulse(airTime);
    float facing=smoothstep(-.46,.86,dot(N,vec3(-.59,.39,.676)));
    float fresnel=1.-abs(dot(N,V));
    float side=smoothstep(-.38,.67,farPoint.x-farPoint.z+.6*farPoint.y);
@@ -279,12 +288,12 @@ const lamps=`
  }`
 
 export function lightingKit(){
- const {deck,console:face}=sanctum
+ const {deck}=sanctum
  const uniforms={
    barkAtlas:{value:null},stoneAtlas:{value:null},printed:{value:0},
    soles:{value:Array.from({length:4},()=>v(0,1000,0))},
    carpet:{value:null},origin:{value:v(crystal.x,crystal.y,crystal.z)},powerUp:{value:1},
-   slab:{value:v(face.x,deck+face.height*.54,face.z)},deck:{value:deck},airTime:{value:0}
+   slab:{value:v(...lectern)},deck:{value:deck},airTime:{value:0}
  }
  function material(fragment,defines={}){
    const mat=new T.ShaderMaterial({uniforms,defines,vertexShader:vertex,

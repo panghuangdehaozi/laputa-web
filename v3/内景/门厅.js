@@ -3,11 +3,12 @@ import {firmament} from '../天象.js'
 import {hall,gate,portal,corridor,inPortal,innerEdge} from '../中轴.js'
 import {mesh,batch,v,PI,tau,cos,sin,max,abs} from './造型.js'
 import {rng} from '../../v2/造型.js'
+import {facade,bayStep,wells} from './投光.js'
+export {facade,wells}
 
 export function width(d){
  return 5.34-1.19*T.MathUtils.smoothstep(d,7,21)+2.63*T.MathUtils.smoothstep(d,corridor-15,corridor)
 }
-export const facade=corridor+4.65
 const radius=width(facade)
 export const spring=5.42+(facade-8)*.063
 function entry(arch){
@@ -73,12 +74,8 @@ function entry(arch){
    }
  }
 }
-const bayStep=(facade-2.1)/64
 // The light wells go all the way through the lining. Build the spandrels
 // against the same stations as the vault so there are no paper-thin gaps.
-export const wells=[15,25,35].map((i,k)=>({
-   d:2.1+i*bayStep,r:bayStep*(k===1?2:1),h:k===1?3.59:4.13
-}))
 function lightWells(arch,curve){
  for(const s of [-1,1])for(const {d,r,h} of wells){
    // The first bay tapers by more than the depth of a reveal. Match

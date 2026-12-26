@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {wells} from './门厅.js'
+import {panes,leafGaps} from './投光.js'
 import {sight} from './野花.js'
 import {gate,shrine,memorial,groundM} from '../中轴.js'
 
@@ -20,15 +20,8 @@ const details=`
     float sun=smoothstep(.718,.942,h),gold=smoothstep(.96,1.08,h);
     return mix(vec3(.41,.55,.75),vec3(1.26,1.23,1.02),sun)+gold*vec3(.29,.22,.054);
  }
- vec3 canopy(vec3 p){
-    vec2 s=p.xz+p.y*vec2(1.04,-.23);
-    vec3 a=ink(s*.026+vec2(-.31,.4)),b=ink(s*.134+a.br*.117+.002*vec2(sin(.39*clock),cos(.43*clock)));
-    float sweep=.5+.5*sin(.42*s.y+.13*s.x+.72*cos(.37*s.x)+.45*a.g);
-    float breakUp=a.r*.32+a.g*.19+b.g*.31+.36*sweep;
-    float shaft=smoothstep(.56,.77,breakUp);
-    vec3 c=mix(vec3(.21,.38,.63),vec3(1.12,1.04,.94),shaft);
-    return c+vec3(.58,.31,.016)*smoothstep(.64,.85,breakUp+.18*(b.b-.53));
- }
+ ${leafGaps}
+ vec3 canopy(vec3 p){return leafGap(p,clock,wash);}
 `
 const grass=`
  varying float vTrail,vRoot;
@@ -213,18 +206,9 @@ const blade=`
 `
 const stone=`
  uniform vec3 lintel;
- float windowLight(vec2 floorPlan,float y,vec3 bay){
-    float span=4.15+floorPlan.x;
-    float u=floorPlan.y-bay.x-.308*span;
-    float b=y+.572*span;
-    float upper=bay.z+sqrt(max(.0,bay.y*bay.y-u*u));
-    float softness=.064+.058*abs(span);
-    float frame=1.-smoothstep(bay.y-softness,bay.y+softness,abs(u));
-    frame*=smoothstep(1.22-softness,1.22+softness,b)*(1.-smoothstep(upper-softness,upper+softness,b));
-    return frame*(1.-.61*step(1.,bay.y)*(1.-smoothstep(.0,.27+.037*span,abs(u))));
- }
+ ${panes}
  void colour(inout vec3 c,vec3 p){
-    vec2 along=mat2(.9992,.039989,-.039989,.9992)*(p.xz-lintel.xz);
+    vec2 along=passageAt(p.xz,lintel.xz);
     vec3 n=abs(normalize(vPlane));
     vec2 uv=mix(vec2(along.x*.72-along.y*.87,-p.y),along,smoothstep(.35,.78,n.y));
     vec3 paper=ink(uv*.037),speck=ink(uv*.181+paper.bg*.07);
@@ -245,11 +229,8 @@ const stone=`
     if(d>6.&&d<46.&&u<6.){
        float blend=smoothstep(6.,12.,d)*(1.-smoothstep(39.,46.,d))*(1.-smoothstep(5.54,6.,u));
        vec3 base=c;
-       float station=d-${wells[0].d.toFixed(4)};
-       float t=clamp(floor((station-.15*(4.15+along.x))/${(wells[1].d-wells[0].d).toFixed(4)}+.5),0.,2.);
-       float offset=station-t*${(wells[1].d-wells[0].d).toFixed(4)};
-       vec3 bay=vec3(d-offset,${wells[0].r.toFixed(3)},4.13);
-       if(t==1.)bay.yz=vec2(${wells[1].r.toFixed(3)},3.59);
+       vec3 bay=nearestPane(along.x,d);
+       float offset=d-bay.x;
        float wash=1.-smoothstep(.0,3.32,abs(offset-.15*(4.15+along.x))*.76+.24*abs(p.y-3.));
        float light=windowLight(vec2(along.x,d),p.y,bay);
        light*=.34+.66*smoothstep(.32,.73,.63*paper.r+.36*speck.g);

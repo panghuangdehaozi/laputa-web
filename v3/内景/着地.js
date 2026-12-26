@@ -1,4 +1,4 @@
-import {unitM,groundM,crystal} from '../中轴.js'
+import {unitM,groundM,crystal,sanctum} from '../中轴.js'
 
 // The palette shared by the palace stair and the stone chamber uses
 // metres relative to the crystal. The actor renderer supplies world units.
@@ -36,6 +36,20 @@ export const strideShade=`
     float h=max(0.,-d.y);
     vec2 q=d.xz-vec2(.147,.213)-vec2(.129,.067)*h;
     float shade=.288*exp(-(3.91*q.x*q.x+2.17*q.y*q.y)/(1.+.62*h)-.47*h);
+    // The inspection deck sees the source behind the walkers. Project
+    // each shin from its own planted foot towards the entrance.
+    if(abs(p.y-(${sanctum.deck.toFixed(2)}))<.33&&p.z>18.&&p.z<100.){
+       vec2 axis=normalize(a.xz+b.xz);
+       vec2 side=vec2(-axis.y,axis.x);
+       vec2 local=vec2(dot(d.xz,side),dot(d.xz,axis));
+       float spread=.097+.051*max(0.,local.y)+.19*h;
+       float halfGap=.5*dot(a.xz-b.xz,side)*(1.-smoothstep(.32,1.56,local.y));
+       float shins=exp(-pow(abs(abs(local.x)-abs(halfGap))/spread,2.));
+       float trail=exp(-1.59*pow(abs(local.y-.617),2.));
+       float soft=exp(-9.*local.x*local.x)*smoothstep(.18,.854,local.y);
+       shade=.192*exp(-4.9*dot(d.xz,d.xz))+.32*trail*mix(shins,soft,smoothstep(.41,1.12,local.y));
+       shade*=smoothstep(-.34,.21,local.y)+.207;
+    }
     shade*=(1.-smoothstep(1.37,2.03,h))*(1.-smoothstep(.07,.42,d.y));
     return shade+soleMark(p-a)+soleMark(p-b);
  }
