@@ -336,7 +336,8 @@ function clearSight(s){
  `)
 }
 export function pigments(room,tex,env){
- const uniforms={clock:env.uTime,evening:env.uHour,wash:{value:tex.field},
+ const runner=room.runner=new T.Vector4(0,-100,0,0)
+ const uniforms={clock:env.uTime,evening:env.uHour,wash:{value:tex.field},runner:{value:runner},
    lintel:{value:new T.Vector3(gate.x,0,gate.z)},rim:{value:new T.Vector3(...shrine(0,0,memorial.face))}}
  function layer(mesh,key,slab,detail,flex=''){
     const mat=mesh.material
@@ -351,7 +352,7 @@ export function pigments(room,tex,env){
       s.vertexShader=`
         uniform float clock;
         ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
-        uniform vec4 walker,walkingWith;
+        uniform vec4 walker,walkingWith,runner;
         ${key==='ivy'?'uniform vec3 rim;':''}
         varying vec3 vSite,vPlane;
         ${trail?'attribute float trail,cover;varying float vTrail,vRoot;':''}
@@ -421,6 +422,10 @@ export function pigments(room,tex,env){
       float away=(1.-smoothstep(.09,.76,length(sep)))*(1.-smoothstep(.17,.68,abs(at.y-nearest.y)));
       float lift=position.y*position.y;
       vec2 drift=(vec2(1.,.41)*.086*sweep+sep/max(.1,length(sep))*.61*away)*lift;
+      vec2 gap=u-runner.xz;
+      float brushed=(1.-smoothstep(.037,.342,length(gap)))*(1.-smoothstep(.06,.28,abs(vSite.y-runner.y)))*runner.w;
+      drift+=gap/max(.071,length(gap))*.38*brushed*lift;
+      transformed.y-=.21*brushed*lift;
       transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))*drift/max(length(instanceMatrix[0].xyz),.01);
       transformed.y-=.44*away*lift;
       transformed*=1.-smoothstep(${end*.7},${end.toFixed(1)},distance(cameraPosition.xz,instanceMatrix[3].xz));

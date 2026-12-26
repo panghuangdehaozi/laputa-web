@@ -31,7 +31,7 @@ export function scout(){
  const at=spots[0].clone()
  let goal=0,step=0,clock=0,wait=4.9,yaw=causeway-.71,startle=0,look=0,pace=0
  let tilt=0,tread=0,run=0,ear=0,body=0,sniff=0,nap=0
- let soaked=0,dry=-1
+ let soaked=0,dry=-1,noticed=false,peek=-1,side=1,curious=0
  const pose={}
  function advance(dt,guest,other,ground,weather){
     const rain=weather?.rain||0
@@ -83,6 +83,18 @@ export function scout(){
     const length=hypot(x,z),walking=wait<=0&&length>.004
     const heading=walking?atan2(x,z):active?atan2(close.x-at.x,close.z-at.z):causeway+1.41*sin(.92*goal-1.21)
     const delta=angle(heading-yaw)
+    // One cautious pause when a visitor comes into earshot. Leave a
+    // margin before rearming so a companion pacing nearby can't loop it.
+    if(dist>.58)noticed=false
+    if(!noticed&&active&&wait>1.31&&!hurry&&nap<.16&&run<.08&&rain<.22&&soaked<.01&&dry<0){
+       noticed=true;peek=0;side=delta<0?-1:1
+    }
+    if(peek>=0){
+       peek+=dt
+       if(peek>1.13||hurry||rain>.34||dry>=0||walking||dist>.57)peek=-1
+    }
+    const hold=since(.09,.32,peek)*since(1.12,.69,peek)
+    curious=ease(curious,side*hold,hurry?34:19,dt)
     const spin=(1-nap)*clamp(delta*(walking?10:4),walking?-9:-2.85,walking?9:2.85)
     yaw=angle(yaw+spin*dt)
     const target=walking?min(hurry?.429:.276+.042*sin(goal),Math.sqrt(2*length*.9))*since(1.2,.15,abs(delta)):0
@@ -105,8 +117,8 @@ export function scout(){
     const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-max(soaked,rain))*since(.37,1.04,wait)*(dry<0?1:since(.78,1.18,dry))
     const air=bound(tread,run)
     const brace=dry<0?0:since(0,.17,dry)*since(1.08,.77,dry)
-    Object.assign(pose,{time:clock,tread,nap,night:weather?.night||0,dry,listen:body*(1-brace),run,sniff:sniff+.24*rain,turn:tilt,
-       groom:wash,air,startle:since(2.37,2.63,startle),
+    Object.assign(pose,{time:clock,tread,trail:true,nap,night:weather?.night||0,dry,curious,listen:body*(1-brace),run,sniff:sniff+.24*rain,turn:tilt,
+       groom:wash*(1-since(0,.43,abs(curious))),air,startle:since(2.37,2.63,startle),
        look,pitch:-ear*.337-.072*cos(clock*3.91)})
     return pose
  }

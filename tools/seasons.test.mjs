@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {almanac,forecast,skies,period} from '../v3/四时.js'
 import {hilltop} from '../v3/水系.js'
 import {openAir} from '../v3/雨幕.js'
-import {Vector3,Group} from 'three'
+import {Vector3,Group,Triangle} from 'three'
 import {scout} from '../v3/塔畔.js'
 import {squirrel,bound,stride} from '../v3/狐松鼠.js'
 import {visitors} from '../v2/飞羽.js'
@@ -85,6 +85,36 @@ test('the wind rose scout listens, bounds away from either visitor and stays off
       assert.ok(Math.hypot(scout1.at.x-x,scout1.at.z-z)>.447)
    }
    assert.ok(pause>820&&moving>180&&top>.32)
+})
+
+test('the scout pauses on three feet once for an approaching visitor, in either direction',()=>{
+   for(const hz of [30,60,120])for(const side of [-1,1]){
+      const s=scout(),pet=squirrel(new Group()),pads=pet.shadow.material.uniforms.pads.value
+      const yaw=s.yaw+.47*side,at=s.at.clone()
+      const approach=d=>at.copy(s.at).addScaledVector(new Vector3(Math.sin(yaw),0,Math.cos(yaw)),d)
+      const visitor={at}
+      let lifts=0,up=false
+      for(let i=0;i<hz*3.5;i++){
+         const t=i/hz
+         approach(t<1.3?.26:t<1.45?.51:t<1.91?.41:t<2.1?.64:.25)
+         const f=s.advance(1/hz,side<0?visitor:null,side>0?visitor:null)
+         pet.pose(f)
+         if(Math.abs(f.curious)>.94){
+            if(!up)lifts++
+            if(lifts===1)assert.equal(Math.sign(f.curious),side)
+            assert.equal(pads[f.curious>0?8:2],0)
+            assert.ok(pads[f.curious>0?2:8]>.78&&pads[5]>.9&&pads[11]>.9)
+            assert.equal(f.groom,0)
+            up=true
+         }else up=false
+      }
+      assert.equal(lifts,2)
+      const wet=scout()
+      for(let i=0;i<hz*2;i++){
+         const f=wet.advance(1/hz,visitor,null,null,{rain:i<hz*1.2?.84:.15})
+         assert.equal(f.curious,0)
+      }
+   }
 })
 
 test('both travellers can wake the tower scout without it creeping along the path asleep',()=>{
@@ -189,6 +219,13 @@ test('the forelegs come round the bib and brush alternate cheeks in a sustained 
    const elbows=[1,3].map(i=>chest.children[i].children[0])
    const paws=elbows.map(o=>o.children[0])
    const up=new Set(),foot=new Vector3(),joint=new Vector3()
+   const {attributes:{position,fur},index}=animal.mesh.geometry,cheeks=[]
+   const pad=new Vector3(),closest=new Vector3()
+   for(let i=0;i<index.count;i+=3){
+      if(fur.getW(index.getX(i))!==1)continue
+      const tri=new Triangle().setFromAttributeAndIndices(position,index.getX(i),index.getX(i+1),index.getX(i+2))
+      if(Math.max(tri.a.z,tri.b.z,tri.c.z)>.055)cheeks.push(tri)
+   }
    for(let k=0;k<=120;k++){
       animal.pose({time:k/60,groom:1,look:.73})
       const points=paws.map((paw,i)=>{
@@ -198,6 +235,8 @@ test('the forelegs come round the bib and brush alternate cheeks in a sustained 
          foot.setFromMatrixPosition(paw.matrixWorld)
          head.worldToLocal(foot)
          assert.ok(foot.x*side>.011&&foot.z>.061,'paw crossed behind muzzle')
+         head.worldToLocal(paw.localToWorld(pad.set(0,.023,.022)))
+         assert.ok(cheeks.some(face=>face.closestPointToPoint(pad,closest).distanceTo(pad)<.0025),'pad missed the visible cheek')
          return foot.y
       })
       if(Math.abs(points[0]-points[1])>.019)up.add(points[0]>points[1]?0:1)

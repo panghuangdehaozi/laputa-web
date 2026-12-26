@@ -80,10 +80,13 @@ function assemble(group,packet,asleep=false,weather=null){
  mat.defines={HUSK:+asleep}
  mat.onBeforeCompile=s=>{
     s.uniforms.plumeNight={get value(){return weather?.night||0}}
+    if(!asleep){
+       s.uniforms.claws={value:weather.claws}
+       s.uniforms.paws={value:weather.paws}
+       s.uniforms.toes={value:weather.toes}
+    }
     s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n'+s.vertexShader.replace('#include <project_vertex>',`
-      #if HUSK == 1
-         keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
-      #endif
+      keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
       #include <project_vertex>
     `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -95,6 +98,9 @@ function assemble(group,packet,asleep=false,weather=null){
       }`)
     s.fragmentShader=`
       uniform float plumeNight;
+      #if HUSK == 0
+         uniform vec3 claws,paws,toes[2];
+      #endif
       varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;
       float crust(vec2 p){
         vec2 f=fract(p),i=floor(p); f=f*f*(3.-2.*f);
@@ -250,14 +256,33 @@ function assemble(group,packet,asleep=false,weather=null){
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
          float down=scaleOx(q*vec3(268.,231.,245.));
-         float sky=smoothstep(-.45,.22,dot(inverseTransformDirection(normal,viewMatrix),vec3(.41,.81,.33)));
-         vec3 warm=diffuseColor.rgb*mix(vec3(.644,.572,.571),vec3(1.16,1.093,.958),sky);
-         outgoingLight=mix(outgoingLight,warm,.68)*(.944+.081*vane+.09*(down-.5)+.032*vault);
+         float sky=smoothstep(-.55,.27,dot(inverseTransformDirection(normal,viewMatrix),vec3(-.54,.81,.23)));
+         vec3 warm=diffuseColor.rgb*mix(vec3(.354,.413,.512),vec3(.916,.907,.88),sky);
+         outgoingLight=mix(outgoingLight,warm,.51)*(.823+.108*vane+.12*(down-.5)+.047*vault);
+         outgoingLight+=vec3(.0,.027,.023)*(1.-sky)*diffuseColor.g;
          // Keep the sunlit cap out of the gold lamp range in moonlight.
          outgoingLight.b=mix(outgoingLight.b,max(outgoingLight.g*.466,outgoingLight.b),plumeNight);
          outgoingLight+=vec3(.062,.048,.019)*rim*sky;
-         outgoingLight*=1.-.48*smoothstep(.36,.93,rim);
+         outgoingLight*=1.-.61*smoothstep(.28,.93,rim);
       }
+      #if HUSK == 0
+         // Follow both passengers on the deformed surface. The same
+         // little occlusion follows the bird to the outstretched hand.
+         if(ox.w<5.18||ox.w>5.4){
+            vec3 d=(keeperPoint-claws)*vec3(7.7,11.,7.7);
+            vec3 e=(keeperPoint-paws)*vec3(5.3,7.8,5.3);
+            float contact=max(.57*(1.-smoothstep(.01,1.,dot(d,d))),
+                              .6*(1.-smoothstep(.04,1.,dot(e,e))));
+            // A tight penumbra under either foot, independent of the soft
+            // shadow of the entire bird. It lifts with each turning step.
+            if(dot(d,d)<1.){
+               vec3 a=(keeperPoint-toes[0])*vec3(26.,43.,26.);
+               vec3 b=(keeperPoint-toes[1])*vec3(26.,43.,26.);
+               contact+=.331*(1.-smoothstep(.026,1.,min(dot(a,a),dot(b,b))));
+            }
+            outgoingLight*=1.-vec3(.98,1.,.84)*contact;
+         }
+      #endif
       #include <opaque_fragment>`)
  }
  const rig=new T.SkinnedMesh(g,mat)
@@ -369,7 +394,8 @@ function tend(b,task,t){
 }
 
 export function gardener(group,nav,packet){
- const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0}
+ const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0,
+   claws:v(),paws:v(0,-100,0),toes:[v(),v()]}
  const {bones,rig,joints}=assemble(group,packet,false,duty)
  const {root,hip}=bones
  const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(15)
@@ -565,6 +591,9 @@ export function gardener(group,nav,packet){
    }
    for(const f of feet)anchorLeg(bones,f.side,f.local,wrap(f.yaw-yaw),f.angle)
    bird.draw(t,dt,strength,shift,load,look,greet&&!aloft,showing,signal,distance,duty)
+   bones.perch.getWorldPosition(duty.claws)
+   bones['toes-1'].localToWorld(duty.toes[0].set(0,0,.008))
+   bones.toes1.localToWorld(duty.toes[1].set(0,0,.008))
    return api
  }
  root.position.copy(track(s).p)

@@ -14,7 +14,7 @@ export function companionBird(b){
  const roost=b.perch.position.clone(),foot=b.perch.position
  const palm=new Vector3(),normal=new Vector3(),launch=new Vector3(),cup=new Vector3()
  const last=foot.clone(),velocity=new Vector3(),carry=new Vector3(),aiming=new Quaternion()
- const frame=new Quaternion(),wrist=new Quaternion(),yaw=new Quaternion()
+ const frame=new Quaternion(),wrist=new Quaternion(),yaw=new Quaternion(),landing=new Quaternion()
  const tilt=new Quaternion(),base=new Quaternion(),from=new Quaternion()
  const api={state:'rest',beat:0,open:0,voice:0,reply:0,palm,draw}
  let age=0,again=0,armed=true,arc=.64,divert=false,reach=1,blink=0,look=0,neck=0
@@ -66,7 +66,8 @@ export function companionBird(b){
     const u=clamp(age/(back?arc:.645),0,1)
     const transit=flying?sin(PI*u):0
     const landed=rest&&again>0||hand
-    const touch=landed?ramp(age,0,.052)*(1-ramp(age,.052,.177)):0
+    const touch=landed?ramp(age,0,.066)*(1-ramp(age,.066,.204)):0
+    const recover=landed?ramp(age,.138,.232)*(1-ramp(age,.232,.349)):0
     // Tail and chest brake before the feet reach the palm. The breast
     // can still settle after the claws have locked to the moving hand.
     const brake=flying?ramp(u,.584,.914):landed?1-ramp(age,0,.19):0
@@ -87,6 +88,11 @@ export function companionBird(b){
     const hopAt=(t+1.37)%11.42
     const hop=rest&&!meet?max(0,1-((hopAt-4.31)/.22)**2)*quiet*(1-.74*pace):0
     const push=pre?ramp(age,0,.136):hand?ramp(age,1.32,1.49):0
+    // Look back first. Transfer the weight between four short steps
+    // before jumping, rather than spinning both claws on the palm.
+    const pivot=hand?clamp((age-.83)/.59,0,1):0
+    const about=ramp(pivot,0,1),sway=sin(4*PI*pivot)
+    const lead=hand?ramp(age,.68,.96)*(1-ramp(age,1.02,1.38)):0
     let facing=lerp(.38+.214*sin(t*.97)+.21*meet+.37*stretch,-.34,reply)
     foot.copy(roost)
     base.identity()
@@ -98,8 +104,14 @@ export function companionBird(b){
        b.hand1.getWorldQuaternion(wrist).premultiply(frame)
        normal.set(0,0,1).applyQuaternion(wrist)
        base.setFromUnitVectors(up,normal)
-       facing=-.32-1.95*ramp(age,.9,1.47)*hand
-       if(hand)foot.copy(palm)
+       facing=-.32-1.95*about
+       if(hand){
+          // Retain the wrist twist as well as its normal. Otherwise the
+          // stone rotates beneath the toes even while the feet are still.
+          if(!age)landing.copy(wrist).invert().multiply(base)
+          base.multiplyQuaternions(wrist,landing)
+          foot.copy(palm)
+       }
     }else{
        foot.x+=.033*hop
        foot.y+=.089*hop
@@ -109,7 +121,7 @@ export function companionBird(b){
        if(back)facing=1.34
        if(rest&&again>4.82){
           facing=lerp(1.34,facing,ramp(age,.09,.39))
-          foot.y+=.035*pulse(age,.246,.143)
+          foot.y+=.034*max(0,1-((age-.246)/.143)**2)
        }
     }
     base.multiply(yaw.setFromAxisAngle(up,facing))
@@ -144,19 +156,19 @@ export function companionBird(b){
     // Short changes of attention separated by holds. The tiny lean of
     // the head precedes the change of footing.
     const snap=.42*Math.tanh(6.4*sin(2.31*t+.51*sin(t*1.62)))
-    const aim=flying?0:hand?.26*sin(t*6.3):meet?-.46+glance*.81+.3*snap:snap-exchange*1.16
+    const aim=flying?0:hand?.26*sin(t*6.3)-.82*lead:meet?-.46+glance*.81+.3*snap:snap-exchange*1.16
     const glanceAt=lerp(clamp(aim,-1.48,1.02),-1.101,reply)
     look=chase(look,lerp(lerp(glanceAt,1.73,sleep),2.06+.174*nibble,preen),20)
     neck=chase(neck,(meet&&!flying?.19:0)*(1-reply)+.74*inspect-.29*sing+.18*sleep+.302*preen+.223*nibble,18)
     const tick=sin(4.6*t)+.54*sin(8*t+.63),liftHead=step*.029
-    const tuck=push*.61+.635*touch+.64*inspect+.86*sleep
-    const bank=transit*(out?.24:-.26)*cos(PI*u)
-    const lunge=flying?transit*(out?.38:-.28):0
+    const tuck=push*.65+.912*touch-.153*recover+.64*inspect+.86*sleep
+    const bank=transit*(out?.29:-.36)*cos(PI*u)
+    const lunge=flying?transit*(out?.38:-.128-.59*cos(PI*u)):.173*touch-.077*recover
     body=chase(body,-.058+.046*tick+.13*inspect+.21*sleep-.56*duty.reach+lunge-.22*brake,18)
     twist=chase(twist,-.045*step+.037*tick+.14*brush*sin(t*37.9)+bank,19)
-    finch.position.set(0,.055-.021*tuck+.009*transit+.003*tick-.011*load+.005*brake,-.009+.009*push)
+    finch.position.set(-.006*sway,.055-.021*tuck+.009*transit+.003*tick-.011*load+.005*brake+.003*sway*sway,-.009+.009*push)
     finch.rotation.set(body,.08*look,twist,'YXZ')
-    birdhead.position.set(.008*preen,.078-.009*tuck+.006*sing+.003*sin(5.63*t)+.018*preen,.055-.034*sleep+.009*inspect-.033*preen)
+    birdhead.position.set(.008*preen,.085-.007*preen-.009*tuck+.006*sing+.003*sin(5.63*t)+.018*preen,.055-.034*sleep+.009*inspect-.033*preen)
     birdhead.rotation.set(-.49*body+neck+.047*tick,look,-.49*twist+.146*exchange-.135*sing+liftHead-.213*reply+.214*preen,'YXZ')
     blink=max(pulse((t+.534)%3.57,1.74,.112),pulse(t%6.39,3.18,.103),sleep,.51*brush,nibble)
     voice=chase(voice,sing*(1-sleep),29)
@@ -166,11 +178,17 @@ export function companionBird(b){
     const spread=flying?ramp(u,0,.134)*(1-ramp(u,.86,1)):0
     const fan=pre?.31*push:flying?.41+.59*spread:max(.39*push,.418*brake,.44*stretch+.31*hop)
     wing=chase(wing,fan,flying?52:29)
-    if(flying)flutter+=dt*(out?53.71:57.96)
+    // Accelerate into the first downstroke. The easy glide in the
+    // middle leaves room for two shorter braking strokes on approach.
+    if(flying)flutter+=dt*(out?52.4:55.2)*(1.076-.167*transit+.112*brake)
     else if(wing<.05)flutter=0
-    const beat=sin(flutter+.133*sin(flutter)),drag=sin(flutter-.78)
+    const beat=sin(flutter+.17*sin(flutter)),drag=sin(flutter-1.018)
+    const effort=spread*(1-.31*brake-.224*transit+.085*sin(.43*flutter))
+    finch.position.y+=.0053*effort*drag
+    finch.rotation.x+=.058*effort*beat
+    birdhead.rotation.x-=.041*effort*beat
     lift=chase(lift,-.057-.17*body+.158*pace*step-.24*touch+.51*push+.19*inspect+.26*transit+.56*brush,13)
-    tail=chase(tail,.047*tick+.334*bank+.086*step+.23*brush*sin(36*t),11)
+    tail=chase(tail,.047*tick+.334*bank+.086*step+.23*brush*sin(36*t)+.31*sin(PI*pivot),11)
     // Splay the tail for braking but keep the tips above the surface.
     // Pitch from the rump, whose height changes with the knee bend.
     const rump=finch.position.y+.014*cos(body)+.075*sin(body)
@@ -180,15 +198,28 @@ export function companionBird(b){
     fanTail.rotation.set(lerp(raised,free,spread*(1-brake)),tail,-.42*twist,'YXZ')
     fanTail.scale.x=1+.53*wing+.17*push+.684*brake
     for(const s of sides){
-       const open=clamp(wing*(1+.08*s*bank)+(s>0?.148*preen:0),0,1)
-       const beatRoll=open*(flying?lerp(1.075*beat+.178,.49,ramp(u,.836,1)):.37+.41*stretch)
+       const ruffle=landed?.102*pulse(age,.223+.038*s,.111):.069*brush*(.57+.43*sin(38*t+.92*s))
+       const open=clamp(wing*(1+.08*s*bank)+(s>0?.148*preen:0)+ruffle,0,1)
+       const beatRoll=open*(flying?lerp((.42+.724*effort)*beat+.178+.174*brake,.49,ramp(u,.836,1)):.37+.41*stretch+.33*touch)
        const finger=b['footlet'+s]
        const fold=flying?ramp(u,.03,.21)*(1-ramp(u,.647+.021*s,.903+.019*s)):0
        const reachToe=flying?brake*(1-ramp(u,.869,1)):0
-       finger.rotation.x=-.61*fold-.51*hop-.17*reachToe
-       finger.position.y=.048*fold+.019*hop
-       finger.position.z=.003*s-.039*fold+.015*reachToe
-       finger.scale.set(1-.33*fold+.23*reachToe,.94-.29*tuck-.24*fold,1-.28*fold+.176*reachToe)
+       // Keep the planted foot anchored in the palm frame until the
+       // other one has touched down. Swing the toes clear of the stone.
+       const p=pivot*4-(s>0?0:1),mark=s>0?.36:.64
+       const planted=mark*ramp(p,0,1)+(1-mark)*ramp(p,2,3)
+       const swivel=1.95*(about-planted)
+       const stepUp=hand?max(0,s*sway)**2:0
+       finger.rotation.set(-.61*fold-.51*hop-.17*reachToe-.214*stepUp,swivel,0,'YXZ')
+       finger.position.set(s*(.02*cos(swivel)+.003*sin(swivel)+.003*stepUp),.048*fold+.019*hop+.012*stepUp,
+          s*(.003*cos(swivel)-.02*sin(swivel))-.039*fold+.015*reachToe)
+       // Compress the folded tarsus below the contour of the back,
+       // including the high side of the bank on the way home.
+       finger.scale.set(1-.33*fold+.23*reachToe,.94-.29*tuck-.391*fold,1-.28*fold+.176*reachToe)
+       // Spread before contact, gather around the perch after the breast
+       // yields and release one side at a time through the turn.
+       const grip=landed?ramp(age,.046,.133)*(1-.48*ramp(age,.164,.36))*(1-stepUp)*(1-push):0
+       b['toes'+s].scale.set(1+.22*reachToe-.23*grip,1,1-.25*grip-.21*fold)
        b['finchEye'+s].scale.y=max(.064,1-.978*blink)
        spreadWing(b,s,open,beatRoll+.018*tick,drag,beat)
     }

@@ -1915,10 +1915,14 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
     const rest=b.perch.position.clone(),before=rest.clone()
     let land=0,turn=0,beat=0,front=0,open=0
     const tip=[new Vector3(),new Vector3()],tail=new Vector3()
+    const pads=[new Vector3(),new Vector3()],lastPad=[null,null],steps=[]
+    let raised=-1,fanLow=0,fanHigh=0,grip=1,stretch=1,dip=1,settle=0
     let span=0,folded=0,reply=0,called=false
     for(let i=0;i<fps*10;i++){
        guide.update(guest,dt)
        draw(b.root.position,{dt},guest)
+       assert.ok(guide.duty.claws.distanceTo(b.perch.getWorldPosition(toe))<1e-5)
+       assert.ok(guide.duty.paws.distanceTo(cub.root.position)<1e-5)
        if(bird.state!==states.at(-1))states.push(bird.state)
        assert.ok(before.distanceTo(b.perch.position)<4.5*dt,'sudden change of perch')
        before.copy(b.perch.position)
@@ -1940,11 +1944,43 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
        }
        if(bird.state==='out'||bird.state==='back'){
           if(bird.open>.76&&bird.beat>.62)beat++
+          const flex=b.pin10.rotation.y-b.pin18.rotation.y
+          fanLow=Math.min(fanLow,flex)
+          fanHigh=Math.max(fanHigh,flex)
+          stretch=Math.max(stretch,b.toes1.scale.x)
+          // A bank rolls the back over one tucked leg. Test the upper
+          // end of each tarsus against the descending mantle in body space.
+          for(const s of [-1,1]){
+             const end=b.finch.worldToLocal(b['footlet'+s].localToWorld(toe.set(0,.075,.007)))
+             if(end.z<-.027)assert.ok(end.y<.054+.52*(end.z+.027),'leg broke through the back in flight')
+          }
           open=Math.max(open,bird.open)
           span=Math.max(span,spread)
        }
        if(bird.state==='hand'){
           if(!land)assert.ok(bird.open>.34,'the flight feathers folded before the feet landed')
+          if(land<.16)dip=Math.min(dip,b.finch.position.y)
+          if(land>.16&&land<.36)settle=Math.max(settle,b.finch.position.y)
+          grip=Math.min(grip,b.toes1.scale.x)
+          let lifted=-1
+          for(const [j,side] of [-1,1].entries()){
+             const joint=b['footlet'+side],pos=pads[j]
+             const patch=b['toes'+side].localToWorld(toe.set(0,0,.008))
+             assert.ok(guide.duty.toes[j].distanceTo(patch)<1e-5,'shadow lagged behind the turning foot')
+             // The hand itself moves. A loaded foot must be still in
+             // its coordinates throughout the turn before takeoff.
+             b.hand1.worldToLocal(joint.getWorldPosition(pos))
+             if(joint.position.y>1e-5){
+                assert.equal(lifted,-1)
+                lifted=j
+                lastPad[j]=null
+             }else{
+                if(lastPad[j])assert.ok(lastPad[j].distanceTo(pos)<.0002,'a planted foot slid on the palm')
+                lastPad[j]??=pos.clone()
+             }
+          }
+          if(lifted!==-1&&raised!==lifted)steps.push(lifted)
+          raised=lifted
           for(const s of [-1,1]){
              b.fanTail.localToWorld(tail.set(s*.0234,-.019,-.114))
              assert.ok(b.perch.worldToLocal(tail).y>0,'the braking fan cut through the palm')
@@ -1960,6 +1996,9 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
        }
     }
     assert.deepEqual(states,['rest','gather','out','hand','back','rest'])
+    assert.deepEqual(steps,[1,0,1,0])
+    assert.ok(dip+.01<settle&&stretch>1.11&&grip<.83,'reach, land and yield before balancing')
+    assert.ok(fanLow<-.18&&fanHigh>.18,'the leading quills must flex both ways relative to the inner row')
     assert.ok(land>1.47&&land<1.61&&open>.95&&beat>1)
     assert.ok(span>.4&&folded>0&&folded<.12,'wings must spread in flight and fold against the back on landing')
     assert.ok(called&&reply>.28,'the cub and finch should meet each other’s gaze on the shoulder')
@@ -2032,6 +2071,17 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
  const w={at:new Vector3(...world(shrine(0,0,71))),nav:{room:'grove'}}
  const eye=new Vector3(...shrine(0,1.41,71))
  let low=30,up=false,close=99
+ let peak=0,lastBound=0,settling=0
+ const pose=adult.pose
+ adult.pose=state=>{
+    if(state.run>.78)peak=Math.max(peak,state.air)
+    if(state.brace>.5&&state.run>.15){
+       settling++
+       lastBound=Math.max(lastBound,state.air)
+       assert.equal(state.listen,0,'sitting up before the last landing')
+    }
+    pose(state)
+ }
  const at=new Vector3(),facing=new Vector3(),delta=new Vector3()
  for(let i=0;i<60*25;i++){
     draw(eye,{dt:1/60},w)
@@ -2049,6 +2099,8 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
     if(low<.06&&p.y>1.72)up=true
  }
  assert.ok(low<.04&&up&&close<2.82)
+ assert.ok(settling>=5&&peak>.75&&lastBound<.38*peak,'missing the shorter, low settling step')
+ adult.pose=pose
  // Approach mid-run. The animal turns towards the tree before fleeing,
  // even if a phone misses frames during the approach.
  for(let i=0;i<320;i++){
