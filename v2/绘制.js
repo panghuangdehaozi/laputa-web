@@ -2364,15 +2364,22 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          float silver=max(0.,dot(N,L));
          float light=silver*(.2+.8*openSky)+.37*rim*rim*(.471+.52*openSky);
          float bright=smoothstep(.067,.471,final.g);
-         vec3 cool=vec3(.127,.227,.317)*light*(.317+.654*bright);
+         vec3 cool=vec3(.179,.296,.372)*light*(.376+.594*bright);
          if(p.y>41.&&uKind>4.5&&uKind<5.5){
             // A cooler band of skylight along the raised clusters. Keep
             // the shaded leaves behind the towers dark enough to frame them.
             cool+=vec3(.093,.182,.217)*higher*(.21+bright)*(.39+.67*rim);
          }else if(abs(uKind-6.)<.5){
             float arc=smoothstep(.058,.837,rim)*(.33+.71*outward);
-            cool+=vec3(.095,.212,.346)*arc*smoothstep(1.,11.,-p.y);
+            cool+=vec3(.166,.294,.374)*arc*smoothstep(1.,11.,-p.y);
          }
+         // Skylight grazes the upper arch stones. Cloudlight reaches
+         // the underside, but leaves the seam below the wall in shadow.
+         float reach=smoothstep(17.,39.,r);
+         float sideLight=outward*reach*smoothstep(.07,.64,silver)*(.36+.64*rim);
+         float bounce=(.49+.51*bright)*smoothstep(.094,.721,-N.y+.22*rim);
+         cool+=vec3(.217,.27,.235)*sideLight*smoothstep(-2.,13.,p.y);
+         cool+=vec3(.108,.139,.122)*bounce*(1.-smoothstep(-3.,4.,p.y));
          final+=cool*uSeason.x;
       }
    }
