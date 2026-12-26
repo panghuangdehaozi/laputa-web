@@ -373,6 +373,43 @@ function mosaic(p){
     }
  }
 }
+// Three open rams break the ring of carved weights. A stationary
+// spindle would slide out of its shoe as the room wakes, so the
+// turning and the rails share the very same piston id as the tablet.
+function ram(m,a,r,foot,H,W,D,code){
+ const [x,,z]=rim(a,r,foot),R=min(W,D)*.436
+ const cast={point:(p,c,k)=>m.point(p,c,k,code*4096+2048),strip:m.strip}
+ const cold=code===9,brass=cold?verdigris:gilt
+ const sleeve=(rows,c,n=18)=>lathe(cast,[x,foot,z],rows,c,n,1,a)
+ const end=H*.61
+ sleeve([[.068,.001],[.068,.46],[.243,.577],[.416,.653],[.419,R*.448],
+    [.024,R*.494,brass],[.013,R*.61,brass],[.123,R*.64],[.123,R*.84],
+    [.009,R*.867,brass],[.003,R*.966,brass],[.143,R],[.419,R],[.504,R*.827],
+    [.686,R*.82],[.726,R*.55],[end-.216,R*.55],[end,R*.732],[end+.202,R*.74]],dark)
+ // The tenons seat above the travelling shoe. Leave a shadow
+ // between them rather than painting a bevel across each gap.
+ const count=code===5?16:12
+ for(let i=0;i<count;i++){
+    const q=a+i*tau/count,d=R*.746
+    tablet(m,[x+d*sin(q),foot+.059,z+d*cos(q)],R*(i%4?.083:.154),.245,R*.219,
+       i%4?brass:ash,q,code,true)
+ }
+ sleeve([[-.041,R*.536],[-.056,R*.582],[.017,R*.606],[.079,R*.61]],brass,24)
+ sleeve([[-.065,R*.911],[-.061,R*.928],[.041,R*.939]],ash,24)
+ sleeve([[.079,.438],[.096,.528],[.2,.626],[.28,.578]],azur,18)
+ for(const h of [.19,.561,1.067,end-.708,end-.343]){
+    const s=h<.26?R:h<.59?R*.818:R*.543
+    sleeve([[h-.041,s-.013],[h,s+.057],[h+.098,s+.047],[h+.132,s-.031]],brass)
+ }
+ for(let k=0;k<6;k++){
+    const q=a+k*PI/3,t=R*.783
+    const place=[x+sin(q)*t,foot+end*.5+.206,z+cos(q)*t]
+    tablet(m,place,k%3?.271:.497,end-.34,.329,k%3?band:brass,q,code,true)
+ }
+ tablet(m,rim(a,r,foot+(H+end)/2),W,H-end+.027,D,cold?band:ash,a,code)
+ tablet(m,rim(a,r,foot+end+.028),W+.17,.381,D+.167,brass,a,code,true)
+}
+
 export function stoneEngine(p){
  const {stone:q,aged:b,lamp:l,moving:m,script:v,mist:air,contact:f}=p
  const R=rng(1277),y=engine
@@ -441,15 +478,22 @@ export function stoneEngine(p){
  // Counterweights suspended in an uneven double ring. The oldest bank
  // is off-centre. Light catches its underside before its lettering.
  for(let i=0;i<10;i++){
-    const a=i*tau/10+.24,r=11.6+R(-.49,.69),low=R(9.14,14.35)
+    const a=i*tau/10+.24,r=11.6+R(-.49,.69)
+    // The third guide passes over the tall register on the east side.
+    // At the bottom of its stroke the entire shoe must clear that cap.
+    const low=max(i===2?13.364:0,R(9.14,14.35))
     // A shoulder, narrow slide and iron shoe distinguish banks even
     // in silhouette. The throat travels with the stone on either side.
-    const [W,H,D,neck]=[[4.14,5.76,4.74,2.64],[5.71,7.49,5.53,3.41],
+    const [width,H,D,neck]=[[4.14,5.76,4.74,2.64],[5.71,7.49,5.53,3.41],
        [5.39,4.24,5.23,1.99],[3.81,8.23,4.61,2.41],[5.57,6.43,5.56,3.78]][i%5]
+    // Inside corners travel on the smallest radius. Size the casting
+    // there, allowing for both projecting lips on the same sector.
+    const W=min(width,2*(r-D*.5-.1)*Math.tan(PI/10)-.482)
     const foot=y+low-.225,lip=foot+H,shoulder=y+low+(i%5===3?9.12:8.31)
     const top=y+low+11.64
     const cast=(x,base,h,w,d,c,cap=false)=>tablet(m,rim(a,x,base+h/2),w,h,d,c,a,i+1,cap)
-    cast(r,foot,H,W,D,tones[(2*i+1)%4])
+    if(i===1||i===4||i===8)ram(m,a,r,foot,H,W,D,i+1)
+    else cast(r,foot,H,W,D,tones[(2*i+1)%4])
     cast(r+.14,lip-.12,shoulder-lip+.31,neck,neck+.17,band,true)
     cast(r,lip-.27,.48,W+.206,D+.18,i%2?gilt:verdigris,true)
     cast(r+.43,shoulder,top-shoulder,i%3?5.02:5.57,i%3?5.33:4.38,tones[i%4])

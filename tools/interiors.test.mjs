@@ -1178,6 +1178,47 @@ test('The reverse gate has a recessed pair of leaves and a wheel beyond the arri
  assert.ok(back(0,5.3)+.41<back(2.28,3.62),'the lower bridge should see a recessed lock as well')
 })
 
+test('Every counterweight carries its shoe, rails and teeth through its lifting cycle',()=>{
+ const {palace}=travel.rooms.get('heart')
+ const mesh=palace.getObjectByName('机房 · moving')
+ const {position,fibre}=mesh.geometry.attributes,index=mesh.geometry.index
+ const phase=i=>Math.floor(fibre.getX(i)/4096)
+ const turned=new Set()
+ const foot=palace.getObjectByName('机房 · contact').geometry.attributes.position
+ const piers=[]
+ // The survey boxes use 24 face vertices each. Allow for the metal
+ // cap and the indicator bars just above their walkable envelope.
+ for(let i=0;i<foot.count;i+=24){
+    let x=0,z=0,top=-Infinity
+    for(let n=i;n<i+24;n++){
+       x+=foot.getX(n)/24;z+=foot.getZ(n)/24;top=Math.max(top,foot.getY(n))
+    }
+    const r=Math.hypot(x,z)
+    if(r>15&&r<22)piers.push({x,z,top,s:x/r,c:z/r})
+ }
+ assert.equal(piers.length,10)
+ for(let i=0;i<index.count;i+=3){
+    const code=phase(index.getX(i))
+    assert(code>0&&code===phase(index.getX(i+1))&&code===phase(index.getX(i+2)),
+       'parts of one face received different displacements')
+ }
+ for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i),code=phase(i)
+    if(code===14)continue // The square lens has an independent drive.
+    const sector=Math.round((Math.atan2(x,z)-.24)*5/Math.PI)
+    assert.equal(code,1+(sector+10)%10,'an attachment moves with the adjacent stone')
+    assert.ok(position.getY(i)-.31>machinery.floor-crystal.y+8,'shoe descends into the gallery')
+    for(const q of piers){
+       if(position.getY(i)-.31>q.top+.51)continue
+       const dx=x-q.x,dz=z-q.z
+       assert(Math.abs(dx*q.c-dz*q.s)>3.43||Math.abs(dx*q.s+dz*q.c)>3.49,
+          'shoe reaches through pier cap on drive '+code)
+    }
+    if(fibre.getY(i)===0)turned.add(code)
+ }
+ assert.equal(turned.size,3)
+})
+
 test('Looking up from the bridge always sees the machine floor or the recessed shell',()=>{
  const {wall}=travel.rooms.get('heart')
  wall.updateWorldMatrix(true,false)
