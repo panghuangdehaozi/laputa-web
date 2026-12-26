@@ -1,4 +1,5 @@
 import {colored} from './彩绘.js'
+import {songbird} from './黄雀.js'
 import * as T from 'three'
 import {V,tau,Workshop,seeded,iron,cloth,lacquer,glow,moss,copper} from './旧城部件.js'
 const {sin,cos,abs,max,min,floor,sqrt,hypot,PI}=Math
@@ -406,72 +407,6 @@ function mossGarden(b){
    }
  })
 }
-function songbird(b){
- const plume=c=>[c,5.287]
- const yellow=plume(0xfacf50),amber=plume(0xe6a13d),chest=plume(0xffefb5),tail=plume(0x956132),wood=0x644838
- b.node('perch','trunk',.351,.888,.016)
- // Feet and hooked toes rest on a small cushion of moss.
- for(let s of sides){
-   let x=.022*s
-   b.rod([x,.001,0],[x,.064,-.009],.0056,wood,.0048)
-   for(let a of [-.85,.32,.86])b.tube([[x,-.002,0],[x+.009*a,.004,.017],[x+.018*a,-.004,.025]],.00262,wood,4,4)
- }
- b.node('finch','perch',0,.051,-.009)
- b.ball(0,.039,.006,.054,.056,.081,yellow,[-.39,0,0],22,15)
- b.ball(0,.029,.022,.051,.049,.069,chest,[-.291,0,0],22,14)
- for(let s of sides){
-   b.node('winglet'+s,'finch',.041*s,.057,.017)
-   b.ball(0,-.014,-.036,.021,.036,.075,plume(0xd88836),[-.302,s*.084,0],17,12)
-   // The outer primaries are longer and darker, with the short pale
-   // coverts overlapping their bases. They share the shoulder hinge.
-   for(let k=0;k<6;k++){
-     let x=.005+.011*sin(PI*k/5),y=-.037+.0081*k,z=-.071-.008*cos(k*.67)
-     const tone=[0x68482d,0x87512d,0xa57039,0xbb7b36,0xce8636,0xdb9748][k]
-     b.ball(x*s,y,z,.0063,.0094,.062-.00566*k,plume(tone),[-.25-k*.02,s*(.144-.064*k),0],11,6)
-     b.fine(()=>{
-       const length=.041-.0047*k
-       b.ball((x+.006)*s,y-.003,z-.007,.0017,.0014,length,plume(0xf2bb61),[-.211-.028*k,s*(.138-.061*k),0],7,4)
-     })
-   }
-   for(let k=0;k<5;k++){
-     let t=k/4
-     b.ball(s*(.017+.005*sin(t*PI)),-.027+t*.031,-.036+.014*t,.006,.009,.035-t*.008,plume([0xd08531,0xe09a36,0xefad3f,0xffc84f,0xffdf64][k]),[-.439+.13*t,s*-.054,0],11,6)
-   }
-   b.ball(.012*s,-.005,-.013,.014,.024,.041,yellow,[-.26,-s*.048,0],14,9)
-   b.fine(()=>{
-     for(let k=0;k<4;k++){
-       let i=k/3
-       b.ball((.022+.003*sin(i*PI))*s,-.019+.028*i,-.028+i*.017,.004,.0073,.02,plume([0xe6a435,0xf9bb47,0xffcf58,0xfedf78][k]),[-.54+.134*i,s*-.025,0],8,5)
-     }
-   })
-   b.at('finch')
-   b.ball(.012*s,-.003,-.095,.015,.009,.089,tail,[-.352,-.077*s,0],11,5)
-   b.ball(.012*s,.004,-.095,.011,.007,.079,amber,[-.355,-.052*s,0],11,5)
- }
- b.node('birdhead','finch',0,.079,.053)
- b.ball(0,.015,0,.046,.047,.047,yellow,null,24,16)
- for(let i=-2;i<=2;i++){
-    b.ball(i*.008,.052+.002*cos(i*1.6),-.004,.0086,.008,.031-.004*abs(i),
-       plume(i%2?0xfac049:0xffdf70),[.397,-.081*i,0],9,5)
- }
- b.ball(0,-.001,.017,.036,.032,.036,cloth(0xffdf71))
- for(let s of sides){
-   b.bead([.035*s,.022,.028],.0087,0x251b10)
-   b.bead([.038*s,.025,.034],.00291,glow(0xffffdf),6,4)
-   b.ball(.036*s,.004,.016,.0087,.0094,.012,plume(0xf2a139),[0,s*.26,0],15,8)
-   b.fine(()=>{
-     // Pale eyebrow, fine catch light and the three contour feathers.
-     b.ball(s*.031,.032,.029,.004,.003,.013,plume(0xffed9e),[-.41,s*.598,0],9,5)
-     b.ball(s*.0377,.018,.032,.00176,.00186,.00133,plume(0xc89140),null,7,5)
-     for(let k=0;k<3;k++)b.ball(s*.039,.001+.004*k,.011+k*.004,.0031,.0027,.007,plume(0xffbd39),[-.231,.147*s,0],7,4)
-   })
- }
- b.node('warble','birdhead',0,.012,.041)
- b.rod([0,0,0],[0,-.004,.034],.0113,plume(0x956333),.0006,11)
- b.at('birdhead')
- b.rod([0,.014,.041],[0,.009,.081],.011,amber,.0005,7)
-}
-
 export function gardenerSculpt(){
  const b=new Workshop()
  hip(b);chestShell(b);head(b);mossGarden(b);songbird(b)

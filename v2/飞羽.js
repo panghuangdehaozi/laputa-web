@@ -153,12 +153,23 @@ export function visitors(scene,env){
          dye=plume;
          ${kind===0?`
            float hinge=abs(q.x);
-           float rise=(.943-.148*hinge)*flutter;
            if(wing.y>.5){
-             q.x*=cos(rise);
-             q.y+=sin(rise)*hinge;
-             q.z+=.074*flutter*hinge;
+             // Inner wing extends from the shoulder to the wrist.
+             // Outer primaries bend back and close on the recovery.
+             float arm=clamp(hinge-.068,0.,.558);
+             float tip=max(0.,hinge-.626);
+             float rise=flutter-.077*sign(q.x)*roll;
+             float lift=rise-.485*flight.w-.126*max(0.,-flutter);
+             float fold=max(0.,flight.w);
+             q.x=sign(q.x)*(min(.068,hinge)+arm*cos(rise)+tip*cos(lift)*(1.-.16*fold));
+             q.y+=sin(rise)*arm+sin(lift)*tip-.079*flight.w*(q.z+.16)*hinge;
+             q.z+=.059*flutter*hinge+.23*tip*fold;
+           }else{
+             float fan=smoothstep(.32,.62,q.z);
+             q.y-=fan*(.051*flutter+.061*roll*sign(q.x));
+             q.x*=1.+fan*(.32*abs(roll)-.11*flight.w);
            }
+           q.y-=.062*flight.w;
            float grey=smoothstep(.226,1.069,hinge);
            dye*=mix(vec3(.864,.919,1.),vec3(1.,.981,.91),clamp(.54+.328*flutter+.367*grey,0.,1.));
          `:kind===1?`
@@ -211,14 +222,25 @@ export function visitors(scene,env){
          const dist=kind===0?5:.081
          const fade=T.MathUtils.smoothstep(d,dist,dist*1.824)
          const size=f.s*fade*(f.opacity??1)
-         const roll=.131*sin(time*1.536+f.seed)+.134*cos(time*.661+.232*f.seed)
+         let roll=.131*sin(time*1.536+f.seed)+.134*cos(time*.661+.232*f.seed)
          const heading=kind===2?f.seed+time*.961+.446*sin(time*1.614+f.seed):Math.atan2(p.x-q.x,p.z-q.z)
          const flight=time*f.speed+f.seed
-         let flap=kind===0?.73*sin(flight)*(.2+.8*T.MathUtils.smoothstep(sin(time*.957+f.seed),-.36,.468))-.057:
-            kind===1?.334*sin(flight):.682+.58*sin(flight)
+         let flap,aux=f.tone??0
+         if(kind===0){
+            // Short bouts of powered flight interrupt a quiet glide.
+            // Use the fourth channel for the stroke velocity, without
+            // adding a per-bird mesh, extra buffer or simulation step.
+            const wind=sin(time*(.963+.16*cos(f.seed))+f.seed+.371*sin(time*.597+f.a))
+            const power=T.MathUtils.smoothstep(wind,-.31,.568)
+            const beat=flight+.19*sin(flight)+.51*sin(time*1.54+f.seed)
+            const cruise=.041*sin(time*2.77+f.seed)-.026
+            flap=cruise+power*(.774*sin(beat)-.055)
+            aux=power*cos(beat)
+            roll=roll*(.81-.456*power)-f.rate*3.21+.086*sin(time*.67+f.a)
+         }else flap=kind===1?.334*sin(flight):.682+.58*sin(flight)
          if(f.quiet)flap=.919+(flap-.919)*(1-f.quiet)
          anchor.setXYZW(i,p.x,p.y,p.z,size)
-         phase.setXYZW(i,heading,roll,flap,(f.tone??0))
+         phase.setXYZW(i,heading,roll,flap,aux)
       }
       anchor.needsUpdate=true;phase.needsUpdate=true
    })

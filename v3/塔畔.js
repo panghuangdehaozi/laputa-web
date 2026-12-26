@@ -1,5 +1,5 @@
 import {Vector3} from 'three'
-import {squirrel} from './狐松鼠.js'
+import {squirrel,stride,bound} from './狐松鼠.js'
 import {hilltop,causeway,knoll,crest,towerAxis,missingTile} from './水系.js'
 
 const {min,max,cos,sin,hypot,atan2,abs,round}=Math
@@ -71,7 +71,7 @@ export function scout(){
     const target=walking?min(hurry?.429:.276+.042*sin(goal),Math.sqrt(2*length*.9))*since(1.2,.15,abs(delta)):0
     pace=ease(pace,target,hurry?18:12,dt)
     const travel=walking?min(length,pace*dt):0
-    if(travel>0){at.x+=travel*x/length;at.z+=travel*z/length;tread+=travel/.091}
+    if(travel>0){at.x+=travel*x/length;at.z+=travel*z/length;tread+=travel/(.104*stride)}
     if(!walking&&wait<=0)wait=2.33+1.73*(1+sin(step*3.85))
     const height=ground?.sample?.(at.x,at.z,crest,.058,.06)
     const a=at.x-cx,b=at.z-cz
@@ -85,8 +85,11 @@ export function scout(){
     body=ease(body,clamp(ear*(.57+.44*sin(clock*1.24))+.337*sin(clock*.81),0,1)*(1-sniff)*(1-.95*rain),5,dt)
     look=ease(look,clamp(delta,-.94,.94)*.824+.213*sin(clock*1.86)+.107*sin(clock*4.7),10,dt)
     tilt=ease(tilt,clamp(spin*.118,-1,1),7,dt)
+    const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-rain)*since(.37,1.04,wait)
+    const air=bound(tread,run)
     Object.assign(pose,{time:clock,tread,listen:body,run,sniff:sniff+.24*rain,turn:tilt,
-       look,pitch:-ear*.391-.085*cos(clock*3.91)})
+       groom:wash,air,startle:since(2.37,2.63,startle),
+       look,pitch:-ear*.337-.072*cos(clock*3.91)})
     return pose
  }
  return {at,advance,pose,get yaw(){return yaw}}
@@ -107,8 +110,13 @@ export function towerGuest(group){
     const n=max(1,Math.ceil(dt*60))
     for(let i=0;i<n;i++)track.advance(dt/n,guest,other,ground,state.climate)
     root.position.copy(track.at)
+    const hop=.076*track.pose.air
+    root.position.y+=hop*pet.size
+    pet.shadow.position.y=.009-hop
+    pet.shadow.material.uniforms.weight.value=1-.62*track.pose.air
     root.rotation.y=track.yaw
     pose(track.pose)
+    if(guest)guest.patter=Math.floor(track.pose.tread-.132)
     return track.at
  }}
 }

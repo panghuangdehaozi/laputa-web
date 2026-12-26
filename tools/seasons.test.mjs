@@ -5,7 +5,8 @@ import {hilltop} from '../v3/水系.js'
 import {openAir} from '../v3/雨幕.js'
 import {Vector3,Group} from 'three'
 import {scout} from '../v3/塔畔.js'
-import {squirrel} from '../v3/狐松鼠.js'
+import {squirrel,bound,stride} from '../v3/狐松鼠.js'
+import {visitors} from '../v2/飞羽.js'
 import {padU,padV} from '../v3/水系.js'
 
 test('one complete visit moves from clear air through showers, sunbreak, sunset, stars and dawn',()=>{
@@ -84,6 +85,59 @@ test('the wind rose scout listens, bounds away from either visitor and stays off
       assert.ok(Math.hypot(scout1.at.x-x,scout1.at.z-z)>.447)
    }
    assert.ok(pause>820&&moving>180&&top>.32)
+})
+
+test('front paws catch the bound before the hocks, hold the ground and lift to the muzzle',()=>{
+   const fox=squirrel(new Group())
+   const spine=fox.rig.children[0]
+   const paws=spine.children.slice(1,5).map(arm=>arm.children[0].children[0])
+   const pads=fox.shadow.material.uniforms.pads.value
+   const pos=new Vector3(),last=[null,null,null,null],first=[]
+   for(let i=0;i<=240;i++){
+      const tread=i/240,air=bound(tread,1)
+      fox.pose({time:tread/3,tread,air,run:1,turn:.57})
+      for(const [j,paw] of paws.entries()){
+         pos.setFromMatrixPosition(paw.matrixWorld)
+         assert.ok(pos.y>.001&&Math.abs(pos.x-pads[3*j])<1e-5)
+         assert.ok(Math.abs(pos.z+.018-pads[3*j+1])<1e-5)
+         if(air>.85)assert.ok(pads[3*j+2]<.55)
+         if(pads[3*j+2]>.955){
+            const z=tread*stride+pos.z
+            first[j]??=tread
+            if(last[j]!=null)assert.ok(Math.abs(z-last[j])<.0001,'a planted toe slid')
+            last[j]=z
+         }else last[j]=null
+      }
+   }
+   assert.ok(Math.max(first[0],first[2])<Math.min(first[1],first[3]))
+   fox.pose({time:1.71,groom:1})
+   const muzzle=spine.children[0].children[0].getWorldPosition(new Vector3())
+   for(let j=0;j<4;j++){
+      pos.setFromMatrixPosition(paws[j].matrixWorld)
+      if(j%2===0)assert.ok(pos.distanceTo(muzzle)<.09&&pads[3*j+2]===0)
+      else assert.ok(pos.y<.003)
+   }
+})
+
+test('one instanced flock alternates strokes and glides independently and repeats at a fixed time',()=>{
+   const update=visitors(new Group(),{uHour:{value:0}})
+   const mesh=update.group.children[0],g=mesh.geometry
+   const data=g.attributes.flight.array
+   assert.ok(g.isInstancedBufferGeometry&&g.instanceCount>20)
+   let coasting=0,flapping=0,mixed=0
+   const step=t=>update(t,{}, {span:28})
+   step(0)
+   const initial=data.slice()
+   for(let frame=0;frame<60*10;frame++){
+      step(frame/60)
+      if(Math.abs(data[3])<1e-6&&Math.abs(data[2])<.08)coasting++
+      if(Math.abs(data[3])>.77)flapping++
+      if(Math.abs(data[3])<1e-6&&Math.abs(data[7])>.41)mixed++
+      assert.ok(data.every(Number.isFinite))
+   }
+   assert.ok(coasting>30&&flapping>30&&mixed>3)
+   step(0)
+   assert.deepEqual(data,initial)
 })
 
 test('the two scales share one coat, not their poses, with a finite matrix for every joint',()=>{

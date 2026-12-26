@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {gardenerSculpt,anchorLeg} from '../../v2/园丁.js'
+import {companionBird} from './黄鸟.js'
 import {route,lengths,stations,stepAt,shrine,portal,memorial,unitM,groundM} from '../中轴.js'
 const {cos,sin,abs,min,max,PI,hypot,atan2,sqrt,exp}=Math
 const tau=PI*2
@@ -247,8 +248,10 @@ function assemble(group,packet,asleep=false){
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
          float down=scaleOx(q*vec3(268.,231.,245.));
-         outgoingLight*=vec3(1.,.924,.771)*(.728+.28*vane+.26*(down-.5)+.14*vault);
-         outgoingLight+=vec3(.15,.097,.032)*rim;
+         float sky=smoothstep(-.45,.22,dot(inverseTransformDirection(normal,viewMatrix),vec3(.41,.81,.33)));
+         vec3 warm=diffuseColor.rgb*mix(vec3(.644,.572,.571),vec3(1.16,1.093,.958),sky);
+         outgoingLight=mix(outgoingLight,warm,.68)*(.944+.081*vane+.09*(down-.5)+.032*vault);
+         outgoingLight+=vec3(.085,.061,.016)*rim*sky;
       }
       #include <opaque_fragment>`)
  }
@@ -327,12 +330,7 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
        bones['digit'+s+'_'+j].rotation.set(curl+.439*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
     }
     bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
-    bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
  }
- bones.perch.rotation.set(-.043*pace-.027*load,.374,.036*step)
- bones.finch.rotation.set(-.09+.034*sin(4.37*t),.11,.012*step)
- bones.birdhead.rotation.set(.19*sin(2.24*t),.46*Math.tanh(sin(1.42*t)*6.1),.063*cos(3.11*t))
- bones.warble.rotation.x=.08*(1.-cos(35*t))*exp(-(((t%8)-4)**2))
  bones.root.rotation.y=yaw
 }
 
@@ -372,9 +370,10 @@ export function gardener(group,nav,packet){
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
  const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0}
- const api={bones,rig,joints,duty,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
+ const bird=companionBird(bones)
+ const api={bones,rig,joints,duty,update,bird,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
  let s=4.8,goal=bank,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
- let greet=false,waiting=0,shoulder=1
+ let greet=false,waiting=0,shoulder=1,showing=0
  let tending=false,collect=false
  let next=0,swing=null,strength=0,shift=0,lean=0,signal=0
  const atHeight=(x,z)=>{
@@ -461,7 +460,11 @@ export function gardener(group,nav,packet){
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
    const sight=aloft&&visitor?3.09-(visitor.at.y*unitM-groundM)-.94:1.7
    tilt=chase(tilt,greet?clamp(atan2(sight,max(1.2,distance)),-.671,.923):end*.27,2.7,dt)
-   const greeting=attend*smoothstep(idle,.579,1.67)*(1-smoothstep(idle,2.381,5.21))
+   // Eye contact starts at once. Wait for enough clearance before
+   // offering the perch, even if the visitor first came too close.
+   if(!greet||showing<1.56&&(aloft||distance<=2.96||distance>5.2))showing=0
+   else if(speed<.11)showing+=dt
+   const greeting=attend*smoothstep(showing,.579,1.67)*(1-smoothstep(showing,3.668,5.21))
    // A low pilot should get a dip of the lens without a palm
    // extending into a passing wing.
    // Fold the hand back before a visitor steps underneath it.
@@ -469,7 +472,7 @@ export function gardener(group,nav,packet){
    signal=chase(signal,aloft&&greet?0:room*(.973*greeting+.28*end),room<.63?4.5:3.037,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
-   if(!greet||aloft||idle>5.39)nav.keeperOffer=null
+   if(!greet||aloft||showing===0||showing>5.39)nav.keeperOffer=null
    else if(greeting>.102&&nav.keeperOffer==null){
       // Beside a fallen sentinel the nearer child may have no elbow
       // room. Let the other answer before committing either gesture.
@@ -556,6 +559,7 @@ export function gardener(group,nav,packet){
       hip.position.y=min(hip.position.y,ball.y-h.y+sqrt(max(0,1.319**2-l)))
    }
    for(const f of feet)anchorLeg(bones,f.side,f.local,wrap(f.yaw-yaw),f.angle)
+   bird.draw(t,dt,strength,shift,load,look,greet&&!aloft,showing,signal,distance,duty)
    return api
  }
  root.position.copy(track(s).p)

@@ -900,6 +900,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       for(const person of [wader,travel.friend]){
          if(!person)continue
          person.squirrel=null
+         person.patter=null
          person.rain=sky?.rain&&(person===wader?env.uExposure.value:openAir(person.at,person.nav))?sky.rain:0
          person.stars=person.nav.room?0:sky?.night||0
       }

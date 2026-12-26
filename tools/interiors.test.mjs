@@ -1902,6 +1902,98 @@ test('A pink butterfly settles on the old shoulder and lifts when either travell
    assert.ok(flight(0,w).distanceTo(spot)>.45)
 })
 
+test('The yellow bird follows a moving palm, greets once and draws the cub’s gaze',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {treetop}=await import('../v3/内景/树梢.js')
+ const {nav,guide:source}=travel.rooms.get('grove')
+ for(const fps of [30,60,120]){
+    const scene=new Scene(),guide=gardener(scene,{probe:()=>groundM/unitM},source)
+    const {bones:b,bird}=guide,dt=1/fps
+    const {draw,cub}=treetop({scene,guide,nav})
+    const guest={nav:{room:'grove'},at:new Vector3(...world(b.root.position.toArray())).add(new Vector3(-.1,0,-.435))}
+    const states=[],normal=new Vector3(),toe=new Vector3(),palm=new Vector3()
+    const rest=b.perch.position.clone(),before=rest.clone()
+    let land=0,turn=0,beat=0,front=0,open=0
+    for(let i=0;i<fps*10;i++){
+       guide.update(guest,dt)
+       draw(b.root.position,{dt},guest)
+       if(bird.state!==states.at(-1))states.push(bird.state)
+       assert.ok(before.distanceTo(b.perch.position)<4.5*dt,'sudden change of perch')
+       before.copy(b.perch.position)
+       if(i===fps)front=cub.root.quaternion.clone()
+       if(bird.state==='out'||bird.state==='back'){
+          if(bird.open>.76&&bird.beat>.62)beat++
+          open=Math.max(open,bird.open)
+       }
+       if(bird.state==='hand'){
+          b.perch.getWorldPosition(toe)
+          b.hand1.localToWorld(palm.set(.006,-.16,.082))
+          assert.ok(toe.distanceTo(palm)<1e-5,'feet should travel with the wrist')
+          normal.set(0,0,1).transformDirection(b.hand1.matrixWorld)
+          assert.ok(normal.y>.95,'palm should be up')
+          turn=Math.max(turn,cub.root.quaternion.angleTo(front))
+          land+=dt
+       }
+    }
+    assert.deepEqual(states,['rest','gather','out','hand','back','rest'])
+    assert.ok(land>1.47&&land<1.61&&open>.95&&beat>1)
+    assert.ok(turn>.31,'the cub watches the flight')
+    assert.ok(b.perch.position.distanceTo(rest)<1e-4&&bird.open<.01)
+ }
+})
+
+test('Backing away from the keeper starts the flight without leaving the garden, with positional calls',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {listen}=await import('../v2/旅人/耳畔.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const start=new Vector3(...world(g.bones.root.position.toArray()))
+ const w={nav:{room:'grove'},at:start.clone(),running:0,clock:0,touch:0,speed:0,heading:0}
+ let calls=0,flaps=0,was=null
+ for(let i=0;i<720;i++){
+    w.clock=i/60
+    w.at.z=start.z-(i<360?.186:.384)
+    g.update(w,1/60)
+    if(i<360)assert.equal(g.bird.state,'rest')
+    const a=listen(w,0,g).finch,b=listen(w,Math.PI,g).finch
+    assert.ok(a.gain>0&&a.gain<=1&&Math.abs(a.pan+b.pan)<1e-6)
+    if(a.down&&!was?.down)flaps++
+    if(a.call&&!was?.call&&g.bird.state==='hand')calls++
+    was=a
+ }
+ assert.ok(flaps>=8&&calls===2)
+ w.nav.room='heart'
+ assert.equal(listen(w,0,g).finch,null)
+})
+
+test('Startling the finch at takeoff or landing gives it room to turn, and fly-bys never summon it',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const source=travel.rooms.get('grove').guide
+ for(const fps of [30,60,120]){
+    for(const cut of [1.41,1.61,1.87,2.43,3.57,Infinity]){
+       const g=gardener(new Scene(),{probe:()=>groundM/unitM},source)
+       const {perch,root}=g.bones,dt=1/fps,aloft=cut===Infinity
+       const at=new Vector3(...world(root.position.toArray()))
+       const guest={nav:{room:'grove'},at:at.clone().add(new Vector3(-.1,0,-.435))}
+       const rest=perch.position.clone(),last=rest.clone(),before=perch.quaternion.clone()
+       let returning=false
+       for(let i=0;i<fps*5.8;i++){
+          const close=cut===2.43&&i/fps>=cut
+          if(close)guest.at.copy(at).z-=.194
+          g.update(i/fps<cut||close?guest:null,dt,null,aloft)
+          if(aloft)assert.equal(g.bird.state,'rest')
+          if(g.bird.state==='back')returning=true
+          if(i>1)assert.ok(before.angleTo(perch.quaternion)<11.2*dt,'bird spun in place')
+          assert.ok(last.distanceTo(perch.position)<5.38*dt,'jump in return flight')
+          last.copy(perch.position)
+          before.copy(perch.quaternion)
+       }
+       assert.equal(returning,!aloft&&cut>1.55)
+       assert.equal(g.bird.state,'rest')
+       assert.ok(perch.position.distanceTo(rest)<.001)
+    }
+ }
+})
+
 test('A fox squirrel descends the real buttress, visits the clearing and runs back. The cub follows the living shoulder',async()=>{
  const {gardener}=await import('../v3/内景/向导.js')
  const {treetop,foxTrail}=await import('../v3/内景/树梢.js')

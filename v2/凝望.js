@@ -234,11 +234,22 @@ export function keeper(group){
     const turn=.371*Math.tanh(5.1*sin(1.394*t+.268*sin(t*2.93)))
     const trill=exp(-(((t+2.14)%9.211-4.)**2)*1.932)
     const flick=exp(-(((t+4.11)%13.46-6.71)**2)*6.146)
-    const hop=sin(t*4.618)
-    adjust(n.finch,.052*hop+.24*flick,.039*sin(t*2.741),-.074*flick)
-    adjust(n.birdhead,.173*sin(t*2.67)+.232*listen,turn+.336*gaze+.371*(r?.sign||0),.071*hop)
-    adjust(n.warble,.228*trill*(1-cos(t*38.82)),0,0)
-    for(let s of [-1,1])adjust(n['winglet'+s],.086*flick,s*flick*(.493+.419*sin(t*26.91)),s*.116*flick)
+    const hop=sin(t*4.618),night=(state.climate?.night||0)*(1-listen)
+    const blink=Math.max(night,1-abs((t+.851)%3.743-1.9)/.1,1-abs(t%6.17-1.7)/.09)
+    const stretch=flick*(1-night)
+    const open=stretch*(.57+.37*sin(t*27.81))
+    n.finch.position.y=.052+.0037*hop-.012*night
+    adjust(n.finch,.052*hop+.19*stretch+.129*night,.039*sin(t*2.741),-.074*stretch)
+    adjust(n.birdhead,.093*sin(t*2.67)+.232*listen-.18*trill+.251*night,
+        (turn+.336*gaze+.371*(r?.sign||0))*(1-night)+1.76*night,.071*hop)
+    adjust(n.warble,.228*trill*(1-cos(t*38.82))*(1-night),0,0)
+    adjust(n.fanTail,.133*sin(t*4.618-.57)+.25*stretch,.092*sin(2.41*t)-.18*turn,0)
+    n.fanTail.scale.x=1+.57*stretch
+    for(let s of [-1,1]){
+       n['finchEye'+s].scale.y=1-.948*blink
+       adjust(n['winglet'+s],-.05+.11*stretch,-s*(.075+.73*stretch),s*(.06+.88*open))
+       adjust(n['primaries'+s],-.046,-s*(.58*stretch-.077),-s*(.97*stretch+.163*open))
+    }
     n.root.updateMatrixWorld(true)
     for(const {mesh,bone,inverse} of packs){
        mesh.matrix.multiplyMatrices(bone.matrixWorld,inverse)

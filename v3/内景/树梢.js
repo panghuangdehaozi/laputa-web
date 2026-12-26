@@ -1,8 +1,8 @@
 import {CatmullRomCurve3,Vector3,Quaternion} from 'three'
-import {squirrel} from '../狐松鼠.js'
+import {squirrel,stride,bound} from '../狐松鼠.js'
 import {shrine,groundM,unitM,memorial} from '../中轴.js'
 
-const {atan2,cos,sin,abs,hypot,max,min,exp,PI}=Math
+const {atan2,cos,sin,abs,hypot,max,min,exp}=Math
 const clamp=(x,a,b)=>max(a,min(b,x))
 const wrap=x=>atan2(sin(x),cos(x))
 const ease=(x,y,t)=>x+(y-x)*(1-exp(-t))
@@ -49,7 +49,7 @@ export function treetop(room){
  const memory=new Vector3(),towards=new Vector3()
  const initial=track.getPointAt(.14)
  let angle=memorial.angle-.41,turn=0,elapsed=0,phase=.14,speed=0,pitch=.57,wait=2.34
- let direction=1,look=0,forage=0,stroll=0,tread=0,ear=0
+ let direction=1,look=0,forage=0,stroll=0,tread=0,ear=0,watch=0,nod=0
  const attention=(m)=>atan2(head.x-m.x,head.z-m.z)
  function draw(cam,state,w){
     const night=state.climate?.night||0
@@ -78,12 +78,24 @@ export function treetop(room){
        const walk=min(1,guide.speed*.737)
        local.subVectors(head,roost).applyQuaternion(pivot.copy(perch).invert())
        const target=clamp(atan2(local.x,local.z),-1.19,.73)*presence
-       ear=ease(ear,target,dt*5)
-       const facing=-.46+.186*sin(t*.791)+min(.18,ear*.4)
+       // Follow the flutter with the ears and eyes before the whole
+       // body turns. The cub stays braced on its own patch of moss.
+       const notice=guide.bird.state!=='rest'
+       watch=ease(watch,notice?1:0,dt*(notice?6.6:3.7))
+       let bearing=target,dip=.41*presence
+       if(watch>.001){
+          bones.perch.getWorldPosition(towards)
+          local.subVectors(towards,roost).applyQuaternion(pivot)
+          bearing+=(clamp(atan2(local.x,local.z),-.74,1.39)-target)*watch
+          dip+=(clamp(atan2(-local.y+.088,hypot(local.x,local.z)),-.26,.72)-dip)*watch
+       }
+       ear=ease(ear,bearing,dt*(5+watch*8))
+       nod=ease(nod,dip,dt*10)
+       const facing=(-.46+.186*sin(t*.791)+min(.18,ear*.4))*(1-watch)+.32*ear*watch
        root.quaternion.copy(perch).multiply(pivot.setFromAxisAngle(up,facing))
        const nap=smooth((night-.61)/.39)*(1-.97*presence)*(1-walk*.62)
-       pose({time:t,look:ear*.76+.31*sin(t*1.63),pitch:.41*presence+.029*sin(t*5.11),
-           listen:(.49+.19*sin(t*2.7))*(1-walk),turn:sin(t*2.7)*.208,
+       pose({time:t,look:ear*(.76-.08*watch)+.31*sin(t*1.63)*(1-watch),pitch:nod+.029*sin(t*5.11),
+           listen:(.49+.19*sin(t*2.7)+.23*watch)*(1-walk),turn:sin(t*2.7)*.208,
            tilt:-.053-.074*walk*cos(t*5.01),grip:.12*walk,nap:max(nap,crouch*.29)})
        nearest=dist
        memory.copy(roost)
@@ -126,14 +138,14 @@ export function treetop(room){
        const move=free?min(reach,dt*speed*alignment):0
        phase=clamp(phase+direction*move/total,0,1)
        if(!free)wait-=dt
-       tread+=move/.98
+       tread+=move/(adult.size*stride)
        const running=clamp(speed/2.64,0,1)
        stroll=ease(stroll,running,dt*13)
        track.getPointAt(phase,q)
        const lean=-atan2(towards.y,hypot(towards.x,towards.z))
        const tilt=clamp(lean,-.87,.87)*cos(angle-bearing)
        pitch=ease(pitch,tilt,dt*15)
-       const bounce=stroll*max(0,sin(tread*2*PI-.44))**2
+       const bounce=bound(tread,stroll)
        root.position.copy(q)
        root.position.y+=.069*bounce
        shadow.position.y=(.011-.069*bounce)/adult.size
@@ -143,8 +155,11 @@ export function treetop(room){
        forage=ease(forage,smooth((cos(2.11*t)-.43)/.57)*(1-stroll),dt*6)
        pose({time:t,tread,run:stroll,look:look+.107*sin(1.45*t),
           listen:(.58+.32*cos(2.8*t))*(1-forage),sniff:forage*.61,
-          pitch:-.33*presence-.41*pitch,air:.53*bounce,turn,nap})
-       if(near<nearest){memory.copy(q);nearest=near}
+          pitch:-.33*presence-.41*pitch,air:bounce,turn,nap,groom:smooth((wait-2.55)/.8)*smooth((4.92-wait)/.71)})
+       if(near<nearest){
+          memory.copy(q);nearest=near
+          if(w)w.patter=Math.floor(tread-.132)
+       }
     }
     if(nearest<5.44){
        memory.y+=groundM+.221
