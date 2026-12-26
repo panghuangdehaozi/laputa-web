@@ -16,6 +16,17 @@ test('City profiles stay private, exact and independently mutable in the synchro
  assert.equal(pack.shared('const __laputaPath=2;'+src,true),'const __laputaPath=2;'+src)
 })
 
+test('Repeated short curved profiles shrink without sharing the points of separate branches',()=>{
+ const bend='['+Array.from({length:8},(_,k)=>'['+k+',.314,-.28]').join(',')+']'
+ assert.ok(bend.length>=104&&bend.length<160)
+ const paths=Array.from({length:320},(_,k)=>bend.replace('[7,','['+k+','))
+ const src='const bends=['+paths.map(p=>'{left:'+p+',right:'+p+'}').join(',')+
+   '];bends[2].left[3][2]=10;return [bends[2].right[3],bends[2].left[3]]'
+ const packed=pack.shared(src,true)
+ assert.deepEqual(new Function(packed)(),[[3,.314,-.28],[3,.314,10]])
+ assert.doesNotMatch(packed,/\[0,\.314,-\.28\]/)
+})
+
 test('City packing does not reinterpret computed keys, spread, holes, nonfinite numbers or live expressions',()=>{
  const flat='1,2,3,4,5,6,'.repeat(32)
  const path='['+flat.repeat(92)+']'

@@ -83,7 +83,10 @@ function contours(source,store){
     return '['+values.join(',')+']'
  }
  function visit(node){
-    if(!node||!node.type||node.end-node.start<160)return
+    // Short mouldings and sets of control points make up much of the
+    // tapered woodwork. Skip tiny literals: a call plus an index would
+    // cost more than inlining the numbers compressed with the script.
+    if(!node||!node.type||node.end-node.start<104)return
     if(node.type==='ArrayExpression'){
        const numbers=literal(node)
        if(numbers!==null){
