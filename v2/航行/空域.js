@@ -33,7 +33,7 @@ export function airspace(object,parcels=new Map(),moving=null){
  const field=new Uint8Array(plane*width)
  const rows=new Uint8Array(width)
  let scale=null,offset=0,hidden=false,anchor=-1,nTiles=0,nRegions=0,nTest=0
- let hull=null,links=null
+ let hull=null,links=null,launch=null
  function add(group,aux=false){
     for(const o of group.children){
        const {source,surface,foliage}=o.userData
@@ -67,7 +67,7 @@ export function airspace(object,parcels=new Map(),moving=null){
        }else if(extra)add(extra,true)
     }
     offset=dy;scale=extra;hidden=noTree
-    regions.clear();cache.clear()
+    regions.clear();cache.clear();launch=null
  }
  // Four tiles share the same broad-phase search. Retain indices only.
  function region(i,j,k){
@@ -137,10 +137,10 @@ export function airspace(object,parcels=new Map(),moving=null){
     }
  }
  function bake(i,j,k){
-    const candidates=region(i>>2,j>>2,k>>2)
+    const candidates=region(i>>6,j>>6,k>>6)
     if(!candidates.length)return null
     field.fill(reach)
-    const x=i*edge-padding,y=j*edge-padding,z=k*edge-padding
+    const x=i-padding,y=j-padding,z=k-padding
     let any=false
     for(const {ix,p,dy,list} of candidates){
        nTest+=list.length
@@ -157,11 +157,37 @@ export function airspace(object,parcels=new Map(),moving=null){
     }
     return tile
  }
+ // A takeoff over a tile corner can touch eight cold tiles in one frame.
+ // Centre one more tile on the caller, on the same voxel lattice. Keep
+ // its padded volume inside the broad phase that supplied its triangles.
+ // Only static distance is cached. Ships and the keeper still move.
+ function origin(v){
+    const cell=floor(v*density),lo=cell&~63
+    return max(lo,min(lo+64-edge,cell-(edge>>1)))
+ }
+ function primeLaunch(X,Y,Z){
+    if(abs(X)>61||abs(Z)>61||Y>86||Y< -53)return
+    // Relative to the ground, skids start at +.078 and a fully raised
+    // envelope reaches +.633 after the .36 vertical clearance sweep.
+    const x=origin(X),y=origin(Y+.36),z=origin(Z)
+    if(launch&&x===launch.x&&y===launch.y&&z===launch.z)return
+    // Repeated boardings often have all regular tiles in memory already.
+    let missing=0
+    for(let i=x>>4;i<=((x+15)>>4);i++)for(let j=y>>4;j<=((y+15)>>4);j++)for(let k=z>>4;k<=((z+15)>>4);k++){
+       if(!cache.has(largeKey(i,j,k)))missing++
+    }
+    if(missing<2)return
+    launch={x,y,z,tile:bake(x,y,z)};nTiles++
+ }
  function sample(x,y,z){
+    if(launch){
+       const a=x-launch.x,b=y-launch.y,c=z-launch.z
+       if(((a|b|c)&~15)===0)return launch.tile?delta[launch.tile[a+16*b+256*c]]:far
+    }
     const i=x>>4,j=y>>4,k=z>>4,id=largeKey(i,j,k)
     let tile=cache.get(id)
     if(tile===undefined){
-       tile=bake(i,j,k);nTiles++
+       tile=bake(i*edge,j*edge,k*edge);nTiles++
        if(cache.size>=1536)cache.delete(cache.keys().next().value)
        cache.set(id,tile)
     }
@@ -227,5 +253,5 @@ export function airspace(object,parcels=new Map(),moving=null){
     return min(limit,d)
  }
  const stats=()=>({tiles:nTiles,regions:nRegions,tested:nTest})
- return {at,dist,fit,move,normal,beam,layers,stats}
+ return {at,dist,fit,move,normal,beam,layers,primeLaunch,stats}
 }

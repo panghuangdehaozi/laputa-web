@@ -199,6 +199,7 @@ export function cruiser(air,local=false){
     const p=w.at.clone()
     const depth=w.nav.room?0:waterDepthAt(p.x,p.y,p.z)
     p.y+=depth
+    air.primeLaunch?.(p.x,p.y,p.z)
     const from=p.clone();from.y+=.102
     const height=[.151,.19,.244,.318,.42,.136,.125,.167]
     // A brief vertical clearance over a nearby moving guardian is

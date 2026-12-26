@@ -400,6 +400,41 @@ test('Flight uses a fixed simulation step, regardless of frame rate',()=>{
   })
   for(let item of samples.slice(1))assert.deepEqual(item,samples[0])
 })
+test('One takeoff tile covers both wings at grid corners without changing clearance or moving obstacles',()=>{
+  const hall=new T.Group()
+  const plinth=new T.Mesh(new T.BoxGeometry(.33,.32,.66).rotateY(.47).translate(-.68,.538,1.91))
+  plinth.userData.source='boughs'
+  hall.add(plinth,new T.Mesh(new T.BoxGeometry(1.58,.08,.7).translate(-.61,.48,1.94)))
+  let gap=.21
+  const reference=airspace(hall),air=airspace(hall,undefined,()=>gap)
+  const p=new T.Vector3(-.64,.64,1.92)
+  const compare=()=>{
+    for(let i=-5;i<=5;i++)for(let j=-4;j<=4;j++)for(let k=-5;k<=5;k++){
+      const point=[p.x+i*.039,p.y+j*.039,p.z+k*.039]
+      assert.equal(air.at(...point),Math.min(gap,reference.at(...point)))
+    }
+  }
+  air.primeLaunch(p.x,p.y-.36,p.z)
+  compare()
+  assert.equal(air.stats().tiles,1)
+  assert.equal(reference.stats().tiles,8)
+  gap=.009
+  air.primeLaunch(p.x,p.y-.36,p.z)
+  compare()
+  assert.equal(air.stats().tiles,1)
+  gap=.23
+  for(const noTree of [true,false]){
+    air.layers(null,0,noTree)
+    reference.layers(null,0,noTree)
+    compare()
+  }
+  for(const x of [-2.557,-2.599,-.002,.01]){
+    p.x=x
+    air.primeLaunch(p.x,p.y-.36,p.z)
+    compare()
+  }
+})
+
 test('Swept cameras slide off walls but pass through a narrow arch opening',()=>{
   const gate=new T.Group()
   for(const x of [-1,1]){

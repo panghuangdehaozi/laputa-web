@@ -88,6 +88,22 @@ test('Summoning under an overhang during a glide never probes a nonexistent floo
  assert.ok(Math.hypot(pos[0],pos[2])<.5,'local side clearance was missed')
 })
 
+test('Tower takeoff shares a tile across the skids, wings and upward safety sweep',async()=>{
+ const {airspace}=await import('../v2/航行/空域.js')
+ const {cruiser}=await import('../v2/航行/巡航.js')
+ const sky=airspace(city),regular=airspace(city)
+ const slow=cruiser({...regular,primeLaunch:undefined},true)
+ const visitor={at:new Vector3(-30.061845,32.534309,35.236145),nav:upper}
+ for(const a of [-.705,.87,2.426,-2.275]){
+    const plane=cruiser(sky,true)
+    assert.equal(plane.summon(visitor,a),true)
+    assert.equal(slow.summon(visitor,a),true)
+    for(const key of ['pos','gap','bearing'])assert.deepEqual(plane.status()[key],slow.status()[key])
+ }
+ assert.equal(sky.stats().tiles,1)
+ assert.ok(regular.stats().tiles>=6)
+})
+
 test('Calling G from a wall, bench, edge or stair keeps the boarding path in the same room',async()=>{
  const {airspace}=await import('../v2/航行/空域.js')
  const {cruiser}=await import('../v2/航行/巡航.js')

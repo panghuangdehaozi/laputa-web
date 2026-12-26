@@ -1203,7 +1203,7 @@ async function prepareModes(){
     // The real lookup still tests the live pose and all nearby obstacles.
     if(web){
        const {x,y,z}=route.hero.at
-       model.air().at(x,y+.151,z)
+       model.air().primeLaunch(x,y,z)
     }
  }finally{route.exit()}
  await step()
