@@ -830,7 +830,7 @@ function visibleShell(mesh){
 function fringe(tree,S,visible){
  const R=rng(4703019)
  const lean=(p,az,reach,dh)=>p.clone().add(polar(reach,az,dh))
- surface(tree,.551,R,(p,n)=>{
+ surface(tree,.474,R,(p,n)=>{
     if(!visible(p)||p.y<43.03)return
     const wave=.457*sin(.716*p.x-.474*p.z+.165*p.y)+.317*cos(.316*p.x+.463*p.y)+.226*sin(p.z*.768-.141*p.y)
     const a=Math.atan2(p.x+2.65,p.z+5.3)
@@ -840,7 +840,7 @@ function fringe(tree,S,visible){
     const drape=rim*low
     const drop=R()<.166+.329*drape-.126*top
     if(n.y<-.37&&rim<.35||R()>.529+.237*wave+.319*rim) return
-    const w=R(.249,.756)*(1+.681*drape+.174*wave)
+    const w=R(.269,.841)*(1+.761*drape+.274*wave)
     const roll=R(-.673,.695)
     const az=a+.376*wave+roll
     const slope=R(-.021,.51)+top*.386-(drop?.529:.096)-drape*(drop?.798:.358)
@@ -933,22 +933,22 @@ function foliage(root,S,zone='both',dispatch){
     const bend=small?w*.413:w*.478
     S.patch('canopy','spray',R(0,16)|0,base,u.multiplyScalar(w),v0.multiplyScalar(h),normal,bend,hue,level,small?2:3,2,R()>.5,0,.735)
  }
- surface(tree,1.613,R,(p,n)=>{
+ surface(tree,1.291,R,(p,n)=>{
    if(!visible(p)||p.y<43.2&&Math.hypot(p.x+2.65,p.z+5.3)<10.61)return
    const variation=shade(p)
-   const w=R(1.103,2.453)*(1+variation*.218)
-   tuft(p,n,w,w*R(.657,1.071))
+   const w=R(1.224,2.685)*(1+variation*.278)
+   tuft(p,n,w,w*R(.531,.918))
  })
- surface(tree,2.269,R,(p,n)=>{
+ surface(tree,1.694,R,(p,n)=>{
    if(n.y<-.79||p.y<43||!visible(p))return
    if(R()<.22-.19*shade(p))return
-   const w=R(.471,1.445)
+   const w=R(.47,1.39)
    tuft(p.clone().addScaledVector(n,.134),n,w,w*R(.661,.944),true)
  })
  // Three plumes share a sloping twig. The lower plumes curl down at
  // different heights so the silhouette tapers through quite small leaves.
  const tipRand=rng(9612508)
- surface(tree,.375,tipRand,(p,n)=>{
+ surface(tree,.327,tipRand,(p,n)=>{
     const a=Math.atan2(p.x+2.65,p.z+5.3),k=shade(p)
     const radial=Math.hypot((p.x+2.65)/26.4,(p.z+5.3)/20.5)
     if(!visible(p)||p.y<42.95||radial<.44&&n.y<.16||tipRand()<.203-k*.152)return
@@ -957,7 +957,7 @@ function foliage(root,S,zone='both',dispatch){
     const side=polar(1,heading+PI*.5,0)
     const dir=polar(.87,heading,tipRand(-.357,.259)).lerp(v(.72,.57,.366),wind*.77)
     dir.addScaledVector(n,.622).normalize()
-    const w=tipRand(.289,1.039)*(.957+.17*k)
+    const w=tipRand(.267,1.126)*(.939+.281*k)
     const e=p.clone().addScaledVector(dir,w*tipRand(.411,.713))
     const knuckle=p.clone().lerp(e,.53).addScaledVector(side,.074*w).addScaledVector(UP,.106*w)
     const light=tipRand(.876,1.21)+.166*k+sky*.149+.079*n.y

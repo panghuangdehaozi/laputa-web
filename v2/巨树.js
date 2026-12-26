@@ -116,7 +116,7 @@ export function oldTree(W){
    }
  }
  // Trace a handful of limbs all the way out under their sunward sprays.
- const fans=[]
+ const fans=[],outrunners=[]
  // Older limbs split into uneven blankets of foliage. A south-eastern
  // limb rises toward the light. The western limb dips and then branches
  // back toward the trunk. No two opposing sides share a straight edge.
@@ -135,6 +135,23 @@ export function oldTree(W){
     const grip=pt(6,.264,45.9),seat=pt(R*.5,.111,H-2.42)
     const knee=pt(R*.766,-.011,H-1.43+.348*sin(angle))
     sweep([grip,seat,low,knee,joint,pt(R,-.028,H)],[1.24,.888,.571,.418,.305,.069],13,30,.139)
+    // An exposed elbow can grow out below the main bank of leaves,
+    // leaving a strip of sky before its finer, upturned tips.
+    if(angle===111||angle===54||angle===-68||angle===-118){
+       const side=angle>0?1:-1,to=angle===111?27.34:angle===54?26.96:26.71
+       const dip=angle===111?5.39:angle===-118?2.5:3.76
+       const neck=pt(.931*R,side*.038,H-dip*.87)
+       const arch=pt(to*.945,side*.077,H-dip-.31)
+       const tip=pt(to,side*.135,H-dip+.26)
+       sweep([knee,joint,neck,arch,tip],[.318,.287,.225,.143,.034],9,21,.12)
+       outrunners.push([tip,2.46,a+side*.135],[arch,1.59,a+side*.077])
+       for(const j of [-1,1]){
+          const bud=pt(to-.59,side*.135+j*.121,tip.y+.36*j-.65)
+          const branch=neck.clone().lerp(bud,.59).add(v(.21,-.487,.06))
+          sweep([neck,branch,bud],[.117,.063,.013],6,12,.128)
+          outrunners.push([bud,j<0?1.8:1.63,a+side*.135+j*.121])
+       }
+    }
     const cuff=low.clone().add(polar(.292,a-1.42,-.309))
     sweep([seat,cuff,knee.clone().add(polar(.237,a-1.64,-.109)),joint],[.031,.269,.167,.026],8,14,.132)
     for(let i=-2;i<=(angle%3===0?2:1);i++){
@@ -310,6 +327,6 @@ export function oldTree(W){
     }
  }
  group('crown','树冠')
- cloudGarden(W,fans)
+ cloudGarden(W,fans.concat(outrunners))
 }
 const absSin=a=>Math.abs(sin(a))

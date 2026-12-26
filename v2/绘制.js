@@ -6,6 +6,7 @@ import {compass,foot} from './停机坪.js'
 import {woodTexture} from './根影.js'
 import {planTexture} from './静光.js'
 import {fansTexture} from './叶笔.js'
+import {crownBreeze} from './梢叶.js'
 import {skyField} from './日冠.js'
 import * as T from 'three'
 import {chime,swayAxis} from './旧渡.js'
@@ -1247,22 +1248,27 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
           float overhang=smoothstep(.234,3.484,arcHeight-p.y+.421*stem.g);
           float fade=clamp(.131+.723*quadrant+.241*fold-.379*overhang,.067,1.);
           float platform=nearTop*(.614*lamp+.386*shape.a)*(.486+.741*fade);
-          float ridgeLight=clamp(.177*high+.381*platform+.163*sun+.13*fold+.23*fade
-             + .133*(brush-.5)+.118*(stroke-.422)-.134,.0,1.);
-          vec3 leaf=mix(vec3(.043,.129,.218),vec3(.071,.353,.345),smoothstep(.015,.37,ridgeLight));
-          leaf=mix(leaf,vec3(.246,.529,.337),smoothstep(.255,.527,ridgeLight));
-          leaf=mix(leaf,vec3(.567,.71,.29),smoothstep(.419,.726,ridgeLight));
-          leaf=mix(leaf,vec3(.854,.856,.421),smoothstep(.739,.982,ridgeLight));
+          // Keep one readable band of light per branch. Reserve amber
+          // accents for the leaves which break that band's outline.
+          float shelf=smoothstep(.302,.76,.403*fold+.41*shape.a+.31*sun-.196*overhang);
+          float ridgeLight=clamp(.129*high+.319*platform+.139*sun+.088*fold+.239*fade+.182*shelf
+             + .093*(brush-.5)+.096*(stroke-.422)-.12,.0,1.);
+          vec3 leaf=mix(vec3(.025,.109,.18),vec3(.046,.332,.313),smoothstep(.015,.37,ridgeLight));
+          leaf=mix(leaf,vec3(.131,.501,.318),smoothstep(.255,.532,ridgeLight));
+          leaf=mix(leaf,vec3(.432,.664,.283),smoothstep(.464,.79,ridgeLight));
+          leaf=mix(leaf,vec3(.817,.848,.397),smoothstep(.716,.992,ridgeLight));
           leaf+=vec3(.059,.056,.031)*(brush-.426);
-          leaf+=vec3(.134,.145,.091)*(stroke-.43)*(.741+.449*sun);
-          leaf+=vec3(.185,.145,.124)*tip*(.453+.546*sun+.271*ridgeLight);
+          leaf+=vec3(.126,.131,.084)*(stroke-.43)*(.663+.429*sun);
+          leaf+=vec3(.152,.139,.096)*tip*(.364+.579*sun+.284*ridgeLight);
           leaf+=vec3(-.047,-.017,.062)*(1.-fold)*(.391+.609*high);
           leaf+=vec3(.061,.034,-.052)*fold*ridgeLight;
           float natural=abs(uKind-5.)<.5?1.:0.;
           float veil=(.49+.164*nearTop+.087*high)+.109*natural;
           final=mix(final*vec3(.853,.961,.972),leaf,veil)*(1.-.196*natural);
           final+=vec3(.027,.039,.059)*(1.-fade)*(.347+.762*high);
-          final+=vec3(.173,.115,.054)*tip*smoothstep(.573,.839,ridgeLight);
+          float gold=smoothstep(.612,.897,ridgeLight)*smoothstep(.45,.927,tip);
+          final+=vec3(.253,.161,.061)*gold;
+          final*=.937+.093*shelf;
           // Smaller leaf groups catch skylight under the dense crown.
           float inside=smoothstep(38.,45.,cameraPosition.y)*(1.-smoothstep(1.5,13.6,distance(cameraPosition,p)));
           if(inside>.001){
@@ -2418,7 +2424,7 @@ export function painter(root,TEX,env){
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uWalkstone:{value:['walkstone','facing','honeyStone'].includes(mat.name)?1:0},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
      shader.uniforms.uTarn={value:mat.name==='tarn'?1:0}
-     shader.vertexShader='attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker,uCompanion;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     shader.vertexShader=crownBreeze+'attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker,uCompanion;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        bool wildflower=abs(uKind-47.)<.5&&uv.x< -80.;
        if(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5||abs(uKind-28.)<.5||wildflower){
@@ -2427,8 +2433,8 @@ export function painter(root,TEX,env){
            float canopy=smoothstep(42.,56.,position.y);
            float petals=abs(uKind-28.)<.5?1.:0.;
            float phase=dot(position.xz,vec2(.71,-.43))+.17*position.y;
-           float wind=.63*sin(phase-uTime*1.49)+.32*sin(1.617*phase-2.9*uTime)+.12*sin(7.23*phase+uTime*3.03);
-           float bend=wind*(.007+canopy*.052+twig*(.013+.036*canopy));
+           float wind=boughWind(phase,canopy,uTime);
+           float bend=leafBend(wind,canopy,twig);
            float w=sin(position.x*4.3+position.z*2.117-2.033*uTime);
            float pin=petals>.5&&uv.x<=-2.?(floor(-uv.x*.5)-1.)/512.:uv.x;
            bend=mix(bend,.012*pin*pin*(.59*w+wind),petals+blade);

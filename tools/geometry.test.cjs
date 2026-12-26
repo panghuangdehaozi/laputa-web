@@ -70,6 +70,20 @@ async function city(parallel){
     // city. Compare with the compact position stream sent to the baker.
     let fields=model.wash
     if(!parallel){
+      // Check the fitted crown actually shipped to the player, after
+      // worker transfer and fitting to the walkable branch coordinates.
+      const crown=pieces.find(p=>p.data.source==='crown'&&p.data.surface==='leaves')
+      const leaves=crown.attributes.find(a=>a[0]==='position')[1]
+      let west=0,east=0,low=100,left=0,right=0
+      for(let j=0;j<leaves.length;j+=3){
+         const x=leaves[j],y=leaves[j+1],z=leaves[j+2]
+         assert(Number.isFinite(x+y+z))
+         if(x< -6)west=Math.max(west,y)
+         if(x>5)east=Math.max(east,y)
+         left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y)
+      }
+      assert(west>60&&west<63.3&&east>54&&east<west-1.25,'the two leaders should not form a flat canopy')
+      assert(low>37&&left< -27&&right>20,'the spreading branches should stay clear of the garden')
       const {bake}=await import('../v2/静光.js')
       fields=bake(pieces.map(p=>[p.name,p.data.surface,p.data.source,
           p.attributes.find(a=>a[0]==='position')[1]]))
