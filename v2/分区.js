@@ -1,5 +1,6 @@
 import {movingHoist} from './云梯.js'
 import {lookoutView} from '../v3/塔窗.js'
+import {sections,boxes} from './索引段.js'
 import * as T from 'three'
 // The album, walk and GLB use identical geometry. A distant plate sees most
 // of the city. At pedestrian height only a handful of sectors are visible.
@@ -7,6 +8,7 @@ import * as T from 'three'
 // visible ranges. Normals, AO, welds and all original vertices are retained.
 const {min,max,floor,abs,sqrt}=Math
 const skip=new Set(['carp','pool','fallen','cascade','filaments','spume','veil','flapLight','membrane','windscreen'])
+const falls=new Set(['cascade','filaments','spume'])
 function fixedMesh(o){
  const {source,surface}=o.userData
  return source!=='flapter'&&!movingHoist(source)&&!skip.has(surface)&&!o.material.transparent&&
@@ -15,6 +17,11 @@ function fixedMesh(o){
 }
 function parcel(o){
  const g=o.geometry,p=g.attributes.position.array,indices=g.index.array
+ // The waterfall is blended back to front. Keep every face in its
+ // authored order and leave room for gusts, crests and wheel spray.
+ if(falls.has(o.userData.surface)&&!g.groups.length&&o.matrixWorld.equals(identity)){
+    return boxes(sections(g),o.userData.surface==='spume'?1.45:.84)
+ }
  if(indices.length<3900||!fixedMesh(o))return
  const b=g.boundingBox,n=indices.length/3
  const longest=max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z)
@@ -143,6 +150,7 @@ export function partitions(gl,object,eye,mirror){
     if(part){
        if(part[part.length-1].end!==o.geometry.index.count)throw Error('视野索引与模型不符 '+o.name)
        part.maxRange=range(o)
+       part.flow=falls.has(o.userData.surface)
        parcels.set(o,part)
     }else if(o.geometry.boundingBox&&fixedMesh(o)){
        // Single pieces need no index sorting or copies across the worker
@@ -150,7 +158,7 @@ export function partitions(gl,object,eye,mirror){
        small.set(o,o.geometry.boundingBox.clone().expandByScalar(o.userData.foliage?.61:.12))
     }
  }
- const shadowBounds=new T.Frustum()
+ const shadowBounds=new T.Frustum(),localBounds=new T.Frustum(),localVP=new T.Matrix4()
  let camera=null,reflection=false,nearShadow=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
  const walls=massing(),lookout=lookoutView()
@@ -184,8 +192,13 @@ export function partitions(gl,object,eye,mirror){
        shadowBounds.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
        fresh=false
     }
-    const bounds=depth?shadowBounds:frustum
-    const part=(c===camera||depth)&&!group?parcels.get(o):null
+    // A gallery and its quay copy share the same metre-scale buffers.
+    // Project the actual eye into that mesh's frame for this pass only.
+    const local=!group&&g.userData.sections&&g.drawRange.start===0&&g.drawRange.count>=g.index.count
+    const bounds=local?localBounds.setFromProjectionMatrix(
+       localVP.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse).multiply(o.matrixWorld)
+    ):depth?shadowBounds:frustum
+    const part=local?g.userData.sections:(c===camera||depth)&&!group?parcels.get(o):null
     if(!part){
        const b=c===camera&&!group&&small.get(o)
        if(b&&o.matrixWorld.equals(identity)&&(!bounds.intersectsBox(b)||reflection&&b.max.y<32.06||
@@ -193,26 +206,30 @@ export function partitions(gl,object,eye,mirror){
        return direct.call(gl,c,s,g,m,o,group)
     }
     const old=g.drawRange,first=old.start,count=old.count
-    const limit=limits&&!depth?part.maxRange*angular:Infinity
+    const exterior=!local&&!depth&&!part.flow
+    const limit=limits&&exterior?part.maxRange*angular:Infinity
     let begin=-1,last=0
     // Very small holes cost less than an additional state change.
-    for(let i=0;i<part.length;i++){
-       const k=part[i],box=k.b
-       if(!depth&&reflection&&box.max.y<32.06||!bounds.intersectsBox(box))continue
-       if(limit!==Infinity&&box.distanceToPoint(c.position)>limit)continue
-       if(!depth&&(walls.behind(box)||inside&&lookout.hides(box)))continue
-       if(begin===-1)begin=k.begin
-       else if(k.begin-last>7611){
+    try{
+       for(let i=0;i<part.length;i++){
+          const k=part[i],box=k.b
+          if(exterior&&reflection&&box.max.y<32.06||!bounds.intersectsBox(box))continue
+          if(limit!==Infinity&&box.distanceToPoint(c.position)>limit)continue
+          if(exterior&&(walls.behind(box)||inside&&lookout.hides(box)))continue
+          if(begin===-1)begin=k.begin
+          else if(k.begin-last>7611){
+             g.setDrawRange(begin,last-begin)
+             direct.call(gl,c,s,g,m,o,group)
+             begin=k.begin
+          }
+          last=k.end
+       }
+       if(begin!==-1){
           g.setDrawRange(begin,last-begin)
           direct.call(gl,c,s,g,m,o,group)
-          begin=k.begin
        }
-       last=k.end
-    }
-    if(begin!==-1){
-       g.setDrawRange(begin,last-begin)
-       direct.call(gl,c,s,g,m,o,group)
-       g.setDrawRange(first,count)
+    }finally{
+       if(begin!==-1)g.setDrawRange(first,count)
     }
  }
  return Object.assign(prepare,{parcels,shadow(cam){nearShadow=cam}})

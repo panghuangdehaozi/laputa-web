@@ -20,6 +20,53 @@ import {tails,joints} from '../v3/尾随.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
+import {partitions,districtsOf} from '../v2/分区.js'
+import {sections,boxes} from '../v2/索引段.js'
+
+test('Transparent spill crests and the scaled gallery retain their face order and full shared draw range',()=>{
+ const g=new BoxGeometry(),o=new Mesh(g),city=new Group(),calls=[]
+ const a=g.getAttribute('position')
+ // Two disjoint pieces in view, four outside it. The last piece is
+ // deliberately incomplete to exercise the tail of the index buffer.
+ const points=[],ids=[]
+ for(let j=0;j<6;j++){
+    for(let i=0;i<3;i++)points.push(j===0||j===5?i:70,i%2,-8)
+    for(let i=0;i<(j===5?451:1024);i++)ids.push(j*3,j*3+1,j*3+2)
+ }
+ g.setAttribute('position',new a.constructor(points,3))
+ g.setIndex(ids);g.clearGroups();g.computeBoundingBox()
+ o.userData.surface='spume';o.material.transparent=true
+ city.add(o)
+ const rows=districtsOf(city)[0]
+ assert.equal(rows.length,6)
+ assert.deepEqual(Array.from(g.index.array),ids)
+ city.parcels=new WeakMap([[g,rows]])
+ const cam=new PerspectiveCamera(54,16/9,.01,300)
+ let fail=false
+ const gl={renderBufferDirect(){
+    if(fail)throw Error('test draw interrupted')
+    calls.push([g.drawRange.start,g.drawRange.count])
+ }}
+ const prepare=partitions(gl,city,cam)
+ const draw=()=>gl.renderBufferDirect(cam,null,g,o.material,o,null)
+ const visible=[[0,3072],[5*3072,451*3]]
+ prepare(cam,true,true);draw()
+ assert.deepEqual(calls,visible)
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+ // The gallery copy is translated and scaled. Local culling must
+ // follow that transform even if the exterior camera is inactive.
+ prepare(null)
+ g.userData.sections=boxes(sections(g))
+ calls.length=0
+ o.scale.setScalar(.1);o.position.x=-7;o.updateMatrixWorld(true)
+ draw()
+ assert.deepEqual(calls,[[3072,4*3072]])
+ g.setDrawRange(6,12);draw()
+ assert.deepEqual(calls.at(-1),[6,12])
+ g.setDrawRange(0,Infinity)
+ fail=true;assert.throws(draw,/interrupted/)
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+})
 
 test('The warm-up queue does not query locations until the driver has linked the program',()=>{
  let ready=false,queries=0

@@ -401,6 +401,19 @@ test('Palace transfer keeps full precision stair positions and compact colours a
  const original=assembleRoom('heart')
  const [packet]=transport(original)
  const revived=assembleRoom('heart',packet)
+ for(const item of [revived.source.roots,revived.courses.find(c=>c.name==='港内回廊 · gold').item]){
+    const {index,attributes,userData:{sections}}=item.geometry
+    assert.ok(sections.length>10)
+    const p=new Vector3()
+    let next=0
+    for(const {begin,end,b} of sections){
+       assert.equal(begin,next)
+       assert.equal(end%3,0)
+       for(let k=begin;k<end;k+=59)assert.ok(b.containsPoint(p.fromBufferAttribute(attributes.position,index.getX(k))))
+       next=end
+    }
+    assert.equal(next,index.count)
+ }
  for(const room of [original,revived]){
     assert.ok(room.courses.length>20)
     for(const {item,wall} of room.courses){

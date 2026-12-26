@@ -1,17 +1,20 @@
 import * as T from 'three'
+import {sections,boxes} from '../../v2/索引段.js'
 
 // Only the immutable, expensive parts cross the worker boundary. Lights,
 // shared uniforms, joints, timers and render targets belong to the viewer.
-function store(g){
+function store(g,split=false){
  const attributes=Object.entries(g.attributes).map(([key,a])=>[key,a.array,a.itemSize,a.normalized])
  if(!g.boundingSphere)g.computeBoundingSphere()
- return {attributes,index:g.index?.array,sphere:g.boundingSphere}
+ return {attributes,index:g.index?.array,sphere:g.boundingSphere,
+    cuts:split&&g.index?.count>156000?sections(g):undefined}
 }
-export function revive({index,attributes,sphere}){
+export function revive({index,attributes,sphere,cuts}){
  const g=new T.BufferGeometry()
  for(const [name,a,n,normal] of attributes)g.setAttribute(name,new T.BufferAttribute(a,n,normal))
  if(index)g.setIndex(new T.BufferAttribute(index,1))
  if(sphere)g.boundingSphere=new T.Sphere().copy(sphere)
+ if(cuts)g.userData.sections=boxes(cuts)
  return g
 }
 export function transport(room){
@@ -31,8 +34,10 @@ export function transport(room){
     packet.rest=room.sleepers.map(o=>o.rig.boundingSphere)
  }else{
     packet.purses=room.purses
-    packet.courses=room.courses.map(({item,name,mode,wall})=>({g:store(item.geometry),name,mode,wall}))
-    packet.root=store(room.source.roots.geometry)
+    packet.courses=room.courses.map(({item,name,mode,wall})=>({
+       g:store(item.geometry,mode===1||mode===4),name,mode,wall
+    }))
+    packet.root=store(room.source.roots.geometry,true)
     packet.stones=room.stones.map(o=>[o.name,store(o.geometry)])
     packet.tangle=Object.fromEntries(Object.entries(room.tangle).map(([k,o])=>[k,store(o.geometry)]))
     packet.boughs=store(room.branches.geometry)
