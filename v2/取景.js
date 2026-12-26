@@ -31,7 +31,10 @@ export function arrival(stop,w,h){
  if(stop.room==='grove')return {...stop,spawn:[x,z,bearing-12*s,y,pitch,distance+.14*s]}
  if(stop.room==='heart'){
    const aim=consoleBearing(x,z)
-   return {...stop,spawn:[x,z,bearing+(aim-bearing)*s,y,pitch,distance+.084*s]}
+   // From the short causeway, frame the blue stone between the two
+   // heads while keeping a straight approach to the inscription.
+   const narrow=stop.id==='heart'?blend(w/h,.89,.46):0
+   return {...stop,spawn:[x,z,bearing+(aim-bearing)*s*(1-.405*narrow),y,pitch,distance+.084*s+.05*narrow]}
  }
  return {...stop,spawn:[x,z,bearing-45*s,y,pitch+6*s,distance+.069*s]}
 }

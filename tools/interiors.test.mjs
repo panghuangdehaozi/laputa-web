@@ -1750,6 +1750,13 @@ for(const [width,height] of windows)test(`Interior arrival keeps the party and b
    assert.equal(arrival(stop,1920,1080),stop)
    const w=await travel.teleportTo(arrival(stop,width,height),false)
    const {x,z,width:size,angle}=sanctum.console
+   if(stop===heart&&width/height<.6){
+      const gem=screen(new Vector3(0,groundM/10+crystal.y/10,0))
+      const stone=screen(new Vector3(x/10,w.at.y+.23,z/10))
+      const mate=screen(travel.friend.at)
+      assert.ok(Math.abs(gem.x)<.4&&gem.x>mate.x&&gem.y>0,'jewel off to the side at '+gem.x)
+      assert.ok(stone.x>.04&&stone.x<.76&&mate.x>-.8,'party or inscription cropped')
+   }
    for(let t=0;t<1750&&doorway.actionAt(w)!=='console';t++)travel.step(1/30,{y:1})
    assert.equal(doorway.actionAt(w),'console')
    for(let i=0;i<16;i++)travel.step(1/30)
