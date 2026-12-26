@@ -34,7 +34,7 @@ const vertexShader=`
        // Stretch the spaces between rings along the same centreline that
        // carries the painted grooves. Neither end of the tail moves.
        float t=q.z+.126*dye*q.z*(1.-q.z);
-       q.xy*=.986+.076*dye*q.z+.068*age-.118*q.z*q.z;
+       q.xy*=.984+.042*dye*q.z+.049*age-.039*q.z*q.z;
        vec3 centre,tangent;
        bend(t,centre,tangent);
        vec3 right=normalize(cross(vec3(-.064,1.,.041),tangent));
@@ -51,7 +51,7 @@ const vertexShader=`
           float bib=chin*(1.-smoothstep(-.077,.164,q.y))*smoothstep(-.477,-.302,q.z);
           float hood=smoothstep(.057,.373,q.y+.046*sin(27.*q.x+11.*q.z));
           float tuft=sin(36.*q.x+17.*q.z+3.17*mood.w);
-          q+=n*brush.z*(.004+.013*tuft+.007*age);
+          q+=n*brush.z*(.007+.01*tuft+.007*age);
           paint.y*=1.+.184*dye*fleck+.327*bib+.083*age-.151*hood*(.5-.5*dye);
           paint.z=sin(8.*q.z+7.*q.x+2.31*dye)*.5+.5;
        }
@@ -108,16 +108,16 @@ const fragmentShader=`
        c*=tone*mix(1.,paint.y,.746);
        c=mix(c,pen,.831*edge);
     }else if(paint.x<1.5){
-       float phase=4.94*age-.188+.066*N.x+.044*dye;
+       float phase=(4.48+.64*age)*age-.233+.067*N.x+.04*dye;
        float bend=smoothstep(.12,.88,age)*(.71+.29*N.y);
        float d=abs(fract(phase+.5)-.5),a=.65*fwidth(phase);
-       float groove=1.-smoothstep(.008,.028+a,d);
+       float groove=1.-smoothstep(.007,.026+a,d);
        c=mix(vec3(.091,.222,.294),vec3(.218,.473,.543),fill);
        c+=vec3(.092,.147,.13)*rim;
        c*=tone*mix(vec3(.752,.839,1.065),vec3(1.045,1.161,.91),.5+.5*dye);
        c+=vec3(.042,.064,.079)*bend;
        c+=vec3(.091,.127,.119)*smoothstep(.019,.094,d)*(1.-smoothstep(.094,.256,d))*max(0.,N.y);
-       c=mix(c,vec3(.03,.081,.123),.92*max(edge,groove*.706));
+       c=mix(c,vec3(.03,.081,.123),.92*max(edge,groove*(.616-.228*max(0.,N.y))));
     }else if(paint.x<2.5){
        float glint=dot(N,normalize(V+vec3(-.487,.762,-.363)));
        float shine=smoothstep(.956,.992,glint);

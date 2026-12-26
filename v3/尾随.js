@@ -8,7 +8,10 @@ export const joints=10
 // from the litter. The middle ones tuck beside the next animal.
 const curl=[.324,-.286,-.153,-.294,.351,-.322]
 const vec=()=>new Vector3()
-const radius=(k,size)=>size*(.187-.032*k/joints)*(k===joints?.49:k===joints-1?.93:1)
+function radius(k,size){
+ const u=k/joints
+ return size*(.187-.031*u-.057*u*u)*(k===joints?.45:k===joints-1?.94:1)
+}
 
 // Keep a soft clearance from the other animal. Solve along the contact
 // normal rather than flicking a tail immediately to the opposite side.
@@ -44,21 +47,26 @@ export function tails(){
        along(rig.back,.218,.013)
        along(rig.front,-.224,-.024)
        const anchor=rig.line[0]
-       const curve=curl[i]*(1-b.run),sway=b.sway+curve
+       const curve=curl[i]*(1-b.run)
        along(anchor,.281*b.stretch,-.049)
        // A slower response toward the tip lets the rump turn first.
        // Continue the curve around the lip only for the exposed rings.
+       // Integrate along the length, so curling the last few rings back
+       // toward the flank doesn't stretch the tip into a straight rod.
+       let side=0,reach=0
        for(let k=1;k<=joints;k++){
-          const u=k/joints,r=u*u,p=rig.target[k]
-          const side=l*r*(sway+curve*1.26*(u-1)),reach=l*(.874-.592*sway*sway)*u
+          const u=k/joints,r=u*u,p=rig.target[k],v=(k-.5)/joints
+          const yaw=1.76*b.sway*v+curve*(5.12*v*v-.318)
+          side+=l*.874*sin(yaw)/joints
+          reach+=l*.874*cos(yaw)/joints
           p.x=anchor.x+c*side-s*reach
           p.z=anchor.z+s*side+c*reach
           const drape=smooth(((sill.z-p.z)/l-.048)/.787)
           p.x+=s*.179*drape*l
           p.z-=c*.179*drape*l
-          const floor=sill.y+l*(.174-.027*u)
+          const floor=sill.y+l*(.174-.023*u-.051*r)
           const up=max(0,anchor.y-floor)*(1-smooth(u/.588))
-          p.y=floor+up+l*(r*b.flick+.018*sin(5.67*u)-.527*drape)
+          p.y=floor+up+l*(r*b.flick+.016*sin(6.247*u)-.543*drape)
           if(reset)rig.line[k].copy(p)
           else rig.line[k].lerp(p,1-exp(-dt*52/(1+3.96*u)))
        }

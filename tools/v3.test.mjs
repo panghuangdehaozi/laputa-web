@@ -663,6 +663,30 @@ test('Kits doze at different times and wake as footsteps approach the bank',()=>
  assert.fail('both kits must have a turn sleeping independently')
 })
 
+test('The taper is closed even at the final latitude and turns around the animal instead of forming a stiff extension',()=>{
+ const group=new Group(),sample=colony(),rig=tails()
+ shoreLife(group,{uSun:{value:new Vector3(0,1,0)},uHour:{value:0},uScurry:{value:family.map(()=>new Vector3())}},{hit:()=>{}})
+ const {position,normal,brush}=group.children[0].children[0].geometry.attributes
+ let cap=0,base=0,shoulder=0
+ for(let i=0;i<position.count;i++){
+    if(brush.getX(i)!==1)continue
+    const r=Math.hypot(position.getX(i),position.getY(i)),u=position.getZ(i)
+    assert.ok(Number.isFinite(r+normal.getX(i)+normal.getY(i)+normal.getZ(i)))
+    if(!u)base=Math.max(base,r)
+    if(u>.807&&u<.854)shoulder=Math.max(shoulder,r)
+    if(u===1){assert.ok(r<1e-6);cap++}
+ }
+ assert.ok(cap>12&&shoulder<.751*base&&shoulder>.586*base)
+ const list=sample(3.782,null,true)
+ rig.update(3.782,list)
+ const turns=list.map((_,i)=>{
+    const b=rig.bones.slice(i*(joints+1),(i+1)*(joints+1))
+    return b[2].clone().sub(b[0]).angleTo(b.at(-1).clone().sub(b.at(-3)))
+ })
+ assert.ok(turns.filter(t=>t>.9).length>=4)
+ for(const m of group.children[0].children){m.geometry.dispose();m.material.dispose()}
+})
+
 test('At rest the two exposed tails curl apart and cast a shadow from the same articulated bones',()=>{
  const sample=colony(),rig=tails(),spread=[]
  for(let f=0;f<300;f++){
