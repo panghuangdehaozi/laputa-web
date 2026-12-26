@@ -350,7 +350,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       gl.render(room.scene,cam)
       gl.autoClear=false
       gl.render(cast,eye)
-      if(!dark)room.light.rain(cam,eye,q)
+      if(!dark)room.light.rain(cam,eye,q,state.traveller?.boy)
       gl.autoClear=prev
       if(overlap){
          // The only extra colour buffer is needed during the shared

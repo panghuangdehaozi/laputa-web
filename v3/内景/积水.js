@@ -65,23 +65,31 @@ const fragmentShader=`
  varying float edge;
  varying vec4 clip;
  uniform sampler2D reflected,field,grain;
- uniform vec4 wakes[4];
+ uniform vec4 wakes[8];
  uniform float clock,amount,evening;
  void main(){
    vec2 v=p.xz*vec2(.18,.29);
    vec2 breeze=texture2D(field,v+vec2(clock*.019,.0)).gb-.5;
    float tick=clock*1.23;
    vec2 slope=breeze*.006+vec2(.0006,.0009)*sin(v.y*34.+tick+v.x*4.);
-   float rim=.0;
-   for(int i=0;i<4;i++){
+   float rim=.0,dip=.0;
+   for(int i=0;i<8;i++){
      vec4 wave=wakes[i];
      float t=clock-wave.z;
+     if(wave.w<=0.||t<0.||t>1.43)continue;
      vec2 offset=p.xz-wave.xy;
-     float d=length(offset),h=d-t*1.21;
-     float fade=wave.w*(1.-smoothstep(.0,1.53,t))*step(.0,t);
-     float crest=exp(-26.*h*h)*fade;
-     slope+=offset/max(.15,d)*.009*crest*sin(h*39.);
-     rim+=crest*max(.0,cos(h*39.));
+     float d=length(offset),h=d-.061-t*(1.37-.24*t);
+     if(abs(h)>.52)continue;
+     vec2 outward=offset/max(.043,d);
+     h+=dot(outward,breeze)*(.021+.049*d);
+     float fade=wave.w*(1.-smoothstep(.0,1.43,t))*(1.-smoothstep(.75,.994,edge));
+     float crest=exp(-33.*h*h)*fade;
+     float phase=h*(43.-8.*t);
+     slope+=outward*.0093*crest*sin(phase);
+     float lit=.66+.31*dot(outward,vec2(-.88,.47))+.58*breeze.x;
+     float tip=max(.0,cos(phase));
+     rim+=crest*tip*tip*max(.16,lit);
+     dip+=crest*max(.0,-cos(phase));
    }
    vec2 uv=clip.xy/max(.001,clip.w)*.5+.5+slope;
    float reflection=amount*smoothstep(.0,.055,min(min(uv.x,uv.y),1.-max(uv.x,uv.y)));
@@ -105,7 +113,8 @@ const fragmentShader=`
    }
    vec3 c=mix(water,scene*vec3(.61,1.14,1.32),reflection*(.923-.56*tilt));
    c+=vec3(.027,.047,.054)*(1.-tilt)+vec3(.011,.019,.012)*breeze.x;
-   c+=vec3(.1,.137,.146)*rim;
+   c*=1.-min(.32,dip*.24);
+   c+=vec3(.139,.198,.184)*rim;
    float shore=smoothstep(.77,1.,edge);
    c*=1.-.63*shore;
    c+=smoothstep(.91,.977,edge)*vec3(.07,.091,.032)*max(0.,breeze.y+.21);
@@ -113,10 +122,44 @@ const fragmentShader=`
    gl_FragColor=vec4(c,(1.-smoothstep(.957,1.,edge))*(1.-smoothstep(48.,67.,distance(p,cameraPosition))));
  }`
 
+// Retain the contact history of each physical shoe when the leader
+// changes. A foot must move or lift clear before it can strike again.
+function footsteps(env,wakes){
+ const shoes=[env.uLSole,env.uRSole,env.uCompanionL,env.uCompanionR]
+ const last=shoes.map(()=>({time:-1,x:0,z:0,raised:true,high:0}))
+ let start=0,previous=-1
+ return (now,boy)=>{
+    const rewind=now<previous
+    previous=now
+    if(rewind){
+       for(const mark of wakes)mark.set(0,0,0,0)
+       for(const q of last){q.raised=true;q.high=0;q.time=-1}
+       start=0
+    }
+    if(now<=0)return
+    for(let i=0;i<4;i++){
+       const p=shoes[i]?.value,actor=i<2?env.uWalker:env.uCompanion
+       if(!p||actor&&actor.value.w<.5)continue
+       const q=last[boy?(i^2):i],x=p.x*unitM,z=p.z*unitM,y=p.y*unitM-groundM
+       if(y>.047){
+          if(y>.093)q.raised=true
+          q.high=Math.max(q.high,y)
+          continue
+       }
+       if(y<-.15||bank(x,z)>.985){q.high=0;continue}
+       if(now-q.time<.157||!q.raised&&hypot(q.x-x,q.z-z)<.31)continue
+       const strength=.78+.61*T.MathUtils.smoothstep(q.high,.083,.49)
+       wakes[start++%wakes.length].set(x,z,now,strength)
+       q.x=x;q.z=z;q.time=now;q.high=0;q.raised=false
+    }
+ }
+}
+
 export function rain(gl,room,cast,tex,env){
  const map=new T.WebGLRenderTarget(1,1),cam=new T.PerspectiveCamera(),actors=new T.PerspectiveCamera()
  const frustum=new T.Frustum(),vp=new T.Matrix4(),mvp=new T.Matrix4()
- const wakes=Array.from({length:4},()=>new T.Vector4(0,0,0,0))
+ const wakes=Array.from({length:8},()=>new T.Vector4(0,0,0,0))
+ const step=footsteps(env,wakes)
  const uniforms={clock:env.uTime,field:{value:tex.field},grain:{value:tex.bark},evening:env.uHour,amount:{value:0},
     mirrorVP:{value:mvp},reflected:{value:map.texture},wakes:{value:wakes}}
  const mesh=new T.Mesh(surface(),new T.ShaderMaterial({
@@ -127,20 +170,14 @@ export function rain(gl,room,cast,tex,env){
  const sheet=new T.Scene()
  sheet.add(mesh)
  gl.compile(sheet,cam)
- const soles=[env.uLSole,env.uRSole].map(a=>({point:a.value,last:new T.Vector3(Infinity,Infinity,-1)}))
  const origin=new T.Vector3(0,0,0),dir=new T.Vector3(),aim=new T.Vector3()
  const skip=[room.grass,room.tufts,room.ferns,...room.leaves.spray]
  const masks=new Array(skip.length)
- let time=-9,idx=0
- return (eye,player,q)=>{
+ let time=-9
+ return (eye,player,q,boy)=>{
     const now=env.uTime.value,dist=eye.position.distanceTo(center)
+    step(now,boy)
     if(dist>68||eye.position.y<waterY+.018||!frustum.setFromProjectionMatrix(vp.multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse)).intersectsObject(mesh))return
-    for(const {point:p,last} of soles){
-       const x=p.x*unitM,z=p.z*unitM
-       if(p.y*unitM-groundM>.047||bank(x,z)>.985||now-last.z<.23||hypot(last.x-x,last.y-z)<.31)continue
-       last.set(x,z,now)
-       if(now>0)wakes[idx++%4].set(x,z,now,1)
-    }
     const amount=uniforms.amount
     amount.value=q.mirrorScale&&q.mirrorHz?(1-T.MathUtils.smoothstep(dist,21,36)):0
     if(amount.value){

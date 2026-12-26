@@ -1230,7 +1230,8 @@ test('Only planted feet leave ripples, and the low preset skips both reflected p
  hero.near/=unitM;hero.far/=unitM
  hero.updateProjectionMatrix();hero.updateMatrixWorld()
  const foot=(x,h)=>new Vector3(...world(shrine(x,h,62)))
- const env={uTime:{value:1},uHour:{value:0},uLSole:{value:foot(0,.01)},uRSole:{value:foot(.2,.13)}}
+ const env={uTime:{value:1},uHour:{value:0},uLSole:{value:foot(0,.01)},uRSole:{value:foot(.2,.13)},
+    uWalker:{value:{w:1}},uCompanion:{value:{w:0}},uCompanionL:{value:foot(-1,.01)},uCompanionR:{value:foot(-1.25,.32)}}
  const frame={},submissions=[],prelinked=[]
  let material
  const gl={active:frame,getRenderTarget(){return this.active},setRenderTarget(t){this.active=t},
@@ -1263,6 +1264,33 @@ test('Only planted feet leave ripples, and the low preset skips both reflected p
  env.uRSole.value.copy(foot(6,.01))
  draw(eye,hero,high)
  assert.equal(prints(),2,'walking on the bank disturbs the pool')
+ env.uCompanion.value.w=1
+ env.uTime.value+=.18
+ draw(eye,hero,high)
+ assert.equal(prints(),3,'missing companion ripple')
+ env.uTime.value+=.37
+ env.uCompanionL.value.copy(foot(-1,.58))
+ draw(eye,hero,high)
+ env.uTime.value+=.29
+ env.uCompanionL.value.copy(foot(-1,.01))
+ draw(eye,hero,high)
+ assert.equal(prints(),4,'a jump landed on the same footprint without a splash')
+ const marks=material.uniforms.wakes.value
+ assert.ok(marks[3].w>marks[2].w,'jump and step had identical wakes')
+ for(const [a,b] of [[env.uLSole,env.uCompanionL],[env.uRSole,env.uCompanionR]]){
+    const p=a.value;a.value=b.value;b.value=p
+ }
+ env.uTime.value+=.32
+ draw(eye,hero,high,true)
+ assert.equal(prints(),4,'switching the lead invented steps')
+ env.uWalker.value.w=env.uCompanion.value.w=0
+ env.uRSole.value.copy(foot(-1.25,.01))
+ env.uTime.value+=.23
+ draw(eye,hero,high,true)
+ assert.equal(prints(),4,'passengers splashed from a flying seat')
+ env.uTime.value=.1
+ draw(eye,hero,high,true)
+ assert.equal(prints(),0,'the next visit inherited water rings')
 })
 
 test('The worn path stays open between flowering banks, with understory behind the trunk too',()=>{
