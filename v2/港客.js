@@ -477,6 +477,9 @@ export function harbourCrew(root,arrivals=false){
              x=x0;z=z0
           }
           if(arrivals&&Math.hypot(x,z+32.6)<.258)continue
+          // Keep the sight line from each gangway to the inner arch
+          // free for a pair. The travelling queues may cross the aisle.
+          if(!gangway&&Math.abs(x-j*6.53)<.258&&z> -32.6&&z< -31.52)continue
           if(!clear(x,z)||planted.some(q=>Math.hypot(q.x-x,q.z-z)<(pass<120?.153:.126)))continue
           if(!gangway){
              if(z< -32.74&&Math.abs(x-lane)>.526)continue

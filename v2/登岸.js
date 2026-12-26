@@ -121,21 +121,72 @@ function stride(p,d,side,q){
 // Reserve room before the visitor reaches a queue. Keep a chosen side
 // until they pass. Otherwise a shoulder crossing the middle of the line
 // would snap a passenger from one side of the path to the other.
-function makeWay(e,p,hero){
-   if(!hero||Math.abs(p.y-hero.y)>.196){e.yieldSide=0;return}
-   const dx=p.x-hero.x,dz=p.z-hero.z
-   const cross=dx*p.c-dz*p.s,along=dx*p.s+dz*p.c
-   if(Math.abs(cross)>.207||Math.abs(along)>.384){e.yieldSide=0;return}
-   if(!e.yieldSide)e.yieldSide=cross<0?-1:1
-   if(Math.abs(along)>.234||Math.abs(cross)>.063)e.yieldSide=cross<0?-1:1
-   const k=e.yieldSide
-   const room=smooth((.364-Math.abs(along))/.294)*smooth((.154-Math.abs(cross))/.081)
-   const step=room*min(.096,max(0,.094-k*cross))*k
-   let mx=step*p.c,mz=-step*p.s
+function clearance(e,p,hero,mate,c,s){
+   let left=0,right=0,hold=false
+   for(let i=0;i<2;i++){
+      const w=i?mate:hero
+      if(!w||abs(p.y-w.y)>.196)continue
+      const dx=p.x-w.x,dz=p.z-w.z
+      const cross=dx*c-dz*s,along=abs(dx*s+dz*c)
+      if(abs(cross)>.249||along>.384)continue
+      const radius=.103*smooth((.364-along)/.284)
+      if(abs(cross)<.054)hold=true
+      // Keep the nearest free gap on either side of the party, including
+      // a gap between them. A second independent push would undo the first.
+      if(abs(cross)<radius){
+         right=max(right,radius-cross)
+         left=min(left,-radius-cross)
+      }
+   }
+   if(!right){e.yieldSide=0;return 0}
+   for(let i=0;i<2;i++){
+      const w=i?mate:hero
+      if(!w||abs(p.y-w.y)>.196)continue
+      const dx=p.x-w.x,dz=p.z-w.z
+      const cross=dx*c-dz*s,along=abs(dx*s+dz*c)
+      const radius=.103*smooth((.364-along)/.284)
+      if(abs(right+cross)<radius)right=radius-cross
+      if(abs(left+cross)<radius)left=-radius-cross
+   }
+   if(!hold||!e.yieldSide||abs(right+left)>.103)e.yieldSide=right< -left?1:-1
+   return e.yieldSide>0?min(.146,right):max(-.146,left)
+}
+function makeWay(e,p,hero,mate,t){
+   const dt=t-e.lastSeen
+   e.lastSeen=t
+   const old=e.shift||0
+   if(!hero){
+      e.yieldSide=e.shift=e.shuffle=0
+      return 0
+   }
+   // A queuing passenger can take a step back when crossed broadside.
+   // Select the axis on approach, not again when the walkers pass.
+   if(!e.path&&(!old||!(dt>0&&dt<.22))){
+      let range=.38*.38
+      for(let i=0;i<2;i++){
+         const w=i?mate:hero
+         if(!w||abs(p.y-w.y)>.196)continue
+         const x=p.x-w.x,z=p.z-w.z,r=x*x+z*z
+         if(r<range){
+            range=r
+            e.retreat=abs(x*p.c-z*p.s)>abs(x*p.s+z*p.c)
+         }
+      }
+   }
+   const c=e.retreat?p.s:p.c,s=e.retreat?-p.c:p.s
+   const target=clearance(e,p,hero,mate,c,s)
+   // On a broadside crossing the nearest free place can switch sides.
+   // Give the passenger time to get there, keeping both feet in sync.
+   const v=target?.273:.177
+   const timed=dt>0&&dt<.22
+   const step=e.shift=timed?old+min(v*dt,max(-v*dt,(target-old)*(1-Math.exp(-23*dt)))):target
+   e.shuffle=timed?min(1,abs(step-old)/(.09*dt)):0
+   if(abs(step)<.0001){e.shift=e.shuffle=0;return 0}
+   let mx=step*c,mz=-step*s
    // At the turnaround the closed bulkhead is only a few steps behind.
    if(p.z+mz< -35.199){
       mz=-35.199-p.z
-      mx=(dx<0?-1:1)*min(.087,Math.abs(step))
+      mx=max(-.087,min(.087,step))
    }
    if(p.z< -33.12){
       const lane=Math.round(p.x/berth)*berth
@@ -155,7 +206,7 @@ function occlusion(p,hero,eye){
    const height=aim+(eye.y-aim)*min(u,1)
    const vertical=smooth((p.y+.205-height)/.032)*smooth((height-p.y+.043)/.045)
    const side=Math.abs(az*dx-ax*dz)/sqrt(r)
-   const screen=smooth((.067+.021*u-side)/.012)*smooth(u/.101)*smooth((1.24-u)/.075)
+   const screen=smooth((.075+.034*u-side)/.014)*smooth(u/.091)*smooth((1.24-u)/.075)
    return vertical*screen
 }
 function articulate(mesh,rows,ink){
@@ -222,6 +273,29 @@ function articulate(mesh,rows,ink){
          directions[j+2]=d+(S*b+C*d-d)*t
       }
    }
+   // One foot holds while the other lifts. Blend down from the knee so
+   // the shoe keeps its shape, and move the shadow with the supporting sole.
+   function shuffle(e,lo,hi,i,weight){
+      rigid(lo,hi,P.c,P.s,P.x,P.y,P.z)
+      const [x,z,w,d,c,s,alpha]=e.stamps[i]
+      let dx=0,dz=0,lift=0
+      if(e.shuffle){
+         const beat=abs(e.shift)/.044
+         const lead=e.shift<0?1:2
+         const u=beat-floor(beat),q=min(1,max(0,2*u-(i===lead?0:1)))
+         const offset=(smooth(q)-u)*.044*Math.sign(e.shift)*e.shuffle
+         lift=4*q*(1-q)*e.shuffle
+         dx=offset*(e.retreat?P.s:P.c)
+         dz=offset*(e.retreat?P.c:-P.s)
+         for(let j=lo;j<hi;j+=3){
+            const k=1-smooth((bind[j+1]-.016)/.048)
+            out[j]+=k*dx
+            out[j+1]+=k*lift*.0084
+            out[j+2]+=k*dz
+         }
+      }
+      if(weight>0)ink.drop(x+P.x-e.x+dx,z+P.z-e.z+dz,w,d,c,s,alpha*weight*(1-lift*.58))
+   }
    function leg(lo,hi,q,side,bob){
       const hip=side*.00827
       const drop=.073+bob-q.y
@@ -265,7 +339,7 @@ function articulate(mesh,rows,ink){
       index.needsUpdate=true
    }
    let last=-Infinity,foreground=false
-   return (t,hero,eye,frustum,traffic)=>{
+   return (t,hero,eye,frustum,traffic,mate)=>{
       const active=hero&&Math.abs(hero.x)<9&&hero.z< -30&&hero.z> -36&&Math.abs(hero.y-1.25)<.71?hero:null
       if(t===last&&!active&&!foreground&&!frustum&&!clipped&&traffic==null)return
       clipped=!!frustum
@@ -309,20 +383,24 @@ function articulate(mesh,rows,ink){
             step=-cos(cycle-.153)*walking
             rock=(-.00264-.00229*cos(2*(cycle-.185)))*walking
          }
-         part=makeWay(e,P,active)||0
+         part=makeWay(e,P,active,mate,t)
          if(frustum){
             position.addUpdateRange(a,end-a)
             normal.addUpdateRange(a,end-a)
          }
+         const veil=active?max(occlusion(P,active,eye),occlusion(P,mate,eye)):0
+         const weight=1-veil
          if(path){
             leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
-            ink.drop(P.x+.006,P.z-.004,5.4,6.2,P.c,P.s,.346)
-            for(const q of [foot,next])ink.drop(q.wx,q.wz,1.82,3.1,q.wc,q.ws,.768-.431*q.lift)
+            ink.drop(P.x+.006,P.z-.004,5.4,6.2,P.c,P.s,.346*weight)
+            for(const q of [foot,next])ink.drop(q.wx,q.wz,1.82,3.1,q.wc,q.ws,(.768-.431*q.lift)*weight)
+         }else if(active){
+            const [u,v,w,depth,ca,sa,strength]=e.stamps[0]
+            if(weight>0)ink.drop(u+P.x-x,v+P.z-z,w,depth,ca,sa,strength*weight)
+            shuffle(e,a,b,1,weight);shuffle(e,c,d,2,weight)
          }else{
-            if(active)for(const [u,v,w,d,ca,sa,strength] of e.stamps)ink.drop(u+P.x-x,v+P.z-z,w,d,ca,sa,strength)
             rigid(a,b,P.c,P.s,P.x,y,P.z);rigid(c,d,P.c,P.s,P.x,y,P.z)
          }
-         const veil=occlusion(P,active,eye)
          if(Math.abs(veil-(e.veil||0))>.0001){
             e.veil=veil
             mask.fill(veil,2*(a/3),2*(end/3))

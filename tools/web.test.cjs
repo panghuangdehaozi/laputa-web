@@ -1039,6 +1039,59 @@ test('Exploration only records nearby discoveries and tolerates unavailable stor
   assert.equal(blocked.resonate(crystals[0]),crystals[0])
 })
 
+test('The arrivals leave room for two walkers and an obscured passenger takes their shadow with them',async()=>{
+  const {Vector3}=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {body,rows}=buildPort(true)
+  const port=greet(body,rows)
+  const planted=rows.filter(p=>!p.path)
+  for(const p of planted)if(p.z> -32.6&&p.z< -31.52)
+    assert.ok(Math.abs(p.x-6.53*Math.round(p.x/6.53))>=.258,'blocked arrival')
+  const {data,width}=port.footholds.image
+  for(const p of planted.filter(p=>Math.abs(p.x)<1).slice(0,3)){
+    const mate=new Vector3(p.x,1.262,p.z+.225),lead=mate.clone()
+    lead.x+=.377
+    const eye=new Vector3(p.x,1.398,p.z-.268)
+    const u=Math.floor(128*(p.x+8)),v=Math.floor(128*(p.z+35.42))
+    const at=()=>data[u+width*v]
+    port.tide(2.5,lead,eye,null,0)
+    const before=at()
+    assert.ok(before>60)
+    port.tide(2.5,lead,eye,null,0,mate)
+    assert.equal(p.veil,1)
+    assert.equal(at(),0)
+    port.tide(2.5,mate,eye,null,0,lead)
+    assert.equal(at(),0,'visibility changed on switching control')
+    port.tide(2.5,null,null,null,0)
+    assert.equal(at(),before)
+  }
+  // Cross a stationary passenger broadside. Changing sides must not warp
+  // either the legs or their contact shadow by a body width in one frame.
+  const person=planted.find(p=>Math.abs(p.x)<1&&p.bound[0]<p.bound[1])
+  const {x,z,yaw,bound:[a,,c]}=person
+  const mesh=port.children.find(o=>o.userData.source==='figures')
+  const xyz=mesh.geometry.attributes.position.array
+  const slice={intersectsSphere:({center:q})=>Math.hypot(q.x-x,q.z-z)<.001}
+  let prev,peak=0,excursion=0,first,lift=0,otherLift=0
+  for(let n=0;n<=116;n++){
+    const pos=Math.min(.414,n*.008-.414)
+    const hero=new Vector3(x+pos*Math.cos(yaw),1.262,z-pos*Math.sin(yaw))
+    port.tide(3+n/60,hero,null,slice,0)
+    const foot=[xyz[a],xyz[a+2]]
+    if(prev)peak=Math.max(peak,Math.hypot(foot[0]-prev[0],foot[1]-prev[1]))
+    first??=foot
+    lift=Math.max(lift,xyz[a+1]-person.y)
+    otherLift=Math.max(otherLift,xyz[c+1]-person.y)
+    excursion=Math.max(excursion,Math.hypot(foot[0]-first[0],foot[1]-first[1]))
+    prev=foot
+  }
+  assert.ok(excursion>.067,'visitor did not step aside '+excursion)
+  assert.ok(Math.min(lift,otherLift)>.005,'stationary feet '+[lift,otherLift])
+  assert.ok(peak<.014,'foot jumped in a frame '+peak)
+  assert.ok(Math.hypot(prev[0]-first[0],prev[1]-first[1])<.002)
+})
+
 test('North port lifts the ship, docks three walkable bridges and only then releases the queues',async()=>{
   const T=await import('three')
   const {buildPort}=await import('../v2/尺度.js')

@@ -1056,7 +1056,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       passengers.visible=!service||!service.watching&&bounds.intersectsBox(box)&&
          (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49&&
             !service.conceals(cam.position,box):height<65)
-      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,service?.traffic)
+      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,service?.traffic,state.traveller?.companion)
       else env.uStudyOn.value=0
    }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)

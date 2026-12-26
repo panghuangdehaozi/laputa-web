@@ -1368,6 +1368,19 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          final+=vec3(.053,.07,.11)*(.34+.4*up);
          final+=vec3(.097,.122,.151)*edge*edge*up;
          final*=1.-.205*edge*edge;
+         // Cool fill off the keel, warm recesses towards the gates.
+         // Keep the broad planes of the uniforms legible from the bridge.
+         float open=dot(N,normalize(vec3(-.581,.51,-.716)));
+         float light=smoothstep(.219,.419,open);
+         float brim=smoothstep(.357,.86,edge);
+         float cuff=smoothstep(1.262,1.396,p.y);
+         float turn=max(.0,N.z);
+         float hall=smoothstep(-33.01,-31.181,p.z);
+         vec3 warm=vec3(.962,.699,.392);
+         final*=vec3(.819,.887,.952)*(.976+.169*light)*(.74+.26*cuff);
+         final+=(.064+.14*c)*warm*hall*turn;
+         final+=(.14+.083*c)*mix(vec3(.289,.576,.741),warm,hall*turn)*brim*(.44+.83*up);
+         final+=vec3(.076,.108,.131)*light*(.38+edge)*cuff;
       }
    }
 #endif
@@ -1805,6 +1818,36 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          stone=mix(stone,vec3(.213,.246,.218),oxide*.63);
          float warm=smoothstep(.3,.65,abs(sin(.364*p.x-.16*p.z+.19)));
          final=mix(final,stone*vec3(.719,.829,1.05)*shade+.081+.126*vec3(.96,.673,.4)*warm,.72)*(.87+.29*fleck2.g);
+         if(abs(p.y-1.262)<.0017&&N.y>.73&&p.z> -33.11&&p.z< -30.481){
+            // These traces follow the three splayed approaches. The
+            // hammer marks match the one, two or three punches in each
+            // brass mooring plate. Old wheel ruts interrupt the colour.
+            float lane=clamp(floor(p.x/6.53+.5),-1.,1.);
+            float u=abs(p.x-lane*6.53*min(1.,-p.z/32.));
+            float z=p.z+32.254;
+            float aa=max(.0011,.53*fwidth(u)+.23*fwidth(z));
+            float bound=(1.-smoothstep(.719,.811,u))*smoothstep(-.851,-.746,z)
+               *(1.-smoothstep(1.04+.61*abs(lane),1.13+.61*abs(lane),z));
+            float wear=smoothstep(.27,.687,.41*fleck.g+.28*fleck2.g+.31*detail.b);
+            float stria=washes(vec2(14.2*u,.317*p.z)+.054*fleck2.rg).g;
+            float rut=exp(-287.*pow(abs(u-.326),2.))*(.27+.68*stria);
+            vec3 faded=mix(vec3(.061,.183,.209),vec3(.166,.341,.35),wear);
+            vec3 gilt=mix(vec3(.386,.267,.172),vec3(.879,.614,.311),.31+.69*wear);
+            float rail=abs(u-.603);
+            float depth=1.-smoothstep(.047-aa,.051+aa,rail);
+            float line=1.-smoothstep(.003,.008+aa,abs(rail-.043));
+            float tooth=abs(mod(z+.1645,.329)-.1645);
+            float key=1.-smoothstep(.011,.019+aa,abs(rail+.392*tooth-.046));
+            float punch=1.-smoothstep(.0,.013+aa,abs(u-.613)+.682*abs(mod(z+.021,.042)-.021));
+            punch*=1.-smoothstep(.029+.021*lane,.047+.021*lane,abs(z));
+            float clean=1.-smoothstep(.01,.051,aa);
+            final=mix(final,final*(1.-.17*rut)+vec3(.048,.043,.036)*wear,bound);
+            vec3 trim=mix(faded,gilt,clamp((line+.52*key+punch)*clean,0.,1.));
+            final=mix(final,trim*(.819+.333*stria),bound*depth*(.53+.404*wear));
+            // Reflected sky breaks up on the damp stones between rails.
+            float flash=pow(clamp(dot(reflect(normalize(p-cameraPosition),N),normalize(vec3(-.17,.337,-.91))),.0,1.),11.);
+            final+=bound*vec3(.079,.137,.181)*(.17+.83*flash)*smoothstep(.379,.644,patina+.11*stria);
+         }
       }else{
          vec3 bronze=mix(c*.788+vec3(.132,.094,.097),vec3(.161,.371,.33),.88*patina);
          final=bronze*(.86+.46*reflected)+vec3(.082,.074,.095)*edge;
