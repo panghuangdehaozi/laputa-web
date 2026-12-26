@@ -6,7 +6,7 @@ const {min,max,sin,cos,exp,sqrt}=Math
 export const joints=10
 // The outside pair hang over the edge. In repose, their tips curl away
 // from the litter. The middle ones tuck beside the next animal.
-const curl=[.247,-.137,-.086,-.165,.167,-.283]
+const curl=[.324,-.286,-.153,-.294,.351,-.322]
 const vec=()=>new Vector3()
 const radius=(k,size)=>size*(.187-.032*k/joints)*(k===joints?.49:k===joints-1?.93:1)
 
@@ -50,7 +50,7 @@ export function tails(){
        // Continue the curve around the lip only for the exposed rings.
        for(let k=1;k<=joints;k++){
           const u=k/joints,r=u*u,p=rig.target[k]
-          const side=l*r*(sway+curve*.86*(u-1)),reach=l*(.874-.592*sway*sway)*u
+          const side=l*r*(sway+curve*1.26*(u-1)),reach=l*(.874-.592*sway*sway)*u
           p.x=anchor.x+c*side-s*reach
           p.z=anchor.z+s*side+c*reach
           const drape=smooth(((sill.z-p.z)/l-.048)/.787)

@@ -34,7 +34,7 @@ const vertexShader=`
        // Stretch the spaces between rings along the same centreline that
        // carries the painted grooves. Neither end of the tail moves.
        float t=q.z+.126*dye*q.z*(1.-q.z);
-       q.xy*=.951+.087*dye*q.z+.068*age;
+       q.xy*=.986+.076*dye*q.z+.068*age-.118*q.z*q.z;
        vec3 centre,tangent;
        bend(t,centre,tangent);
        vec3 right=normalize(cross(vec3(-.064,1.,.041),tangent));
@@ -49,11 +49,19 @@ const vertexShader=`
           // broken stripe down the older animals' backs.
           float chin=1.-smoothstep(-.313,.019,q.z);
           float bib=chin*(1.-smoothstep(-.077,.164,q.y))*smoothstep(-.477,-.302,q.z);
-          paint.y*=1.+.126*dye*fleck+.234*bib+.064*age;
+          float hood=smoothstep(.057,.373,q.y+.046*sin(27.*q.x+11.*q.z));
+          float tuft=sin(36.*q.x+17.*q.z+3.17*mood.w);
+          q+=n*brush.z*(.004+.013*tuft+.007*age);
+          paint.y*=1.+.184*dye*fleck+.327*bib+.083*age-.151*hood*(.5-.5*dye);
           paint.z=sin(8.*q.z+7.*q.x+2.31*dye)*.5+.5;
        }
        if(brush.x==2.)q.y+=n.y*brush.y*(mood.x-1.);
-       if(brush.x==3.)q.y+=brush.z*brush.z*tail.w*.103;
+       if(brush.x==3.){
+          float whisk=max(brush.z,0.);
+          q.y+=whisk*whisk*tail.w*.103;
+          if(brush.z<0.)paint.y=.51+.46*sin(21.*brush.z+4.72*mood.w);
+          else paint.y=0.;
+       }
        float neck=1.-smoothstep(-.442,.216,q.z);
        mat2 peek=spin(tail.x*neck);
        q.xz=peek*q.xz;
@@ -95,7 +103,7 @@ const fragmentShader=`
     vec3 c;
     if(paint.x<.5){
        c=mix(vec3(.182,.181,.226),vec3(.391,.377,.368),fill);
-       c+=.069*rim+.037*w+vec3(.043,.011,-.022)*dye;
+       c+=.069*rim+.037*w+vec3(.058,.016,-.022)*dye;
        c+=vec3(.042,.037,.031)*age+.034*(paint.z-.5);
        c*=tone*mix(1.,paint.y,.746);
        c=mix(c,pen,.831*edge);
@@ -109,7 +117,7 @@ const fragmentShader=`
        c*=tone*mix(vec3(.752,.839,1.065),vec3(1.045,1.161,.91),.5+.5*dye);
        c+=vec3(.042,.064,.079)*bend;
        c+=vec3(.091,.127,.119)*smoothstep(.019,.094,d)*(1.-smoothstep(.094,.256,d))*max(0.,N.y);
-       c=mix(c,vec3(.03,.081,.123),.92*max(edge,groove*.88));
+       c=mix(c,vec3(.03,.081,.123),.92*max(edge,groove*.706));
     }else if(paint.x<2.5){
        float glint=dot(N,normalize(V+vec3(-.487,.762,-.363)));
        float shine=smoothstep(.956,.992,glint);
@@ -117,7 +125,7 @@ const fragmentShader=`
        c=mix(vec3(.521,.078,.038),vec3(.916,.211,.143),smoothstep(-.37,.418,N.y));
        c=mix(c,vec3(1.,.862,.664),shine+.39*reflection);
        c=mix(pen,c,smoothstep(.38,.63,face));
-    }else c=pen*1.147;
+    }else c=mix(pen*1.147,vec3(.324,.282,.265),paint.y*.74*fill);
     c*=mix(vec3(1.),vec3(.966,.761,.73),hour);
     gl_FragColor=vec4(c,1.);
  }`

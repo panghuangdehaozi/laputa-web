@@ -622,6 +622,26 @@ test('Individual drinks reach the pool and the nearest dragonfly draws a delayed
  assert.equal(hunters.size,2)
 })
 
+test('Kits doze at different times and wake as footsteps approach the bank',()=>{
+ const sample=colony()
+ const sleeping=new Set()
+ for(let k=0;k<60*16;k++){
+    const t=k/60,group=sample(t)
+    for(const i of [2,5])if(!sleeping.has(i)&&group[i].eyes<.18&&group[i].inhale<.90&&group[i].stretch<.93){
+       const neighbour=group[i===2?5:2]
+       if(neighbour.eyes<.75||neighbour.stretch<.93)continue
+       sleeping.add(i)
+       const visit=colony(),a=family[i]
+       visit(t)
+       let awake
+       for(let j=1;j<=20;j++)awake=visit(t+j/60,{at:new Vector3(a.x,sill.y,a.z+.256),speed:1})[i]
+       assert(awake.inhale>.911&&awake.stretch>.935,'still curled up beside the walker')
+       if(sleeping.size===2)return
+    }
+ }
+ assert.fail('both kits must have a turn sleeping independently')
+})
+
 test('At rest the two exposed tails curl apart and cast a shadow from the same articulated bones',()=>{
  const sample=colony(),rig=tails(),spread=[]
  for(let f=0;f<300;f++){

@@ -35,7 +35,7 @@ export function littleOne(){
     const j=point(...coat(t,a-w,-.006),0,.97)
     point(...coat(t,a+w,-.006),0,1)
     const [tip,n]=coat(t+d,a+R(-.063,.063),R(.008,.036))
-    point(tip,n,0,R(.943,1.075))
+    point(tip,n,0,R(.943,1.075),1)
     point(...coat(t+d*.55,a,.021),0,R(.981,1.036))
     indices.push(j,j+1,j+3,j,j+3,j+2,j+3,j+1,j+2)
  }
@@ -44,8 +44,8 @@ export function littleOne(){
     let last
     for(let i=0;i<=7;i++){
        const u=i/7,s=sin(Math.PI*u),m=t+d*u,c=a+b*u+.033*s
-       const k=point(...coat(m,c-weight*s,.022),3,.711)
-       point(...coat(m,c+weight*s,.022),3,.711)
+       const k=point(...coat(m,c-weight*s,.022),3,.711,-t)
+       point(...coat(m,c+weight*s,.022),3,.711,-t)
        if(i)indices.push(last,last+1,k,k,last+1,k+1)
        last=k
     }
