@@ -81,6 +81,7 @@ body.boot.leaving #hud{display:flex}
  #help footer{padding-top:7px;margin-top:10px}
 }
 @media(max-width:740px) and (orientation:portrait){
+ #ride{left:auto;right:max(19px,env(safe-area-inset-right));bottom:calc(max(32px,env(safe-area-inset-bottom)) + 84px);height:44px;min-width:96px;justify-content:center;transform:none}
  #help{max-height:max(161px,calc(41dvh - var(--topHud) - 63px))}
 }
 @media(max-height:480px) and (orientation:landscape){

@@ -78,6 +78,13 @@ async function gallery(mobile){
     await goTo('cistern')
     assert.equal(await p.locator('#rideLabel').textContent(),'望向水下')
     assert.equal(await p.locator('#ride kbd').isVisible(),!mobile,'keyboard hint on the wrong input device')
+    const actionBox=async()=>mobile?p.locator('#ride').boundingBox():null
+    const dock=await actionBox()
+    if(mobile){
+       const jump=await p.locator('#jump').boundingBox()
+       assert(dock.height>=44&&dock.x>p.viewportSize().width*.6&&dock.y+dock.height<=jump.y-8,
+          'portrait action covers the centre or overlaps the jump button')
+    }
     await save('shore')
     const toggle=()=>mobile?click('#ride'):p.keyboard.press('t')
     const pose=async(t,label,verify=false)=>{
@@ -88,6 +95,7 @@ async function gallery(mobile){
     await pose(1.46,'across')
     await pose(6.5,'fish',true)
     assert.equal(await p.locator('#ride kbd').isVisible(),!mobile,'return prompt changed input method')
+    if(mobile)assert.deepEqual(await actionBox(),dock,'underwater return moved away from the active thumb')
     const here=await p.evaluate(()=>lastView)
     assert(here.gaze&&here.height<32&&here.at[1]>32)
     if(mobile)await pose(8.62,'arch',true)
