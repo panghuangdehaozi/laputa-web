@@ -210,16 +210,7 @@ function galleries(p,R){
     arch(a,0,y+20.96,z,13.29,2.16,8.1,2.38,0x6d7869)
     for(let k=0;k<3;k++)
        shaft(mist,[R(-12,-4),y+43,z+2*k],[R(-1,13),y-.13,z-6.1+k],1.78+k,5.7+k,0x110e08)
-    for(const r of [1.53,2.02,2.18])hoop(a,[0,y+.036,z],r,.043,patina,40,true)
-    for(let j=0;j<8;j++){
-       const t=j*PI/4
-       for(const s of sides){
-          const k=q.point([sin(t)*1.44,y+.037,z+1.44*cos(t)],0xffd064)
-          q.point([sin(t+.39*s)*.41,y+.037,z+.41*cos(t+.39*s)],s===1?0xd5954f:0xb87938)
-          q.point([0,y+.037,z],0x97754a)
-          q.faces.push(k,k+1,k+2)
-       }
-    }
+    // The compass and its metal rings are inlaid in the walking slab (lapidary).
  }
  arch(q,0,y,-202.5,7.39,1.67,11.72,2.63,slate)
  spandrel(q,0,-202.16,7.71,11.72,9.93,0)
@@ -572,6 +563,28 @@ export function mint(q,[x,h,z],r,c,dx=0,dz=0,angle=0,n=9){
  }
 }
 
+// A change of distance can add thousands of loose coins. Share the actual
+// warped edges with both the close relief and the small static stacks.
+export function silkMask(rows){
+ if(!rows)return
+ let l=Infinity,r=-Infinity,b=l,f=r
+ for(let i=0;i<rows.length;i+=2){
+    l=min(l,rows[i]);r=max(r,rows[i])
+    b=min(b,rows[i+1]);f=max(f,rows[i+1])
+ }
+ return (x,z,coin=.115)=>{
+    const margin=coin+.083
+    if(x<l-margin||x>r+margin||z<b-margin||z>f+margin)return false
+    for(let i=0;i<rows.length;i+=4){
+       const u=x-rows[i],v=z-rows[i+1]
+       const a=rows[i+2]-rows[i],c=rows[i+3]-rows[i+1]
+       const t=min(1,max(0,(a*u+c*v)/(a*a+c*c)))
+       if((u-a*t)**2+(v-c*t)**2<margin*margin)return true
+    }
+    return false
+ }
+}
+
 // A folded sash winds from the shoulder of a heap to its foot. Search
 // for a clear route past the vessels before cutting it to the gold below.
 // The border and the tassels use the same height samples as the silk.
@@ -662,8 +675,12 @@ function brocade(p,seed,at,surface,wares){
     else pearl(g,[x,h+r*.94,z],r,j%7===3)
  }
  g.tube(onCloth,[.011,.011],gold,4,36,0,0)
- const fold=Array.from({length:29},(_,j)=>mid(best,j/28))
- return (x,z)=>fold.some(([u,,v])=>abs(x-u)<span+.16&&(x-u)**2+(z-v)**2<(span+.08)**2)
+ const rows=p.coins.veils[seed]=new Float32Array(57*4)
+ for(let i=0;i<=56;i++){
+    const [x,,z]=loom(i/56,-1),[u,,v]=loom(i/56,1)
+    rows.set([x,z,u,v],4*i)
+ }
+ return silkMask(rows)
 }
 
 // A tarnished orrery, half sunk in the bank. Its rolling hoops meet at
@@ -843,7 +860,7 @@ function mound(p,x,z,w,H,d,R,seed){
     for(let i=0;i<9;i++){
        const u=i/9
        const [X,Y,Z,dx,dz]=face((a+tau+.247*sin(u*4.2+seed)+spill(-.15,.15))%tau,t+.377*u)
-       if(contact(X,Z)<.62||Y<y+.051||covered?.(X,Z))continue
+       if(contact(X,Z)<.62||Y<y+.051||covered?.(X,Z,i?.124:.268))continue
        const r=i===0?.184:spill(.043,.114)
        const settle=g.onSlope([X,Y,Z],dx,dz)
        if(!i){
@@ -963,6 +980,7 @@ function spill(p,x,z,angle,seed){
 
 export function treasury(p){
  p.coins.purses=[]
+ p.coins.veils=[]
  for(const [j,[x,z,a]] of [[3.92,-264.5,-.73],[-4.09,-239,.14],[4.31,-252,.86],[-5.11,-231,.58]].entries())spill(p,x,z,a,j)
  const R=rng(4321)
  galleries(p,R)

@@ -214,12 +214,22 @@ const fragment=strideShade+sillWash+`
        float petal=r+.281*cos(8.*a)+.18*cos(4.*a)-1.057;
        if(bay==2.)petal=r+.357*cos(4.*a)+.1*sin(12.*a)-1.089;
        if(bay==3.)petal=r+.236*cos(16.*a)+.09*cos(8.*a)-1.113;
-       float spoke=abs(mod(a+.392699,.785398)-.392699)*r;
+       float sector=mod(a+.392699,.785398)-.392699;
+       float spoke=abs(sector)*r;
        float panel=step(.0,cos(a*16.));
        float chip=abs(r-1.796)+spoke*.93;
        float rays=max(abs(r-1.897)-.106,abs(mod(a+.049087,.098174)-.049087)*r-.023);
-       float circle=edgeInlay(r-2.198,w);
-       float key=edgeInlay(abs(fillet-.242)-.037,w);
+       // Star, outer rim and both inner bands belong to the slab.
+       // The signed distance also shades the chamfer under moving feet.
+       float circle=edgeInlay(r-2.221,w);
+       float band=min(min(abs(r-1.53),abs(r-2.02)),abs(r-2.18));
+       float key=edgeInlay(band-.043,w);
+       float point=(r*(cos(sector)+6.79*abs(sin(sector)))-1.44)*.146;
+       float star=edgeInlay(point,w);
+       float facet=smoothstep(-w,w,r*sector)*.57+.33;
+       vec3 gilt=mix(vec3(.481,.199,.032),vec3(.884,.512,.137),facet*(.52+.524*glint));
+       float bevel=1.-smoothstep(.002,.048,band);
+       brass=mix(brass,gilt*(.356+.592*bevel),key);
        float seam=edgeInlay(abs(petal)-.033,w);
        pattern=max(pattern,circle);
        vec3 stoneTint=bay==1.?vec3(.96,1.,.83):bay==2.?vec3(1.136,.784,.574):vec3(.684,.846,1.214);
@@ -227,11 +237,11 @@ const fragment=strideShade+sillWash+`
        mosaic=mix(mosaic,enamel*stoneTint*(.74+.397*glint),edgeInlay(fillet-.228,w));
        mosaic=mix(mosaic,vec3(.089,.62,.553),edgeInlay(chip-.106,w));
        mosaic+=vec3(.131,.085,.034)*edgeInlay(rays,w)*crisp;
-       paint=mix(paint,mosaic,circle);
+       paint=mix(paint,mix(mosaic,gilt,star),circle);
        metal=max(metal,max(key,max(.76*seam,edgeInlay(abs(chip-.169)-.031,w)))*crisp);
        float cut=edgeInlay(abs(abs(r-2.304)-.041)-.021,w);
        c=mix(c,c*vec3(.51,.493,.45),cut*crisp);
-       fleck=edgeInlay(abs(fillet-.197)-.015,w)*glint;
+       fleck=.28*edgeInlay(abs(band-.015)-.011,w)*glint+.16*star*facet;
     }
     // The winged keystone over the entrance reappears in the threshold.
     // Its two feather fans point into the nave. The last sill is blue.

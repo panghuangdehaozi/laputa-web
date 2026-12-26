@@ -659,6 +659,47 @@ test('Gilt slopes use the visible coins as their walking surface and chests bloc
  assert.ok(Number.isFinite(lid),'closed coffer has no top')
 })
 
+test('Silk excludes minted relief at every distance and the three inlaid compasses are flush',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const {naveZ}=await import('../v3/内景/地脉.js')
+ const room=assembleRoom('heart')
+ const [packet,buffers]=transport(room)
+ assert.equal(packet.veils.filter(Boolean).length,6)
+ const struck=assembleRoom('heart',packet).impressions()
+ for(const [i,rows] of packet.veils.entries()){
+    if(!rows)continue
+    assert.ok(buffers.includes(rows.buffer))
+    const {matrix}=struck[i]
+    const loose=packet.purses[i].length/8
+    assert.ok(matrix.length/16>loose+1000)
+    // Probe the real cloth at intermediate points across all 57 rows.
+    // The tape rises as it rolls. No bank coin should pierce its underside.
+    const cells=new Set()
+    const cell=(x,z)=>Math.round(x*12)+','+Math.round(z*12)
+    for(let j=0;j<rows.length;j+=4){
+       for(let k=0;k<=28;k++){
+          const t=k/28,x=rows[j]*(1-t)+rows[j+2]*t,z=rows[j+1]*(1-t)+rows[j+3]*t
+          cells.add(cell(x,z))
+       }
+    }
+    for(let k=0;k<matrix.length;k+=16){
+       const x=matrix[k+12],z=matrix[k+14]
+       assert.ok(!cells.has(cell(x,z)),'coin inside silk on bank '+i)
+    }
+ }
+ for(const {name,item} of room.courses){
+    if(!name.startsWith('港内回廊 · '))continue
+    const p=item.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+       if(Math.abs(p.getX(i))>2.3||p.getY(i)-dock<.002||p.getY(i)-dock>.163)continue
+       for(let j=1;j<=3;j++){
+          assert.ok(Math.hypot(p.getX(i),p.getZ(i)-naveZ(j))>2.23,'raised trim in the walking strip '+name)
+       }
+    }
+ }
+})
+
 test('Compressed stack locations travel with the floor and expand only at the matching heap',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {transport}=await import('../v3/内景/转运.js')

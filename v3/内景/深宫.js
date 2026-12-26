@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {batch,mesh,sin,cos,PI} from './造型.js'
 import {longStair,stoneEngine,wheelRoom} from './机房.js'
-import {treasury,mint,facets,rings} from './宝库.js'
+import {treasury,mint,facets,rings,silkMask} from './宝库.js'
 import {miniature,windGlobe} from './浮城仪.js'
 import {rng} from '../../v2/造型.js'
 import {glints,sparks} from './浮尘.js'
@@ -150,7 +150,7 @@ function well(b){
 // can ship the instance arrays directly. Even then only near piles
 // enter the GPU, and neither the harbour nor collision survey duplicates
 // the relief. A local build without workers casts each heap on demand.
-function relief(palace,bank,material,purses,struck){
+function relief(palace,bank,material,purses,struck,veils){
  const {position:p,color:shade}=bank.attributes,index=bank.index.array
  const stride=facets*(rings+1),faces=6*facets*rings
  const layers=[],copies=[],at=new T.Vector3(),base=new T.Vector3()
@@ -166,7 +166,7 @@ function relief(palace,bank,material,purses,struck){
     const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
     const spin=new T.Quaternion(),point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
     const tint=new T.Color()
-    const loose=purses[start/faces],occupied=new Set()
+    const loose=purses[start/faces],covered=silkMask(veils?.[start/faces]),occupied=new Set()
     function face(f){
        a.fromBufferAttribute(p,index[f])
        x.fromBufferAttribute(p,index[f+1]).sub(a)
@@ -222,7 +222,7 @@ function relief(palace,bank,material,purses,struck){
           const occlusion=shade.getX(index[f])*(1-u-v)+shade.getX(index[f+1])*u+shade.getX(index[f+2])*v
           const gain=T.MathUtils.smoothstep(occlusion,.12,.572)
           tint.multiplyScalar(random(.437,1.084)*(.114+.91*gain)*(.82+.166*lode))
-          place(r)
+          if(!covered?.(point.x,point.z,r))place(r)
        }
     }
     for(let i=0;i<loose.length;i+=8){
@@ -283,7 +283,7 @@ export function lowerCity(scene,packet,soles){
  scene.add(palace)
  const solids=[],courses=[]
  const kit=lampKit(soles)
- let purses=packet?.purses
+ let purses=packet?.purses,veils=packet?.veils
  let model,mirror
  const globeName='港内回廊 · 浮城仪'
  function record(geometry,name,mode,wall){
@@ -323,6 +323,7 @@ export function lowerCity(scene,packet,soles){
        record(city.geometry(),globeName,1,0)
     }
     purses??=parts.coins.purses
+    veils??=parts.coins.veils
     let key=0
     for(const [k,b] of Object.entries(parts)){
        if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:k==='coins'?1:0)
@@ -331,7 +332,7 @@ export function lowerCity(scene,packet,soles){
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
  const blueDust=sparks(palace,kit.uniforms.hour,engine)
- const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck)
+ const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck,veils)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
     if(model){
@@ -345,5 +346,5 @@ export function lowerCity(scene,packet,soles){
     }
     scatter(eye,facade)
  }
- return {palace,solids,courses,purses,impressions,coinPass,sunDust,blueDust,updatePalace}
+ return {palace,solids,courses,purses,veils,impressions,coinPass,sunDust,blueDust,updatePalace}
 }
