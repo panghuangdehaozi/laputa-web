@@ -127,22 +127,54 @@ function governor({aged:b,gold:g,lamp:l},[x,y,z],a,r,kind){
  disc(b,.165,.082,.059,verdigris,6)
 }
 
-function register(p,[x,y,z],a){
+function register(p,[x,y,z],a,kind=0){
  const {aged:b,gold:g,lamp:l}=p
  const at=(u,v,d)=>[x+u*cos(a)+d*sin(a),y+v,z+d*cos(a)-u*sin(a)]
  b.box(at(0,0,.039),[3.98,4.47,.16],dark,a)
  for(let i=-2;i<=2;i++){
-    const d=1.72-.543*abs(i)+.14*i,x=i*.667
+    const d=(kind?[.92,-.44,1.91,.73,-.12]:[-.39,1.12,.32,1.77,.78])[i+2],x=i*.667
     b.beam(at(x,-2.21,.256),at(x,-1.63,.256),.19,verdigris,.21,9)
     b.beam(at(x,d-.12,.256),at(x,2.12,.256),.19,verdigris,.21,9)
     for(const [u,v,c] of [[-1.73,-1.58,gilt],[d-.22,d+.18,gilt],[d+.29,d+.35,ash]])
        g.beam(at(x,u,.256),at(x,v,.256),.25,c,.227,10)
-    l.beam(at(x,-1.57,.28),at(x,d-.22,.28),.201,i%2?jade:0x609898,.164,9)
+    l.beam(at(x,-1.57,.28),at(x,d-.22,.28),.201,i===kind-1?amber:i%2?jade:0x609898,.164,9)
+    for(let k=-1;k<=2;k++){
+       const tick=-1.16+.69*k
+       b.beam(at(x,tick,.263),at(x,tick+.045,.263),.216,band,.216,8)
+    }
  }
  for(const s of steps){
    b.box(at(0,s*2.14,.212),[4.38,.26,.39],ash,a)
    b.box(at(s*2.016,0,.14),[.18,4.41,.24],gilt,a)
  }
+}
+
+// Exposed mechanisms sit in the deep upper bays, clear of the walking
+// aisles. Each has its own cast backing and pipes that turn into the wall.
+function drive(p,a,r,h,kind){
+ const {gold:g,aged:b,lamp:l}=p
+ const at=(u,v,d)=>[(r-d)*sin(a)+u*cos(a),h+v,(r-d)*cos(a)-u*sin(a)]
+ const patina=kind?verdigris:0x906443
+ b.box(at(0,0,.121),[5.98,7.63,.424],dark,a)
+ for(const sign of steps){
+    const x=2.61*sign
+    const low=at(x,-3.44,.589),high=at(x,3.44,.589)
+    b.beam(low,high,.221,patina,.194,10)
+    for(const v of [-3.46,-2.63,1.98,3.31]){
+       g.beam(at(x,v-.115,.589),at(x,v+.115,.589),.314,gilt,.314,9)
+       b.box(at(x,v,.192),[.41,.214,.567],band,a)
+    }
+    for(let k=0;k<3;k++){
+       const u=(.44+k*.68)*sign
+       const v=sign*(2.56+.144*k)
+       b.tube([at(u,1.6*sign,.268),at(u,v,.44),at(u-.146,v+.33*sign,.73),
+          at(u-.27,v+.62*sign,.39),at(u-.192,3.59*sign,-.37)],
+          [.132,.154,.132,.111],k===1?patina:band,8,12,k,.019,true)
+    }
+    l.box(at(0,sign*3.56,.351),[4.37,.064,.082],kind===1?amber:jade,a)
+ }
+ if(kind)governor(p,at(0,0,.371),a+PI,2.274,kind)
+ else register(p,at(0,0,.336),a+PI,1)
 }
 
 // Three different structural spans mark the descent. Their ribs sit
@@ -355,7 +387,9 @@ export function stoneEngine(p){
        if(row<2&&abs(sin(a))*r<10.79)continue
        const h=7.98,R0=r+(row===0?0:R(-1.39,.98)),w=2*(r-3.42)*Math.tan(PI/n)-.231
        const X=rim(a,R0,y+row*8.84+4.16)
-       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,i%14+1)
+       const exposed=row>0&&row<4&&(i+3*row)%5===0
+       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,(i+7*row)%14+1)
+       if(exposed)drive(p,a,R0-d/2,X[1],(i*3+row)%4)
        if(!row)f.box(X,[w,8.32,d],0,a)
        if(row<4){
           block(b,a,r-.12,y+row*8.84+8.61,w+.83,.49,7.42,band)

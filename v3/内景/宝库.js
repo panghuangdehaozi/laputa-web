@@ -581,7 +581,7 @@ function brocade(p,seed,at,surface,wares){
  if(!azimuth)return
  const start=seed%2?.264:.408,end=seed%3?.912:.829
  const wine=seed===1||seed===6
- const palette=wine?[0x321520,0x74232a,0xa23637]:[0x121e34,0x134759,0x307b7b]
+ const palette=wine?[0x330f21,0x842333,0xb43637]:[0x121e34,0x134759,0x307b7b]
  const mid=(a,t)=>at(a+.092*sin(t*6.04+seed)+.134*t,start+(end-start)*t)
  const span=wine?.556:.682
  let best=azimuth,cost=Infinity
@@ -599,11 +599,13 @@ function brocade(p,seed,at,surface,wares){
  }
  const C=cos(best),S=sin(best)
  const loom=(t,u)=>{
-    const [X,,Z]=mid(best,t),s=span*(1+.099*sin(13*t+seed)+.09*t)*u
-    const x=X+C*s,z=Z-S*s
-    const f=.5+.5*sin(9.47*u+2.42*sin(5*t+.42+u)+2*t)
+    const [X,,Z]=mid(best,t),s=span*(1+.131*sin(13*t+seed)+.121*t)*u
+    const drag=.041*sin(11*t+5*u+seed)+.047*t*u
+    const x=X+C*s+S*drag,z=Z-S*s+C*drag
+    const f=.5+.5*sin(9.47*u+2.42*sin(5*t+.42+u)+2*t+.63*sin(13*t-3*u))
     const k=sin(t*16.+u*2.+seed)*.5+.5
-    const lift=.019+.058*(1-u**4)+(.032+.061*k)*f**1.7
+    const lift=.037+.039*(1-u**4)+(.028+.097*k)*f**1.7+
+       .038*(1+cos(36*t-4*u+seed))*(.37+.63*t)+.035*u*u*sin(21*t+6*u)
     return [x,surface(x,z)+lift,z,f]
  }
  const uvs=[-1,-.961,-.913,-.889,-.81,-.768,-.69,-.643,-.535,-.4,-.241,-.11,0,.11,.241,.4,.535,.643,.69,.768,.81,.889,.913,.961,1]
@@ -611,21 +613,43 @@ function brocade(p,seed,at,surface,wares){
     for(const u of uvs){
        const t=k/56+(k===0?.014*cos(8*u):k===56?.016*sin(4*u):0)
        const [x,h,z,f]=loom(t,u),v=abs(u)
-       const trim=v>.92||v>.69&&v<.8||k===52||k===54
+       const trim=v>.927||v>.69&&v<.8||k===52||k===54
        const pattern=abs(v-.42)+.099*abs(k%8-4)
        const ink=trim?0xc29754:pattern<.096?0xffd882:palette[f>.81?2:f<.25?0:1]
        b.point([x,h,z],ink,.461+.724*f)
     }
     if(k)b.strip(uvs.length,false)
  }
+ // Rolled edges and a few twisted gilt threads sit on the same
+ // moving cross-section as the velvet, even over the tight folds.
+ const stitch=(u,t,h)=>{
+    const [x,y,z]=loom(t,u)
+    return [x,y+h,z]
+ }
+ for(const s of [-1,1]){
+    const hem=Array.from({length:57},(_,i)=>stitch(s,i/56,-.007))
+    b.tube(hem,[.032,.042,.037],palette[0],6,59,seed,.073)
+    const braid=Array.from({length:65},(_,i)=>stitch(s*(.827+.036*cos(i*1.56)),i/64,.009))
+    g.tube(braid,[.012,.014],leaf,5,72,s,0)
+ }
+ for(const t of [.123,.342,.556,.816]){
+    for(const s of [-1,1]){
+       const points=Array.from({length:19},(_,i)=>{
+          const a=i*PI/18
+          return stitch(s*.429*sin(a)**1.47,t+.078*cos(a),.015)
+       })
+       g.tube(points,[.011,.019,.011],gold,5,19,seed,.023)
+    }
+    pearl(g,stitch(0,t,.042),.043,1)
+ }
  for(let j=0;j<=19;j++){
     const u=j/9.5-1
     const path=[]
     for(let k=0;k<7;k++){
-       const t=1+.016*sin(4*u)+k*(.012+.002*sin(5*j))
-       path.push(loom(t,u+.029*sin(k*.72+j)).slice(0,3))
+       const t=1+.016*sin(4*u)+k*(.015+.004*sin(5*j))
+       path.push(stitch(u+.048*sin(k*.72+j),t,.006))
     }
-    g.tube(path,[.017,.012,.021,.004],j%4?gold:leaf,4,8,j,0)
+    g.tube(path,[.019,.012,.024,.005],j%4?gold:leaf,5,8,j,0)
  }
  // A few seed pearls on top of the folds draw the contour from the
  // front, where the coins underneath are entirely covered.

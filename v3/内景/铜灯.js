@@ -396,6 +396,8 @@ const fragment=strideShade+`
           float rolled=.638+.096*coin.x+.126*coin.y+.128*smoothstep(.751,.878,r);
           vec3 alloy=mix(vec3(.961,.844,.663),vec3(.92,1.14,1.17),worn);
           c=c*alloy*mix(.327,rolled,worn);
+          float silvered=smoothstep(.61,.81,clouds*.73+grain*.27);
+          c=mix(c,vec3(.86,.946,.992)*dot(c,vec3(.41,.54,.24)),.71*silvered);
           c=mix(c,c*.26+vec3(.087,.048,.017),detail);
           c+=vec3(.138,.087,.063)*detail*step(0.,coin.x-coin.y);
           c+=vec3(.271,.179,.079)*smoothstep(.79,.908,r)*worn*smoothstep(-.27,.764,coin.y+.38*coin.x);
@@ -589,6 +591,19 @@ const fragment=strideShade+`
           }
        #else
           c+=rim*ice*.23+glow*.11;
+       #endif
+       #if MODE == 4
+          // Saw marks in the cross-grain, broad knots along the old
+          // cedar planks. Keep the velvet and brass free of timber lines.
+          if(vault>.6&&dye.r>1.49*dye.g&&dye.g>1.14*dye.b){
+             vec2 plank=vec2(dot(p.xz,vec2(N.z,-N.x)),p.y);
+             float warp=.21*weather(plank*vec2(.91,2.9))+.073*clouds;
+             float ring=48.*plank.y+warp*7.3;
+             float thread=weather(vec2(plank.x*.87,ring));
+             float nick=smoothstep(.66,.84,thread+.086*cos(4.*ring));
+             float closeGrain=1.-smoothstep(.19,1.1,fwidth(ring));
+             c*=.91+(.33*(thread-.39)+.057*cos(3.18*ring)-.24*nick)*closeGrain;
+          }
        #endif
        #if MODE == 5 || MODE == 7
           if(letters.y>.0){
