@@ -1027,11 +1027,33 @@ for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the s
  }
  assert.deepEqual(visual(room),visual(before))
  assert.deepEqual(room.nav.stats,before.nav.stats)
+ const old=id==='grove'?before.trunk:before.source.roots
+ const next=id==='grove'?room.trunk:room.source.roots
+ for(const k of ['normal','color']){
+    const a=old.geometry.attributes[k],b=next.geometry.attributes[k]
+    assert.ok(b.normalized&&b.array.BYTES_PER_ELEMENT===2)
+    assert.equal(a.count,b.count)
+    for(let j=0;j<a.count;j+=137){
+       const source=new Vector3().fromBufferAttribute(a,j)
+       const received=new Vector3().fromBufferAttribute(b,j)
+       assert.ok(source.distanceTo(received)<.000027,k+' drifted at '+j)
+    }
+ }
  for(const [i,[positions,box]] of room.nav.shapes.entries()){
     assert.equal(positions,packet.nav.shapes[i][0],'main thread reprojected an interior mesh')
     assert.ok(box.equals(before.nav.shapes[i][1]),'restored collision bounds changed')
  }
  if(id==='grove'){
+    const {skinWeight,skinIndex}=room.guide.rig.geometry.attributes
+    assert.ok(skinWeight.normalized&&skinWeight.array instanceof Uint8Array)
+    assert.ok(!skinIndex.normalized&&skinIndex.array instanceof Uint8Array)
+    assert.ok(room.guide.rig.skeleton.bones.length<256)
+    for(let j=0;j<skinWeight.count;j+=17){
+       assert.equal(skinWeight.getX(j),1)
+       assert.ok(skinIndex.getX(j)<room.guide.rig.skeleton.bones.length)
+    }
+    const hdr=room.arch.geometry.attributes.color
+    assert.ok(hdr.array instanceof Float32Array&&hdr.array.some(v=>v>1),'clipped the lit arch')
     for(const key of ['arch','overgrowth']){
        const position=packet.garden[key].g.attributes.find(([k])=>k==='position')[1]
        assert.equal(room[key].geometry.attributes.position.array,position)

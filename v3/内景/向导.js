@@ -55,19 +55,21 @@ function assemble(group,packet,asleep=false){
    bind.push(new T.Matrix4())
  }
  if(!packet){
-    const n=links.count,index=new Uint16Array(n*4),weights=new Float32Array(n*4)
+    // Each plate belongs entirely to one of the keeper's rigid bones.
+    const BoneIndex=joints.length>256?Uint16Array:Uint8Array
+    const n=links.count,index=new BoneIndex(n*4),weights=new Uint8Array(n*4)
     const tint=new Float32Array(n*3),c=new T.Color()
     for(let i=0;i<n;i++){
-      index[i*4]=links.getX(i);weights[i*4]=1
+      index[i*4]=links.getX(i);weights[i*4]=255
       c.setRGB(glaze.getX(i),glaze.getY(i),glaze.getZ(i),T.SRGBColorSpace)
       const type=glaze.getW(i)
       if(type<1.1){c.r*=.51;c.g*=.72;c.b*=.9}
       else if(type<3){c.r*=.79;c.g*=.97;c.b*=1.12}
       c.toArray(tint,i*3)
     }
-    g.setAttribute('skinIndex',new T.Uint16BufferAttribute(index,4))
-    g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4))
-    g.setAttribute('color',new T.Float32BufferAttribute(tint,3))
+    g.setAttribute('skinIndex',new T.BufferAttribute(index,4))
+    g.setAttribute('skinWeight',new T.BufferAttribute(weights,4,true))
+    g.setAttribute('color',new T.BufferAttribute(tint,3))
     g.deleteAttribute('links')
  }
  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.79,metalness:.14,side:T.DoubleSide})

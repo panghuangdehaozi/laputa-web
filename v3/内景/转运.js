@@ -3,8 +3,24 @@ import {sections,boxes} from '../../v2/索引段.js'
 
 // Only the immutable, expensive parts cross the worker boundary. Lights,
 // shared uniforms, joints, timers and render targets belong to the viewer.
+// Keep metres, joint channels, atlas addresses and overbright pigments in
+// their original form. Unit-range paint and normals can go straight from
+// the worker into normalized WebGL attributes without an unpacking pass.
+function attribute([key,a]){
+ const v=a.array,signed=key==='normal'
+ if(v instanceof Float32Array&&(signed||key==='color'||key==='shelter')){
+    const packed=signed?new Int16Array(v.length):new Uint16Array(v.length)
+    const scale=signed?32767:65535,min=signed?-1:0
+    for(let i=0;i<v.length;i++){
+       if(!(v[i]>=min&&v[i]<=1))return [key,v,a.itemSize,a.normalized]
+       packed[i]=Math.round(v[i]*scale)
+    }
+    return [key,packed,a.itemSize,true]
+ }
+ return [key,v,a.itemSize,a.normalized]
+}
 function store(g,split=false){
- const attributes=Object.entries(g.attributes).map(([key,a])=>[key,a.array,a.itemSize,a.normalized])
+ const attributes=Object.entries(g.attributes).map(attribute)
  if(!g.boundingSphere)g.computeBoundingSphere()
  return {attributes,index:g.index?.array,sphere:g.boundingSphere,
     cuts:split&&g.index?.count>156000?sections(g):undefined}
