@@ -1214,7 +1214,7 @@ test('Every counterweight carries its shoe, rails and teeth through its lifting 
        assert(Math.abs(dx*q.c-dz*q.s)>3.43||Math.abs(dx*q.s+dz*q.c)>3.49,
           'shoe reaches through pier cap on drive '+code)
     }
-    if(fibre.getY(i)===0)turned.add(code)
+    if(fibre.getY(i)>>12===12)turned.add(code)
  }
  assert.equal(turned.size,3)
 })

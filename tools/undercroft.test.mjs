@@ -847,8 +847,18 @@ test('A suspended register has a single motion phase and separate coordinates on
  const {item}=assembleRoom('heart').courses.find(o=>o.mode===5)
  const {position,fibre}=item.geometry.attributes
  assert.equal(position.count,fibre.count)
- const figures=new Set()
- for(let i=0;i<position.count;i+=48){
+ const figures=new Set(),turned=new Map()
+ for(let i=0;i<position.count;){
+    // Curved sleeves share this draw and use face 12. Check both
+    // coordinates around the bearing before resuming the six flat faces.
+    if((fibre.getY(i)>>12)===12){
+       const id=fibre.getX(i)>>12,uv=turned.get(id)??[new Set(),new Set()]
+       turned.set(id,uv)
+       uv[0].add(fibre.getX(i)&4095)
+       uv[1].add(fibre.getY(i)&4095)
+       i++
+       continue
+    }
     const codes=new Set(),sides=new Set()
     for(let j=i;j<i+48;j++){
        const id=fibre.getX(j)>>12,side=fibre.getY(j)>>12
@@ -857,6 +867,13 @@ test('A suspended register has a single motion phase and separate coordinates on
     }
     assert.equal(codes.size,1,'a moving block can split across phases')
     assert.equal(sides.size,6,'the same emblem repeats on all faces')
+    assert.ok(Math.max(...sides)<12,'a flat panel tears into a curved sleeve')
+    i+=48
+ }
+ assert.equal(turned.size,3)
+ for(const [id,[u,v]] of turned){
+    assert.ok(figures.has(id),'the metal shoe must belong to a carved stone')
+    assert.ok(u.size>=9&&v.size>=12&&!u.has(0)&&!v.has(0),'bearing surface needs a full, seam-safe UV range')
  }
  assert.ok(figures.size>=10)
 })

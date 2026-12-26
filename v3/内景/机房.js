@@ -378,9 +378,18 @@ function mosaic(p){
 // turning and the rails share the very same piston id as the tablet.
 function ram(m,a,r,foot,H,W,D,code){
  const [x,,z]=rim(a,r,foot),R=min(W,D)*.436
- const cast={point:(p,c,k)=>m.point(p,c,k,code*4096+2048),strip:m.strip}
  const cold=code===9,brass=cold?verdigris:gilt
- const sleeve=(rows,c,n=18)=>lathe(cast,[x,foot,z],rows,c,n,1,a)
+ // Face ids 0..5 are carved flats and 6..11 are collars. On a turned
+ // surface use a folded azimuth instead of a seam across the last tooth.
+ function sleeve(rows,c,n=18){
+    let i=0
+    const point=(p,color,k)=>{
+       const u=Math.abs(2*(i%n)/n-1),v=Math.floor(i/n)/(rows.length-1)
+       m.point(p,color,k,code*4096+32+Math.round(4032*u),12*4096+32+Math.round(4032*v))
+       i++
+    }
+    lathe({point,strip:m.strip},[x,foot,z],rows,c,n,1,a)
+ }
  const end=H*.61
  sleeve([[.068,.001],[.068,.46],[.243,.577],[.416,.653],[.419,R*.448],
     [.024,R*.494,brass],[.013,R*.61,brass],[.123,R*.64],[.123,R*.84],

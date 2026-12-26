@@ -611,7 +611,16 @@ const fragment=strideShade+sillWash+`
           }
        #endif
        #if MODE == 5 || MODE == 7
-          if(letters.y>.0){
+          if(letters.y>=12.){
+             vec2 uv=fract(letters);
+             float sweep=cos(uv.x*37.32+uv.y*.49);
+             float ridge=pow(max(0.,dot(N,normalize(L+V))),19.);
+             float stamp=smoothstep(.941,1.,sweep)*(1.-smoothstep(.017,.082,fwidth(uv.x)));
+             float bronze=smoothstep(.029,.179,dye.r-dye.b);
+             vec3 alloy=mix(vec3(.141,.383,.417),vec3(.738,.396,.134),bronze);
+             c*=.887+.114*grain+.049*sweep-.21*stamp;
+             c+=alloy*(.46*ridge+.218*rim+.048*patina);
+          }else if(letters.y>.0){
              vec2 uv=fract(letters);
              float phaseID=floor(letters.x);
              float code=mod(phaseID+7.*floor(letters.y),15.);
