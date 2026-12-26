@@ -42,18 +42,21 @@ export function fieldTexture(){
  return tex
 }
 
-export async function palettes(pack,onLoad){
- const textures={},keys=Object.keys(pack),loader=new T.TextureLoader()
+export async function paintTexture(id,url){
+ const t=await new T.TextureLoader().loadAsync(url)
+ t.name=id
+ t.wrapS=t.wrapT=['bark','tile','stone','meadow','scumble'].includes(id)?T.RepeatWrapping:T.MirroredRepeatWrapping
+ t.anisotropy=4
+ if(id!=='aerial')t.colorSpace=T.SRGBColorSpace
+ return t
+}
+export async function palettes(pack,onLoad,textures={field:fieldTexture()}){
+ const keys=Object.keys(pack)
  let num=0
  await Promise.all(keys.map(async id=>{
-    let t=await loader.loadAsync(pack[id])
-    t.name=id
-    t.wrapS=t.wrapT=['bark','tile','stone','meadow','scumble'].includes(id)?T.RepeatWrapping:T.MirroredRepeatWrapping
-    t.anisotropy=4
-    if(id!=='aerial')t.colorSpace=T.SRGBColorSpace
-    textures[id]=t;onLoad?.(++num/keys.length)
+    textures[id]=pack[id].isTexture?pack[id]:await paintTexture(id,pack[id])
+    onLoad?.(++num/keys.length)
  }))
- textures.field=fieldTexture()
  return textures
 }
 const fragment=`

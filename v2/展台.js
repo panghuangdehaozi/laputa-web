@@ -6,7 +6,7 @@ import {cutCloth} from './旅人/同行者.js'
 import {assemble,prepare} from './造城.js'
 import {programs,settle} from './预热.js'
 import {generate} from './模型.js'
-import {palettes} from './绘制.js'
+import {palettes,fieldTexture} from './绘制.js'
 import {studio,renderer,lighting,screens} from './灯光.js'
 import {views} from './机位.js'
 import {start,fill,reveal,failover,step} from './交互.js'
@@ -75,7 +75,13 @@ export async function run(){
  if(early)early.then(()=>receive(),()=>receive())
  if(!hi&&!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
  const building=early||(threaded?assemble(report,platform,undefined,!!online):null)
- if(online)await window.voyage.assets
+ // Pre-link shaders using the local field texture. The warm-up meshes
+ // never draw, and painter supplies a white map until the paintings arrive.
+ const tex={field:fieldTexture()}
+ const gl=renderer(canvas,hi)
+ const stage=lighting(gl,tex,hi&&!playback)
+ const ready=hi&&!playback?null:prepare(gl,tex,stage.env)
+ if(online)await window.voyage.scenery
  const sky=weather(WEATHER)
  if(warm){
     cutCloth(boy).catch(()=>{})
@@ -83,12 +89,8 @@ export async function run(){
        cutCloth(!boy).catch(()=>{})
     }
  }
- const tex=await palettes(IMAGES,p=>report(7+2*p,'调配色彩'))
- if(online)for(const url of Object.values(IMAGES))URL.revokeObjectURL(url)
+ await palettes(IMAGES,p=>report(7+2*p,'调配色彩'),tex)
  report(10,'砌筑城垣')
- const gl=renderer(canvas,hi)
- const stage=lighting(gl,tex,hi&&!playback)
- const ready=hi&&!playback?null:prepare(gl,tex,stage.env)
  if(warm&&!hi){
     stage.wardrobe.load(boy).catch(()=>{})
     if(online||!matchMedia('(pointer:coarse)').matches)stage.wardrobe.load(!boy).catch(()=>{})

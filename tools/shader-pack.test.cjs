@@ -3,6 +3,17 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const pack=require('./shader-pack.cjs')
 
+test('Only static GLSL goes in the browser table, substitutions stay live and exact',async()=>{
+ const glsl='uniform vec2 flow;\n#include <opaque_fragment>\n'.repeat(40)
+ const source='let n=0;const main='+JSON.stringify(glsl)+';return [main,`'+glsl+'${++n}'+glsl+'${++n}`,n]'
+ const packed=pack.entry(source)
+ const AsyncFunction=(async()=>{}).constructor
+ assert.ok(packed.length<source.length*.3)
+ assert.match(packed,/DecompressionStream/)
+ assert.deepEqual(await new AsyncFunction(packed)(),new Function(source)())
+ for(const small of ['const __laputaGL = 0;'+source,'const x="other";','const x='+JSON.stringify(glsl.slice(0,140))])assert.equal(pack.entry(small),small)
+})
+
 test('The Pages dictionary round trips static and interpolated shader fragments byte for byte',()=>{
  const code='float longDistance = dot(normalize(mountainNormal), vWorldPosition);\n'.repeat(55)
  const src=[

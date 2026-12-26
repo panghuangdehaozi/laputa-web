@@ -1,5 +1,6 @@
 'use strict'
 const {tokenizer}=require('acorn')
+const {gzipSync}=require('node:zlib')
 
 // esbuild deliberately preserves shader strings. Work on actual JS tokens
 // to leave interpolations, HTML, URLs, comments and encoded assets alone.
@@ -58,5 +59,31 @@ module.exports.dictionary=function dictionary(source){
  const head='const '+id+'=(()=>{const d='+JSON.stringify(keys.join('|'))+'.split("|");return '+JSON.stringify(values)+
     '.map(s=>s.replace(/([@~$`])([ -~])|\\x27/g,(_,a,b)=>a?d["@~$`".indexOf(a)*95+b.charCodeAt(0)-32]:");\\n"))})();\n'
  const packed=head+out+source.slice(start)
+ return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
+}
+
+// Only the browser entry can await a decode. Workers need their listeners
+// registered synchronously, so shared chunks keep the small dictionary above.
+// Store plain shader text, never JS or the values of runtime expressions.
+module.exports.entry=function entry(source){
+ const id='__laputaGL'
+ if(source.includes(id))return source
+ const shaders=[],indexes=new Map()
+ let out='',start=0
+ for(const {type,value:s,start:a,end:b} of tokenizer(source,{ecmaVersion:'latest',sourceType:'module',allowReturnOutsideFunction:true})){
+   const template=type.label==='template'
+   if((!template&&type.label!=='string')||!s||s.length<120||!s.includes('\n'))continue
+   if(s.includes('://')||!/(?:\b(?:vec[234]|mat[234]|uniform|varying|gl_FragColor|gl_Position)\b|#include <)/.test(s))continue
+   if(!indexes.has(s)){indexes.set(s,shaders.length);shaders.push(s)}
+   const ref=id+'['+indexes.get(s)+']'
+   out+=source.slice(start,a)+(template?'${'+ref+'}':ref)
+   start=b
+ }
+ if(!shaders.length)return source
+ const bytes=gzipSync(JSON.stringify(shaders),{level:9}).toString('base64')
+ const header='const '+id+'=await (async()=>{try{const b=Uint8Array.from(atob("'+bytes+'"),c=>c.charCodeAt(0));'+
+   'return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json()}'+
+   'catch(e){globalThis.voyage?.fail("画面解压失败，请更新浏览器后重试。");throw e}})();\n'
+ const packed=header+out+source.slice(start)
  return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
 }

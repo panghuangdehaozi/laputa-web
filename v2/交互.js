@@ -1231,6 +1231,9 @@ export async function reveal(studio){
  catch(e){console.warn('近景将在进入时准备',e?.message||e)}
  draw()
  if(backup)return
+ // Scene preparation may run ahead of the soundtrack and cover decode.
+ // Keep the departure gate closed until both are usable.
+ if(web)await web.assets
  fill(100,'云海就绪')
  await step()
  if(web){

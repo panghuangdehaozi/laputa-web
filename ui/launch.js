@@ -1,5 +1,6 @@
 import {Vector3} from 'three'
 import {run} from '../v2/展台.js'
+import {paintTexture} from '../v2/绘制.js'
 import {predictLight} from '../v2/云纹.js'
 import {basins as oldCanals,level} from '../v3/水系.js'
 import {orchestra,soundtrack} from '../src/soundscape.js'
@@ -53,8 +54,9 @@ if(voyage){
       LOOMS[key==='aoA'?0:1]=entry?.predicted?predictLight(ao):ao
     }else{
       const url=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}))
-      IMAGES[key]=url
       blobs.add(url)
+      try{IMAGES[key]=await paintTexture(key,url)}
+      finally{URL.revokeObjectURL(url);blobs.delete(url)}
     }
   })
   Promise.all([voyage.assets,run()]).then(release,error=>{

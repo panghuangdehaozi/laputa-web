@@ -112,6 +112,38 @@ test('Load progress counts overlapping requests and build milestones exactly onc
   assert.equal(levels.at(-1),99)
   assert.ok(levels.every((v,i)=>v<=99&&(!i||levels[i-1]<v)))
 })
+
+test('Interrupted texture packs retry once without recounting bytes or releasing the soundtrack gate',async()=>{
+  const src=html.match(/<script [^>]*defer src="([^"]+)"/)[1]
+  assert.ok(html.includes('rel="preload" as="script" href="'+src+'"'))
+  const levels=[],pictures={},step={}
+  const node={style:{setProperty(){}},classList:{toggle(){},remove(){}},querySelector(){return node},
+    dataset:{downloadShare:19},setAttribute(name,v){if(name==='aria-valuenow')levels.push(v)},decode(){}}
+  const input={paint0:{url:'sky',bytes:7,parts:[['ink',3],['tile',4]]},theme:{url:'sound',bytes:3}}
+  const elements={world:{src:'world'},manifest:{textContent:JSON.stringify(input)},step}
+  const document={currentScript:{src},body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
+  let resume,attempts=0,ready=false
+  const window={addEventListener(){}}
+  const fetch=(url,opts)=>{
+    if(url==='sound')return new Promise(resolve=>{resume=()=>resolve(new Response('mp3'))})
+    assert.equal(opts.cache,attempts?'reload':'default')
+    return new Response(++attempts===1?'half':'pigment')
+  }
+  runInNewContext(load(src).toString(),{window,document,fetch,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  const voyage=window.voyage
+  const complete=voyage.load((id,bytes)=>{pictures[id]=Buffer.from(bytes).toString()}).then(()=>{ready=true})
+  voyage.growth(100,'接通下城')
+  await voyage.scenery
+  assert.equal(attempts,2)
+  assert.deepEqual(pictures,{ink:'pig',tile:'ment'})
+  assert.equal(ready,false)
+  assert.match(step.textContent,/配乐/)
+  assert.equal(levels.at(-1),Math.floor(80+19*7/10))
+  resume()
+  await complete
+  assert.equal(pictures.theme,'mp3')
+  assert.equal(levels.at(-1),99)
+})
 test('The two runners share a preloaded transparent eight-frame strip per character',()=>{
   const sprites=Array.from(html.matchAll(/<span class="(?:sheeta|pazu)"><img src="([^"]+)"/g),m=>m[1])
   assert.equal(sprites.length,2)
@@ -126,10 +158,23 @@ test('The two runners share a preloaded transparent eight-frame strip per charac
 })
 test('Full-size resources survive packing and decompression',async()=>{
   const {predictVolume}=await import('../v2/云纹.js')
-  for(const [key,{url,bytes}] of Object.entries(manifest)){
+  const originals=await require('../v2/构建.cjs').sourceImages()
+  assert.equal(Object.keys(originals).length,13)
+  assert.ok(Object.keys(manifest).length<=10)
+  for(const [key,{url,bytes,parts}] of Object.entries(manifest)){
     const data=load(url)
     assert.equal(bytes,data.length,key)
-    if(url.endsWith('.bin')){
+    if(parts){
+       let offset=0
+       for(const [id,size] of parts){
+          const part=data.subarray(offset,offset+size)
+          assert.equal(part.toString('ascii',8,12),'WEBP')
+          assert.ok(originals[id]?.equals(part),id)
+          delete originals[id]
+          offset+=size
+       }
+       assert.equal(offset,bytes)
+    }else if(url.endsWith('.bin')){
        const raw=gunzipSync(data)
        assert.ok(raw.length>0)
        if(['banks','towers','tufts'].includes(key)){
@@ -142,6 +187,7 @@ test('Full-size resources survive packing and decompression',async()=>{
     }
     if(url.endsWith('.webp'))assert.equal(data.toString('ascii',8,12),'WEBP')
   }
+  assert.deepEqual(Object.keys(originals),[])
   assert.ok(manifest.theme.url.endsWith('.mp3'))
 })
 test('Classic regression — a continuous tandem flight can be taken over and released without teleporting',()=>{

@@ -55,7 +55,10 @@ function scripts(emit){
     bundle:true,format:'esm',splitting:true,outdir:'dist',write:false,metafile:true,
     platform:'browser',minify:true,mangleProps,target,charset:'utf8',sourcemap:false,legalComments:'none'
   })
-  const files=new Map(build.outputFiles.map(f=>[basename(f.path),compactShaders.dictionary(compactShaders(f.text))]))
+  const files=new Map(build.outputFiles.map(f=>{
+    const name=basename(f.path),pack=name==='world.js'?compactShaders.entry:compactShaders.dictionary
+    return [name,pack(compactShaders(f.text))]
+  }))
   const urls=new Map(),active=new Set(),shared=new Set()
   function publish(file){
     if(urls.has(file))return urls.get(file)
@@ -90,9 +93,11 @@ module.exports=async function pages(emit){
   function add(id,content,ext){
     media[id]={url:emit(content,ext),bytes:content.length}
   }
-  for(const [k,bytes] of Object.entries(await sourceImages()))add(k,bytes,'webp')
+  // Send the two longest downloads first. Balance the smaller WebPs in
+  // independently cacheable packs, keeping the original encoded bytes.
+  add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
   const {volumes,predictVolume,predictLight}=await import('../v2/云纹.js')
-  for(const k of Object.keys(volumes)){
+  for(const k of Object.keys(volumes).sort((a,b)=>volumes[b][0]-volumes[a][0])){
     const raw=gunzipSync(fs.readFileSync('v2/素材/'+k+'.bin'))
     add(k,gzipSync(predictVolume(k,raw,true),{level:9}),'bin')
     media[k].predicted=true
@@ -102,7 +107,18 @@ module.exports=async function pages(emit){
     add('ao'+k,gzipSync(predictLight(raw,true),{level:9}),'bin')
     media['ao'+k].predicted=true
   }
-  add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
+  const images=await sourceImages()
+  const packs=[
+    ['aerial','tile','stone','meadow','bark','wash','rust'],
+    ['sprigs','trails'],['camphor','spray'],['varieties','scumble']
+  ]
+  for(const [i,names] of packs.entries()){
+    const key='paint'+i
+    add(key,Buffer.concat(names.map(id=>images[id])),'bin')
+    media[key].parts=names.map(id=>[id,images[id].length])
+    for(const id of names)delete images[id]
+  }
+  if(Object.keys(images).length)throw Error('Missing textures in Pages manifest: '+Object.keys(images))
   return {media,...scripts(emit),css:style(transformSync)}
 }
 module.exports.mathMethods=mathMethods
