@@ -199,21 +199,20 @@ export function partitions(gl,object,eye,mirror){
     if(nave&&c===camera&&o.parent===object&&outside(o))return
     // The local sunlight camera covers just a few paving stones. Its
     // depth pass uses the same geometry ranges, with its own frustum.
-    const depth=c===nearShadow
-    if(depth&&fresh){
+    const tile=c.userData.windowClip
+    const depth=c===nearShadow||tile&&c.isOrthographicCamera
+    if(c===nearShadow&&fresh){
        shadowBounds.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
        fresh=false
     }
-    // The shallow pool reflects only the window around its shoreline.
-    // Preserve the full projection for the actual shader and depth test.
-    const tile=c.userData.windowClip
+    // The pool and tower use smaller windows of the original projection.
     if(tile&&o.frustumCulled&&!tile.bounds.intersectsObject(o))return
     // A gallery and its quay copy share the same metre-scale buffers.
     // Project the actual eye into that mesh's frame for this pass only.
     const local=!group&&g.userData.sections&&g.drawRange.start===0&&g.drawRange.count>=g.index.count
     const bounds=local?localBounds.setFromProjectionMatrix(
        (tile?localVP.copy(tile.clip):localVP.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)).multiply(o.matrixWorld)
-    ):depth?shadowBounds:frustum
+    ):tile?tile.bounds:depth?shadowBounds:frustum
     const part=local?g.userData.sections:(c===camera||depth)&&!group?parcels.get(o):null
     if(!part){
        const b=c===camera&&!group&&small.get(o)

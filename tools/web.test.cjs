@@ -244,6 +244,7 @@ function loadV2(){
     stdin:{contents:`
       export * as T from 'three'
       export {compass,rest,padShadow,occupiesPad} from './v2/停机坪.js'
+      export {berthShadow} from './v2/机坪日影.js'
       export {navigation} from './v2/航行/领航.js'
       export {pack,recover,forDisplay} from './v2/装箱.js'
       export {airspace} from './v2/航行/空域.js'
@@ -265,7 +266,7 @@ function loadV2(){
   new Function('module','exports','require',source)(mod,mod.exports,require)
   return mod.exports
 }
-const {T,compass,rest,padShadow,occupiesPad,navigation,airspace,walker,startGlide,skyStone,player,workshop,westHoist,liftPoint,survey,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
+const {T,compass,rest,padShadow,occupiesPad,berthShadow,navigation,airspace,walker,startGlide,skyStone,player,workshop,westHoist,liftPoint,survey,views,porch,streets,dwellings,pack,recover,forDisplay}=loadV2()
 test('The GPU transfer retains collision positions, wall UVs and the folded-leaf sign',()=>{
   const group=new T.Group()
   const front=new T.Vector3(.311,.517,-.603).normalize()
@@ -400,6 +401,48 @@ test('Flight uses a fixed simulation step, regardless of frame rate',()=>{
   })
   for(let item of samples.slice(1))assert.deepEqual(item,samples[0])
 })
+test('Berth sun patch contains the entire airframe and restores the city viewport',()=>{
+  const city=new T.Group(),light=new T.DirectionalLight(),{shadow}=light
+  const vertices=[]
+  for(const side of [-1,1]){
+    const body=new T.Mesh(new T.BoxGeometry(.174,.243,.336).translate(compass.x+side*.12,compass.y,compass.z))
+    body.castShadow=true
+    body.userData.source='flapter'
+    city.add(body)
+    const points=body.geometry.attributes.position
+    for(let i=0;i<points.count;i++)vertices.push(new T.Vector3().fromBufferAttribute(points,i))
+  }
+  const patch=berthShadow(city,shadow)
+  assert.equal(patch.begin(),false)
+  Object.assign(shadow.camera,{left:-64,right:64,top:64,bottom:-64,near:45,far:328})
+  shadow.camera.updateProjectionMatrix()
+  for(const n of [1024,2048,4096]){
+    shadow.map=new T.WebGLRenderTarget(n,n)
+    shadow.map.scissor.set(1,2,n-3,n-3)
+    const previous=shadow.map.scissor.clone()
+    for(const height of [62,146]){
+      light.position.set(84,height,97)
+      light.updateMatrixWorld()
+      shadow.updateMatrices(light)
+      const original=shadow.camera.projectionMatrix.clone()
+      assert.ok(patch.begin())
+      const {x,y,z:w,w:h}=shadow.map.scissor
+      assert.ok(shadow.map.scissorTest&&w*h<.001*n*n)
+      assert.equal(patch.begin(),false)
+      for(const p of vertices){
+        const texel=p.clone().applyMatrix4(shadow.matrix).multiplyScalar(n)
+        assert.ok(texel.x>=x&&texel.x<=x+w&&texel.y>=y&&texel.y<=y+h)
+        assert.ok(shadow.camera.userData.windowClip.bounds.containsPoint(p))
+      }
+      patch.end()
+      assert.ok(original.equals(shadow.camera.projectionMatrix))
+      assert.ok(!shadow.camera.userData.windowClip&&!shadow.map.scissorTest)
+      assert.ok(previous.equals(shadow.map.scissor))
+    }
+    shadow.map.dispose()
+  }
+})
+
 test('One takeoff tile covers both wings at grid corners without changing clearance or moving obstacles',()=>{
   const hall=new T.Group()
   const plinth=new T.Mesh(new T.BoxGeometry(.33,.32,.66).rotateY(.47).translate(-.68,.538,1.91))

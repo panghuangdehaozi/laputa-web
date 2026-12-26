@@ -4,6 +4,7 @@ import {assembleVehicle} from './航行/载具.js'
 import {seat} from './航行/乘员.js'
 import {winding} from './潮盘.js'
 import {atPad,padShadow,aircraftRange} from './停机坪.js'
+import {berthShadow} from './机坪日影.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
@@ -688,6 +689,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  // A second camera follows close views. Quantised centres keep the local
  // shadow stable through a slow drag, and the large map stays cached.
  pick.shadow(rim.shadow.camera)
+ const berth=berthShadow(object,key.shadow)
  for(const light of [key,rim])light.shadow.autoUpdate=false
  const detailTarget=v()
  let detailSide=-1
@@ -944,7 +946,9 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    // of ascent. Track motion in the local map and rebake once on docking.
    const ferry=state.traveller?.ferry,ship=service?(service.dz===0?0:-1):state.shipY||0
    const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(hour<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
-   const changed=flags!==lastFlags||lightChanged||sun!==lastSun||ship!==lastShip
+   const stableSun=!lightChanged&&sun===lastSun&&ship===lastShip
+   const changed=flags!==lastFlags||!stableSun
+   const onlyPad=live&&stableSun&&(flags^lastFlags)===256&&!key.shadow.needsUpdate
    if(changed){
       lastFlags=flags;lastSun=sun;lastShip=ship
       key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
@@ -983,15 +987,17 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
    const visibleWater=field.update(cam,state,bounds)
    street.through(cam,bounds,w,h,quality,state)
-   poolMirror(cam,state,w,h,quick)
-   env.uShelter.value=state.shelter||0
-   pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave)
-   gl.setRenderTarget(target)
-   if(!visibleWater)cam.layers.enable(sprayLayer)
+   if(onlyPad)berth.begin()
    try{
+      poolMirror(cam,state,w,h,quick)
+      env.uShelter.value=state.shelter||0
+      pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave)
+      gl.setRenderTarget(target)
+      if(!visibleWater)cam.layers.enable(sprayLayer)
       gl.render(scene,cam)
       if(visibleWater)surfacePass(cam,w,h,state.clay,hero)
    }finally{
+      if(onlyPad)berth.end()
       cam.layers.disable(sprayLayer)
       pick(null)
    }
