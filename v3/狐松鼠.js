@@ -193,23 +193,23 @@ function coat(bones){
  }
  // Each ring belongs to one bone. The last rings share the last
  // transform, closing into a few uneven locks instead of a flat cap.
- const sizes=[24,34,44,53,65,78,89,95,97,92,81,66,51,34,19,0]
+ const sizes=[24,34,44,53,65,78,89,95,97,92,81,66,53,42,32,22,12,0]
  const start=joints.length,rings=[],n=54
  for(let j=0;j<sizes.length;j++){
     const k=min(j,12),base=joints.length
     const end=j>=12,peak=sat((j-7)/5)
-    const slope=end?[-.62,-.82,-1.16,-2.4][j-12]:(sizes[min(j+1,12)]-sizes[max(0,j-1)])/90
+    const slope=end?[-.57,-.64,-.72,-.78,-1.16,-3][j-12]:(sizes[min(j+1,12)]-sizes[max(0,j-1)])/90
     for(let i=0;i<n;i++){
        const a=-i*tau/n,x=cos(a),y=sin(a)
        const flow=a-.084*j
        const strand=sin(8*flow+.82*sin(a*3)+.4)+.47*cos(flow*15-.21*j)
        const w=(.48+.52*cos(.76*j-3*a))*strand
        const tuft=cos(6*a+.61*sin(3*a)-.34*j)
-       const z=end?.006-.03*(j-12)-(j===15?0:.008*tuft+.004*w+.006*y):
+       const z=end?.005-.019*(j-12)-(j===17?0:.006*tuft+.004*w+.003*y):
           (j>0?-6*w-peak*(8*y+4*x):0)*.001
        const r=sizes[j]*(1-.026*cos(3*flow)+.038*w+.04*strand*peak+.083*tuft*peak**2)
        coatPart=3+(k-z/.045)*.05
-       vertex(.001*(x*r+14*peak**2),.001*(y*r*1.019-21*peak**2),z,amber,tail[k])
+       vertex(.001*(x*r+9*peak**2),.001*(y*r*1.019-14*peak**2),z,amber,tail[k])
        const side=.077*cos(8*flow)*(.68+peak)
        rings.push([x+side*y,y-side*x,slope+.17*peak*(y-x)])
     }
@@ -250,29 +250,29 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
     for(const rear of [false,true]){
        const elbow=bone(body,s*(rear?.061:.051),rear?.003:.007,rear?-.103:.091)
        const wrist=bone(elbow,0,-.069,0),pad=bone(wrist,0,-.074,0)
-       feet.push({elbow,wrist,pad,rear,side:s,anchor:new Vector3(),fixed:false,dx:0,dz:0})
+       feet.push({elbow,wrist,pad,rear,side:s,anchor:new Vector3(),fixed:false,dx:0,dy:0,dz:0,step:0,age:0})
     }
  }
  // The little rider has a higher forehead, shorter nose and a
  // shorter brush. Keep the same mesh and contact solver at both ages.
  const young=scale<.9
  if(young){
-    joints[head].scale.set(1.177,1.191,.837)
-    for(const id of ears)joints[id].scale.set(1.06,.824,1)
+    joints[head].scale.set(1.214,1.245,.798)
+    for(const id of ears)joints[id].scale.set(1.105,.776,1)
  }
  for(let i=0;i<13;i++)tail.push(i?bone(tail[i-1],0,0,young?-.035:-.045):bone(body,0,.03,-.148))
  shared??=coat({body,head,muzzle,ears,feet,tail})
- const expression=new Vector4(0,0,0,0),curling={value:0},alertness={value:0}
+ const expression=new Vector4(0,0,0,0),curve={value:new Vector3()},alertness={value:0}
  const material=new ShaderMaterial({
-   uniforms:{bones:{value:joints.map(j=>j.matrixWorld)},inside:{value:+indoor},expression:{value:expression},curling,alertness,pup:{value:+young}},
+   uniforms:{bones:{value:joints.map(j=>j.matrixWorld)},inside:{value:+indoor},expression:{value:expression},curve,alertness,pup:{value:+young}},
    vertexShader:`
      attribute float joint;
      attribute vec4 fur;
      varying vec4 localCoat;
      uniform mat4 bones[${joints.length}];
-     uniform float curling;
+     uniform vec3 curve;
      uniform float inside;
-     varying float sunfleck;
+     varying float sunfleck,coatY;
      varying vec3 c,n,v;
      void main(){
         mat4 skin=bones[int(joint)];
@@ -280,7 +280,10 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
         if(fur.w==2.){
            // Lower the nape with the head, keeping the back below the
            // ears when the muzzle tucks between the front paws.
-           float h=smoothstep(-.041,.127,p.z)*curling;
+           float h=smoothstep(-.041,.127,p.z)*curve.x;
+           float mid=1.-smoothstep(.014,.143,abs(p.z+.024));
+           p.y+=mid*curve.y*(.86+1.82*p.y);
+           p.x+=mid*curve.z;
            p.y-=h*(.022+.47*max(p.y,0.));
            p.z-=.026*h;
         }else if(fur.w<0.){
@@ -295,9 +298,15 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
            // segment at the paw. Both sides meet on a shared tangent.
            float fold=max(0.,.38-abs(t-1.));
            skin[3]+=(a[3]+bones[j+2][3]-2.*b[3])*(fold*fold/1.52);
+           // Taper inside the heel in the pad's own frame. Extending
+           // the forearm all the way along its axis pierced the sole.
+           mat4 heel=bones[j+2];
+           heel[3]+=.014*heel[1]+.007*heel[2];
+           skin+=(heel-skin)*smoothstep(1.69,2.01,t);
            p.y=0.;
         }
         vec4 point=skin*vec4(p,1.);
+        coatY=point.y;
         vec4 vert=modelViewMatrix*point;
         if(inside>.5){
            vec3 site=(modelMatrix*point).xyz;
@@ -316,13 +325,14 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
                .88*smoothstep(-1.89,-.962,fur.w)));
         }
         c=fur.xyz;
-        localCoat=vec4(position,fur.w);
+        // Project sleeves into the trunk's frame for a continuous coat.
+        localCoat=vec4(fur.w<0.?(point-bones[0][3]).xyz*mat3(bones[0]):position,fur.w);
         gl_Position=projectionMatrix*vert;
      }`,
    fragmentShader:`
      varying vec3 n,c,v;
      varying vec4 localCoat;
-     varying float sunfleck;
+     varying float sunfleck,coatY;
      uniform float inside,pup,alertness;
      uniform vec4 expression;
      // Keep all of the eye, lid and cheek on the same skin. The pupil can
@@ -350,7 +360,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
         float blush=max(0.,1.-length(vec2((x-72.)*.58,y+19.))*.078);
         col=mix(col,vec3(.995,.545,.249),blush*.51*smoothstep(2.,55.,z));
         if(z<37.)return col;
-        float dx=x-53.+pup*3.,flank=sign(p.x);
+        float dx=x-53.+pup*4.,flank=sign(p.x);
         vec2 q=vec2(dx,y-.113*dx+3.*pup)*(1.-pup*.12);
         float shut=expression.x;
         float line=q.y+1.36-.0049*q.x*q.x;
@@ -395,8 +405,10 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
            vec3 gold=mix(vec3(1.,.65,.211),vec3(1.,.807,.421),smoothstep(1.,9.,f));
            base=mix(mix(c,coffee,smoothstep(.59,1.81,phase)),gold,band);
            base+=vec3(.084,.053,.025)*(.28*strand+.101*grain+smoothstep(.21,.96,p.y*.012)*(1.-band));
-        }else if(localCoat.w>1.5){
+        }else if(localCoat.w>1.5||localCoat.w<0.){
            // Lay a soft edge across the breast and below the jaw.
+           float join=smoothstep(-2.05,-1.077,localCoat.w);
+           base=mix(vec3(1.,.776,.361),vec3(.853,.413,.136),smoothstep(-48.,93.,p.y));
            float fringe=abs(sin(p.x*.134))*.56+.44*abs(sin(.097*p.z));
            float chest=p.y+24.-126.*smoothstep(83.,165.,p.z)+.34*abs(p.x)+6.5*fringe;
            float line=p.z-.16*p.y+.0044*p.x*p.x+2.5*fringe;
@@ -404,7 +416,8 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
            base=mix(base,vec3(.479,.238,.136),wash(back+max(0.,64.-p.y)*.22)*smoothstep(10.,49.,p.y));
            vec3 bib=mix(vec3(1.,.898,.662),vec3(1.,.949,.802),smoothstep(55.,164.,p.z));
            float under=1.-smoothstep(-7.,6.,chest);
-           base=mix(base,bib,.56*under+.44*wash(chest));
+           base=mix(base,bib,(.56*under+.44*wash(chest))*(localCoat.w<0.?.22:1.));
+           base=mix(c,base,join);
            base*=1.-.226*smoothstep(8.,52.,p.y)*smoothstep(64.,109.,p.z);
         }
         vec3 N=normalize(n)*(gl_FrontFacing?1.:-1.);
@@ -420,7 +433,9 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
         float alpha=1.;
         if(inside>.5){
            col=mix(col,vec3(col.r*.824,col.g,max(col.g*.68,col.b)),expression.w);
-           vec3 canopy=mix(vec3(.647,.739,.841),vec3(.937,.919,.887),sunfleck);
+           float shade=1.-smoothstep(-.076,.162,coatY);
+           vec3 canopy=mix(vec3(.579,.687,.779),vec3(.903,.916,.88),sunfleck);
+           canopy*=1.-.148*shade;
            vec3 green=vec3(.009,.058,.049)*(1.-smoothstep(-.65,.35,u));
            vec3 rim=pup*vec3(.021,.108,.149)*smoothstep(.55,.95,edge);
            col=sRGBTransferEOTF(vec4(col*canopy+green+vec3(.0,.017,.023)+rim,1.)).rgb;
@@ -467,7 +482,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
  const shoulder=new Quaternion(),forearm=new Quaternion(),rub=new Quaternion(),unturn=new Quaternion()
  const pads=new Float32Array(12),flick=new Float32Array(13)
  shadow.material.uniforms.pads={value:pads}
- let before=0,rest=0,nest=0,carry=0
+ let before=0,rest=0,nest=0,carry=0,haunch=0
  function pose({time,run=0,tread=0,listen=0,sniff=0,look=0,pitch=0,tilt=0,air=0,turn=0,nap=0,grip=0,groom=0,startle=0,night=0,dry=-1,listenEar=0,cant=0,curious=0,trail=false,span=1,brace=0,trot=0}){
     const jump=time<before||time-before>.24
     const dt=max(0,min(.127,time-before));before=time
@@ -478,21 +493,25 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
     // separate settling times so the brush never snaps out of a coil.
     const downbeat=smooth(sat(nap*1.32))*(1-run)
     rest+=(downbeat-rest)*(jump?1:1-exp(-dt*(downbeat>rest?10:5.9+run*15)))
-    curling.value=rest
+    // Arch as the hocks tuck. Stretch the waist on the next reach.
+    curve.value.set(rest,run*(.005+.024*cos(phase-2.06))*(1-.6*trot),.033*turn*run)
     const wrap=smooth(sat(nap*1.62-.62))*(1-run)
     nest+=(wrap-nest)*(jump?1:1-exp(-dt*((wrap>nest?5.1:2.56)+run*13)))
     shadow.material.uniforms.curl.value=nest**3
     const wash=groom*(1-run)*(1-nap)
     // A damp animal braces its feet and rolls the head first. The
     // shoulders, ears and tail follow the same diminishing wave.
-    const shakeOff=dry>0?smooth(sat(dry/.196))*smooth(sat((.843-dry)/.27)):0
-    const wave=shakeOff?dry*(38.7-6.4*dry):0
+    const toss=dry-.218
+    const shakeOff=toss>0?smooth(sat(toss/.143))*smooth(sat((.723-toss)/.238)):0
+    const wave=shakeOff?toss*(39.8-6.4*toss):0
     const shakeHead=shakeOff*sin(wave),shakeBody=shakeOff*sin(wave-1.24)
     const pausePaw=curious*(1-run)*(1-rest)*(1-wash)*(1-shakeOff)
     // At the tower, settle back onto all fours instead of holding both
     // paws just above the slab during a long, half-seated look around.
     const perch=indoor?listen:smooth(sat((listen-.295)/.345))
-    const sitting=perch*(1-run)*(1-rest)*(1-smooth(sat(1.18*abs(pausePaw))))
+    // Ease out of an upright pose before the first shake passes the ears.
+    haunch=dry<0||jump?perch:max(perch,haunch-4.31*dt)
+    const sitting=haunch*(1-run)*(1-rest)*(1-smooth(sat(1.18*abs(pausePaw))))
     alertness.value=sat(run+.72*abs(pausePaw)+.66*startle+.34*sitting+.47*sniff)
     // When the chest takes the last step the tail is still streaming
     // out behind it. Carry that momentum through the pause.
@@ -500,7 +519,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
     const sit=max(.932*wash,sitting),curl=sniff*(1-run)*(1-wash)*(1-rest)
     const spine=joints[body],face=joints[head],nose=joints[muzzle]
     const tuck=.5+.5*(sin(phase-.19)*(1-trot)+.53*sin(2*phase)*trot)
-    const rise=.146+.0036*inhale+.009*sit-.029*curl-.044*rest+run*(.013-.037*tuck)-.011*startle-.018*shakeOff-.02*brace
+    const rise=.146+.0036*inhale+.009*sit-.029*curl-.044*rest+run*(.013-.037*tuck)-.011*startle-.018*shakeOff-.02*brace-.013*max(0,1-abs(toss+.005)*22)
     const lean=-.775*sit+.238*curl+run*(.176-.127*trot)*cos(phase-.55)+tilt+.071*startle+.109*brace
     spine.position.set(-.019*pausePaw,rise,0)
     spine.rotation.set(lean,.053*run*sin(phase*.5),-(.101+.113*run)*turn+.158*shakeBody)
@@ -546,7 +565,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
        const sweep=(1-stance)/tau*sin(tau*swing)/(1+34*(1-cos(tau*swing))**2)
        const stroke=(part<stance?.5*stance-part:stance*(reach-.5)-sweep)*run
        const raised=rear?0:max(0,pausePaw*side)
-       const tucked=rear?0:max(grip,indoor?sit:smooth(sat((sit-.307)/.697)),.39*raised)
+       const tucked=rear?0:max(grip,indoor||dry>=0?sit:smooth(sat((sit-.307)/.697)),.39*raised)
        const one=joints[elbow],two=joints[wrist],toe=joints[pad]
        one.position.x=side*(rear?.052:.048+.015*tucked)
        upper.copy(one.position).applyQuaternion(spine.quaternion)
@@ -568,27 +587,40 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
        }
        const peep=tucked*(1-wash)*(.011*sin(4.68*t+side)+.006*side*dart)
        const resting=.002+.047*lift+.019*air+.13*tucked+peep
-       const sole=resting+(.033+.004*sin(3.36*t+side))*tucked*(1-paw)+(chin.y-resting)*paw
+       let sole=resting+(.033+.004*sin(3.36*t+side))*tucked*(1-paw)+(chin.y-resting)*paw
        const natural=(rear?-.123:.112)+(rear?.068:-.022)*sit+stroke*stride*span+(rear?.026:.038)*rest
        let z=natural+(.051*tucked+.41*peep)*(1-paw)+(chin.z-natural)*paw+.029*raised
        let x=upper.x+spine.position.x*raised-(.023+.003*tick)*side*tucked*(1-paw)+(chin.x-upper.x)*paw
        // Keep a loaded paw in place through a bend. Release the small
        // lateral correction over the next lift, before the toes extend.
        if(trail){
-          const planted=run>.295&&part<stance+.019&&tucked<.09
+          const planted=run>.295&&air<.038&&part<stance+.019&&tucked<.09
           if(planted){
+             leg.step=0
              if(!leg.fixed||jump){
                 leg.anchor.set(x,sole,z).applyQuaternion(root.quaternion).multiplyScalar(size).add(root.position)
              }
              toward.subVectors(leg.anchor,root.position).applyQuaternion(unturn).multiplyScalar(1/size)
-             toward.set(toward.x-x,0,toward.z-z).clampLength(0,.053)
-             leg.dx=toward.x;leg.dz=toward.z
+             toward.set(toward.x-x,toward.y-sole,toward.z-z).clampLength(0,.069)
+             leg.dx=toward.x;leg.dy=max(-.027,min(.048,toward.y));leg.dz=toward.z
           }else{
              const fade=jump?0:exp(-dt*(18+40*lift))
-             leg.dx*=fade;leg.dz*=fade
+             // If the last stance finished behind the hips, lift
+             // that paw back under the body instead of skating it.
+             if(jump)leg.step=0
+             else if(leg.fixed&&run<=.295){
+                leg.step=min(.043,.66*Math.hypot(leg.dx,leg.dz))
+                leg.age=0
+             }
+             if(leg.step){
+                leg.age+=dt
+                if(leg.age<.14)sole+=leg.step*sin(PI*leg.age/.14)
+                else leg.step=0
+             }
+             leg.dx*=fade;leg.dy*=fade*fade;leg.dz*=fade
           }
           leg.fixed=planted
-          x+=leg.dx;z+=leg.dz
+          x+=leg.dx;sole+=leg.dy;z+=leg.dz
        }
        // A raised elbow swings OUT around the chest before the wrist
        // comes up to the muzzle. Project that bend onto the plane normal
@@ -607,7 +639,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
        toe.rotation.set(-.35*lift+.73*tucked,side*(.128-.41*tucked),0,'XYZ')
        if(paw)toe.quaternion.slerp(rub,paw)
        toe.quaternion.premultiply(forearm.invert())
-       pads[ix++]=x;pads[ix++]=z+.018;pads[ix++]=max(0,1-sole*22)
+       pads[ix++]=x;pads[ix++]=z+.018;pads[ix++]=sat(1-sole*22)
     }
     // Carry lateral acceleration down the plume. Each link follows the
     // last so the tip changes direction after the hips.
@@ -620,7 +652,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
        const speed=max(run,air,carry)
        const grazing=1-.807*speed-.836*nap
        const bend=k===0?.474-.139*speed-lean*.61+.086*sway-.34*nap+.084*startle:
-          (.071+.11*sin(f*PI)+.03*cos(f*tau)+.057*f**4)*grazing+.021*sway+.023*speed*sin(phase-3*f)
+          (.071+.11*sin(f*PI)+.03*cos(f*tau)+.057*f**4)*grazing+.021*sway+(.023+.039*f)*speed*sin(phase-4.3*f)
        node.rotation.set(bend,(k===0?.18:.042)*sway+.102*flick[k]+(k<6?.28:.092)*nap+(.454*(1-speed)+.019*wash)*(k===0?1:k<6?.178:-.089),.039*sway)
        if(nest)node.quaternion.slerp(curled[k],nest)
     }

@@ -147,7 +147,10 @@ export function treetop(room){
        parked=free?0:parked+dt
        const ready=smooth((parked-.115)/.268)*smooth(wait/.241)
        const brace=free?smooth((.53-gap)/.357):1-smooth(parked/.22)
-       const pace=3.04+.23*dash-1.09*bend-.43*smooth((phase-.866)/.071)
+       // Gather the hindfeet at the foot of the root. The first stride
+       // on the grass pushes forward before it carries the animal up.
+       const stepDown=smooth((.53-q.y)/.437)*smooth((.506-phase)/.088)
+       const pace=3.04+.23*dash-1.09*bend-.43*smooth((phase-.866)/.071)-.972*stepDown
        const h=free?min(pace,Math.sqrt(2*4.6*gap))*(1-.19*night):0
        // Anticipate a bend by the response time of the spine. Following
        // the current tangent leaves the forepaws pointing off the trail.
@@ -171,7 +174,7 @@ export function treetop(room){
        phase=clamp(phase+direction*move/total,0,1)
        if(!free)wait-=dt
        tread+=move/(adult.size*stride*span)
-       const running=clamp(speed/(2.64-.64*trot),0,1)
+       const running=clamp(speed/(2.64-.64*trot-.68*stepDown),0,1)
        stroll=ease(stroll,running,dt*13)
        track.getPointAt(phase,q)
        const lean=-atan2(towards.y,hypot(towards.x,towards.z))
@@ -191,7 +194,7 @@ export function treetop(room){
        // The forefeet are on the grass while the rear pair is still on
        // the root. Soften the shoulders until the spine levels out.
        const impact=direction>0?smooth((.21-q.y)/.151)*smooth(pitch/.49)*stroll:0
-       const bounce=bound(tread,stroll)*(1-.405*bend+.141*dash-.36*incline)*(1-.82*braking)*(1-.993*trot)
+       const bounce=bound(tread,stroll)*(1-.405*bend+.141*dash-.36*incline)*(1-.82*braking)*(1-.993*trot)*(1-.669*stepDown)
        root.position.copy(q)
        if(room.runner)room.runner.set(q.x,q.y,q.z,1-.47*bounce)
        root.position.y+=drop+.069*bounce

@@ -12,7 +12,7 @@ export function spreadWing(b,s,open,stroke,drag=0,beat=0){
  const up=Math.max(0,bend)
  b['winglet'+s].rotation.set(-.046+.18*open,s*(.137-(1.51+.09*drag)*open+.068*up),s*(.078*closed+stroke),'ZXY')
  b['cover'+s].rotation.z=s*(.116*closed+(1.367+.109*drag)*open-.096*up)
- b['shield'+s].scale.set(1-.49*open,1-.22*open,1-.229*open)
+ b['shield'+s].scale.set(1-.37*open,1-.192*open,1-.19*open)
  const flight=b['primaries'+s]
  // Fold at the wrist during recovery, then let the tips catch up.
  flight.rotation.set(-.04+(.175-.139*drag)*open,s*(.259*closed+.43*bend-.135*up-.061*open),s*(.153*drag-.048)*open,'XYZ')
@@ -23,8 +23,8 @@ export function spreadWing(b,s,open,stroke,drag=0,beat=0){
     const f=i/8,tip=1-f
     const pin=b['pin'+s+i]
     pin.rotation.set((.5-f)*(.208*bend+.079*open),
-       s*(.343*tip*bend-.112*open*drag*tip*tip),
-       s*(.203*bend+.049*open*beat)*tip,'YXZ')
+       s*(.297*tip*bend-.185*open*drag*tip*tip),
+       s*(.216*bend+.098*open*beat+.067*drag*open)*tip,'YXZ')
  }
 }
 export function songbird(b){
@@ -102,22 +102,22 @@ export function songbird(b){
        if(long)b.node('pin'+s+k,'primaries'+s)
        else if(k===0)b.at('primaries'+s)
        const start=long?21:layer===1?35:42
-       const len=long?[133,146,150,143,132,115,95,75,55][k]:layer===1?99+9*bow-34*f:[57,68,74,69,64,49][k]
+       const len=long?[131,149,153,144,129,113,94,73,55][k]:layer===1?99+9*bow-34*f:[58,72,79,67,57,43][k]
        const tint=long?[0x4f3434,0x654137,0x6c4131,0x7a4a33,0x925936,0xa16133,0xbd7734,0xd49537,0xdfa22e][k]:
           layer===1?0xc4802b:0xf7b52c
        paint(12,8,(a,t)=>{
-          const axis=sin(t*PI),edge=axis**(long?.48:.581)
+          const axis=sin(t*PI),edge=axis**(long?.521:.693)
           const width=sin(a)
           const vane=(long?10.7:9.51+1.74*bow)*width*edge
-          const keel=cos(a)*edge*(long?2.67:1.94-.51*bow)
-          const y=(f-.5)*(long?35+28*t*t:48)*(1-.57*(1-t)**4)-2-7*axis+sin(3*f)*3
+          const keel=cos(a)*edge*(long?3.27:2.64-.74*bow)
+          const y=(f-.5)*(long?35+31*t*t:48)*(1-.57*(1-t)**4)-2-7*axis+sin(3*f)*3
           const x=layer===0?3.6:layer===1?7.5:11.5-10.8*(1-t)**3-2*f+1.1*bow
           // Barred secondaries show one broken, creamy line when the
           // primaries fold. The short down blends into the shoulder.
           const gloss=t<.25?0xf8c13b:long?(width<-.66&&t<.915?0xd49949:t>.965?0x543439:tint):
              layer===1?(t>.76+.062*bow?(k===0||k===6?0xdc872d:butter):tint):
              (t>.84?0xffe887:width<-.66?0xf6bd37:sun)
-          const sweep=7.1*(2*f-1)**2*(1-.65*t*t)
+          const sweep=7.1*(2*f-1)**2*(1-.65*t*t)+(long?8.9*t**3*(1-f):0)
           return [s*(x+.61*k+keel+axis*5.9-.92*t*t*k-sweep),y+vane,start-len*t+vane*(.21+f*.38),gloss]
        })
     }
@@ -125,11 +125,11 @@ export function songbird(b){
     // Short underwing coverts bridge the shoulder and the bases of
     // the primaries on the upstroke. Leave the dark tips exposed.
     for(let k=0;k<5;k++)paint(8,6,(a,t)=>{
-       const w=sin(PI*t)**.44,f=k-2
+       const w=sin(PI*t)**.62,f=k-2
        const edge=sin(a)*w
-       return [s*(-1.7-5.3*w+2.45*w*cos(a)+.43*f*f),
+       return [s*(-1.7-6.3*w+3.75*w*cos(a)+.43*f*f),
           -4+f*(5.4+6.7*t)+12.3*edge-4*w,
-          48-(86-5*f*f-3*f)*t+4*edge,t<.61?0xf8bf39:t<.83?0xffdd70:0xe49b37]
+          48-(85-4*f*f-5*f)*t+4*edge,t<.61?0xf8bf39:t<.83?0xffdd70:0xe49b37]
     })
  }
  b.node('birdhead','finch',0,.085,.055)

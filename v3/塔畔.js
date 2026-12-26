@@ -114,9 +114,9 @@ export function scout(){
     body=ease(body,clamp(ear*(.57+.44*sin(clock*1.24))+.337*sin(clock*.81),0,1)*(1-sniff)*(1-.95*rain),5,dt)
     look=ease(look,clamp(delta,-.94,.94)*.824+.213*sin(clock*1.86)+.107*sin(clock*4.7),10,dt)
     tilt=ease(tilt,clamp(spin*.118,-1,1),7,dt)
-    const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-max(soaked,rain))*since(.37,1.04,wait)*(dry<0?1:since(.78,1.18,dry))
+    const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-max(soaked,rain))*since(.37,1.04,wait)*(dry<0?1:since(.896,1.18,dry))
     const air=bound(tread,run)
-    const brace=dry<0?0:since(0,.17,dry)*since(1.08,.77,dry)
+    const brace=dry<0?0:since(0,.17,dry)*since(1.137,.883,dry)
     Object.assign(pose,{time:clock,tread,trail:true,nap,night:weather?.night||0,dry,curious,listen:body*(1-brace),run,sniff:sniff+.24*rain,turn:tilt,
        groom:wash*(1-since(0,.43,abs(curious))),air,startle:since(2.37,2.63,startle),
        look,pitch:-ear*.337-.072*cos(clock*3.91)})

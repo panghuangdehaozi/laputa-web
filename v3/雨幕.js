@@ -95,7 +95,7 @@ export function dew(scene){
        vec3 rand=hash31(id+61.);
        float pulse=floor(id*.25);
        float side=mod(pulse,2.)*2.-1.;
-       float age=max(0.,uDry-.123-.092*pulse-.047*rand.x);
+       float age=max(0.,uDry-.294-.081*pulse-.047*rand.x);
        vec3 speed=vec3(side*(.41+.81*rand.x),.31+1.24*rand.y,(rand.z-.5)*1.03);
        vec3 p=vec3(.078*side,.24+.116*rand.z,.147-.20*rand.y*rand.y)+speed*age;
        p.y-=4.905*age*age;

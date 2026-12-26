@@ -2079,7 +2079,9 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
  const w={at:new Vector3(...world(shrine(0,0,71))),nav:{room:'grove'}}
  const eye=new Vector3(...shrine(0,1.41,71))
  let low=30,up=false,close=99
- let peak=0,lastBound=0,settling=0,strides=0
+ const hind=adult.rig.children[0].children.slice(1,5).filter((_,i)=>i%2).map(node=>node.children[0].children[0])
+ const pad=new Vector3()
+ let peak=0,lastBound=0,settling=0,strides=0,halt=0,replant=0
  const pose=adult.pose
  adult.pose=state=>{
     if(state.trot>.96&&state.run>.65){
@@ -2102,6 +2104,12 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
     if(i>0){
        delta.subVectors(p,at);delta.y=0
        assert.ok(p.distanceTo(at)<.086,'squirrel jumped at '+i)
+       // Sample the visible hind paws as the animal comes to its
+       // first stop in the clearing, before it sits up to listen.
+       if(p.y<.01&&p.distanceToSquared(at)<1e-8&&halt<11){
+          halt++
+          for(const paw of hind)replant=Math.max(replant,pad.setFromMatrixPosition(paw.matrixWorld).y)
+       }
        facing.set(0,0,1).applyQuaternion(adult.root.quaternion)
        assert.ok(delta.dot(facing)>=-.00001,'backwards slide at '+i)
     }
@@ -2112,6 +2120,7 @@ test('A fox squirrel descends the real buttress, visits the clearing and runs ba
  }
  assert.ok(low<.04&&up&&close<2.82)
  assert.ok(strides>4,'missing the change of gait on the bend')
+ assert.ok(halt>=10&&replant>.02,'rear foot dragged under the hips at the end of the run')
  assert.ok(settling>=5&&peak>.75&&lastBound<.38*peak,'missing the shorter, low settling step')
  adult.pose=pose
  // Approach mid-run. The animal turns towards the tree before fleeing,

@@ -154,6 +154,36 @@ test('a downpour causes one shake on dry ground and a visitor can interrupt it',
    }
 })
 
+test('a wet upright scout plants its front feet before whipping the ears and flinging drops',()=>{
+   for(const fps of [30,60,120]){
+      const s=scout(),pet=squirrel(new Group()),clock=almanac('rain')
+      const guest={at:s.at.clone().add(new Vector3(-.24,0,.103))}
+      const spine=pet.rig.children[0],paws=[1,3].map(i=>spine.children[i].children[0].children[0])
+      const height=new Vector3(),last=[0,0]
+      let lowering=0,braced=0
+      for(let i=0;i<4*fps;i++){
+         if(i===Math.round(1.1*fps))clock.choose('arc')
+         clock.advance(1/fps)
+         const pose=s.advance(1/fps,guest,null,null,clock.value)
+         pet.pose(pose)
+         for(const [j,paw] of paws.entries()){
+            const y=height.setFromMatrixPosition(paw.matrixWorld).y
+            if(pose.dry>=0&&pose.dry<.45){
+               if(!pose.dry)assert.ok(y>.105,'start upright')
+               assert.ok((last[j]-y)*fps<1.2,'snapped down onto a forefoot')
+               if(!j&&y>.016&&y<.128)lowering+=1/fps
+               if(pose.dry>.23){
+                  assert.ok(y<.004,'forepaw floated during the shake')
+                  if(!j)braced+=1/fps
+               }
+            }
+            last[j]=y
+         }
+      }
+      assert.ok(lowering>.123&&braced>.16,'missing the descent or the brace')
+   }
+})
+
 test('a sleeping scout wraps its brush beside the muzzle and wakes eyes first',()=>{
    for(const fps of [30,60,120]){
       const s=scout(),pet=squirrel(new Group(),false,1.04)

@@ -88,7 +88,7 @@ export function companionBird(b){
     const hopAt=(t+1.37)%11.42
     const landedHome=rest&&again>4.5
     const hop=rest&&!meet&&!landedHome?max(0,1-((hopAt-4.31)/.22)**2)*quiet*(1-.74*pace):0
-    const push=pre?ramp(age,0,.136):hand?ramp(age,1.32,1.49):0
+    const push=pre?ramp(age,0,.136):hand?ramp(age,1.244,1.474):0
     // Look back first. Transfer the weight between four short steps
     // before jumping, rather than spinning both claws on the palm.
     const pivot=hand?clamp((age-.83)/.59,0,1):0
@@ -129,7 +129,7 @@ export function companionBird(b){
           // push off more softly and face the cub before chirping.
           const first=ramp(age,.106,.365),next=ramp(age,.401,.66)
           facing=lerp(home,facing,divert?first:.5*(first+next))
-          turnHop=4*(first*(1-first)+(divert?0:.58*next*(1-next)))
+          turnHop=4*(first*(1-first)+(divert?0:.818*next*(1-next)))
           foot.y+=.034*turnHop
        }
     }
@@ -175,7 +175,7 @@ export function companionBird(b){
     const lunge=flying?transit*(out?.38:-.128-.59*cos(PI*u)):.173*touch-.077*recover
     body=chase(body,-.058+.046*tick+.13*inspect+.21*sleep-.56*duty.reach+lunge-.22*brake,18)
     twist=chase(twist,-.045*step+.037*tick+.14*brush*sin(t*37.9)+bank,19)
-    finch.position.set(-.006*sway,.055-.021*tuck+.009*transit+.003*tick-.011*load+.005*brake+.003*sway*sway,-.009+.009*push)
+    finch.position.set(-.006*sway,.055-.021*tuck-.007*push+.009*transit+.003*tick-.011*load+.005*brake+.003*sway*sway,-.009+.009*push)
     finch.rotation.set(body,.08*look,twist,'YXZ')
     birdhead.position.set(.008*preen,.085-.007*preen-.009*tuck+.006*sing+.003*sin(5.63*t)+.018*preen,.055-.034*sleep+.009*inspect-.033*preen)
     birdhead.rotation.set(-.49*body+neck+.047*tick,look,-.49*twist+.146*exchange-.135*sing+liftHead-.213*reply+.214*preen,'YXZ')
@@ -192,16 +192,16 @@ export function companionBird(b){
     if(flying)flutter+=dt*(out?50.2:53.2)*(1.153-.19*transit+.136*brake-.41*pulse(u,.408,.187))
     else if(wing<.05)flutter=0
     const beat=sin(flutter+.17*sin(flutter)),drag=sin(flutter-1.018)
-    const effort=spread*(1-.36*brake-.156*transit+.123*sin(.43*flutter)-.41*pulse(u,.412,.21))
-    finch.position.y+=.0053*effort*drag
-    finch.rotation.x+=.058*effort*beat
-    birdhead.rotation.x-=.041*effort*beat
+    const effort=spread*(1-.36*brake-.156*transit+.123*sin(.37*flutter+.23)-.41*pulse(u,.412,.21))
+    finch.position.y+=.0083*effort*drag
+    finch.rotation.x+=.094*effort*beat
+    birdhead.rotation.x-=.065*effort*beat
     lift=chase(lift,-.057-.17*body+.158*pace*step-.24*touch+.51*push+.19*inspect+.26*transit+.56*brush,13)
     tail=chase(tail,.047*tick+.334*bank+.086*step+.23*brush*sin(36*t)+.31*sin(PI*pivot),11)
     // Splay the tail for braking but keep the tips above the surface.
     // Pitch from the rump, whose height changes with the knee bend.
     const rump=finch.position.y+.014*cos(body)+.075*sin(body)
-    const free=lift+.085*sin(6.71*t)-.19*brake
+    const free=lift+.085*sin(6.71*t)-.19*brake+.124*effort*drag
     const level=clamp((.036-rump)/.113,-.69,.69)-body
     const raised=(free+level+Math.hypot(free-level,.077))*.5
     fanTail.rotation.set(lerp(raised,free,spread*(1-brake)),tail,-.42*twist,'YXZ')

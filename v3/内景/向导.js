@@ -85,8 +85,14 @@ function assemble(group,packet,asleep=false,weather=null){
        s.uniforms.paws={value:weather.paws}
        s.uniforms.toes={value:weather.toes}
     }
-    s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n'+s.vertexShader.replace('#include <project_vertex>',`
+    s.vertexShader=`attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n#if HUSK == 0\nuniform vec3 claws;\n#endif\n`+s.vertexShader.replace('#include <project_vertex>',`
       keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      #if HUSK == 0
+        if(glaze.w>5.9){
+           vec3 press=(keeperPoint-claws)*vec3(6.3,11.,6.3);
+           transformed.y-=.019*(1.-smoothstep(.02,1.,dot(press,press)));
+        }
+      #endif
       #include <project_vertex>
     `).replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -259,7 +265,7 @@ function assemble(group,packet,asleep=false,weather=null){
          float sky=smoothstep(-.55,.27,dot(inverseTransformDirection(normal,viewMatrix),vec3(-.54,.81,.23)));
          vec3 warm=diffuseColor.rgb*mix(vec3(.354,.413,.512),vec3(.916,.907,.88),sky);
          outgoingLight=mix(outgoingLight,warm,.51)*(.823+.108*vane+.12*(down-.5)+.047*vault);
-         outgoingLight=outgoingLight*vec3(.896,.951,.94)+vec3(.0,.031,.024)*(1.-sky)*diffuseColor.g;
+         outgoingLight=outgoingLight*vec3(.799,.872,.881)+vec3(.0,.028,.023)*(1.-sky)*diffuseColor.g;
          // Keep the sunlit cap out of the gold lamp range in moonlight.
          outgoingLight.b=mix(outgoingLight.b,max(outgoingLight.g*.466,outgoingLight.b),plumeNight);
          outgoingLight+=vec3(.062,.048,.019)*rim*sky;
