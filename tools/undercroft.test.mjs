@@ -447,6 +447,29 @@ test('The opaque engine floor and stair portals conceal whole rooms for one pass
  assert.deepEqual(view(deck+1.7,46,-1,.4),[false,false,true,true])
 })
 
+test('The small floating city clears its meridian through a full turn, leaving the central aisle open',async()=>{
+ const {globe,miniature,windGlobe}=await import('../v3/内景/浮城仪.js')
+ const {batch}=await import('../v3/内景/造型.js')
+ const {Mesh}=await import('three')
+ const b=batch()
+ miniature(b)
+ const body=new Mesh(b.geometry()),a=body.geometry.attributes.position
+ const axis=new Vector3(globe.x,dock+globe.height,globe.z)
+ const p=new Vector3()
+ let outer=0
+ for(let i=0;i<a.count;i++)outer=Math.max(outer,p.fromBufferAttribute(a,i).distanceTo(axis))
+ assert.ok(outer>1.18&&outer<1.48)
+ assert.ok(Math.abs(globe.x)-outer>3.28)
+ for(let i=0;i<=24;i++){
+    windGlobe(body,i*Math.PI/(12*.145));body.updateMatrix()
+    assert.ok(p.copy(axis).applyMatrix4(body.matrix).distanceTo(axis)<1e-6)
+    p.copy(axis);p.x+=1;p.applyMatrix4(body.matrix).sub(axis)
+    assert.ok(Math.abs(p.x-Math.cos(i*Math.PI/12))<1e-6)
+    assert.ok(Math.abs(p.z+Math.sin(i*Math.PI/12))<1e-6)
+ }
+ body.geometry.dispose();body.material.dispose()
+})
+
 test('Palace transfer keeps full precision stair positions and compact colours and normals',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {transport}=await import('../v3/内景/转运.js')
@@ -468,6 +491,9 @@ test('Palace transfer keeps full precision stair positions and compact colours a
  }
  for(const room of [original,revived]){
     assert.ok(room.courses.length>20)
+    const city=room.courses.find(c=>c.name==='港内回廊 · 浮城仪')
+    assert.equal(city.wall,0)
+    assert.equal(city.item.material,room.courses.find(c=>c.name==='港内回廊 · gold').item.material)
     for(const {item,wall} of room.courses){
        const {position,color,normal}=item.geometry.attributes
        assert.ok(position.array instanceof Float32Array)

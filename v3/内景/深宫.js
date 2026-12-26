@@ -2,6 +2,7 @@ import * as T from 'three'
 import {batch,mesh,sin,cos,PI} from './造型.js'
 import {longStair,stoneEngine,wheelRoom} from './机房.js'
 import {treasury,mint,facets,rings} from './宝库.js'
+import {miniature,windGlobe} from './浮城仪.js'
 import {rng} from '../../v2/造型.js'
 import {glints,sparks} from './浮尘.js'
 import {lampKit} from './铜灯.js'
@@ -283,6 +284,8 @@ export function lowerCity(scene,packet,soles){
  const solids=[],courses=[]
  const kit=lampKit(soles)
  let purses=packet?.purses
+ let model
+ const globeName='港内回廊 · 浮城仪'
  function record(geometry,name,mode,wall){
     if(!packet?.courses){
        // Keep the collision surface untouched. Normals are unit vectors
@@ -300,6 +303,7 @@ export function lowerCity(scene,packet,soles){
     }
     const item=mesh(palace,geometry,kit.material(mode),false)
     item.name=name
+    if(name===globeName)model=item
     if(wall)solids.push([item,'stone'])
     if(wall===2)item.visible=false
     courses.push({item,name,mode,wall})
@@ -313,6 +317,11 @@ export function lowerCity(scene,packet,soles){
     const parts={}
     for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','shade','contact'])parts[k]=batch({bark:k==='moving'||k==='script'})
     finish(parts)
+    if(finish===treasury){
+       const city=batch()
+       miniature(city)
+       record(city.geometry(),globeName,1,0)
+    }
     purses??=parts.coins.purses
     let key=0
     for(const [k,b] of Object.entries(parts)){
@@ -325,6 +334,7 @@ export function lowerCity(scene,packet,soles){
  const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
+    if(model)windGlobe(model,kit.uniforms.hour.value)
     scatter(eye,facade)
  }
  return {palace,solids,courses,purses,impressions,coinPass,sunDust,blueDust,updatePalace}

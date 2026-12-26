@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {strideShade} from './着地.js'
-import {engine,dock,deck,spiral,descent} from './地脉.js'
+import {engine,dock,deck,spiral,descent,nave} from './地脉.js'
 import {crystal,groundM} from '../中轴.js'
 
 // Both cameras see the same baked metre space. Stone, gilding and the
@@ -174,6 +174,94 @@ const fragment=strideShade+`
     float aa=clamp(fwidth(u),.0004,.23);
     return (1.-smoothstep(width,width+aa,line))*min(1.,width*2./aa);
  }
+ #if MODE == 0
+ // Patinated stone, with three brass roses set in a wheel of coloured
+ // marble. Use the real paving as the receiver, including its fractures,
+ // lamp reflections and moving footprints. Fade the filigree at distance.
+ float edgeInlay(float d,float w){
+    return 1.-smoothstep(-w,w,d);
+ }
+ vec3 lapidary(vec3 c,float grain,float stone,float age,float sheen){
+    vec2 st=vec2(abs(p.x),p.z-(${nave.mouth.toFixed(2)}));
+    float w=clamp(fwidth(p.x)*.58+fwidth(p.z)*.29,.009,.19);
+    float crisp=1.-smoothstep(.047,.21,w);
+    float mottled=clamp(.42*stone+.29*age+.32*grain,.0,1.);
+    float corrosion=smoothstep(.31,.79,age+.22*(grain-.41));
+    float reflectivity=clamp(.38+.61*mottled+.37*sheen,.29,1.37);
+    vec3 enamel=mix(vec3(.037,.104,.129),vec3(.079,.323,.301),mottled);
+    vec3 brass=mix(vec3(.479,.232,.087),vec3(.941,.668,.281),corrosion);
+    vec3 rim=vec3(.991,.793,.426);
+    vec3 night=enamel*.58;
+    vec3 onyx=mix(night,enamel,.37+.61*grain);
+    float metal=.0,pattern=.0,fleck=.0;
+    vec3 paint=enamel;
+    // Long blocks of teal enamel. A broken gilt border and paired
+    // rhombuses step around the raised studs from the portico.
+    float rail=abs(st.x-2.646);
+    float joint=abs(mod(p.z+1.,2.)-1.);
+    float pin=abs(st.x-2.63)+joint*.49;
+    float frame=edgeInlay(rail-.149,w);
+    pattern=frame;
+    metal=max(edgeInlay(abs(rail-.141)-.021,w),edgeInlay(abs(pin-.111)-.025,w)*crisp);
+    paint=mix(onyx,enamel,.6+.4*cos(floor((p.z+1.)*.5)*1.913));
+    float bay=clamp(floor(st.y/${nave.pitch.toFixed(1)}+.5),1.,3.);
+    float station=st.y-bay*${nave.pitch.toFixed(1)};
+    if(abs(station)<3.43&&st.x<2.59){
+       float r=length(vec2(st.x,station));
+       float a=atan(st.x+.0001,station);
+       float glint=.5+.5*cos(a*2.48+bay*.897);
+       float fillet=abs(r-1.807);
+       float petal=r+.281*cos(8.*a)+.18*cos(4.*a)-1.057;
+       if(bay==2.)petal=r+.357*cos(4.*a)+.1*sin(12.*a)-1.089;
+       if(bay==3.)petal=r+.236*cos(16.*a)+.09*cos(8.*a)-1.113;
+       float spoke=abs(mod(a+.392699,.785398)-.392699)*r;
+       float panel=step(.0,cos(a*16.));
+       float chip=abs(r-1.796)+spoke*.93;
+       float rays=max(abs(r-1.897)-.106,abs(mod(a+.049087,.098174)-.049087)*r-.023);
+       float circle=edgeInlay(r-2.198,w);
+       float key=edgeInlay(abs(fillet-.242)-.037,w);
+       float seam=edgeInlay(abs(petal)-.033,w);
+       pattern=max(pattern,circle);
+       vec3 stoneTint=bay==1.?vec3(.96,1.,.83):bay==2.?vec3(1.136,.784,.574):vec3(.684,.846,1.214);
+       vec3 mosaic=mix(night,enamel*stoneTint*(1.12+.26*panel),edgeInlay(petal,w));
+       mosaic=mix(mosaic,enamel*stoneTint*(.74+.397*glint),edgeInlay(fillet-.228,w));
+       mosaic=mix(mosaic,vec3(.089,.62,.553),edgeInlay(chip-.106,w));
+       mosaic+=vec3(.131,.085,.034)*edgeInlay(rays,w)*crisp;
+       paint=mix(paint,mosaic,circle);
+       metal=max(metal,max(key,max(.76*seam,edgeInlay(abs(chip-.169)-.031,w)))*crisp);
+       float cut=edgeInlay(abs(abs(r-2.304)-.041)-.021,w);
+       c=mix(c,c*vec3(.51,.493,.45),cut*crisp);
+       fleck=edgeInlay(abs(fillet-.197)-.015,w)*glint;
+    }
+    // The winged keystone over the entrance reappears in the threshold.
+    // Its two feather fans point into the nave. The last sill is blue.
+    if(st.y<5.42||st.y>61.7){
+       bool exitGate=st.y>61.7;
+       vec2 q=vec2(st.x,st.y-(exitGate?66.24:3.14));
+       float slope=q.y-.43*q.x+.041*q.x*q.x;
+       float y=slope+.06;
+       float shell=length(q);
+       float tips=2.49-.53*max(0.,-slope);
+       float cut=max(q.x-tips,max(slope-.226,-slope-.74));
+       float feather=abs(mod(y+.144,.288)-.144);
+       float fan=edgeInlay(cut,w);
+       float seal=edgeInlay(shell-.688,w);
+       float erode=edgeInlay(abs(cut-.083)-.04,w);
+       float wedge=edgeInlay(feather-.085,w)*fan;
+       float lozenge=q.x+.623*abs(q.y);
+       float gem=edgeInlay(lozenge-.317,w);
+       float surround=max(edgeInlay(abs(lozenge-.364)-.044,w),edgeInlay(abs(shell-.53)-.034,w));
+       pattern=max(pattern,max(erode,max(seal,fan)));
+       metal=max(metal,max(surround,wedge*(1.-seal)));
+       paint=mix(paint,onyx,max(seal,fan));
+       paint=mix(paint,exitGate?vec3(.133,.583,.717):vec3(.157,.543,.387),gem);
+       fleck=max(fleck,edgeInlay(abs(slope-.111)-.073,w)*gem);
+    }
+    vec3 inlay=mix(paint,brass,metal)+rim*fleck*crisp*.48;
+    float ground=.76+.179*mottled;
+    return mix(c,inlay*reflectivity+.19*c,pattern*ground);
+ }
+ #endif
  void main(){
     vec3 V=normalize(ray),N=normalize(n);
     if(dot(N,V)<0.)N=-N;
@@ -440,6 +528,8 @@ const fragment=strideShade+`
           float polish=smoothstep(.15,.64,stone+.25*grain)*up;
           c+=polish*(vec3(.085,.294,.34)*water*(engineGlow*.75+.43*hollow)+
              vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
+          if(abs(p.y-${dock.toFixed(3)})<.006&&up>.76&&abs(p.x)<2.881&&p.z> -269.3&&p.z< -197.5)
+             c=lapidary(c,grain,stone,patina,polish);
           // The lower escapement is cut into the slab itself, so the
           // shoes, contact shadows and sight line agree at glancing angles.
           // Its four moving needles share the phase of the central press.

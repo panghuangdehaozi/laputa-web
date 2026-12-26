@@ -1,7 +1,8 @@
 import {alcove} from './六龛.js'
+import {meridian,globe} from './浮城仪.js'
 import {rng} from '../../v2/造型.js'
 import {sin,cos,PI,tau,abs,max,min} from './造型.js'
-import {dock as y,spoke,rim} from './地脉.js'
+import {dock as y,spoke,rim,naveZ} from './地脉.js'
 import {stone,lathe,arch,hoop,shaft} from './铸件.js'
 const sides=[-1,1],gold=0xf7be56,leaf=0xffe776,patina=0x8b742f,red=0xb02716
 const slate=0x475857,rose=0x926145,ivory=0xb5a379,green=0x2c7664
@@ -188,7 +189,7 @@ function galleries(p,R){
  for(const s of sides){
     const x=14.61*s
     for(let j=0;j<5;j++){
-       const z=-269.86+j*18
+       const z=naveZ(j)
        column(p,x,z,j+2*s)
        if(j<4)arch(q,x,y+18.24,z+9,7.54,2.42,2.88,3.13,0x9e9273,PI*.5,17)
        column(p,34.47*s,z,12+j,true)
@@ -205,7 +206,7 @@ function galleries(p,R){
     }
  }
  for(let i=1;i<=3;i++){
-    const z=-269.86+i*18
+    const z=naveZ(i)
     arch(a,0,y+20.96,z,13.29,2.16,8.1,2.38,0x6d7869)
     for(let k=0;k<3;k++)
        shaft(mist,[R(-12,-4),y+43,z+2*k],[R(-1,13),y-.13,z-6.1+k],1.78+k,5.7+k,0x110e08)
@@ -941,6 +942,8 @@ export function treasury(p){
  for(const [j,[x,z,a]] of [[3.92,-264.5,-.73],[-4.09,-239,.14],[4.31,-252,.86],[-5.11,-231,.58]].entries())spill(p,x,z,a,j)
  const R=rng(4321)
  galleries(p,R)
+ meridian(p)
+ stain(p,globe.x,globe.z,2.39,2.05,.37,1.13)
  for(const [i,[x,z,w,h,d]] of [
    [-11.71,-264,6.63,2.6,5.64],[12.57,-260,6.34,3.24,6.7],
    [11.91,-244,7.57,2.76,7.42],[-15.71,-243,8.98,4.21,8.04],

@@ -12,6 +12,10 @@ export const dock=rise(sill.dock-.011),engine=machinery.floor-crystal.y,deck=san
 // and landings fixed while sharing the climb between alternating legs.
 export const spiral={z:151,r:40,half:4.46,n:324,a:.169}
 export const descent={z:-194,end:-56,n:390,half:7.26}
+// Bay zero is the seaward lintel. The three compass roses lie under
+// the next three arches. The fourth pier marks the head of the stair.
+export const nave={mouth:-269.86,pitch:18}
+export const naveZ=i=>nave.mouth+i*nave.pitch
 export const spoke=PI/15
 export const rim=(theta,r,y)=>[sin(theta)*r,y,-cos(theta)*r]
 export const gateLine=-268
