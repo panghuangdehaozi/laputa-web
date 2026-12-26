@@ -265,7 +265,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  const sh=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:u,vertexShader,
  fragmentShader:`${shared}
  uniform sampler2D src,skytex,horizon,front,halfTex;
- uniform float cloudiness,cloudFront;
+ uniform float cloudiness,cloudFront,arcade;
  uniform vec3 scoutAt;
  uniform int uCloudMode;
  uniform float uRush,uFlightTime;
@@ -457,13 +457,14 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
         float z=depth(uv0);
         // Amber fur has its own moonlight. A depth check prevents
         // partially covered leaves or spray from sharing the same tag.
-        bool coat=false;
-        if(uSeason.x>.001&&abs(255.*c.a-${furAlpha}.)<.48&&z<3.62&&scoutAt.y>0.){
+        bool coat=uSeason.x>.001&&abs(255.*c.a-${furAlpha}.)<.48&&z<3.62&&scoutAt.y>0.;
+        float skyShare=1.;
+        if(coat||(arcade>.5&&persp>.5)){
            vec3 point=groveEye+z*(mat3(groveWorld)*vec3((2.*uv0-1.)*groveCone,-1.));
-           coat=distance(point,scoutAt)<.115;
+           if(coat&&distance(point,scoutAt)<.115){c.a=1.;skyShare=0.;}
+           else if(arcade>.5)skyShare=gallerySky(point);
         }
-        if(coat)c.a=1.;
-        else lit=airLight(lit,z,1.);
+        if(skyShare>.001)lit=airLight(lit,z,skyShare);
      }
      outColor=mix(bg,lit,c.a);
    }
@@ -516,6 +517,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  const weather=showers(effects,env),foxDen=new T.Group(),fox=towerGuest(foxDen)
  effects.add(foxDen)
  const depthHaze=twilight(effects,env,TEX.field)
+ u.arcade=env.uArcade
  const creatures=visitors(effects,env),littleOnes=shoreLife(effects,env,field)
  const motes=seeds(effects,env),streams=streamPaint(effects,TEX,env)
  const leafInk=leafPaint(env)

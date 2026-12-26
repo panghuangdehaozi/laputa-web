@@ -85,6 +85,17 @@ export const firmament=`
 // Only the exterior compositor has the depth buffer and bridge frame.
 // The transparent garden dome shares the sky above, without this pass.
 export const cityLight=`
+ // From the quay the seven arched bays and the treasury share the
+ // outdoor pass. Let the cool skylight fall away beneath their roof.
+ // Test the surface so the ship stays in the weather through a doorway.
+ float gallerySky(vec3 p){
+    float r=length(p.xz);
+    float nave=1.-smoothstep(4.06,4.46,abs(p.x));
+    float aisle=smoothstep(26.23,26.85,r)*(1.-smoothstep(-.51,.0,abs(p.x)+.9*p.z));
+    float roof=smoothstep(.78,1.21,p.y)*(1.-smoothstep(6.12,7.31,p.y));
+    roof*=1.-smoothstep(-19.56,-18.38,p.z);
+    return 1.-roof*max(nave,aisle)*(1.-smoothstep(24.72,29.68,r));
+ }
  // The two armillary lamps cast small, overlapping pools of light
  // down the broken steps. Reconstruct the receiving surface from
  // depth so the grass, moving visitors and the copper skids all agree.
