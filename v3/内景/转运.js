@@ -42,7 +42,9 @@ export function transport(room,precast=false){
     const entries=['trunk','tablet','grass','stems','ivy','tufts','flowers','ferns','arch','overgrowth'].map(k=>[k,room[k]])
     entries.push(['shade',room.leaves.shade],['spray',room.leaves.spray[0]],['tips',room.leaves.spray[1]])
     for(const [key,o] of entries){
-       packet.garden[key]={g:store(o.geometry),name:o.name,cast:o.castShadow,visible:o.visible,
+       // Mirror, doorway, sunlight and walking cameras each see different
+       // sides of the tree. Bind only rigid metre-space faces to the cuts.
+       packet.garden[key]={g:store(o.geometry,!o.isInstancedMesh),name:o.name,cast:o.castShadow,visible:o.visible,
            soft:o.userData.soft,matrix:o.instanceMatrix?.array,colors:o.instanceColor?.array,bounds:o.boundingSphere}
     }
     packet.guide={joints:room.guide.joints,body:store(room.guide.rig.geometry)}
