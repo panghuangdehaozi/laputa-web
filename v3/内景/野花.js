@@ -32,15 +32,15 @@ export function canopy(group){
  function mass([x,y,z],[w,h,d],color,seed){
    const outside=y>134
    const over=y>66&&!outside,near=y>46&&!outside
-   const n=outside?15:over?13:9
-   const jolt=near?h*.153:w*(y>16?.212:.16)
-   const rings=near?lobes:lathe
+   const n=outside?(w>8?14:11):over?13:9
+   const jolt=near?h*.153:outside?h*.239:w*(y>16?.212:.16)
+   const rings=y>46?lobes:lathe
    for(let j=0;j<rings.length;j++){
      const [b,r]=rings[j]
      for(let k=0;k<n;k++){
-       const a=k*tau/n+seed+(near?.146:.34)*(j%2)
-       const lobe=near?b:j
-       const m=r*(1+.097*sin(4*a+lobe+seed)+.08*cos(5*a+1.63*lobe))
+       const a=k*tau/n+seed+(y>46?.146:.34)*(j%2)
+       const lobe=y>46?b:j
+       const m=(outside?.863:1)*r*(1+.097*sin(4*a+lobe+seed)+.08*cos(5*a+1.63*lobe))
        const tint=1+.19*sin(a*3-j+seed)
        q.point([x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)],color,(.81+b*.43)*tint)
      }
@@ -56,7 +56,7 @@ export function canopy(group){
    const N=outside?9:over?17:w>3.5?12:8
    for(let i=0;i<N;i++){
      const a=tau*i/N+seed+R(-.21,.21),t=over&&i%2?R(-1.08,-.78):R(-.66,.74)
-     const rad=.918-.39*t*t,reach=R(1.18,2.09)*w*(outside?.51:over?.741:.852)
+     const rad=.918-.39*t*t,reach=R(1.18,2.09)*w*(outside?.746:over?.741:.852)
      const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
      const b=over?R(1.1,1.96):outside?R(.82,1.71):i%3?R(-.11,.61):R(.7,1.14)
      list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
@@ -64,7 +64,7 @@ export function canopy(group){
    // Smaller side shoots soften the joints in the pendant ropes of
    // foliage. Leave an exposed twig between neighbouring tufts.
    if(near&&w<=1.264)for(let j=0;j<4;j++){
-      const a=seed+j*2.39,bend=drape(.48,1.58),scale=w*drape(.97,1.61)
+      const a=seed+j*2.39,bend=drape(.23,1.49),scale=w*drape(1.32,2.14)
       wisps.push([x+.69*w*sin(a),y-h*drape(.21,.73),z+.68*d*cos(a),
          scale,scale*.89,scale,a,bend,new T.Color(color).multiplyScalar(1.64),drape(-.7,.52)])
    }
@@ -72,7 +72,7 @@ export function canopy(group){
    // smaller, tilted fans right under the low boughs and fold their
    // outer edges back into the wood, leaving gaps between the shoots.
    if(y-h>4&&w>1.264){
-      const seen=y>129?4:7
+      const seen=y>129?6:7
       for(let j=0;j<seen;j++){
          const a=seed+2.398*j+under(-.37,.37)
          const t=j?under(.239,.866):.07
@@ -84,6 +84,19 @@ export function canopy(group){
             a,1.574+under(-.32,.344),dye,under(-.7,.77)])
       }
    }
+ }
+ // Overlapping, folded sprays follow the wood instead of drawing
+ // separate balls around a dangling root. The same instances as the crown
+ // carry the leaves right out to the fine tips, with no extra render pass.
+ function fringe(path,width,seed,span){
+    for(let j=0;j<span;j++){
+       const u=j/span,t=(j+.41)/span,a=seed+2.398*j
+       const [x,y,z]=path(u)
+       const w=width*(1-.68*t)*(.92+.32*cos(4*a))
+       const c=new T.Color(j%3?0x3b703b:0x809849).multiplyScalar(1.5+.61*cos(a*3.14))
+       wisps.push([x+w*.151*sin(a),y-w*.13,z+w*.149*cos(a),w,w*(.71+.27*sin(a*.71)),w,
+          a,(j%3?.47:1.16)+.61*sin(a*1.64+.56),c,.538*cos(1.74*a)])
+    }
  }
  function finish(){
    const leaves=q.put(group)
@@ -101,7 +114,7 @@ export function canopy(group){
    }
    return {shade:leaves,spray:clusters}
  }
- return {mass,finish}
+ return {mass,fringe,finish}
 }
 
 // Sample the rendered radial mesh, including its diagonal, rather than

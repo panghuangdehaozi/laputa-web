@@ -60,8 +60,9 @@ const grass=`
  }
 `
 const bark=`
+ #define UNDERSTORY
  varying vec2 alongStem;
- void colour(inout vec3 c,vec3 p){
+ void sapling(inout vec3 c,vec3 p){
     // Carry the grain round each elbow instead of superimposing
     // two wall projections on the underside of a horizontal bough.
     vec2 axis=p.xy+p.z*vec2(.77,-.43);
@@ -91,6 +92,12 @@ const oldBark=`
  varying float shade,coat;
  varying vec2 alongRoot;
  void colour(inout vec3 c,vec3 p){
+   #ifdef UNDERSTORY
+    if(p.y<35.){
+      sapling(c,p);
+      return;
+    }
+   #endif
    vec3 N=normalize(vPlane);
    vec2 trunk=vec2(p.x+.12*p.z,p.y);
    vec3 stain=ink(vec2(p.x-.71*p.z,p.y)*vec2(.034,.012));
@@ -326,7 +333,8 @@ export function pigments(room,tex,env){
     const mat=mesh.material
     const plant=mesh.isInstancedMesh
     const luminous=key==='foliage'?`outgoingLight+=diffuseColor.rgb*(.18+.61*smoothstep(54.,174.,vSite.y));`:key==='bole'?
-      'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
+      'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='wood'?
+      'if(vSite.y>35.)outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
       'outgoingLight=outgoingLight*.41+diffuseColor.rgb*(.28+.14*smoothstep(4.3,9.,vSite.y));':
       key==='arch'?'if(vColor.r>3.)outgoingLight=diffuseColor.rgb;':key==='ivy'?'outgoingLight=diffuseColor.rgb*.44+outgoingLight*.79;':''
     mat.onBeforeCompile=s=>{
@@ -335,7 +343,7 @@ export function pigments(room,tex,env){
       s.vertexShader=`
         uniform float clock;
         ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
-        ${key==='wood'?'attribute vec2 fibre;varying vec2 alongStem;':''}
+        ${key==='wood'?'attribute vec2 fibre;varying vec2 alongStem,alongRoot;varying float shade,coat;':''}
         uniform vec4 walker,walkingWith,runner;
         ${key==='ivy'?'uniform vec3 rim;':''}
         varying vec3 vSite,vPlane;
@@ -344,7 +352,7 @@ export function pigments(room,tex,env){
         #include <begin_vertex>
         vPlane=normal;
         ${key==='bole'?'shade=shelter;coat=lichen;alongRoot=fibre/vec2(65535.,32.);':''}
-        ${key==='wood'?'alongStem=fibre/vec2(65535.,32.);':''}
+        ${key==='wood'?'alongStem=fibre/vec2(65535.,32.);alongRoot=alongStem;shade=.18;coat=.09;':''}
         vSite=position;
         ${trail?'vTrail=trail;vRoot=cover;':''}
         #ifdef USE_INSTANCING
@@ -363,7 +371,7 @@ export function pigments(room,tex,env){
     mat.needsUpdate=true
  }
  layer(room.grass,'grass','meadow',grass)
- layer(room.stems,'wood','bark',bark)
+ layer(room.stems,'wood','bark',bark+oldBark)
  layer(room.trunk,'bole','bark',oldBark)
  for(const mesh of [room.aperture,room.arch,room.wall])layer(mesh,'arch','tile',stone)
  layer(room.tablet,'memorial','tile',metal)
@@ -442,6 +450,8 @@ function sprays(m,tex,env){
       #include <color_fragment>
       vec2 falloff=abs(fract(vMapUv*2.)-.5);
       // The texture is an atlas. Keep a ragged edge, never its square.
+      // Preserve the fine silhouette after mip filtering above the roof.
+      diffuseColor.a=min(1.,diffuseColor.a*(1.+.67*smoothstep(99.,169.,vViewPosition.z)));
       diffuseColor.a*=1.-smoothstep(.437,.496,max(falloff.x,falloff.y));
       diffuseColor.rgb*=vec3(.72,1.31,1.63);
    `).replace('#include <opaque_fragment>',`
