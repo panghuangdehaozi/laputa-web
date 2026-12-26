@@ -6,7 +6,7 @@ import {pair,gardenBearing} from '../../v3/内景/同行.js'
 import {southMouth,approachGrove,gate,inPortal} from '../../v3/中轴.js'
 import {width as hallWidth,facade} from '../../v3/内景/门厅.js'
 import {shoreSeat,visits} from '../../v3/水庭漫游.js'
-import {level as poolLevel} from '../../v3/水系.js'
+import {level as poolLevel,southStairs} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
 import {towers} from '../庭院.js'
 import {corbeilles} from '../花境.js'
@@ -936,7 +936,21 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // past the rail, without pulling the target along the floor.
     const view=nav.room==='heart'?stairVista(at,yaw+PI):0
     const vista=smooth(0,.98,view)*smooth(.189,.357,distance)*smooth(-.243,.113,tilt)
-    const pathTilt=lerp(freeTilt,clamp(.586+.55*tilt,tilt,64*D),vista)
+    let pathTilt=lerp(freeTilt,clamp(.586+.55*tilt,tilt,64*D),vista)
+    // The low bridge has four short drops at each end. Lift the eye
+    // before the first tread, then hold until the second walker clears
+    // the sill. Track the span, never the height of an individual step.
+    if(!w.rest&&at.y>32&&at.y<32.29&&abs(at.x+7)<.82&&abs(at.z-17.044)<2.03){
+       const forward=cos(yaw)>0
+       const lip=southStairs[forward?4:7]
+       const along=(at.z-lip.z)*(forward?1:-1)+lip.d*.5
+       // Blend by bearing rather than the orbit timeout. Small steering
+       // adjustments must never switch the vertical framing on and off.
+       const lookOver=smooth(-1.194,-.342,along)*(1-smooth(.047,1.156,along))*
+          smooth(.49,.933,abs(cos(yaw)))*smooth(-.249,-.109,tilt)*smooth(.241,.428,distance)*
+          (1-smooth(.487,.731,abs(at.x-lip.x)))*(1-smooth(32.149,32.283,at.y))
+       pathTilt+=max(0,.235+.27*tilt-pathTilt)*lookOver
+    }
     const tiltRequest=lerp(lerp(lerp(pathTilt,max(pathTilt,.573),rim),.109,greet),.249,toll)
     if(adjust||!aligned)mount.pitch=tiltRequest
     else{

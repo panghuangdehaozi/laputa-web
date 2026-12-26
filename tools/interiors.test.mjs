@@ -1604,6 +1604,37 @@ test('A parallel start on the bridge and in the treasury never calls for a sidew
  }
 })
 
+test('The south bridge follow lens clears each riser without bouncing or fighting a small turn',async()=>{
+ const {southStairs}=await import('../v3/水系.js')
+ for(const boy of [false,true]){
+   const w=await travel.teleportTo(doorway.destinations[0],boy)
+   let last,crossed=0
+   for(let i=0;i<530&&w.at.z>14.8;i++){
+      if(boy&&i===225)travel.orbit(.023,0)
+      travel.step(1/60,{y:1,run:true})
+      const view=travel.frame(1/60),d=Math.PI/180
+      const az=view.az*d,b=view.el*d
+      const eye=new Vector3(Math.sin(az)*Math.cos(b),Math.sin(b),Math.cos(az)*Math.cos(b))
+        .multiplyScalar(view.distance).add(new Vector3(...view.focus))
+      if(last!=null)assert.ok(Math.abs(view.el-last)<.55,'abrupt lift on bridge')
+      last=view.el
+      if(w.at.z>16.34||w.at.z<15.82)continue
+      // Project both ankles towards the eye. A near nosing should not
+      // hide the feet as the hikers run down the far side of the span.
+      for(const actor of [w,travel.friend]){
+        const {y,z}=actor.at
+        for(const step of southStairs){
+           const t=(step.z-step.d*.5-z)/(eye.z-z)
+           if(t<=0||t>=1)continue
+           crossed++
+           assert.ok(y+.027+(eye.y-y-.027)*t>step.y,'riser obscures the lower leg at '+z)
+        }
+      }
+   }
+   assert.ok(crossed>30&&w.at.z<14.8,'did not cross bridge')
+ }
+})
+
 test('The same two children arrive on the bridge and cross the sill without a pop',async()=>{
  for(const boy of [false,true]){
    const w=await travel.teleportTo(doorway.destinations[0],boy)
