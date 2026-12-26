@@ -72,8 +72,9 @@ function showMode(){
 }
 function dissolve(duration=254){
  if(reduce.matches)return
- // The WebGL buffer is discarded after presentation. Copy a fresh frame.
- draw(0)
+ // Presentation discards the canvas. A live outdoor frame can be
+ // reconstructed from its retained colour, depth and lighting targets.
+ if(!model.replay())draw(0)
  const screen=$('dissolve')
  screen.getAnimations().forEach(a=>a.cancel())
  clearTimeout(shimmer)
@@ -373,14 +374,17 @@ async function join(destination=null,departing=false){
     headingOut=false;hiking=true;showMode()
     $('wandering').hidden=false
     document.body.classList.add('walking')
-    toggleClean(false)
+    // The opening still owns focus until the mist clears.
+    if(!departing)toggleClean(false)
     controls.activate(true)
     stage.focus({preventScroll:true})
     gesture.clear()
     map.begin(actor);inform()
     if(departing){
-       // Paint the tower under the departing mist, before the first tick.
+       // Let the two travellers settle while the mist parts. Keep all
+       // input, discovery sounds and journal awards behind the curtain.
        framingChanged=true;draw()
+       if(!reduce.matches)winds(true)
     }else{
        winds(true)
        if(fromCraft&&actor.leap?.sailing)ears.cue('glide')
@@ -525,7 +529,16 @@ function signal(){
 }
 function tick(now){
  raf=0
- if(backup||!running||!model||document.hidden||web&&document.body.classList.contains('boot'))return
+ if(backup||!running||!model||document.hidden)return
+ if(web&&document.body.classList.contains('boot')){
+    if(hiking&&document.body.classList.contains('leaving')){
+       const dt=then?clamp((now-then)*.001,0,.1):0
+       then=now
+       if(dt){elapsed+=dt;model.travel.step(dt);draw(dt)}
+       if(!backup)raf=requestAnimationFrame(tick)
+    }
+    return
+ }
  if(!headingOut&&!ticket&&!gallery.open&&!guide.open&&!map.dialog.open&&!$('photo').disabled){
     const step=then?now-then:0
     if(!then||step>0){
@@ -1186,6 +1199,12 @@ async function prepareModes(){
     await route.enter(boy,index,0,null,state.scaleStudy)
     const start=route.frame(0,state.sun??47,light==='dusk',true)
     model.draw({...start,live:true,time:0},w,h)
+    // Prime the same flight-clearance tile used by the first summon.
+    // The real lookup still tests the live pose and all nearby obstacles.
+    if(web){
+       const {x,y,z}=route.hero.at
+       model.air().at(x,y+.151,z)
+    }
  }finally{route.exit()}
  await step()
 }
@@ -1216,15 +1235,21 @@ export async function reveal(studio){
  await step()
  if(web){
     let landing
+    const panels=document.querySelectorAll('#hud,.hud,#instruments,#compass')
     // The two warm-up views are already rendered and the final progress
     // state gets a paint in ready(). Enable departure without a timer hold.
     await new Promise(resolve=>web.ready(()=>{
        web.sound.start()
        if(web.sound.playing)enableEars()
+       // Paint the instruments behind the mist without exposing them to
+       // keyboard, pointer or assistive input before the travellers arrive.
+       for(const panel of panels)panel.inert=true
+       $('hud').hidden=false
        landing=join(null,true)
     },resolve,0))
     await landing
     if(backup)return
+    for(const panel of panels)panel.inert=false
  }
  attachMotion()
  document.body.classList.remove('boot')

@@ -86,7 +86,26 @@ async function inspect(profile,check){
     await p.keyboard.press('g')
     assert.equal(await p.locator('body').getAttribute('data-camera'),'orbit')
     await p.evaluate(()=>{
-      window.opening={flashes:0}
+      window.opening={flashes:0,frames:0,earlyInput:false}
+      // A static tower behind the parting mist delays all live work
+      // until controls are enabled. Count distinct painted frames only.
+      const gl=document.getElementById('model').getContext('webgl2')
+      const clear=gl.clear
+      let painted=false
+      gl.clear=function(...args){
+        painted=true
+        return clear.apply(this,args)
+      }
+      function count(){
+        if(opening.clear){delete gl.clear;return}
+        if(painted&&opening.walk&&document.body.classList.contains('leaving')){
+          opening.frames++
+          if(document.querySelector('#hud:not([inert]),#compass:not([inert])'))opening.earlyInput=true
+        }
+        painted=false
+        requestAnimationFrame(count)
+      }
+      requestAnimationFrame(count)
       const observer=new MutationObserver(()=>{
         if(!document.getElementById('dissolve').hidden)opening.flashes++
         if(document.body.dataset.camera==='walk'&&!opening.walk)opening.walk=performance.now()
@@ -107,6 +126,9 @@ async function inspect(profile,check){
     const start=await p.evaluate(()=>window.opening)
     console.log('Meadow precedes clear by',Math.round(start.clear-start.walk),'ms, scroll delay',Math.round(start.scroll-start.clear),'ms')
     assert.ok(start.walk<start.clear&&start.scroll-start.clear>=1350&&!start.flashes,JSON.stringify(start))
+    assert.ok(start.frames>1,'The scene froze during departure '+JSON.stringify(start))
+    assert.equal(start.earlyInput,false)
+    assert.equal(await p.locator('body :is(#hud,.hud,#compass,#instruments)[inert]').count(),0)
     await p.waitForFunction(()=>document.querySelector('#minimap').getContext('2d').getImageData(0,0,110,110).data.some(x=>x))
     const size=await p.evaluate(()=>{const c=document.getElementById('model');return [c.width,c.height]})
     if(profile.viewport.width===1920)assert.deepEqual(size,[1920,1080])

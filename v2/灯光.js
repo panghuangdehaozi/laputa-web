@@ -799,7 +799,14 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
  const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
+ let composed=false
+ function replay(){
+   if(!composed||gl.getRenderTarget()||gl.shadowMap.needsUpdate)return false
+   gl.render(quad,lens)
+   return true
+ }
  function draw(state,w,h,quick=false){
+   composed=false
    state=reframe(state,w,h)
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
@@ -998,6 +1005,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       u.belowLens.value=street.crossing(cam,w,h,quality)
    }
    gl.setRenderTarget(null);gl.render(quad,lens)
+   composed=state.live
  }
  function resizeShadow(light,size){
     const shadow=light.shadow
@@ -1010,6 +1018,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     gl.shadowMap.needsUpdate=true
  }
  function applyQuality(q){
+    composed=false
     if(quality?.rimShadow!==q.rimShadow)detailSide=-1
     quality=q
     field.quality(q)
@@ -1041,5 +1050,5 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
  if(playable)retirePaint(object)
- return {draw,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel}
+ return {draw,replay,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel}
 }

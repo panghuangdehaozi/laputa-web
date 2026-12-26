@@ -7,6 +7,12 @@
 #hud,#returnBar,#ride,#stick,#jump,#dash{border:var(--edge);box-shadow:0 3px 16px #142f3730;backdrop-filter:blur(14px);background:var(--glass);color:#fff8df;transition:opacity .55s}
 #hud,#returnBar{display:flex;align-items:center;gap:2px;padding:4px;border-radius:28px;z-index:3}
 #hud{top:var(--topHud);animation:none}
+/* Fully transparent layers are skipped by the compositor. Start the HUD's
+   fade one alpha step above zero, behind the opening clouds. */
+body.boot.leaving :is(.hud,#compass,#instruments,#hud){display:block;visibility:visible;opacity:.004;transition:none;pointer-events:none}
+body.boot.leaving #hud{display:flex}
+/* Keep the three small glass panels composited when the fade ends. */
+#compass,#instruments,#hud{will-change:opacity}
 #hud>button,#returnBar button{display:flex;justify-content:center;align-items:center;gap:6px;min-width:36px;height:36px;padding:0 10px;border-radius:28px;font-size:13px;letter-spacing:.045em;background:none;box-shadow:none;border:none;backdrop-filter:none}
 #hud #audio,#hud #photo{padding:0}
 #hud #mixButton{min-width:22px;padding:0 4px;margin-left:-9px;color:var(--gold)}
