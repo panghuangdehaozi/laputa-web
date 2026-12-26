@@ -56,7 +56,7 @@ function scripts(emit){
     platform:'browser',minify:true,mangleProps,target,charset:'utf8',sourcemap:false,legalComments:'none'
   })
   const files=new Map(build.outputFiles.map(f=>{
-    const name=basename(f.path),pack=name==='world.js'?compactShaders.entry:compactShaders.dictionary
+    const name=basename(f.path),pack=name==='world.js'?compactShaders.entry:compactShaders.shared
     return [name,pack(compactShaders(f.text))]
   }))
   const urls=new Map(),active=new Set(),shared=new Set()

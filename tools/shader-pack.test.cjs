@@ -3,6 +3,15 @@ const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const pack=require('./shader-pack.cjs')
 
+test('A shared shader archive installs synchronously in a worker, including Unicode and interpolations',()=>{
+ const glsl=Array.from({length:2100},(_,i)=>'vec3 forest'+i+' = normalize(mist * viewRay);\n').join('')+'// 雨后\n'
+ const code='const n=43;return [`'+glsl+'${n}`,'+JSON.stringify(glsl)+']'
+ const small=pack.shared(code)
+ assert.doesNotMatch(small,/\bawait\b|DecompressionStream|new Function|\beval\(/)
+ assert.ok(Buffer.byteLength(small)<Buffer.byteLength(code)*.15)
+ assert.deepEqual(new Function(small)(),[glsl+'43',glsl])
+})
+
 test('Only static GLSL goes in the browser table, substitutions stay live and exact',async()=>{
  const glsl='uniform vec2 flow;\n#include <opaque_fragment>\n'.repeat(40)
  const source='let n=0;const main='+JSON.stringify(glsl)+';return [main,`'+glsl+'${++n}'+glsl+'${++n}`,n]'

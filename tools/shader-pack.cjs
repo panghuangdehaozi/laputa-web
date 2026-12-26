@@ -1,6 +1,6 @@
 'use strict'
 const {tokenizer}=require('acorn')
-const {gzipSync}=require('node:zlib')
+const {gzipSync,deflateRawSync}=require('node:zlib')
 
 // esbuild deliberately preserves shader strings. Work on actual JS tokens
 // to leave interpolations, HTML, URLs, comments and encoded assets alone.
@@ -62,10 +62,10 @@ module.exports.dictionary=function dictionary(source){
  return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
 }
 
-// Only the browser entry can await a decode. Workers need their listeners
-// registered synchronously, so shared chunks keep the small dictionary above.
+// Only the browser entry can await a decode. A shared renderer also runs
+// in the builders, where the message listener must be installed synchronously.
 // Store plain shader text, never JS or the values of runtime expressions.
-module.exports.entry=function entry(source){
+function table(source,shared){
  const id='__laputaGL'
  if(source.includes(id))return source
  const shaders=[],indexes=new Map()
@@ -80,10 +80,33 @@ module.exports.entry=function entry(source){
    start=b
  }
  if(!shaders.length)return source
- const bytes=gzipSync(JSON.stringify(shaders),{level:9}).toString('base64')
- const header='const '+id+'=await (async()=>{try{const b=Uint8Array.from(atob("'+bytes+'"),c=>c.charCodeAt(0));'+
+ const raw=JSON.stringify(shaders)
+ if(shared&&raw.length<32000)return source
+ const bytes=(shared?deflateRawSync:gzipSync)(raw,{level:9}).toString('base64')
+ const unpack='Uint8Array.from(atob("'+bytes+'"),c=>c.charCodeAt(0))'
+ const header=shared?'const '+id+'=JSON.parse(new TextDecoder().decode(('+decoder()+')('+unpack+')));\n':
+   'const '+id+'=await (async()=>{try{const b='+unpack+';'+
    'return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json()}'+
    'catch(e){globalThis.voyage?.fail("画面解压失败，请更新浏览器后重试。");throw e}})();\n'
  const packed=header+out+source.slice(start)
  return Buffer.byteLength(packed)<Buffer.byteLength(source)?packed:source
+}
+// Take just the raw inflater from the pinned Three distribution. Keep
+// its local variables private to the expression that decodes the table.
+let inflate
+function decoder(){
+ if(!inflate){
+   const code=require('esbuild').buildSync({
+     stdin:{contents:"import {inflateSync} from 'three/addons/libs/fflate.module.js';export default inflateSync",resolveDir:__dirname},
+     format:'iife',globalName:'shaderZ',bundle:true,write:false,platform:'browser',minify:true,legalComments:'none'
+   }).outputFiles[0].text
+   inflate='(()=>{'+code+'return shaderZ.default})()'
+ }
+ return inflate
+}
+module.exports.entry=source=>table(source,false)
+module.exports.shared=source=>{
+ const small=module.exports.dictionary(source)
+ const dense=table(source,true)
+ return Buffer.byteLength(dense)+4096<Buffer.byteLength(small)?dense:small
 }
