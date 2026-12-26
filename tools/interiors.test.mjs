@@ -429,6 +429,16 @@ test('Weathering follows the hollows of the old tree, including in the transferr
  }
  assert.ok(open>450&&dark>450,'no recesses or ridges in lower bole')
  assert.ok(flat>0&&bends>400,'no grain followed the downward turn at the root')
+ const limbs=revive(body.garden.stems.g).attributes
+ assert.equal(limbs.fibre?.count,limbs.position.count)
+ assert.ok(limbs.fibre.array instanceof Uint16Array&&limbs.fibre.itemSize===2)
+ let limbTips=0,edges=0
+ for(let i=0;i<limbs.position.count;i++){
+    if(limbs.position.getY(i)<55)continue
+    if(limbs.fibre.getY(i)>28*32)limbTips++
+    if(limbs.fibre.getX(i)>61000)edges++
+ }
+ assert.ok(limbTips>100&&edges>150,'missing length or width on the crown branches')
 })
 
 test('Root shadows follow the feet of the tree beyond the memorial and miss the sunlit path',async()=>{

@@ -26,18 +26,21 @@ function instances(group,name,shape,items){
 // The shade mass and the fine sprays use the same axes. All the sprays
 // have fixed bearings, including those seen from directly underneath.
 const lathe=[[-.975,.21],[-.57,.87],[.04,1],[.58,.79],[1,.19]]
+const lobes=[[-.99,.125],[-.83,.54],[-.48,.876],[-.049,1],[.386,.919],[.77,.613],[.983,.163]]
 export function canopy(group){
- const q=batch(),R=rng(5031),under=rng(137),clusters=[],spray=[],wisps=[]
+ const q=batch(),R=rng(5031),under=rng(137),drape=rng(6032),clusters=[],spray=[],wisps=[]
  function mass([x,y,z],[w,h,d],color,seed){
    const outside=y>134
-   const over=y>66&&!outside
+   const over=y>66&&!outside,near=y>46&&!outside
    const n=outside?15:over?13:9
-   const jolt=w*(y>16?.212:.16)
-   for(let j=0;j<lathe.length;j++){
-     const [b,r]=lathe[j]
+   const jolt=near?h*.153:w*(y>16?.212:.16)
+   const rings=near?lobes:lathe
+   for(let j=0;j<rings.length;j++){
+     const [b,r]=rings[j]
      for(let k=0;k<n;k++){
-       const a=k*tau/n+seed+.34*(j%2)
-       const m=r*(1+.097*sin(4*a+j+seed)+.08*cos(5*a+1.63*j))
+       const a=k*tau/n+seed+(near?.146:.34)*(j%2)
+       const lobe=near?b:j
+       const m=r*(1+.097*sin(4*a+lobe+seed)+.08*cos(5*a+1.63*lobe))
        const tint=1+.19*sin(a*3-j+seed)
        q.point([x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)],color,(.81+b*.43)*tint)
      }
@@ -46,7 +49,7 @@ export function canopy(group){
    const end=q.point([x,y+h,z],color,1.32)
    const lo=q.point([x,y-h,z],color,.36)
    for(let i=0;i<n;i++){
-     q.faces.push(end,end-n+i,end-n+(i+1)%n,lo,end-n*5+(i+1)%n,end-n*5+i)
+     q.faces.push(end,end-n+i,end-n+(i+1)%n,lo,end-n*rings.length+(i+1)%n,end-n*rings.length+i)
    }
    // Gold-green cups on top, cool drooping shoots on the shaded edge.
    const list=w>4.7?spray:wisps
@@ -57,6 +60,13 @@ export function canopy(group){
      const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
      const b=over?R(1.1,1.96):outside?R(.82,1.71):i%3?R(-.11,.61):R(.7,1.14)
      list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
+   }
+   // Smaller side shoots soften the joints in the pendant ropes of
+   // foliage. Leave an exposed twig between neighbouring tufts.
+   if(near&&w<=1.264)for(let j=0;j<4;j++){
+      const a=seed+j*2.39,bend=drape(.48,1.58),scale=w*drape(.97,1.61)
+      wisps.push([x+.69*w*sin(a),y-h*drape(.21,.73),z+.68*d*cos(a),
+         scale,scale*.89,scale,a,bend,new T.Color(color).multiplyScalar(1.64),drape(-.7,.52)])
    }
    // The flat side of a spray vanishes when seen from below. Anchor
    // smaller, tilted fans right under the low boughs and fold their

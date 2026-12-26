@@ -60,17 +60,19 @@ const grass=`
  }
 `
 const bark=`
+ varying vec2 alongStem;
  void colour(inout vec3 c,vec3 p){
-    vec3 blend=pow(abs(normalize(vPlane)),vec3(4.));
-    vec2 a=vec2(p.x+p.z*.071,p.y),b=vec2(p.z+p.x*.065,p.y);
-    vec3 stain=ink((a+b*.71)*vec2(.022,.013));
-    vec2 d=vec2(.23*sin(p.y*.31+p.z*.19+p.x*.15)+stain.g*.11,0.);
-    a+=d;b-=d;
-    vec2 unit=vec2(.14,.084);
-    vec3 l=texture2D(paint,a*unit).rgb,r=texture2D(paint,b*unit+vec2(.3,.55)).rgb;
-    vec3 ridge=mix(l,r,(blend.x+blend.y*.5)/(blend.x+blend.y+blend.z+.0001));
-    vec3 fleck=ink(vec2(a.x+b.x*.6,p.y)*vec2(.35,.09)+stain.rr*.21);
-    float vein=grain(ridge)+.088*(fleck.g-.5);
+    // Carry the grain round each elbow instead of superimposing
+    // two wall projections on the underside of a horizontal bough.
+    vec2 axis=p.xy+p.z*vec2(.77,-.43);
+    vec3 stain=ink(axis*vec2(.024,.021));
+    vec2 slip=vec2(.037*sin(alongStem.y*.74+stain.r*3.1),.0)+.118*stain.gb;
+    vec2 sweep=alongStem*vec2(1.63,.057)+slip;
+    vec3 ridge=texture2D(paint,sweep).rgb;
+    vec3 fleck=ink(axis*vec2(.194,.156)+stain.rr*.21);
+    float lip=smoothstep(.029,.18,min(alongStem.x,1.-alongStem.x));
+    vec3 flakes=texture2D(paint,sweep*vec2(1.73,2.38)+fleck.gr*.181).rgb;
+    float vein=grain(mix(flakes,ridge,.41+.39*lip))+.088*(fleck.g-.5);
     float crevice=smoothstep(.009,.091,vein);
     vec3 dye=mix(vec3(.058,.068,.072),vec3(.54,.407,.273),smoothstep(.016,.33,vein));
     c=mix(c,dye,.67)*(.4+.6*crevice);
@@ -79,8 +81,8 @@ const bark=`
     moss=smoothstep(.86,1.22,moss-.3*max(0.,-vPlane.y)+.34*max(0.,vPlane.y));
     c=mix(c,mix(vec3(.012,.053,.036),vec3(.19,.35,.071),stain.g*.62+fleck.b*.64),.9*moss);
     c*=mix(vec3(.17,.28,.39),vec3(.89,.95,.95),smoothstep(45.,64.,length(p.xz)+3.*crevice+max(0.,p.y)*.41));
-    float flute=.89+.14*sin((p.x+p.z)*3.25+p.y*.16+stain.r*3.3)+.04*cos(p.z*5.1+p.x*2.5+fleck.g);
-    c*=vec3(.76,.92,.96)*flute;
+    float flute=.89+.14*sin(sweep.x*18.1+stain.r*2.9)+.09*(fleck.b-.5);
+    c*=vec3(.76,.89,.95)*flute;
     c*=mix(.26,1.,smoothstep(.0,3.,p.y+fleck.g*.61));
     c*=dappling(p)*vec3(.91,.95,.95);
  }
@@ -333,6 +335,7 @@ export function pigments(room,tex,env){
       s.vertexShader=`
         uniform float clock;
         ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
+        ${key==='wood'?'attribute vec2 fibre;varying vec2 alongStem;':''}
         uniform vec4 walker,walkingWith,runner;
         ${key==='ivy'?'uniform vec3 rim;':''}
         varying vec3 vSite,vPlane;
@@ -341,6 +344,7 @@ export function pigments(room,tex,env){
         #include <begin_vertex>
         vPlane=normal;
         ${key==='bole'?'shade=shelter;coat=lichen;alongRoot=fibre/vec2(65535.,32.);':''}
+        ${key==='wood'?'alongStem=fibre/vec2(65535.,32.);':''}
         vSite=position;
         ${trail?'vTrail=trail;vRoot=cover;':''}
         #ifdef USE_INSTANCING
