@@ -16,6 +16,7 @@ import {basins,level as poolLevel,mirrorRadius,steadyMirror} from '../v3/水系.
 import {chamber} from '../v3/深水.js'
 import {interiorLight} from '../v3/内景/天光.js'
 import {sheltered} from '../v3/内景/门景.js'
+import {setSoles} from '../v3/内景/着地.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {family} from '../v3/池畔.js'
 import {valleyMist,vapourGain} from '../v3/桥雾.js'
@@ -955,6 +956,12 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
       wardrobe.display(state.traveller,state.dt)
       wardrobe.accompany(state.traveller&&travel.friend)
+   }
+   // On the quay side the facade shares its floor with the palace,
+   // even when the interior pass hasn't drawn the cast this frame.
+   if(env.uArcade.value&&!u.doorMix.value){
+      const floor=travel.rooms.get('heart').kit.stone.uniforms
+      setSoles(floor.soles,hero?env:null,!!travel.friend)
    }
    u.cloudiness.value=quality.cloudMode&&skyVolume&&!state.plain&&!state.isolate?(state.weather??.941):0
    u.cloudFront.value=quality.cloudMode?(updraft?.draw(cam,state,w,h,quick)??0):0

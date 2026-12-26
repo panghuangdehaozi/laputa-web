@@ -8,10 +8,14 @@ export function setSoles(soles,env,paired){
     const p=feet[i].copy(shoe.value).multiplyScalar(unitM)
     p.y-=groundM+crystal.y
  }
- place(0,env.uLSole);place(1,env.uRSole)
- if(paired){
-    place(2,env.uCompanionL);place(3,env.uCompanionR)
- }else for(let j=2;j<4;j++)feet[j].set(0,1000,0)
+ if(env){
+    place(0,env.uLSole);place(1,env.uRSole)
+    if(paired){
+       place(2,env.uCompanionL);place(3,env.uCompanionR)
+       return
+    }
+ }
+ for(let j=env?2:0;j<4;j++)feet[j].set(0,1000,0)
 }
 
 // Shade only actual stone fragments. A transparent sheet at the
@@ -27,8 +31,12 @@ export const strideShade=`
  float castByPair(vec3 p,vec3 a,vec3 b){
     vec3 d=p-(a+b)*.5;
     if(dot(d,d)>6.)return 0.;
-    vec2 q=d.xz-vec2(.15,.24);
-    float shade=.25*exp(-3.75*q.x*q.x-1.98*q.y*q.y-3.02*d.y*d.y);
+    // The sole marks lift cleanly. A wider pool of shade from the
+    // torso remains visible under a jumper in the scattered light.
+    float h=max(0.,-d.y);
+    vec2 q=d.xz-vec2(.147,.213)-vec2(.129,.067)*h;
+    float shade=.288*exp(-(3.91*q.x*q.x+2.17*q.y*q.y)/(1.+.62*h)-.47*h);
+    shade*=(1.-smoothstep(1.37,2.03,h))*(1.-smoothstep(.07,.42,d.y));
     return shade+soleMark(p-a)+soleMark(p-b);
  }
  float grounded(vec3 p,vec3 n){

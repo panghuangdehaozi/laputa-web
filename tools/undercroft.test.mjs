@@ -140,6 +140,10 @@ test('Both rooms below the quay receive the two pairs of shoes on the geometry i
  for(const {item,mode} of courses)if(!mode)assert.equal(item.material.uniforms.soles,soles)
  setSoles(soles,env,false)
  assert.ok(soles.value[0].y<100&&soles.value[2].y>500)
+ setSoles(soles,null,true)
+ assert.ok(soles.value.every(p=>p.y>500),'on boarding, the floor kept the last shoe positions')
+ setSoles(soles,env,true)
+ assert.ok(soles.value.every(p=>p.y<500),'the two travellers lost contact after landing')
 })
 
 const levelRun={room:'heart',spawn:[0,-25.3,0,1.25,9,.39]}
