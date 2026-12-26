@@ -16,25 +16,25 @@ const bank=`
     return (length((p-center)/r)-1.)*min(r.x,min(r.y,r.z));
  }
  float volume(vec3 p){
-    float d=puff(p,vec3(82.,-31.,74.),vec3(43.,25.,21.));
-    d=min(d,puff(p,vec3(73.,-21.,72.),vec3(15.4,11.,17.)));
-    d=min(d,puff(p,vec3(62.,-19.,71.),vec3(20.,12.6,14.)));
-    d=min(d,puff(p,vec3(49.,-24.,79.),vec3(18.,13.4,17.4)));
-    d=min(d,puff(p,vec3(36.,-19.,72.),vec3(15.6,10.3,11.)));
-    d=min(d,puff(p,vec3(26.1,-20.,70.),vec3(13.9,7.47,9.)));
-    d=min(d,puff(p,vec3(18.3,-23.,69.),vec3(10.2,5.9,9.)));
-    d=min(d,puff(p,vec3(12.7,-24.,69.),vec3(12.6,3.45,7.)));
-    d=min(d,puff(p,vec3(-85.,-40.,61.),vec3(39.,18.2,26.)));
-    d=min(d,puff(p,vec3(-79.,-34.,69.),vec3(14.,15.,17.)));
-    d=min(d,puff(p,vec3(-64.,-38.,71.),vec3(21.,10.6,10.)));
+    float d=puff(p,vec3(86.,-56.1,75.),vec3(45.,15.3,21.));
+    d=min(d,puff(p,vec3(66.,-39.86,65.),vec3(15.4,8.7,13.)));
+    d=min(d,puff(p,vec3(58.,-41.,75.),vec3(14.,12.3,12.8)));
+    d=min(d,puff(p,vec3(48.,-31.76,79.),vec3(15.,8.37,14.4)));
+    d=min(d,puff(p,vec3(33.,-28.92,72.),vec3(14.6,9.1,11.)));
+    d=min(d,puff(p,vec3(26.1,-26.,70.),vec3(13.9,7.47,9.)));
+    d=min(d,puff(p,vec3(18.3,-28.,69.),vec3(10.2,5.9,9.)));
+    d=min(d,puff(p,vec3(12.7,-30.,69.),vec3(12.6,3.45,7.)));
+    d=min(d,puff(p,vec3(-86.,-46.,61.),vec3(39.,17.2,26.)));
+    d=min(d,puff(p,vec3(-79.,-40.,69.),vec3(12.,9.,17.)));
+    d=min(d,puff(p,vec3(-63.,-39.7,71.),vec3(18.,9.8,10.)));
     // From below, the far bank crosses high in front of the eastern
     // wall. Step its tops down into the valley under the battlements.
     // Keep the lobes opaque so the lights and cloud share a silhouette.
-    d=min(d,puff(p,vec3(101.,-39.1,68.),vec3(29.,18.,19.)));
-    d=min(d,puff(p,vec3(98.,-25.3,74.),vec3(13.31,8.75,13.2)));
-    d=min(d,puff(p,vec3(83.,-23.81,61.),vec3(10.77,9.97,9.4)));
-    d=min(d,puff(p,vec3(77.,-22.74,65.),vec3(12.75,8.79,8.25)));
-    d=min(d,puff(p,vec3(109.,-34.273,79.),vec3(25.74,12.19,13.25)));
+    d=min(d,puff(p,vec3(116.,-48.1,67.),vec3(25.,15.8,19.)));
+    d=min(d,puff(p,vec3(114.,-41.3,69.),vec3(13.31,10.75,13.2)));
+    d=min(d,puff(p,vec3(98.,-46.81,63.),vec3(12.77,7.97,9.4)));
+    d=min(d,puff(p,vec3(75.,-48.74,72.),vec3(11.75,4.39,8.25)));
+    d=min(d,puff(p,vec3(127.,-52.273,79.),vec3(21.74,12.19,13.25)));
     return d;
  }
  vec3 textureAt(vec3 p){
@@ -112,8 +112,8 @@ export function veil(gl,env,TEX,hi){
  const plane=new T.Mesh(new T.PlaneGeometry(2,2),material)
  plane.frustumCulled=false;scene.add(plane)
  const translation=new T.Matrix4()
- const view=new T.Matrix4()
- let stamp=-10,lastW,lastH,lastAz,lastY,lastQuick,lastSun,lastDusk,lastSpan,lastX,lastMoveY
+ const view=new T.Matrix4(),lastSun=v()
+ let stamp=-10,lastW,lastH,lastAz,lastY,lastQuick,lastHour,lastSpan,lastX,lastMoveY
  return {
    texture:texture.texture,compile:()=>gl.compile(scene,cam),
    draw(eye,state,w,h,quick){
@@ -123,12 +123,14 @@ export function veil(gl,env,TEX,hi){
      if(opacity<.001)return 0
      const time=state.time??0
      eye.updateMatrixWorld()
+     // Weather presets can replace the actual key light and dusk mix
+     // without changing any camera fields, including the frozen time.
      if(w===lastW&&h===lastH&&lastAz===state.mistAz&&lastY===state.mistHeight&&lastQuick===quick&&
-        lastSun===state.sun&&lastDusk===state.dusk&&lastSpan===span&&lastX===state.moveX&&lastMoveY===state.moveY&&
+        lastSun.equals(env.uSun.value)&&Math.abs(lastHour-env.uHour.value)<.004&&lastSpan===span&&lastX===state.moveX&&lastMoveY===state.moveY&&
         view.equals(eye.matrixWorld)&&Math.abs(time-stamp)<.066)return opacity
      view.copy(eye.matrixWorld)
      lastW=w;lastH=h;lastAz=state.mistAz;lastY=state.mistHeight;lastQuick=quick;lastSpan=span
-     lastSun=state.sun;lastDusk=state.dusk;lastX=state.moveX;lastMoveY=state.moveY;stamp=time
+     lastSun.copy(env.uSun.value);lastHour=env.uHour.value;lastX=state.moveX;lastMoveY=state.moveY;stamp=time
      rotation.makeRotationY(-state.mistAz*D)
      mat.multiplyMatrices(rotation,eye.matrixWorld)
      mat.multiply(translation.makeTranslation(state.moveX,state.moveY,0))

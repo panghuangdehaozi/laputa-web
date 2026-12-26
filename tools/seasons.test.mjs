@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {almanac,forecast,skies,period} from '../v3/四时.js'
 import {hilltop} from '../v3/水系.js'
 import {openAir} from '../v3/雨幕.js'
-import {Vector3,Group,Triangle,Raycaster,PerspectiveCamera} from 'three'
+import {Vector3,Group,Triangle,Raycaster,PerspectiveCamera,OrthographicCamera} from 'three'
+import {veil} from '../v2/近云.js'
 import {workshop} from '../v2/造型.js'
 import {fortress} from '../v2/城体.js'
 import {signals} from '../v2/门灯.js'
@@ -12,6 +13,32 @@ import {scout} from '../v3/塔畔.js'
 import {squirrel,bound,stride} from '../v3/狐松鼠.js'
 import {visitors} from '../v2/飞羽.js'
 import {padU,padV} from '../v3/水系.js'
+
+test('Near clouds can reuse a still camera but must relight immediately after a sky change',()=>{
+ const eye=new OrthographicCamera(-90,90,52,-52,.1,900)
+ eye.position.set(48,-11,81)
+ eye.lookAt(0,17,0)
+ const env={uSun:{value:new Vector3(.62,.77,.12)},uHour:{value:1}}
+ const samples=[]
+ const gl={setRenderTarget(){},render(scene){
+    samples.push(scene.children[0].material.uniforms.night.value)
+ }}
+ const bank=veil(gl,env,{weather:{tufts:null}},false)
+ const state={span:104,el:-13.72,sun:95,mistAz:31,mistHeight:-9,moveX:0,moveY:0,time:9.7}
+ const paint=()=>bank.draw(eye,state,600,320,false)
+ assert(paint()>.9)
+ paint()
+ assert.deepEqual(samples,[1],'steady frames must reuse the plate')
+ env.uHour.value=0
+ paint()
+ assert.deepEqual(samples,[1,0],'the daylight frame still carries peach clouds')
+ env.uSun.value.set(-.4,.4,.6)
+ paint()
+ assert.equal(samples.length,3,'wrong key light after changing time of day')
+ state.time+=.083
+ paint()
+ assert.equal(samples.length,4)
+})
 
 test('five pairs of waylights grip real jambs, with a single point for each mounted lens',()=>{
    const W=workshop()
