@@ -478,7 +478,14 @@ async function keyboard(p,mode){
   })
   await key('i')
   assert.equal(await p.locator('.hud').evaluate(el=>el.inert),false)
-  await p.locator('#weather').click();assert.match(await p.textContent('#weather'),/黄昏/);await p.locator('#weather').click()
+  const sky=p.locator('#weather')
+  assert.equal((await sky.textContent()).trim(),'流转')
+  for(const label of ['黄昏','星夜','阵雨','雨霁','晴日','流转']){
+    await sky.click()
+    assert.equal((await sky.textContent()).trim(),label)
+    assert.ok((await sky.getAttribute('aria-label')).includes('点击切换到'))
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+  }
   const pause=()=>p.evaluate(()=>document.getElementById('wind').click())
   await pause()
   assert.equal(await playing(),'false')
@@ -715,6 +722,12 @@ async function phone(p,mode){
   assert.equal(await p.locator('#audio').getAttribute('aria-pressed'),'false')
   await mode('walk')
   await gameHUD(p,true)
+  const weather=p.locator('#weather')
+  for(const label of ['黄昏','星夜','阵雨','雨霁','晴日','流转']){
+     await weather.tap()
+     assert.equal((await weather.textContent()).trim(),label)
+     assert.ok(await weather.locator('use').getAttribute('href'))
+  }
 }
 test('Desktop at native resolution',()=>inspect(fine(1920,1080,1),keyboard))
 test('Desktop with display scaling',()=>inspect(fine(1366,768,1.5),keyboard))

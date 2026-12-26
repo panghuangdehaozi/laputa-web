@@ -533,5 +533,11 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     }
     return target
  }
- return {packet,setShip,berth,set keeper(p){keeper=p},get keeper(){return keeper},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ // Sampling paws cannot change the active material under a walker's shoe.
+ function sample(...at){
+    const saved=last,height=probe(...at)
+    last=saved
+    return height
+ }
+ return {packet,setShip,berth,sample,set keeper(p){keeper=p},get keeper(){return keeper},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

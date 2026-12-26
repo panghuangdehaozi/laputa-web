@@ -143,8 +143,10 @@ export function silver(uniforms,channels){
     }`,
     fragmentShader:`
     uniform float sundown;
+    uniform vec4 uSeason;
     varying vec3 outputLight;
-    void main(){gl_FragColor=vec4(outputLight*mix(vec3(1.),vec3(.706,.775,.891),sundown),1.);}
+    void main(){gl_FragColor=vec4(outputLight*mix(vec3(1.),vec3(.706,.775,.891),sundown)
+       *mix(vec3(1.),vec3(.5,.63,.84),uSeason.x)*(1.-.19*uSeason.y),1.);}
     `})
  const fish=new T.Mesh(g,material)
  fish.frustumCulled=false

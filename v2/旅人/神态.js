@@ -76,6 +76,9 @@ function onTheWay(w,dt,interest){
 export function attention(w,dt){
    const t=w.clock,u=w.idle,move=w.strength
    const a=w.heading
+   const drops=w.rain||0,stars=w.stars||0
+   w.rainTime=drops>.26?(w.rainTime||0)+dt:0
+   let study=0
    const beat=(w.pauseCount||0)
    const sideBeat=sin(beat*2.149+.36)
    const glance=(u*(1.+.091*sideBeat)+(w.boy?.43:0))%19.763
@@ -193,6 +196,29 @@ export function attention(w,dt){
             side=lerp(side,clamp(theta,-.62,.62)+.049*sin(1.4*t),seek)
          }
       }
+      if(!answer&&!w.settle){
+         // Respond to the actual animal and its elevation. Do not
+         // swivel the whole body or turn the player's camera.
+         const f=w.squirrel
+         if(f){
+            const dx=f.x-x,dz=f.z-z,d=hypot(dx,dz),phi=gaze(dx,dz)
+            const arc0=arc((u+11.64-gap)%11.64,.21,.83,2.93,4.69)
+            const k=arc0*(1-smooth(.897,1.62,abs(phi)))*(1-smooth(.31,.59,d))*(1-w.running)
+            side=lerp(side,clamp(phi*.794,-.718,.718),k)
+            up=lerp(up,clamp(atan2(f.y+.015-y-.126,max(.071,d)),-.481,.479),k)
+            shoulders+=k*clamp(phi*.24,-.27,.27)
+            study=k*(1-smooth(0,.137,f.y-y))
+         }
+         if(stars>.01&&best<.36){
+            const sky=arc((u+gap*4)%14.87,3.85,5.23,7.16,9.26)*stars*(1-move)
+            up=lerp(up,.399+.081*cos(t*.93),sky)
+            side=lerp(side,.218*sin(.67*t),sky)
+         }
+         if(drops>.15){
+            const check=arc(w.rainTime-gap,.084,.47,.89,1.41)*(1-move)
+            up=lerp(up,.28,check)-.094*drops*(1-check)
+         }
+      }
       // Track the actual height of a nearby traveller's standing hop.
       // Eyes move first, shoulders follow, the chin dips on touchdown.
       if(friend&&w.hopNotice!=null&&t-w.hopNotice<1.21){
@@ -212,6 +238,8 @@ export function attention(w,dt){
       const incline=atan2(.172,max(.231,hypot(site.x-w.at.x,site.z-w.at.z)))
       up=lerp(up,bell?.54:min(.36,incline*.842),amount)
    }
+   w.study=blend(w.study||0,study,4.63,dt)
+   w.huddle=blend(w.huddle||0,w.leap||w.ferry?.ride||w.rest||w.swim>.13?0:drops,5.8,dt)
    w.keeperTurn=blend(w.keeperTurn||0,shoulders,3.67,dt)
    // A quiet reply after the other traveller starts to wave. The
    // nod can decay on the very next stride, without holding the feet.
@@ -224,7 +252,8 @@ export function attention(w,dt){
    const d=hypot(site.x-w.at.x,site.z-w.at.z)
    const toward=((site.x-w.at.x)*sin(a)+(site.z-w.at.z)*cos(a))/max(.001,d)
    const salute=!!answer||d<.831&&w.at.y>31.9&&toward>.646&&(w.greeting?.weight||0)>.34
-   const exposed=vast&&!salute&&t-(w.lastHorizon??-19)>12.8
+   const drizzle=drops>.35&&t-(w.lastCover??-22)>11.87&&u>(w.boy?.88:2.28)&&w.rainTime>(w.boy?.97:2.64)&&!salute
+   const exposed=drizzle||stars<.27&&vast&&!salute&&t-(w.lastHorizon??-19)>12.8
    const pause=exposed?(w.boy?1.084:1.399):(w.boy?3.407:4.419)+(beat?.466*sideBeat:0)
    const first=salute&&answer>=0&&u>(answer?.466:.758)&&(answer||u<2.427)&&t-(w.greeted??-25)>11
    // Raise a hand to shade the eyes after the last glimmer at the clasp.
@@ -232,7 +261,7 @@ export function attention(w,dt){
    const later=u>restBeat&&u<=restBeat+dt&&!salute&&t-(w.lastHorizon??-19)>6.
    const rest=u>(w.stretchAt??21.38)
    // Let an unfinished gesture trail off when movement is resumed.
-   if(!w.rest&&!w.leap&&(first||later||rest)&&w.settle<.004&&!w.ferry?.ride){
+   if(!w.rest&&!w.leap&&(first||later||rest||drizzle)&&w.settle<.004&&!w.ferry?.ride){
       if(rest)w.stretchAt=u+17.82+4.6*sin(t*.942)
       const roof=w.at.y>=31.96
       // A wave needs room. Don't call a butterfly in the shaded lower
@@ -241,7 +270,9 @@ export function attention(w,dt){
       const keepsake=!first&&!exposed&&(inHarbour||!roof&&!w.boy||
          rest&&(!w.keepsake||!roof)||w.fatigue>.341&&w.boy)
       if(view>.114||w.nav.contact?.(w.at.x,w.at.y,w.at.z,(first||keepsake)?.061:.091))return
-      w.horizon=exposed
+      if(drizzle)w.lastCover=t
+      w.catchRain=!w.boy&&drizzle
+      w.horizon=exposed&&!w.catchRain
       if(exposed)w.lastHorizon=t
       w.keepsake=keepsake
       w.settle=1;w.hat=0;w.release=0;w.wave=first
@@ -356,6 +387,26 @@ function petal(p,t,gain){
       n[name+'c'].rotation.z*=1-.6*wave
    }
 }
+function catchDrops(p,t,gain){
+   // Turn the empty palm up, separate the fingers, then roll the
+   // wrist back. The elbow stays low, well clear of the cheek.
+   const n=p.link
+   const weight=arc(t,.13,1.24,2.84,3.73)*gain
+   const wrist=arc(t,.74,1.65,2.43,3.23)*gain
+   n['arm-1'].rotation.x-=.731*weight
+   n['arm-1'].rotation.z-=.317*weight
+   n['elbow-1'].rotation.x-=.793*weight
+   n['elbow-1'].rotation.y-=.21*weight
+   n['hand-1'].rotation.y-=1.471*wrist
+   n['hand-1'].rotation.x+=.186*wrist+.133*gain*sin(t*6)*wrist
+   n['hand-1'].rotation.z+=.26*weight
+   for(let i=0;i<4;i++){
+      const name='finger-1_'+i
+      n[name].rotation.x+=(i-1.47)*.103*wrist
+      n[name+'b'].rotation.z*=1-.748*wrist
+      n[name+'c'].rotation.z*=1-.723*wrist
+   }
+}
 function waveHello(p,t,gain,w){
    const n=p.link,s=w.waveSide||-1,a=n['arm'+s],e=n['elbow'+s],h=n['hand'+s]
    const raise=arc(t,.167,1.193,2.496,3.796)*gain
@@ -435,6 +486,7 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const gather=driving*smooth(-.04,.178,lag)
     const pull=driving*back*(bag?.584:1)
     const breathing=.0024*cos(clock*2.57+s*.431)+.0051*s*k*(.718*stride+.284*lag)
+    n['arm'+s].position.y+=.012*(w.huddle||0)*(1-.64*k)
     n['arm'+s].position.y+=.017*gather+breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
     n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
@@ -750,6 +802,9 @@ export function perform(w){
     n.waist.rotation.y+=(boy?.109:-.109)*reach+.031*tug
     n.waist.rotation.z+=(boy?.066:-.021)*reach-(boy?.089:.026)*tug
  }
+ const peek=w.study||0,huddle=w.huddle||0
+ n.waist.rotation.x+=peek*.123+.049*huddle
+ n.waist.rotation.z+=peek*.027*sin(t*1.817)
  if(w.wave)n.waist.rotation.x+=.031*bell(w.hat-1.647,.261)*w.settle
  n.waist.rotation.x+=.034*w.appeal+.074*(w.keeperNod||0)
  n.waist.rotation.y+=w.keeperTurn||0
@@ -838,6 +893,7 @@ export function perform(w){
  if(!w.keepsake&&(gesture>.00001||w.hat>.073&&w.hat<4.116&&w.settle>.001)){
     if(w.wave)waveHello(p,w.hat,w.settle,w)
     else if(boy||w.horizon)capHold(p,w.hat,w.settle,!boy)
+    else if(w.catchRain)catchDrops(p,w.hat,w.settle)
     else petal(p,w.hat,w.settle)
  }
  if(w.ferry?.ride&&w.ferry.step>9.872&&w.ferry.step<14.003&&w.ferry.steady>.0001){

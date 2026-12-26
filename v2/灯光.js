@@ -6,7 +6,9 @@ import {winding} from './潮盘.js'
 import {atPad,padShadow,aircraftRange} from './停机坪.js'
 import {berthShadow} from './机坪日影.js'
 import {wingWake} from './航行/翼流.js'
-import {firmament} from '../v3/天象.js'
+import {firmament,cityLight} from '../v3/天象.js'
+import {windows} from '../v3/灯盏.js'
+import {towerGuest} from '../v3/塔畔.js'
 import {showers,openAir} from '../v3/雨幕.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
@@ -273,6 +275,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  uniform vec2 halfPixel;
  ${valleyMist}
  ${firmament}
+ ${cityLight}
  void tap(vec2 p,float z,float spatial,inout vec4 sum,inout float weights){
    float dz=abs(depth(depthCenter(p))-z)/max(.015,unit*(persp>.5?z:1.)*3.);
    float w=spatial/(1.+dz*dz);
@@ -497,7 +500,8 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  // Link their real materials while the city workers are still busy.
  // Keep them out of the city mesh, walk survey and culling index.
  const effects=new T.Group()
- const weather=showers(effects,env)
+ const weather=showers(effects,env),foxDen=new T.Group(),fox=towerGuest(foxDen)
+ effects.add(foxDen)
  const depthHaze=twilight(effects,env,TEX.field)
  const creatures=visitors(effects,env),littleOnes=shoreLife(effects,env,field)
  const motes=seeds(effects,env),streams=streamPaint(effects,TEX,env)
@@ -527,14 +531,14 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     }finally{gl.setRenderTarget(previous)}
  }
  return {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
-    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather}
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather,fox,foxDen}
 }
 export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,hi),capture=hi){
  let quality
  const {scene,env,key,rim,wardrobe,wake}=stage
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
-    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather}=stage.screens??screens(gl,TEX,stage,hi)
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather,fox,foxDen}=stage.screens??screens(gl,TEX,stage,hi)
  const gust=turnWindGauge(object),dial=clockwork(object),hands=winding(object)
  const nod=keeper(object)
  const lift=hoistRig(object)
@@ -571,6 +575,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const walk=new T.PerspectiveCamera(65,1,.028,210)
  const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
  painter(object,TEX,env)
+ const windowsAtDusk=windows(object,quad,u,env)
  const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()
  // Throttle only animation in a stationary view. The image and its projection
  // must always describe the same camera, light and visible layers.
@@ -691,7 +696,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  streams.apply(object)
  const {mist}=streams
  mist.layers.set(sprayLayer)
- omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower,weather.shower)
+ omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower,weather.shower,foxDen)
  const visibilityBefore=new Array(omit.length)
  gl.shadowMap.enabled=true
  gl.shadowMap.type=T.PCFSoftShadowMap
@@ -886,6 +891,19 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    env.uPx.value=h
    wardrobe.lens(cam,h)
    env.uShelter.value=0
+   if(travel.rooms.ready('grove')){
+      const duty=travel.rooms.get('grove').guide.duty
+      duty.night=sky?.night||0
+      duty.showers=sky?.rain||0
+   }
+   if(wader){
+      for(const person of [wader,travel.friend]){
+         if(!person)continue
+         person.squirrel=null
+         person.rain=sky?.rain&&(person===wader?env.uExposure.value:openAir(person.at,person.nav))?sky.rain:0
+         person.stars=person.nav.room?0:sky?.night||0
+      }
+   }
    if(roomPass(state,cam,quality))return
    const realY=cam.position.y
    const immersion=state.diving&&cam===walk?T.MathUtils.smoothstep(poolLevel-realY,-.101,.106):0
@@ -988,6 +1006,11 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    cam.updateMatrixWorld()
    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
    weather.draw(cam,state,quality)
+   const visitor=fox.draw(cam,state,hero,hero&&travel.friend,travel.ground)
+   if(hero){
+      hero.squirrel=visitor
+      if(travel.friend)travel.friend.squirrel=visitor
+   }
    const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
    if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride,nave)
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
@@ -1061,6 +1084,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       cam.updateMatrixWorld()
       u.belowLens.value=street.crossing(cam,w,h,quality)
    }
+   windowsAtDusk(cam,!state.isolate&&!state.clay&&!state.plain&&!u.doorMix.value&&!immersion)
    gl.setRenderTarget(null);gl.render(quad,lens)
    composed=state.live
  }

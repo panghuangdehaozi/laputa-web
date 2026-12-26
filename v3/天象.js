@@ -1,3 +1,4 @@
+import {watchSteps,crest,outpost} from './水系.js'
 // These directions are fixed in city space. The moon, its reflection
 // and the belt of stars keep their bearings while the viewer turns.
 export const moon='normalize(vec3(-.096,.493,-1.))'
@@ -80,6 +81,24 @@ export const firmament=`
     }
     return c;
  }
+`
+// Only the exterior compositor has the depth buffer and bridge frame.
+// The transparent garden dome shares the sky above, without this pass.
+export const cityLight=`
+ // The two armillary lamps cast small, overlapping pools of light
+ // down the broken steps. Reconstruct the receiving surface from
+ // depth so the grass, moving visitors and the copper skids all agree.
+ float lampWash(vec3 v){
+    float d2=dot(v,v);
+    return (1.-smoothstep(.071,.568,d2))/(1.+11.4*d2);
+ }
+ vec3 starLamps(vec3 albedo,float z){
+    if(persp<.5||z>10.3||groveEye.y<25.||groveEye.z<28.)return vec3(0.);
+    vec3 pos=groveEye+z*(mat3(groveWorld)*vec3((2.*uv0-1.)*groveCone,-1.));
+    vec3 p=bridgeSpace(pos)-vec3(${watchSteps.u},${crest+.268},${watchSteps.z+.045+outpost});
+    float spread=lampWash(p-vec3(-.489,.069,0.))+lampWash(p-vec3(.489,.028,0.));
+    return spread*vec3(.711,.363,.128)*(.17+albedo)*(.994+.016*sin(uSkyTime*2.53));
+ }
  // Preserve the warm panes, navigation beacons and reflections. A cold
  // skylight reaches the dark side of the masonry even after sundown.
  vec3 airLight(vec3 c,float z,float scale){
@@ -98,7 +117,7 @@ export const firmament=`
        float fire=smoothstep(.409,.58,c.g-c.b)*smoothstep(.82,.997,c.g);
        float lapis=smoothstep(.214,.487,c.b-c.r)*smoothstep(.733,.992,c.b);
        dark=mix(dark,c,clamp(lamp+fire+.791*lapis,0.,1.));
-       c=mix(c,dark,night);
+       c=mix(c,dark,night)+starLamps(c,z)*night*night;
     }
     return c;
  }
@@ -123,14 +142,6 @@ export const wetStone=`
  void weatherStone(inout vec3 c,vec3 p,vec3 N,float farEye,float kind,vec3 grain){
     float night=uSeason.x;
     if(night>.0){
-       if(abs(kind-40.)<.5||abs(kind-26.)<.5||abs(kind-55.)<.5)c=mix(c,vec3(1.19,.73,.109),night);
-       if(abs(kind-19.)<.5||abs(kind-31.)<.5){
-          // Only a few windows catch the old lights. Keep the mullions
-          // and the gaps between floors dark even in a wide orbit.
-          float lamp=.5+.5*sin(2.362*p.x+1.213*p.y+.983*p.z+6.21*sin(p.y*.471));
-          float fire=.557+.197*grain.b+.023*sin(lamp*29.+uSkyTime*1.23);
-          c=mix(c,vec3(1.18,fire,.128),night*smoothstep(.291,.606,lamp));
-       }
        if(abs(kind-7.)<.5||abs(kind-20.)<.5||abs(kind-45.)<.5){
           vec3 ray=reflect(normalize(p-cameraPosition),N);
           float spread=smoothstep(.972,.999,dot(ray,${moon}));

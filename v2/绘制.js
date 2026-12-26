@@ -2270,7 +2270,21 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
 #if defined(PAINT_FIXED) || defined(PAINT_WATER) || defined(PAINT_STONE)
    if(uSeason.x+uSeason.w>.001&&uNoPaint<.5)weatherStone(final,p,N,distance(p,cameraPosition),uKind,detail);
 #endif
-   return tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
+   vec3 painted=tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
+#if defined(PAINT_GARDEN) || defined(PAINT_METAL)
+   if((abs(uKind-40.)<.5||abs(uKind-26.)<.5)&&uNoPaint<.5){
+      float wick=clamp(uSeason.x+.51*uHour,0.,1.);
+      painted=mix(painted,vec3(1.18,.729,.106),wick);
+   }
+#endif
+#if defined(PAINT_STONE)
+   if((abs(uKind-19.)<.5||abs(uKind-31.)<.5&&vertexColor.r>.014)&&uNoPaint<.5&&uSeason.x>.001){
+       float lamp=.5+.5*sin(2.362*p.x+1.213*p.y+.983*p.z+6.21*sin(p.y*.471));
+       float warmth=.598+.13*detail.b+.023*sin(lamp*29.+uSkyTime*1.23);
+       painted=mix(painted,vec3(1.18,warmth,.128),uSeason.x*smoothstep(.651,.819,lamp));
+   }
+#endif
+   return painted;
 }
 `
 // Each surface uses the same shadow, airborne mist and character

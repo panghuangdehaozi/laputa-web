@@ -41,6 +41,8 @@ test('The front page and guide share one dated journal, latest entry first',()=>
   const journal=html.match(/<dialog id="updates"[\s\S]*?<\/dialog>/)[0]
   const notes=[...journal.matchAll(/<details( open)?>\s*<summary>\s*<time datetime="([\d-]+)">([^<]+)<\/time>/g)]
   assert.ok(notes.length>=2)
+  assert.match(journal,/V3\.1/)
+  assert.match(journal,/狐松鼠/)
   assert.equal(notes.length,(journal.match(/<details\b/g)||[]).length)
   for(const [i,[,open,date,label]] of notes.entries()){
     assert.equal(!!open,i===0)

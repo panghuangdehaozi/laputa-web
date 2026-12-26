@@ -34,6 +34,7 @@ const patrol=new T.CatmullRomCurve3([
 ].map(p=>v(...p)))
 patrol.arcLengthDivisions=2048
 const finish=patrol.getLength()
+const bank=finish-9.51
 function track(s){
  const p=patrol.getPointAt(clamp(s/finish,0,1))
  const d=patrol.getPointAt(min(1,(s+.65)/finish)).sub(patrol.getPointAt(max(0,(s-.65)/finish)))
@@ -335,15 +336,46 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  bones.root.rotation.y=yaw
 }
 
+// Both hands keep their seven hinges. The left wrist carries the
+// flowers so the right one can still greet an approaching visitor.
+function tend(b,task,t){
+   const {reach,carry,watch,palm}=task
+   if(reach+carry+watch<=0)return
+   const {hip,trunk,head}=b
+   hip.position.y-=.169*reach
+   trunk.rotation.x=lerp(trunk.rotation.x,1.068,reach)+.105*watch
+   trunk.rotation.y=lerp(trunk.rotation.y,-.065,reach)
+   head.rotation.x=lerp(head.rotation.x,-.114+.047*sin(t*2.08),reach)+.148*watch
+   head.rotation.y=lerp(head.rotation.y,-.239,reach)
+   const grip=clamp(carry*(1-reach)+palm,0,1)
+   for(let j=0;j<7;j++){
+      const k=j/6
+      const link=b['sleeve-1_'+j].rotation
+      const lift=j===0?-.23:-.086*smoothstep(k,.18,.82)
+      link.x=lerp(link.x,lift,carry*.881)
+      link.x=lerp(link.x,j===0?-1.327:-.018+.026*k,reach)
+      link.z=lerp(link.z,j===0?-.092:.004,reach)
+      const free=b['sleeve1_'+j].rotation
+      free.x=lerp(free.x,j===0?-1.39:-.029,reach)
+      free.z+=j===0?.159*reach:0
+   }
+   b['hand-1'].rotation.x=lerp(b['hand-1'].rotation.x,-.192,reach+carry*.64*(1-reach))
+   b['hand-1'].rotation.y+=.384*grip
+   b['thumb-1'].rotation.y+=.48*grip
+   for(let j=0;j<4;j++)b['digit-1_'+j].rotation.x-=(.213+.072*j)*grip
+}
+
 export function gardener(group,nav,packet){
  const {bones,rig,joints}=assemble(group,packet)
  const {root,hip}=bones
  const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(15)
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
- const api={bones,rig,joints,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
- let s=4.8,goal=finish,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
+ const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0}
+ const api={bones,rig,joints,duty,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
+ let s=4.8,goal=bank,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
  let greet=false,waiting=0,shoulder=1
+ let tending=false,collect=false
  let next=0,swing=null,strength=0,shift=0,lean=0,signal=0
  const atHeight=(x,z)=>{
    const h=nav.probe(x/unitM,z/unitM,groundM/unitM,.046,.1)
@@ -367,17 +399,40 @@ export function gardener(group,nav,packet){
    const range=p=>!p||p.nav&&p.nav.room!=='grove'||abs(p.at.y*unitM-groundM)>4?Infinity:hypot(dx(p),dz(p))
    const visitor=range(other)<range(w)?other:w
    const distance=range(visitor)
-   if(distance<4.86)greet=true
-   if(distance>7.25)greet=false
+   // Finish the current bend over the flower patch before turning.
+   // Starting a conversation mid-bend would swing the hand through
+   // the children and dislodge the little animal on its shoulder.
+   if(distance<4.86&&!tending)greet=true
+   if(distance>7.25||tending)greet=false
    const gap=abs(goal-s)
    if(gap<.016&&!greet){
+      if(waiting===0&&goal){
+         tending=true
+         if(goal===bank)collect=duty.night<.52&&duty.showers<.56
+      }
       waiting+=dt
-      if(waiting>(goal?7.8:3.6)){goal=goal?0:finish;waiting=0}
+      if(waiting>(goal===bank?4.96:goal?8.81:3.6)){
+         goal=goal===bank?finish:goal?0:bank
+         waiting=0;tending=false
+      }
    }
+   const picking=goal===bank,laying=goal===finish&&collect
+   const beat=waiting-(picking?0:2.367)
+   const bow=tending?smoothstep(beat,.631,2.059)*(1-smoothstep(beat,2.711,4.375)):0
+   const contact=smoothstep(beat,2.119,2.621)
+   if(bow>.01&&beat>=2.392){
+      if(picking&&collect&&!duty.held){duty.held=true;duty.pickedAt=t}
+      else if(laying&&duty.held){duty.held=false;duty.laid=true;duty.laidAt=t}
+   }
+   duty.age=t
+   duty.reach=bow*(picking||laying?1:.23)
+   duty.palm=(picking&&collect?contact:laying?1-contact:0)*duty.reach
+   duty.carry=chase(duty.carry,+duty.held,5.69,dt)
+   duty.watch=tending&&!picking?smoothstep(waiting,2.2,3.97)*(1-smoothstep(waiting,6.08,8.17))*(1-bow*(laying?1:.3)):0
    const direction=goal?1:-1
    const axis0=track(s).axis+(goal?0:PI)
    const forward=1-smoothstep(abs(wrap(axis0-yaw)),.3,1.04)
-   const pace=(1.405+.124*sin(s*.29)+.071*sin(s*.91))*forward
+   const pace=(1.405+.124*sin(s*.29)+.071*sin(s*.91))*forward*(1-.136*duty.night)
    const desired=greet?0:min(pace,gap*2.45)
    speed=toward(speed,desired,dt*(desired>speed?1.94:3.34))
    // Never pull the stance leg behind a departing body when the last
@@ -388,7 +443,7 @@ export function gardener(group,nav,packet){
    const {p,axis}=track(s)
    const straight=axis+(goal?0:PI)
    const a=visitor?atan2(dx(visitor),dz(visitor)):straight
-   const end=smoothstep(waiting,.56,2.32)
+   const end=picking?0:smoothstep(waiting,.56,2.32)
    const target0=straight+end*wrap((goal?memorial.angle-2.6:PI*.48)-straight)
    // A planted foot anchors a turn. Keep the same shoulder leading if
    // a visitor circles behind the keeper during the turn.
@@ -491,6 +546,7 @@ export function gardener(group,nav,packet){
    const load=impact*exp(-settle*10.3)*sin(settle*17.43)
    hip.position.set(.122*lean,1.481-.102*strength+.094*min(1,.31+.79*strength)*lean*lean-.089*load+.003*sin(t),.016)
    pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt,idle)
+   tend(bones,duty,t)
    // Limit the pelvis against the *rolled* ankle line before solving IK.
    for(const f of feet){
       const ball=ankle.set(0,.212,0).applyAxisAngle(horizontal,f.angle)

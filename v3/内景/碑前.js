@@ -30,7 +30,7 @@ export function basalLeaf(q,[x,y,z],a,turn,rise,fall,len,width,tint){
 
 // Petals bend around a shallow cup. The lower faces take on the colour
 // of the stones, while the notched rims face the opening overhead.
-function bloom(q,p,u,y,d,r,a,rose=false){
+export function bloom(q,p,u,y,d,r,a,rose=false){
  const o=p(u,y,d),heart=q.point(o,0xffb341)
  const lean=.48*sin(a*2+d),tilt=.76+.31*cos(a*1.56)
  const forward=sin(tilt),up=cos(tilt)

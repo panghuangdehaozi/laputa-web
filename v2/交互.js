@@ -1043,6 +1043,7 @@ function setupHud(){
     position=(position+1)%skies.length
     const [key]=skies[position]
     season.choose(key)
+    if(!running||reduce.matches)season.advance(0,true)
     markSky()
     changeLight(key==='dusk'?'dusk':'sun')
  }

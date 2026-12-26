@@ -19,6 +19,7 @@ void main(){
 
 export const objectFragment=`
 uniform sampler2D pigment,limestone;
+uniform vec4 uSeason;
 uniform float sunkenTime,sundown,matter,flatWater;
 uniform vec3 lantern;
 varying vec3 wallPoint,face;
@@ -177,6 +178,7 @@ void main(){
    vec3 voidColor=mix(vec3(.012,.092,.166),vec3(.08,.384,.402),smoothstep(-.928,.788,up));
    rgb=mix(rgb,voidColor*(1.-.381*sundown),ease(3.49,9.75,D+.18*(grains.g-.5)));
    #endif
+   rgb*=mix(vec3(1.),vec3(.34,.49,.79),uSeason.x)*(1.-.24*uSeason.y);
    gl_FragColor=vec4(rgb+.009*(phase-.5),1.);
 }`
 
@@ -188,6 +190,7 @@ void main(){
 }`
 export const ceilingFragment=`
 varying vec3 world;
+uniform vec4 uSeason;
 uniform float sunkenTime,sundown;
 uniform sampler2D pigment;
 vec3 noiseAt(vec2 p){return texture2D(pigment,p).rgb;}
@@ -225,5 +228,6 @@ void main(){
    hue=mix(mirror,hue,smoothstep(.066,.831,ray.y));
    hue+=vec3(.074,.133,.095)*glint*fresnel;
    hue*=mix(vec3(1.),vec3(1.,.674,.548),sundown);
-   gl_FragColor=vec4(hue,1.);
+   hue=mix(hue,vec3(.065,.158,.332)+hue*vec3(.18,.29,.47),uSeason.x);
+   gl_FragColor=vec4(hue*(1.-.30*uSeason.y),1.);
 }`

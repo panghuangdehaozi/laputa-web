@@ -9,6 +9,8 @@ import {gateways,portalView,passage} from './门景.js'
 import {rain} from './积水.js'
 import {butterflies} from './花间.js'
 import {pollen} from './浮尘.js'
+import {wildflowers} from './花事.js'
+import {treetop} from './树梢.js'
 import {glowworms} from '../雨幕.js'
 import {programs,settle} from '../../v2/预热.js'
 
@@ -39,7 +41,7 @@ function daylight(room,q,tex,env){
  const life=butterflies(room.flowers,room.roost)
  scene.add(sun,sun.target,fill,life.flock)
  pollen(scene,env.uTime)
- return {sun,fill,dusk:null,life,meadow:meadowWindow(room),swarm:glowworms(scene,env,true)}
+ return {sun,fill,dusk:null,life,meadow:meadowWindow(room),swarm:glowworms(scene,env,true),visitors:treetop(room),garden:wildflowers(room)}
 }
 
 // Reproject the existing per-character depth stamp onto the flagstones.
@@ -329,6 +331,10 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    cam.updateProjectionMatrix()
    cam.updateMatrixWorld()
    if(!dark){
+      room.light.garden(cam.position)
+      const visitor=room.light.visitors.draw(cam.position,state,w)
+      if(w)w.squirrel=visitor
+      if(travel.friend)travel.friend.squirrel=visitor
       room.light.meadow(cam.position)
       room.light.life.update(air.value,state.traveller)
       world.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse)

@@ -102,8 +102,8 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
    await page.waitForFunction(()=>!document.body.classList.contains('boot')&&document.body.dataset.camera==='walk',null,{timeout:60000})
    await page.evaluate(()=>{
       const tick=voyage.tick
-      voyage.tick=(dt,t,walking,cam,nav,w)=>{
-        tick(dt,t,walking,cam,nav,w)
+      voyage.tick=(dt,t,walking,cam,nav,w,...extra)=>{
+        tick(dt,t,walking,cam,nav,w,...extra)
         if(!walking&&nav.mode==='pilot'){
            window.pickup??=nav.status()
            window.inside=null

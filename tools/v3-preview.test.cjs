@@ -64,8 +64,9 @@ async function gallery(mobile){
     await p.evaluate(()=>{
        const tick=voyage.tick
        window.lensSamples=[]
-       voyage.tick=(dt,t,walking,camera,nav,w)=>{
-          tick(dt,t,walking,camera,nav,w)
+       voyage.tick=(dt,t,walking,camera,nav,w,climate,exposure)=>{
+          tick(dt,t,walking,camera,nav,w,climate,exposure)
+          window.weatherFrame=climate
           window.freeLens=!walking&&nav.diving
           if(walking)window.lastView={at:w.at.toArray(),height:camera.position.y,gaze:!!w.gaze,
              boy:w.boy,swim:w.swim,stroke:w.stroke,manual:!!w.gaze?.manual,time:w.clock-(w.gaze?.start??w.clock)}
@@ -104,12 +105,22 @@ async function gallery(mobile){
        await wait(419)
        assert(Math.abs(await p.evaluate(()=>lastView.height)-held)<.101)
        const day=await save('manual',true)
-       await click('#weather')
-       await wait(350)
+       const choose=async(label,ready)=>{
+          await click('#weather')
+          assert.equal((await p.locator('#weather span').textContent()).trim(),label)
+          await p.waitForFunction(ready)
+       }
+       await choose('黄昏',()=>window.weatherFrame?.hour>.999&&weatherFrame.night<.001)
        const evening=await save('dusk',true)
        assert(evening[1]<.88*day[1],'Changing the hour should dim the sunken city')
-       await click('#weather')
-       await wait(350)
+       await choose('星夜',()=>weatherFrame.night>.999)
+       const moon=await save('night',true)
+       assert(moon[1]<.8*day[1],'Moonlight should reach the drowned city')
+       await choose('阵雨',()=>weatherFrame.rain>.999)
+       const shower=await save('rain',true)
+       assert(shower[1]<.94*day[1]&&shower[1]>moon[1],'Cloud cover must soften the surface light')
+       await choose('雨霁',()=>weatherFrame.arc>.999)
+       await choose('晴日',()=>Object.values(weatherFrame).every(v=>v<.00002))
        const again=await save('sun',true)
        assert(Math.abs(again[1]-day[1])<.1*day[1])
        assert(Math.abs(await p.evaluate(()=>lastView.height)-held)<.101)

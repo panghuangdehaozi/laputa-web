@@ -1901,3 +1901,88 @@ test('A pink butterfly settles on the old shoulder and lifts when either travell
  for(const w of [{at:human},{at:new Vector3(),companion:human}])
    assert.ok(flight(0,w).distanceTo(spot)>.45)
 })
+
+test('A fox squirrel descends the real buttress, visits the clearing and runs back. The cub follows the living shoulder',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {treetop,foxTrail}=await import('../v3/内景/树梢.js')
+ const {nav,guide:source}=travel.rooms.get('grove')
+ const scene=new Scene(),guide=gardener(scene,{probe:()=>groundM/unitM},source)
+ const path=foxTrail(nav)
+ const start=path.getPointAt(.01),end=path.getPointAt(.993)
+ assert.ok(start.y-end.y>2.61&&start.distanceTo(end)>8)
+ const {draw,adult,cub}=treetop({scene,guide,nav})
+ const w={at:new Vector3(...world(shrine(0,0,71))),nav:{room:'grove'}}
+ const eye=new Vector3(...shrine(0,1.41,71))
+ let low=30,up=false,close=99
+ const at=new Vector3(),facing=new Vector3(),delta=new Vector3()
+ for(let i=0;i<60*25;i++){
+    draw(eye,{dt:1/60},w)
+    assert.ok(adult.root.visible&&!cub.root.visible)
+    const p=adult.root.position
+    if(i>0){
+       delta.subVectors(p,at);delta.y=0
+       assert.ok(p.distanceTo(at)<.086,'squirrel jumped at '+i)
+       facing.set(0,0,1).applyQuaternion(adult.root.quaternion)
+       assert.ok(delta.dot(facing)>=-.00001,'backwards slide at '+i)
+    }
+    at.copy(p)
+    close=Math.min(close,p.distanceTo(eye))
+    low=Math.min(low,p.y)
+    if(low<.06&&p.y>1.72)up=true
+ }
+ assert.ok(low<.04&&up&&close<2.82)
+ // Approach mid-run. The animal turns towards the tree before fleeing,
+ // even if a phone misses frames during the approach.
+ for(let i=0;i<320;i++){
+    const dt=i%4===1?.108:1/30
+    const pos=adult.root.position
+    if(i===118)w.at.set(pos.x,pos.y+groundM,pos.z).multiplyScalar(1/unitM)
+    at.copy(pos)
+    draw(eye,{dt},w)
+    facing.set(0,0,1).applyQuaternion(adult.root.quaternion)
+    delta.subVectors(pos,at);delta.y=0
+    assert.ok(delta.dot(facing)>=-.0001,'retreat reversed direction on a long frame '+i)
+    assert.ok(delta.length()<=3.4*dt)
+ }
+ const camera=new Vector3(),socket=new Vector3()
+ for(let i=0;i<485;i++){
+    guide.update(null,1/60)
+    guide.bones.trunk.localToWorld(socket.set(-.548,.745,0))
+    camera.copy(socket);camera.z-=3.1
+    draw(camera,{dt:1/60},null)
+    assert.ok(!adult.root.visible&&cub.root.visible)
+    const d=cub.root.position.distanceTo(socket)
+    assert.ok(d>.14&&d<.158,'lost shoulder contact')
+ }
+})
+
+test('The gardener picks a flower, carries it across the meadow and leaves it at the mossy sentinel',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {sprig}=await import('../v3/内景/花事.js')
+ const source=travel.rooms.get('grove').guide
+ const patch=new Vector3(...shrine(1.762,.279,74.781)),rest=new Vector3(...shrine(4.306,.27,65.167))
+ const point=new Vector3()
+ for(const [night,showers] of [[0,0],[1,0],[0,1]]){
+    const g=gardener(new Scene(),{probe:()=>groundM/unitM},source)
+    const k=g.duty
+    k.night=night;k.showers=showers
+    let picking=0,placing=0,care=0,old=false
+    for(let i=0;i<30*113;i++){
+       g.update(null,1/30)
+       care=Math.max(k.reach,care)
+       if(k.held!==old){
+          const target=k.held?patch:rest
+          assert.ok(sprig(g,point).distanceTo(target)<.071,'stem and fingers separated')
+          assert.ok(g.speed<.012)
+          if(k.held)picking++
+          else placing++
+          old=k.held
+       }
+    }
+    assert.ok(care>.94,'skipped the flower bed')
+    assert.equal(picking,night||showers?0:1)
+    assert.equal(placing,picking)
+    assert.equal(k.laid,!!placing)
+    assert.equal(k.held,false)
+ }
+})
