@@ -5,7 +5,7 @@ import {rng} from '../../v2/造型.js'
 // Link actual knots on the collar. The paths wind over different faces,
 // not a single plane through the opening. Coordinates are stone-local.
 export function weave(group,kit,heart){
- const b=batch({bark:true}),R=rng(438265)
+ const b=batch({bark:true}),R=rng(438265),knot=rng(29470)
  const anchor=(i,y)=>{
    const a=heart.lines[i].find(p=>Math.abs(p[1]-gem.y-y)<.001)
    return [a[0]-gem.x,y,a[2]-gem.z]
@@ -32,18 +32,22 @@ export function weave(group,kit,heart){
  ]
  function limb(pts,w,n,detail,jitter=0){
    const route=[],radii=[]
+   const phase=knot(0,PI*2)
    for(let i=0;i<pts.length;i++){
-     const taper=Array.isArray(w)?w[i]:w*(.83+.13*sin(i*.91)+R(-.09,.1))
+     const t=i/(pts.length-1)
+     // A feeding root swells at its parent, then narrows between
+     // joints. Adjacent strands should not all have the same waist.
+     const taper=Array.isArray(w)?w[i]:w*(1.11-.54*t+.157*sin(i*.91+phase)+R(-.081,.091))
      const p=pts[i]
      if(i&&jitter){
        const q=pts[i-1]
        route.push(clearance(q.map((x,k)=>x*.52+p[k]*.48+R(-jitter,jitter)),taper))
-       radii.push(taper*.9)
+       radii.push((taper+radii.at(-1))*knot(.401,.516))
      }
      route.push(clearance(p,taper))
      radii.push(taper)
    }
-   b.tube(route,radii,wood(),n,route.length*detail,R(0,8),.115)
+   b.tube(route,radii,wood(),n>=8?n+2:n,route.length*(detail+(jitter?1:0)),R(0,8),.081,true)
    return route
  }
  // Leave the upper third partially hidden even from the south. These
@@ -65,16 +69,23 @@ export function weave(group,kit,heart){
        pts.push([x+side*d+.32*sin(2*a),y+.44*sin(a),z+d*.59*cos(a)])
        ws.push(r*R(.65,1.17))
      }
-     limb([...pts,line.at(-1)],[...ws,.06],6,3)
+     const a=j?knot(0,.31):0,h=j===1?.94:knot(.56,1)
+     const low=Math.floor(a*pts.length),high=Math.min(pts.length,Math.ceil(h*pts.length))
+     const section=pts.slice(low,high),sizes=ws.slice(low,high)
+     section[0]=line[low]
+     for(let k=0;k<sizes.length;k++)sizes[k]*=1.18-.92*k/sizes.length
+     limb([...section,line[high]],[...sizes,.032],6,3)
    }
    for(let j=0;j<7;j++){
      const k=Math.floor(R(1,line.length-3)),tip=line[k],sgn=R(0,1)>.5?1:-1
      const angle=R(0,6),reach=R(2,6),dx=R(-2.5,2.5)+(tip[0]<0?-1:1)
-     const twig=[line[k+1],tip],width=[w*.13,w*.32]
+     const next=line[k+1][1]*sgn<line[k-1][1]*sgn?line[k+1]:line[k-1]
+     const twig=[next,tip],width=[w*.13,w*.332]
+     const twist=knot(.62,1.41),drop=knot(.03,.45)
      for(let f=1;f<=6;f++){
        const u=f/6
-       twig.push([tip[0]+dx*u+.56*sin(angle+f*1.13),tip[1]+sgn*u*reach,tip[2]+.56*u+.55*sin(f*.79+i)])
-       width.push(w*(.29-.28*u))
+       twig.push([tip[0]+dx*u+.53*sin(angle+f*twist),tip[1]+sgn*u*reach-drop*u*u,tip[2]+.56*u+.55*sin(f*.79+i)])
+       width.push(w*(.302-.29*u)*(1+.146*cos(f*twist+angle)))
      }
      const arm=limb(twig,width,6,3)
      const q=arm[4]
