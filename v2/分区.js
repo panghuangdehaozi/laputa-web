@@ -162,11 +162,23 @@ export function partitions(gl,object,eye,mirror){
  let camera=null,reflection=false,nearShadow=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
  const walls=massing(),lookout=lookoutView()
+ const outside=o=>o.name!=='heart'&&o.name!=='quay'
+ const covered=[]
  let limits=false,angular=1,inside=false,nave=false
  function prepare(c,lod=false,fixed=false,scale=1,treasury=false){
+    for(const o of covered)o.visible=true
+    covered.length=0
     camera=c;fresh=true
     nave=treasury
     if(!c)return
+    // Between sunlight refreshes the exterior need not even enter
+    // Three's sort lists. Restore it on the very next pass. A pending
+    // shadow bake still sees every caster and uses the draw guard below.
+    if(nave&&!gl.shadowMap.needsUpdate){
+       for(const o of object.children)if(o.visible&&outside(o)){
+          o.visible=false;covered.push(o)
+       }
+    }
     reflection=c===mirror
     limits=lod
     walls.update(c,fixed&&!reflection)
@@ -184,7 +196,7 @@ export function partitions(gl,object,eye,mirror){
     // Two pieces of the exterior continue into the treasury. The shell
     // remains visible beyond the first flight of stairs. Keep both and
     // the full shadow casters, even when the seven arches are behind us.
-    if(nave&&c===camera&&o.parent===object&&o.name!=='heart'&&o.name!=='quay')return
+    if(nave&&c===camera&&o.parent===object&&outside(o))return
     // The local sunlight camera covers just a few paving stones. Its
     // depth pass uses the same geometry ranges, with its own frustum.
     const depth=c===nearShadow

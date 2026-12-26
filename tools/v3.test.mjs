@@ -68,6 +68,24 @@ test('Transparent spill crests and the scaled gallery retain their face order an
  assert.deepEqual(g.drawRange,{start:0,count:Infinity})
 })
 
+test('Sheltered views release the exterior before shadow updates and never reveal a hidden mesh',()=>{
+ const city=new Group(),cam=new PerspectiveCamera()
+ for(const name of ['heart','quay','leaf','outside']){
+    const o=new Mesh(new BoxGeometry())
+    o.name=name;o.visible=name!=='outside';city.add(o)
+ }
+ const gl={shadowMap:{needsUpdate:false},renderBufferDirect(){}}
+ const update=partitions(gl,city,cam)
+ const visible=()=>city.children.map(o=>o.visible)
+ update(cam,true,true,1,true)
+ assert.deepEqual(visible(),[true,true,false,false])
+ update(null)
+ assert.deepEqual(visible(),[true,true,true,false])
+ gl.shadowMap.needsUpdate=true
+ update(cam,true,true,1,true)
+ assert.deepEqual(visible(),[true,true,true,false])
+})
+
 test('The warm-up queue does not query locations until the driver has linked the program',()=>{
  let ready=false,queries=0
  const shader={isReady:()=>ready,getUniforms:()=>queries++}

@@ -722,12 +722,17 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     wardrobe.aboard(null)
     return false
  }
- function highShadow(state,cam,changed){
+ function highShadow(state,cam,changed,nave){
     const size=state.span,range=state.distance?Math.max(size*.66,state.distance*.354):size*.618
     const side=!quality.rimShadow?0:range<1.26?1.39:range<2.827?3.421:range<6.91?6.988:range<16?15.714:0
     if(side){
        cam.getWorldDirection(detailTarget)
        detailTarget.multiplyScalar(state.distance||190).add(cam.position)
+       // The hall has its own baked lighting. Keep the local sun for
+       // the actors, with enough margin for both walkers before moving
+       // the stamp. Re-aim immediately at an open door or a sun change.
+       if(nave&&!changed&&side===detailSide&&
+          detailTarget.distanceToSquared(rim.target.position)<.39*side*side)return
        const step=side*.239
        detailTarget.multiplyScalar(1/step).round().multiplyScalar(step)
     }else detailTarget.set(178,151,0)
@@ -943,7 +948,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       lastFlags=flags;lastSun=sun;lastShip=ship
       key.shadow.needsUpdate=true;gl.shadowMap.needsUpdate=true
    }
-   if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride)
+   cam.updateMatrixWorld()
+   bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+   const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
+   if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride,nave)
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
       wardrobe.display(state.traveller,state.dt)
       wardrobe.accompany(state.traveller&&travel.friend)
@@ -955,8 +963,6 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    const bosque=cam===walk&&!state.clay&&!hideCrown&&cam.position.y>29.5&&cam.position.y<50&&Math.hypot(cam.position.x,cam.position.z)<37
    motes.visible=bosque&&!state.plain&&!state.isolate
    env.uUnderwaterOn.value=0;env.uUnderwaterTex.value=null
-   cam.updateMatrixWorld()
-   bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
    if(env.uStudyOn.value){
       // The whole port is hidden below the gardens. The distant ship
       // remains in view from underneath, independently of its crew.
@@ -972,14 +978,16 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    street.through(cam,bounds,w,h,quality,state)
    poolMirror(cam,state,w,h,quick)
    env.uShelter.value=state.shelter||0
-   const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds)
    pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave)
    gl.setRenderTarget(target)
    if(!visibleWater)cam.layers.enable(sprayLayer)
-   try{gl.render(scene,cam)}
-   finally{cam.layers.disable(sprayLayer)}
-   if(visibleWater)surfacePass(cam,w,h,state.clay,hero)
-   pick(null)
+   try{
+      gl.render(scene,cam)
+      if(visibleWater)surfacePass(cam,w,h,state.clay,hero)
+   }finally{
+      cam.layers.disable(sprayLayer)
+      pick(null)
+   }
    // Resolve the multisample colour before testing coverage. The wing film,
    // thin vegetation and every partially covered edge still need the sky.
    if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick,target.texture)

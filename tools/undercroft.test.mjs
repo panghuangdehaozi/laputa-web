@@ -662,6 +662,21 @@ test('The treasury keeps the quay visible for rear views, peripheral views and t
  assert.equal(closed(0,0,-26.57),false)
  assert.equal(closed(0,0,-20),false)
  assert.equal(closed(0,0,-24,6.2),false)
+ // Only the loaded seaward arcade can occlude the view at the outer
+ // threshold. Check each rotated doorway and both sides of the ring.
+ for(let j=-3;j<=3;j++){
+    const t=Math.PI*j/15,x=Math.sin(t),z=-Math.cos(t)
+    const hidden=(radius,dx,dz)=>{
+       cam.position.set(x*radius,1.46,z*radius)
+       cam.lookAt(cam.position.x+dx,1.46,cam.position.z+dz)
+       cam.updateMatrixWorld()
+       const planes=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+       return sheltered(cam.position,planes,true)
+    }
+    assert.equal(hidden(27.85,x,z),false,'looking back through arch '+j)
+    assert.equal(hidden(29.48,-x,-z),false,'outer lip '+j)
+    if(Math.abs(j)<=1)assert.equal(hidden(27.02,-x,-z),true,'inside arch '+j)
+ }
 })
 
 test('Stone backs the crest of the treasury arch, leaving the stair opening clear',async()=>{

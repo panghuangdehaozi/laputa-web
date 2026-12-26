@@ -1,13 +1,33 @@
 import * as T from 'three'
 import {nearLimit} from './造型.js'
 import {portal,world,unitM,groundM,inPortal,gate,southMouth} from '../中轴.js'
+import {spoke} from './地脉.js'
 
 // The seven openings share one throat where the quay meets the nave.
 // Enclose the full cross section, including both returns and the roof.
 // Only a camera fully inside the nave can use the test.
 const throat=new T.Box3(new T.Vector3(-4.46,1,-26.53),new T.Vector3(4.46,6.57,-26.12))
-export function sheltered({x,y,z},bounds){
- return Math.abs(x)<3.98&&y>1.27&&y<5.83&&z> -26.05&&z< -20.52&&!bounds.intersectsBox(throat)
+// Between that throat and the port the roof curves over all seven door
+// reveals. Include both jambs and the full depth of each reveal. A side
+// glance through even one opening must restore the whole exterior.
+const mouths=Array.from({length:7},(_,i)=>{
+ const a=(i-3)*spoke,s=Math.sin(a),c=Math.cos(a)
+ const box=new T.Box3()
+ for(const d of [29.61,31.71])for(const u of [-2.16,2.16]){
+    box.expandByPoint(new T.Vector3(d*s+u*c,d<30?.7:8.91,-d*c+u*s))
+ }
+ return box
+})
+export function sheltered({x,y,z},bounds,arcade=false){
+ if(y<=1.27||y>=5.83)return false
+ if(Math.abs(x)<3.98&&z> -26.05&&z< -20.52&&!bounds.intersectsBox(throat))return true
+ if(!arcade||z>=-19.9)return false
+ const r=Math.hypot(x,z)
+ const hall=Math.abs(x)<3.77&&z> -27.26&&z< -20.67
+ const aisle=r>26.82&&r<29.23&&Math.abs(Math.atan2(x,-z))<.678
+ if(!hall&&!aisle)return false
+ for(const m of mouths)if(bounds.intersectsBox(m))return false
+ return true
 }
 
 // The walker's shoulders take a few steps to pass the deep stone reveal.
