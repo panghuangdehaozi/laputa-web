@@ -30,7 +30,7 @@ export function fronds(W,start,R,length){
 // Ribbon weed spreads only from the silt caught above a ledge. A few
 // older leaves curl down the outer face and split up the straight edges.
 // Bake all fans into the existing silt and leaf buffers.
-function waterFern(W,base,angle,size,R,slope=0){
+function waterFern(W,base,angle,size,R,slope=0,ledge=false){
  const at=(u,h,d)=>v(base.x+u*cos(angle)+d*sin(angle),base.y+h,base.z-u*sin(angle)+d*cos(angle))
  W.tint('silt')
  for(let j=0;j<5;j++){
@@ -42,7 +42,7 @@ function waterFern(W,base,angle,size,R,slope=0){
  const lean=R(-.27,.36),fan=R(.86,1.48)
  // The lens stays above the lower gallery. Its small blades keep their
  // silhouette and curl, but do not need a folded midrib in the distance.
- const far=base.y<13,steps=far?5:base.y<20?6:base.y<24?8:9
+ const far=ledge||base.y<13,steps=far?5:base.y<20?6:base.y<24?8:9
  for(let j=0;j<15;j++){
     const start=size*R(-.287,.287),bend=R(-.364,.412)+lean
     const L=size*R(.38,1.274)*fan,phase=R(-PI,PI)
@@ -111,7 +111,7 @@ function balcony(W,foot,theta,width,reach,R){
 // apertures stop light leaking through two unrelated rows of windows.
 function drum(W,X,Z,r,theta,range,top,lo,count,pattern,R){
  const {put,tint,box,skin}=W
- const step=range/count,centre=v(X,0,Z)
+ const step=range/count,centre=v(X,0,Z),wet=rng(15174+Math.round(137*X))
  const at=(a,y,o=0)=>polar(r+o,a,y,X,Z)
  const strip=(low,high,b,d)=>[...Array(count*4+1)].map((_,i)=>{
     const a=theta-range*.5+range*i/(count*4)
@@ -160,6 +160,12 @@ function drum(W,X,Z,r,theta,range,top,lo,count,pattern,R){
        const ring=[[-.046,-.137],[.038,-.122],[.042,-.067],[.132,.008],[.131,.074],[-.043,.076]]
        const profile=ring.map(([q,h])=>new T.Vector2(r+q,low+h))
        put(new T.LatheGeometry(profile,4*count,theta-range*.5,range),centre)
+       // Only the projecting ledges trap enough silt. Let the vegetation
+       // hang in separate patches between the windows of nearby towers.
+       if(k%2===0&&k<=4){
+          const a=theta+range*wet(-.23,.23),w=wet(.82,1.72)
+          waterFern(W,at(a,low+.086,.107),a,w,wet,0,true)
+       }
     }
     y=low
  }

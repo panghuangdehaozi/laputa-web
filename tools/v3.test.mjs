@@ -403,6 +403,19 @@ test('Trailing plants share one submerged draw and leave the crown of the first 
  assert(west>120&&east>120,'growth should reach below both springing stones')
 })
 
+test('Ribbon weed spills from the upper and lower courses on both sides of the flooded street',()=>{
+ const p=street.children.find(o=>o.userData.surface==='fronds').geometry.attributes.position
+ for(const side of [-1,1]){
+    let high=0,low=0
+    for(let i=0;i<p.count;i++){
+       if(side*p.getX(i)<2.8||p.getZ(i)<20||p.getZ(i)>27)continue
+       if(p.getY(i)>30.61)high++
+       if(p.getY(i)<22.31&&p.getY(i)>20.52)low++
+    }
+    assert.ok(high>32&&low>42,'only an arch or balcony has plants on side '+side)
+ }
+})
+
 test('Fry, perch and ribbon fish share one draw with articulated fins and paired eyes',()=>{
  const fish=silver({}),{attributes,instanceCount}=fish.geometry
  const {ray,species,position}=attributes

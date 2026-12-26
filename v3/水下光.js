@@ -282,16 +282,18 @@ void main(){
    vec3 look=normalize(world-cameraPosition);
    vec3 ray=normalize(look+vec3(d.x,0.,d.y)*.174);
    vec2 spread=p+ray.xz*1.85;
-   // Wind stretches the view of the sky into irregular bands. Crossing
-   // ripples only catch little broken glints, never continuous dark cells.
-   vec2 chop=vec2(.364*p.x+.221*p.y,.691*p.y-.074*p.x);
-   vec2 swell=vec2(.166*wave.g-.034*t,.093*ripple.r+.052*t);
-   vec3 curl=noiseAt(chop*vec2(.362,1.375)+swell);
-   vec3 rill=noiseAt(chop*vec2(.628,2.83)-.164*curl.gr-.047*t);
-   float surge=.62*curl.g+.21*rill.r+.17*wave.b;
-   float net=smoothstep(.36,.78,surge);
-   float silk=1.-smoothstep(.007,.068,abs(surge-.536));
-   float pulse=smoothstep(.372,.82,.58*ripple.b+.42*curl.g);
+   // Large pools of light drift with the wind. A second, crossing wave
+   // catches the sun at their edges and breaks up the last long streaks.
+   vec2 swell=vec2(.14*wave.g-.029*t,.13*ripple.r+.037*t);
+   vec2 chop=vec2(.137*p.x+.074*p.y,.366*p.y-.068*p.x);
+   vec3 curl=noiseAt(chop+swell+.11*wave.rb);
+   vec3 rill=noiseAt(vec2(-.419*p.x+.357*p.y,.285*p.y+.109*p.x)-.156*curl.gr-.029*t);
+   vec2 heave=chop+wave.bg*.085;
+   float swellLine=sin(heave.y*12.+1.42*sin(heave.x*16.-t*.5)+t*.72);
+   float surge=.45*curl.g+.289*rill.r+.261*wave.b+.046*swellLine;
+   float net=smoothstep(.334,.721,surge);
+   float silk=1.-smoothstep(.007,.05,abs(surge-.516));
+   float pulse=smoothstep(.349,.741,.55*ripple.b+.45*curl.g);
    float dapple=.31+smoothstep(.272,.726,noiseAt(spread*.061+d*.043).g)*.59;
    vec3 hue=mix(vec3(.173,.557,.571),vec3(.687,.875,.683),dapple);
    vec2 r=p-vec2(-.1,25.8)+d*.286;
@@ -300,7 +302,7 @@ void main(){
    float depth=smoothstep(1.3,10.91,32.075-cameraPosition.y);
    hue=mix(hue,vec3(.618,.864,.722)+vec3(.023,.054,.073)*dapple,depth*.58);
    hue+=vec3(.176,.182,.154)*(net-.43)*(.66+.27*depth);
-   hue+=vec3(.217,.194,.128)*silk*pulse;
+   hue+=vec3(.251,.213,.142)*silk*pulse;
    hue=mix(hue,vec3(.237,.648,.795),depth*(.57-.41*dapple)*(1.-net));
    hue+=vec3(.118,.087,.041)*depth*smoothstep(.224,.838,ripple.g);
    vec3 tide=noiseAt(p*vec2(.968,1.491)-wave.rb*.19+ripple.gb*.055);
