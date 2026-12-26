@@ -349,6 +349,28 @@ test('The surface, shore lookup, and separate geometry of the submerged street a
  assert(street.children.some(o=>o.geometry.boundingBox.min.y<level-16))
 })
 
+test('Trailing plants share one submerged draw and leave the crown of the first arch clear',()=>{
+ const leaves=street.children.filter(o=>o.userData.surface==='fronds')
+ assert.equal(leaves.length,1)
+ const g=leaves[0].geometry
+ assert(g.index.count/3<46000)
+ const p=g.attributes.position
+ let east=0,west=0
+ for(let j=0;j<p.count;j++){
+    const x=p.getX(j)+.224,z=p.getZ(j)-21.435,y=p.getY(j)-25.517
+    assert([x,y,z].every(Number.isFinite))
+    assert(y+25.517<level-.024,'wave motion must stay submerged')
+    const u=x*Math.cos(.123)+z*Math.sin(.123),d=z*Math.cos(.123)-x*Math.sin(.123)
+    if(d<.52||d>.98||y<.38||y>2.43)continue
+    if(Math.abs(u)<.86)assert(y>2.12,'blades intrude on central view')
+    if(Math.abs(u)>1.32&&Math.abs(u)<2.73&&y<1.81){
+       if(u<0)west++
+       else east++
+    }
+ }
+ assert(west>120&&east>120,'growth should reach below both springing stones')
+})
+
 test('All shoals clear the arch stones and submerged roots across their full orbits',()=>{
  const wet=airspace(street),fish=silver({})
  const {orbit,channel}=fish.geometry.attributes

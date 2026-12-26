@@ -1,5 +1,18 @@
 // Values below are the same painted, display-referred colours used in the
 // city's colour buffer. All rays terminate on actual submerged geometry.
+// One refracted sun direction for stonework, suspended life and fish.
+// Widths are in city space. The slit function integrates the very same
+// quadratic profile along the view ray, including at near-parallel angles.
+export const wellLight=`
+vec2 refracted(){return vec2(.054,.196)+lantern.xz*.248;}
+float across(vec2 point,float time){
+   return dot(vec2(.981,.194),point-vec2(.19,25.61))+.076*sin(time*.527)+.029*sin(time*.74);
+}
+float sunBand(float u){
+   vec3 s=(u-vec3(-1.04,.922,1.578))/vec3(.745,.53,.163);
+   return dot(max(vec3(0.),1.-s*s),vec3(.72,1.,.84));
+}`
+
 export const objectVertex=`
 uniform float flatWater,matter,sunkenTime;
 varying vec3 wallPoint,face;
@@ -23,6 +36,7 @@ uniform vec4 uSeason;
 uniform float sunkenTime,sundown,matter,flatWater;
 uniform vec3 lantern;
 varying vec3 wallPoint,face;
+${wellLight}
 float ease(float a,float b,float x){return smoothstep(a,b,x);}
 float sq(float x){return x*x;}
 // Average the parabolic light slit over the whole eye ray. Thin rays
@@ -47,7 +61,15 @@ float ribbon(vec2 q,float s){
    vec3 a=wash(q*vec2(.158,.273)+vec2(.0161*s,.007*s));
    vec3 b=wash(q*vec2(.681,.537)+a.rg*.041+vec2(-.014*s,.022*s));
    vec2 net=abs((a.rg-.538)+.426*(b.gb-.45));
-   return (.346+max(0.,b.b-.37))*(1.-ease(.001,.033,min(net.x,net.y)));
+   // A broad warped wave meets a finer cross-current. Resolve its bright
+   // edge only on nearby faces, averaging away the finest folds offshore.
+   vec2 curl=q*vec2(4.3,5.63)+2.13*a.gb+1.17*b.rg;
+   vec2 phase=curl+1.05*sin(curl.yx*.84+s*vec2(.31,-.47))+s*vec2(-.51,.38);
+   float crest=abs(sin(phase.x)+.73*cos(phase.y)-.38);
+   float w=min(1.,.061+.54*fwidth(crest));
+   float ridge=(1.-ease(.0,w,crest))*.061/w;
+   return (.346+max(0.,b.b-.37))*(1.-ease(.001,.033,min(net.x,net.y)))+
+      (.27+.87*b.b)*(ridge+.18*(1.-ease(.047,.314,crest)));
 }
 void main(){
    vec3 p=wallPoint;
@@ -60,8 +82,9 @@ void main(){
    vec3 v=p-eye;
    float distanceWater=length(v)*min(1.,max(D,0.)/max(.001,-v.y));
    if(eye.y<32.075)distanceWater=length(v);
-   vec2 skyDir=vec2(.054,.196)+lantern.xz*.248;
+   vec2 skyDir=refracted();
    vec2 skyAt=p.xz+D*skyDir;
+   float stripeAt=across(skyAt,S);
    float pour=opening(skyAt);
    float along=clamp(.5+.5*dot(n,normalize(vec3(skyDir.x,.767,skyDir.y))),0.,1.);
    float pool=opening(p.xz);
@@ -108,8 +131,19 @@ void main(){
       if(matter>4.5)amber=vec3(.244,.449,.302)*(.457+day);
       blue=amber*sculpt*(.397+.641*grains.b+.402*shade.g);
    }
-   blue+=vec3(.306,.418,.311)*reflected*ray*sculpt;
+   float clearDay=(1.-.85*uSeason.y)*(1.-.81*uSeason.x);
+   float streak=sunBand(stripeAt)*pour;
+   blue+=vec3(.36,.494,.316)*reflected*ray*sculpt*(.37+.86*clearDay);
+   #ifndef CISTERN
+   // Keep the arcades in cold shadow on either side of the light. Raised
+   // edges and the upper leaves receive the warm return from the surface.
+   float recess=ease(.08,.79,along+.23*n.y);
+   blue*=mix(vec3(.69,.81,.868),vec3(1.155,1.067,1.),recess);
+   blue*=vec3(.817,.878,.94)+streak*vec3(.39,.29,.21)*clearDay;
+   if(matter>.5)blue+=vec3(.26,.337,.194)*day*streak*sculpt*(.36+reflected)*clearDay;
+   #endif
    if(matter<.5)blue*=.737;
+   if(matter>4.5)blue=blue*vec3(.971,1.183,1.114)+vec3(.016,.041,.009)*sculpt;
    // Keep the shallow drum at the side channel in the shade of its
    // stone rim. The centre of the pool still catches direct sunlight.
    float bank=1.-ease(-3.61,-2.42,p.x);
@@ -124,15 +158,16 @@ void main(){
    // evaluated in light space so the rays stay put as the eye moves.
    vec3 dir=normalize(eye-p);
    float shaft=0.,scatter=0.,openLight=0.;
-   float phase=seed(gl_FragCoord.xy);
+   float phase=.118+.764*seed(gl_FragCoord.xy);
    // Face the grain of the refracted light across the street. Filter
    // narrow streaks by the footprint of a step along the eye ray.
    vec2 stripe=vec2(.981,.194);
    float travel=dot(dir.xz-dir.y*skyDir,stripe)*distanceWater;
    float span=max(.002,abs(travel));
-   float u=dot(stripe,skyAt-vec2(.19,25.61))+min(0.,travel)+.076*sin(S*.527)+.029*sin(S*.74);
-   float fanLight=.41*slit(u+.72,span,.81)+.86*slit(u+.547,span,.173)
-      +.57*slit(u+1.103,span,.092)+.47*slit(u-1.173,span,.556)+.61*slit(u-1.69,span,.138);
+   float u=stripeAt+min(0.,travel);
+   float fanLight=.72*slit(u+1.04,span,.745)+slit(u-.922,span,.53)+.84*slit(u-1.578,span,.163);
+   float threads=slit(u+.752,span,.122)+.68*slit(u+1.323,span,.056)
+      +.74*slit(u-.653,span,.104)+.83*slit(u-.977,span,.061);
    const int steps=4;
    for(int k=0;k<steps;k++){
       vec3 at=p+dir*distanceWater*((float(k)+phase)/float(steps));
@@ -145,13 +180,31 @@ void main(){
       openLight+=gather;
       scatter+=exp(-.104*sq(at.x+.27)-.096*sq(at.z-18.9)-.114*h)*(.296+.653*f.b);
    }
-   float light=fanLight*(openLight+.67*shaft)/float(steps);
+   float light=(fanLight+.56*threads)*(openLight+.57*shaft)/float(steps);
    rgb*=mix(vec3(1.),vec3(.67,.84,.941),ease(1.,10.,D));
    rgb+=(vec3(.194,.517,.396)*shaft+vec3(.121,.348,.413)*scatter)/float(steps)*(1.-exp(-distanceWater*.292));
-   rgb+=vec3(.324,.511,.346)*light*(1.-exp(-.54*distanceWater));
+   rgb+=vec3(.329,.567,.399)*light*(1.-exp(-.41*distanceWater))*(.23+.84*clearDay);
    rgb*=1.-.092*ease(1.76,7.3,D)*(1.-pour);
    float fan=opening(skyAt)*day*ease(.407,.667,wash(skyAt*.269+S*.004).r);
    rgb+=vec3(.173,.282,.169)*fan*(.43+.57*along);
+   #ifndef CISTERN
+   // At depth, look back into the refracted cone. Integrate soft spill
+   // over the actual space before the first silhouette. The far side of
+   // each bridge disappears into blue, while its underside stays dark.
+   float lookUp=ease(-.12,.74,-dir.y)*ease(2.1,8.9,32.075-eye.y);
+   float inner=ease(.9,6.1,distanceWater);
+   vec3 mid=mix(p,eye,.373);
+   vec2 gap=mid.xz-vec2(-.28,25.394)+skyDir*(32.075-mid.y)*.497;
+   float spill=exp(-.092*sq(gap.x)-.089*sq(gap.y)-.061*D);
+   float ribbons=.43*slit(u+.08,span,2.73)+slit(u-.14,span,.582)+.66*slit(u+1.914,span,.287);
+   rgb+=vec3(.061,.237,.188)*spill*(.3+.53*ribbons+.45*light)*inner*lookUp*(.28+.72*clearDay);
+   // A distant opening is paler than its own arch shadow. Let the wall
+   // silhouettes fade in stages instead of collapsing to one dark plane.
+   float well=ease(2.7,9.8,D)*(1.-ease(11.4,18.4,D));
+   float distant=exp(-.072*sq(p.x+.29)-.049*sq(p.z-18.78));
+   rgb+=vec3(.017,.132,.126)*distant*well*(.51+.49*clearDay);
+   rgb*=vec3(.897,.931,.984)+vec3(.098,.076,.03)*ease(.11,.58,light);
+   #endif
    #ifdef CISTERN
    vec3 sea=vec3(.011,.091,.171)+vec3(.023,.163,.143)*day;
    vec3 current=wash(p.xz*3.19+grains.bg*.034);
@@ -219,7 +272,10 @@ void main(){
    vec2 r=p-vec2(-.1,25.8)+d*.286;
    float tree=smoothstep(.541,.626,.679*noiseAt(r*.138).r+.321*ripple.g);
    hue=mix(hue,vec3(.164,.441,.379),tree*smoothstep(1.44,2.98,length(r))*.692);
-   hue-=vec3(.123,.146,.119)*net;
+   float depth=smoothstep(1.3,10.91,32.075-cameraPosition.y);
+   hue=mix(hue,vec3(.618,.864,.722)+vec3(.023,.054,.073)*dapple,depth*.58);
+   hue-=vec3(.149,.204,.172)*net*(.59+.34*depth);
+   hue+=vec3(.118,.087,.041)*depth*smoothstep(.224,.838,ripple.g);
    vec3 tide=noiseAt(p*vec2(.968,1.491)-wave.rb*.19+ripple.gb*.055);
    float glint=1.-smoothstep(.009,.108,abs(tide.r-.35*ripple.g-.293));
    float fresnel=clamp(1.-ray.y,0.,1.);

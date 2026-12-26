@@ -26,6 +26,38 @@ export function fronds(W,start,R,length){
  }
 }
 
+// Ribbon weed spreads only from the silt caught above a ledge. A few
+// older leaves curl down the outer face and split up the straight edges.
+// Bake all fans into the existing silt and leaf buffers.
+function waterFern(W,base,angle,size,R,slope=0){
+ const at=(u,h,d)=>v(base.x+u*cos(angle)+d*sin(angle),base.y+h,base.z-u*sin(angle)+d*cos(angle))
+ W.tint('silt')
+ for(let j=0;j<5;j++){
+    const t=j*.5-1,s=size*(1.13-.58*Math.abs(t))
+    const x=t*size*.28
+    W.oval(at(x,x*slope-.01,-.04),s*R(.122,.205),s*R(.035,.082),s*.116,angle,1)
+ }
+ W.tint('fronds')
+ const lean=R(-.27,.36),fan=R(.86,1.48)
+ for(let j=0;j<15;j++){
+    const start=size*R(-.287,.287),bend=R(-.364,.412)+lean
+    const L=size*R(.38,1.274)*fan,phase=R(-PI,PI)
+    const drop=j%5<3,width=R(.015,.049),twist=R(-1.44,1.6),rows=[]
+    for(let k=0;k<=9;k++){
+       const t=k/9
+       const x=start+L*(bend*t+.071*t*sin(5.64*t+phase))
+       const y=start*slope+L*(drop?(.408-1.321*t)*t:t*(.724-.634*t*t))
+       const d=L*(.304*t+.088*t*sin(6.378*t+phase)+.062*sin(t*PI))-.011
+       const w=width*(.09+sin(PI*t))*(1.-.396*t)
+       const a=phase*.16+twist*t
+       const b=cos(a)*w,c=sin(a)*w
+       rows.push([at(x-b,y,d-c),at(x,y+w*.193,d+w*.51),at(x+b,y,d+c)])
+    }
+    W.put(W.skin(rows,false,false))
+ }
+ W.tint('limestone')
+}
+
 function balcony(W,foot,theta,width,reach,R){
  const {tint,put,raw,lathe,box,skin}=W
  const pos=(x,y,z)=>v(foot.x+x*cos(theta)+z*sin(theta),foot.y+y,foot.z-x*sin(theta)+z*cos(theta))
@@ -67,6 +99,7 @@ function balcony(W,foot,theta,width,reach,R){
  }
  const roots=rng(Math.round((foot.x+foot.z)*1157))
  for(let k=0;k<3;k++)fronds(W,pos(-half+.129*k,-.019,reach+.071),roots,roots(.164,.52))
+ if(roots()>.49&&foot.y<30.08)waterFern(W,pos(half-.136,.311,reach+.044),theta,roots(.426,.693),roots)
 }
 
 // Only build the city-facing half of the drums. Sleeves behind the
@@ -173,6 +206,18 @@ function span(W,x,z,y,rise,r,w,az){
     W.box(p(u,.075,0),.736,.262,w*2+.491,az)
  }
  const R=rng(Math.round(1009*y))
+ // Tangled growth around a few joints only. Keep the window row and
+ // the middle of the bridge clear for the crossing shoals.
+ const water=rng(773+Math.round(y*87))
+ for(const s of [-1,1]){
+    const side=az+(s<0?PI:0)
+    for(const k of s<0?[5.09,5.47,6.32,19.71]:[3.65,4.82,5.04,5.67,6.164,18.32,20.17]){
+       const a=k*PI/24
+       const slope=s*(rise+.152)*cos(a)/((r+.152)*sin(a))
+       const size=k>16?water(.26,.472):water(.305,.715)
+       waterFern(W,p(-(r+.152)*cos(a),(rise+.152)*sin(a),s*(w+.018)),side,size,water,slope)
+    }
+ }
  const width=r+1.113,top=u=>rise+1.297+camber(u)
  const curb=[[-w-.066,-.256],[-w-.124,-.21],[-w-.124,-.16],[-w-.077,-.128],
     [-w-.128,-.079],[-w-.128,-.029],[w+.128,-.029],[w+.118,-.079],[w+.056,-.087],[w+.059,-.216]]

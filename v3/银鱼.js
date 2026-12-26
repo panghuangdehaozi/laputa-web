@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {rng,TAU,sin,cos} from '../v2/造型.js'
 import {level} from './水系.js'
+import {wellLight} from './水下光.js'
 
 // A fusiform body turns into a narrow peduncle and two caudal lobes.
 // x is longitudinal, +y dorsal. One buffer also holds pectorals and eyes.
@@ -27,8 +28,13 @@ function minnow(){
     ix.push(...[a,b,c].map((point,i)=>vertex(...point,shade-i*.077)))
  }
  for(const s of [-1,1]){
-    flap([-.236,0,0],[-.574,s*.126,0],[-.465,0,0],.94)
-    flap([.147,-.032,s*.06],[.033,-.091,s*.141],[.063,-.008,s*.071],.83)
+    // Two translucent-looking blades meet at a swept fork. The pale
+    // leading ray stays narrow even when a fish turns broadside.
+    const root=[-.281,s*.008,0],tip=[-.574,s*.126,0],rib=[-.481,s*.063,0]
+    flap(root,[-.417,s*.079,0],tip,.85)
+    flap(root,tip,rib,1.08)
+    flap(root,rib,[-.434,0,0],.728)
+    flap([.147,-.032,s*.06],[.026,-.093,s*.126],[.063,-.008,s*.071],.797)
     const z=.056*s
     for(let i=0;i<8;i++){
        const edge=j=>[.303+.019*cos(TAU*j/8),.024+.018*sin(TAU*j/8),z]
@@ -85,7 +91,8 @@ export function silver(uniforms,channels){
     attribute vec4 orbit,channel,stamp;
     attribute float silk;
     uniform float sunkenTime,flatWater;
-    uniform vec3 swimmer;
+    uniform vec3 swimmer,lantern;
+    ${wellLight}
     uniform vec4 waterFriend;
     varying vec3 outputLight;
     void main(){
@@ -121,24 +128,32 @@ export function silver(uniforms,channels){
        float bream=smoothstep(.771,1.196,stamp.z);
        p.y*=.83+.52*bream;
        p.z*=.851+.23*bream;
-       float bend=smoothstep(-.173,.805,-p.x);
-       p.z+=bend*(.192+.101*response)*sin(s*stamp.y*10.85+5.47*p.x+j);
-       p.y+=.267*p.z*sin(j+s*1.3);
+       float bend=smoothstep(-.173,.756,-p.x);
+       // Brief tail kicks alternate with a glide. Direction and route stay
+       // independent of the action so a school cannot drift through stone.
+       float beat=stamp.y*10.85*s+j+.711*sin(2.84*s+j);
+       float effort=.31+.69*smoothstep(-.59,.77,sin(3.1*s*stamp.y+j));
+       p.z+=bend*(.185*effort+.12*response)*sin(beat+6.71*p.x);
+       float bank=.271*sin(j+s*1.3)+.226*sin(2.*a)*sign(channel.z);
+       p.yz=mat2(cos(bank),sin(bank),-sin(bank),cos(bank))*p.yz;
        vec3 pos=c+channel.w*(p.x*F+p.y*U+p.z*R);
        pos.y=mix(pos.y,32.075,flatWater);
        // A flank catches the light in a turn. From below, a passing
        // fish reads against the lit surface as a cooler silhouette.
        vec3 view=normalize(cameraPosition-pos);
        float back=smoothstep(.26,.87,-view.y);
-       float shine=pow(max(0.,sin(a*6.+j+s*1.213)),8.)*.359*abs(dot(R,view));
+       float band=sunBand(across(c.xz+refracted()*d,s));
+       float shine=pow(max(0.,sin(a*6.+j+s*1.213)),6.)*.438*abs(dot(R,view));
+       shine+=band*.226*smoothstep(.17,.68,silk);
        float dist=length(cameraPosition-pos);
        vec3 silver=mix(vec3(.233,.646,.671),vec3(.898,.967,.863),.277+.442*silk+shine);
        float gill=smoothstep(.17,.33,p.x)*smoothstep(.18,.62,silk);
        silver*=mix(vec3(.794,.941,1.05),vec3(1.133,1.,.756),bream);
        silver+=vec3(.119,.043,.015)*gill*bream;
        vec3 flank=silver*min(1.126,(silk+shine)*stamp.z);
-       flank*=mix(vec3(1.),vec3(.377,.612,.731),back);
-       outputLight=mix(vec3(.019,.159,.216),flank,exp(-.041*d-.078*dist));
+       flank*=mix(vec3(.84,.911,.991),vec3(1.16,1.13,1.06),band);
+       flank*=mix(vec3(1.),vec3(.31,.564,.677),back);
+       outputLight=mix(vec3(.019,.159,.216),flank,exp(-.027*d-.064*dist));
        gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
     }`,
     fragmentShader:`
@@ -175,6 +190,8 @@ export function plankton(uniforms){
  const material=new T.ShaderMaterial({depthWrite:false,transparent:true,uniforms,
     vertexShader:`
        uniform float sunkenTime,flatWater,density;
+       uniform vec3 lantern;
+       ${wellLight}
        attribute vec2 floaters;
        varying float light,bubble;
        void main(){
@@ -185,12 +202,13 @@ export function plankton(uniforms){
           if(bubble>.5){
              q=position+vec3(.061*sin(a+age*17.),age*min(5.12,32.069-position.y),.048*cos(a*2.+age*16.));
           }
+          float ray=sunBand(across(q.xz+refracted()*(32.075-q.y),sunkenTime));
           q.y=mix(q.y,32.075,flatWater);
           vec4 view=viewMatrix*vec4(q,1.);
           gl_Position=projectionMatrix*view;
           float d=-view.z;
-          gl_PointSize=clamp(floaters.x*density*.0044/(.6+max(d,0.)),1.,5.);
-          light=.213*smoothstep(.16,.49,d)*(1.-smoothstep(3.,9.,d))*(.69+.31*cos(7.*a))*(1.-flatWater);
+          gl_PointSize=clamp(floaters.x*density*.0061/(.6+max(d,0.)),1.25,5.2);
+          light=(.123+.416*ray)*smoothstep(.16,.49,d)*(1.-smoothstep(3.,9.,d))*(.63+.37*cos(7.*a))*(1.-flatWater);
           if(bubble>.5){
              gl_PointSize=clamp(-floaters.x*density*.019/(.42+max(d,0.)),1.,16.);
              light=smoothstep(0.,.078,age)*(1.-smoothstep(.82,1.,age))*smoothstep(.12,.48,d)
@@ -198,12 +216,13 @@ export function plankton(uniforms){
           }
        }`,
     fragmentShader:`varying float light,bubble;
+    uniform vec4 uSeason;
     void main(){
        vec2 p=gl_PointCoord-.5;
        float r=length(p);
        float a=1.-smoothstep(.1,.47,r);
        if(bubble>.5)a=.28*(1.-smoothstep(.014,.113,abs(r-.34)))+.68*(1.-smoothstep(.02,.201,length(p+.18)));
-       gl_FragColor=vec4(.621,.902,.838,light*a);
+       gl_FragColor=vec4(.782,.962,.839,light*a*(1.-.64*uSeason.x-.31*uSeason.y));
     }`})
  return new T.Points(g,material)
 }

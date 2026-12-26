@@ -148,25 +148,25 @@ float skyMarks(vec2 xz,vec2 right,float chop){
    float pixel=length(fwidth(s))*.404;
    vec3 k=fract(vec3(tile.xyx)*vec3(.11369,.13787,.10937));
    k+=dot(k,k.yzx+19.19);k=fract((k.xxy+k.yzz)*k.zyx);
-   float strength=smoothstep(.697,.843,k.x)*(1.-smoothstep(.048,.169,pixel));
+   float strength=smoothstep(.557,.802,k.x)*(1.-smoothstep(.046,.163,pixel));
    if(strength<=0.)return 0.;
    vec2 q=fract(s)-.5-.293*(k.yz-.5);
    float t=uTime*(1.166+.93*k.y)+26.1*k.z;
    float drift=sin(t*.86)*.024;
    vec2 p=vec2(dot(q,right),dot(q,vec2(-right.y,right.x)));
    p+=vec2(drift,.4*drift+.013*(chop-.5));
-   float b=.0031+.0046*k.y+min(.014,.542*pixel);
+   float b=.0044+.0048*k.y+min(.016,.62*pixel);
    p.x+=.0055*sin(p.y*86.+t)*cos(p.x*27.+t*.5);
    p.y+=.0023*cos(p.x*29.+t*.7)+p.x*(.082*k.z-.041);
    // A quiet eddy can carry one stroke. A sharper crest breaks into
    // uneven flecks on either side, each with its own length and rhythm.
    vec3 glints=fract(k.yzx*vec3(31.83,23.48,41.57));
-   float m=glint(p,.62+.342*sin(t),.026+.043*k.y,b,pixel);
+   float m=glint(p,.667+.319*sin(t),.033+.062*k.y,b,pixel);
    p.y*=glints.z<.45?-1.:1.;
    float near=glints.x*.114+.041;
-   m+=glint(p+vec2(.046+.13*glints.z,near+drift),.52+.424*cos(t+1.),.012+.036*k.z,b*.87,pixel)
+   m+=glint(p+vec2(.046+.13*glints.z,near+drift),.52+.424*cos(t+1.),.019+.043*k.z,b*.87,pixel)
           *smoothstep(.14,.43,glints.y);
-   m+=glint(p-vec2(.093+.08*k.z,.129-.192*glints.y-drift),.48+.41*cos(t+6.*k.y),.018+.029*glints.x,b*.8,pixel)
+   m+=glint(p-vec2(.093+.08*k.z,.129-.192*glints.y-drift),.48+.41*cos(t+6.*k.y),.022+.039*glints.x,b*.8,pixel)
           *smoothstep(.28,.67,glints.x);
    m+=glint(p+vec2(.138*k.y,-.152+glints.z*.095),.39+.366*sin(t+1.2),.026,b*.7,pixel)
           *smoothstep(.51,.92,glints.z);
@@ -1509,7 +1509,10 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          // keeps the sunken arch and silver shoals legible even at noon.
          float skim=uReflect*(1.-smoothstep(.012,.382,V.y));
          vec3 glass=echo*mix(vec3(.37,.674,.759),vec3(.519,.744,.786),skim);
-         float mirror=.069+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
+         // The parting line between sky and stone rolls with the actual
+         // wave normal. Keep mirror and transmitted detail in balance.
+         float driftLine=clamp(V.y-.77*dot(displacement,V.xz),0.,1.);
+         float mirror=.042+.572*pow(1.-driftLine,1.82)+.179*skim;
          if(swimmer>.001&&uUnderwaterOn>.5&&uChannel>0.&&!isOrthographic&&distance(p.xz,shoreAt)<.32){
             // Refract only the near swimmer's silhouette, never the
             // hidden walking mesh behind this opening into the city.
@@ -1559,7 +1562,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          final=mix(final,reflected,ridge*(.62+.38*sun)*detailFade);
       }
       float flashes=skyMarks(p.xz,vec2(viewMatrix[0].x,viewMatrix[2].x),lace.g);
-      final=mix(final,mix(vec3(.842,.987,1.),gold,uHour),flashes*(.607+.418*sun));
+      float skyLight=(.78+.22*sun)*(1.-.45*uSeason.y);
+      final=mix(final,mix(vec3(.914,.987,1.),gold,uHour),flashes*skyLight);
       opacityOut=max(opacityOut,flashes);
    }
    if(uKind>19.5&&uKind<20.5&&uNoPaint<.5){
