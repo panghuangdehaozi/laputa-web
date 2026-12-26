@@ -54,13 +54,14 @@ export function tailoring(B,id,tint){
     const d=axis(end,hand)
     const grips=style===1||style===2||style===6
     const forward=Math.abs(d.z)>.79?v(0,1,0):v(0,0,1)
+    if(style===11)forward.set(0,1,0)
     if(style===2)forward.set(0,1,0)
     if(style===6)forward.set(k,-.47,-.16)
     const X=normal(forward,d),Z=cross(X,d)
-    const sign=style===6?-k:style===2?(Z.y<0?-1:1):(-k*Z.x>0?1:-1)
+    const sign=style===6||style===11?-k:style===2?(Z.y<0?-1:1):(-k*Z.x>0?1:-1)
     const pos=(x,y,z=0)=>point(hand).addScaledVector(X,x).addScaledVector(d,y).addScaledVector(Z,z*sign).toArray()
-    const bend=style===6?.85:grips?1.23:style===9||style===8||style===5?.24:.68
-    const len=style===6?.915:grips?.79:.966
+    const bend=style===11?.617:style===6?.85:grips?1.23:style===9||style===8||style===5?.24:.68
+    const len=style===6?.915:grips?.79:style===11?.878:.966
     tube(8,skin,[
        [mix(end,hand,-.155),2.79,2.414,.928],
        [mix(end,hand,.19),2.81,2.29,.92],
@@ -72,8 +73,8 @@ export function tailoring(B,id,tint){
     // fan out when waving. Packages use a close grip over the corner.
     for(let j=0;j<4;j++){
        const x=2.418-j*1.674,l=[5.54,6.14,5.72,4.59][j]*len
-       const t=bend*(.82+j*.086),spread=grips?1.041:style>=7?1.453:1.173
-       const dx=style===1||style===6?.81:1
+       const t=bend*(.82+j*.086),spread=style===11?.936:grips?1.041:style>=7?1.453:1.173
+       const dx=style===1||style===6?.81:style===11?.906:1
        tube(5,skin,[
           [pos(x*dx,1.33,-.11),.892,1.18,.954],
           [pos(x*(dx+.047),1.61+l*.451,.273*t),.81,.946,1.03],

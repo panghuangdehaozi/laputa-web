@@ -207,7 +207,8 @@ export function harbourCrew(root,arrivals=false){
             elbow=[k*27.171,103,tilt+4.31];end=[k*17,111.842,tilt+23.448];hand=[k*14.147,115.4,tilt+28.763]
          }
          if(style===11){
-            elbow=[k*28.581,106,tilt+11.34];end=[k*15.617,120.658,tilt+19.81];hand=[k*10.827,124.38,tilt+16.677]
+            elbow=[k*27.433,104.48,tilt+9.17]
+            end=[delta*.82+k*18.886,117.851,tilt+17.257];hand=[delta*.82+k*13.317,121.381,tilt+18.043]
          }
          if(style===13){
             elbow=[k*29.443,104,-5.88];end=[k*21.557,90.414,5.835];hand=[k*18.111,85.621,8.663]
@@ -273,8 +274,18 @@ export function harbourCrew(root,arrivals=false){
    shell(14,belt,[[.1,88,1,19.866*w,14.725],[.1,89,1,20.081*w,14.73],[.24,94,1,19.64*w,14.21],[.33,94.572,1,18.738*w,13.757]])
    trunk(brass,1,91.44,15.667,7.883,5.924,1.559,.513)
    trunk(belt,1,91.4,16.369,6.149,3.364,.416,.131)
-   shell(12,lining,[[delta,129,tilt,14.81,12.46],[delta,135.21,tilt,10.871,10.673],[delta,138.32,tilt,9.414,9.583]])
-   shell(9,skin,[[delta,135,tilt,6.46,6.39],[delta,143,tilt+2,6.47,6.22]])
+   shell(12,lining,[[delta,129,tilt,14.81,12.46],[delta,135.21,tilt,10.871,10.673],
+      [delta,137.516,tilt-.861,10.307,10.218],[delta,138.32,tilt-.894,9.414,9.583],
+      [delta,138.421,tilt-.391,7.716,8.057]],0,(ink,i,u,d,p)=>{
+      if(i>1)p.y-=.00236*d
+      if(i===4)for(let j=0;j<3;j++)ink[j]*=.401
+   })
+   shell(12,skin,[[delta,135,tilt,7.911,7.138],[delta,139,tilt+.415,6.226,6.644],
+      [delta,141.47,tilt+.762,5.81,6.515],[delta,144.123,tilt+1.517,6.831,7.14]],
+      0,(ink,i,u,d)=>{
+         const occlusion=[.41,.713,.537,.33][i]*(.875-.159*d)
+         for(let j=0;j<3;j++)ink[j]*=occlusion*(1-.053*j)
+      })
    if(!worker){
       strip(trim,[[.04,94.468,.427],[.29,96,.38],[.35,103,.416],[.23,113,.431],[0,124,.581],[0,129,.68]],.34)
       for(let i=0;i<3;i++)bead(brass,...chest(-1.039,100+i*7.711,.599),.863,.906,.697,5)
@@ -339,10 +350,24 @@ export function harbourCrew(root,arrivals=false){
       ink[1]*=value-cheek
       ink[2]*=value+.121*(1-value)-cheek*.64
    })
-   head(12,hair,[
-      [143.641,-7,6.16,3.58],[146.02,-6.35,8.146,5.272],[151.7,-5.182,10.273,7.71],
-      [157.6,-2.14,10.673,10.121],[161,-.52,10.391,11.29],[164.3,-.73,7.141,8.30]
-   ])
+   // A single hairline follows the head turn. Sweep the lower rings
+   // into irregular points over the neck. The small value shifts die
+   // away towards the cap instead of outlining a separate set of locks.
+   head(38,hair,[
+      [143.513,-5.424,5.883,3.468],[144.962,-6.15,7.781,5.492],[147.887,-5.681,9.067,6.917],
+      [151.719,-4.37,10.337,8.713],[155.431,-3.817,10.569,9.171],
+      [158.557,-2.194,10.521,10.091],[161,-.52,10.391,11.29],[164.314,-.73,7.141,8.31]
+   ],(ink,i,u,d,p)=>{
+      const t=Math.max(0,1-i*.188),a=Math.atan2(u,-d)+.049*i*stanceShift
+      const tuft=.566*cos(9*a+turn)+.423*sin(5*a+delta)+.292*cos(14*a+2*temper)
+      const sheen=.8+.629*cos(10*a+delta)+.419*sin(4*a+.33*i)
+      const shine=[.567,.819,.946,1.17,.894,.706,.674,.714][i]*(1+.258*t*tuft+.112*cos(4*a)+.269*sheen*sin(.72*i))
+      for(let j=0;j<3;j++)ink[j]*=shine
+      p.y+=.001*t*(1.797*d-1.338*tuft+.551*u)
+      const lean=.001*t*(2.281*stanceShift+.862*sin(turn+1.179)+tuft*u*.645),rise=.00073*t*tuft*d
+      p.x+=lean*cos(hy)+rise*sin(hy)
+      p.z+=rise*cos(hy)-lean*sin(hy)
+   })
    // Protrude the nose from the bridge. Set mouth and eyes directly
    // on the curved face, including those looking over their shoulder.
    head(8,skin,[[146.457,11.86,.568,.661],[147.47,12.338,1.41,1.31],
@@ -396,12 +421,17 @@ export function harbourCrew(root,arrivals=false){
          [158.37,peak,brim,brim*1.109],[158.82,0,11.997,12.404],[162.211,0,worker?12.81:11.845,12.833],
          [165.422,worker?1.37:-.632,worker?13.342:11.31,11.894,lean*.446],[167.437,-.207,11.398,11.651,lean*.648],
          [168.64,-.571,10.369,10.12,lean*.772],[169.918+temper,-.832,7.871,8.053,lean],[170.276+temper,-.854,4.389,4.69,lean]])
+      head(16,bag,[[157.395,peak,brim+.111,brim*1.143],[157.728,peak,brim+.099,brim*1.129]])
       head(14,worker?bag:lining,[[158.776,0,12.462,12.693],[159.714,0,12.533,13.062],[160.79,0,12.492,13.185]])
       if(worker)for(const k of [-1,1]){
          oval(bag,k*5.989,161.98,11.874,4.697,4.494,2.672,9)
          oval(0x75acb1,k*5.982,162.12,13.381,3.629,3.53,1.916,9)
          oval(0xc5f3eb,k*5.982-1.472,163.25,14.927,1.114,.579,.216)
-      }else if(!wide&&variant%2===0)oval(brass,0,162.651,12.972,1.821,2.04,.521,8)
+      }else if(!wide&&variant%2===0){
+         oval(brass,0,162.651,12.972,1.821,2.04,.521,8)
+         oval(belt,0,162.651,13.397,1.253,1.474,.268,8)
+         for(const k of [-1,1])rod(brass,face(0,162.421,13.626),face(k*.996,163.265,13.598),.282,.12)
+      }
    }else{
       head(15,hair,[[156.878,-.121,10.826,12.243],[159.365,-.833,11.602,12.498],
          [162.73,-1,11.724,12.691],[166.106,-1.14,9.74,10.791],[168.614,-1.11,6.78,7.819],
@@ -471,18 +501,34 @@ export function harbourCrew(root,arrivals=false){
       shell(7,bag,[[x0,90,-12,13.27*size,6.1*size],[x0,94,-15,16*size,7.37*size],[x0,91+34*size,tilt-19,15.6*size,7.6*size],[x0,94+34*size,tilt-15,14*size,6.11*size]])
       shell(6,belt,[[x0,90+19*size,-17,15.51*size,7.14*size],[x0,90+30*size,tilt-18,16*size,7.77*size]])
       bead(brass,x0,92+19*size,-17-6.77*size,1.46,1.67,1.13)
-      strip(belt,[[-11.231,87.756,1.886,1.614],[-9.37,91.346,2.172,2.636],
+      const sideBag=style===11?handed:1
+      const over=row=>row.map(([u,...rest])=>[sideBag*u,...rest])
+      strip(belt,over([[-11.231,87.756,1.886,1.614],[-9.37,91.346,2.172,2.636],
          [-7.38,94.77,2.318,2.422],[-5.94,97,2.357],[-3.664,102,2.342],[1.571,110,2.303],
-         [6.416,118,2.231],[10.31,124,2.192],[12.316,128,2.021],[13.416,131,2.013],[12.319,133.681,1.94]],1.672)
-      strip(brass,[[8.742,121.59,2.498],[9.663,123.207,2.543]],2.143)
-      tube(6,belt,[[chest(12.319,133.681,1.94),2.091],[[delta+11.719,134,tilt],2.149],
-         [[delta+11.527,127.617,tilt-11.22],2.13],[[x0+10*size,87+32*size,tilt-17.39],2.161]])
+         [6.416,118,2.231],[10.31,124,2.192],[12.316,128,2.021],[13.416,131,2.013],[12.319,133.681,1.94]]),1.672)
+      strip(brass,over([[8.742,121.59,2.498],[9.663,123.207,2.543]]),2.143)
+      tube(6,belt,[[chest(12.319*sideBag,133.681,1.94),2.091],[[delta+11.719*sideBag,134,tilt],2.149],
+         [[delta+11.527*sideBag,127.617,tilt-11.22],2.13],[[x0+10*size*sideBag,87+32*size,tilt-17.39],2.161]])
       for(const k of [-1,1]){
          const u=x0+k*8.523*size
          rod(belt,[u,92+10*size,-15.08-6.77*size],[u,93+29*size,tilt-17.184-7.741*size],1.41,1.43,6)
          bead(brass,u,92+14*size,-16.27-7.251*size,1.173,1.159,.647)
       }
-      if(size===1&&form()>.28)rod(lining,[x0-15,127,tilt-19],[x0+15,127,tilt-19],6.11,6.11,7)
+      if(size===1&&form()>.28){
+         const roll=(t,d=0,h=0)=>[x0+t,126.719+.142*sin(t*.51)+h,tilt-19.067-.047*t+d]
+         tube(10,lining,[[-15.84,4.862],[-15.24,5.947],[-11,6.174],[-8,5.479],
+            [0,6.273],[8,5.479],[11,6.174],[15.28,5.961],[15.81,5.238]].map(([t,r])=>[roll(t),r,r*.965]))
+         for(const k of [-1,1]){
+            rod(belt,roll(k*7.27),roll(k*9.682),6.046,6.018,10)
+            const clasp=(t,d,h)=>roll(k*8.456+t,d,h)
+            trunk(brass,...clasp(0,-5.879,0),3.32,2.499,.466,.298)
+            trunk(belt,...clasp(0,-6.132,0),2.415,1.541,.213,.179)
+            rod(brass,clasp(0,-6.259,1.074),clasp(0,-6.267,-.368),.173,.131)
+            bead(brass,...clasp(0,-5.153,-2.923),.339,.338,.381)
+            rod(bag,roll(k*15.73),roll(k*15.95),3.844,3.847,9)
+            rod(lining,roll(k*15.894),roll(k*16.023),2.832,2.814,8)
+         }
+      }
    }
    mark()
    rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
