@@ -17,8 +17,8 @@ const bank=`
  }
  float volume(vec3 p){
     float d=puff(p,vec3(82.,-31.,74.),vec3(43.,25.,21.));
-    d=min(d,puff(p,vec3(73.,-16.,72.),vec3(15.4,14.,17.)));
-    d=min(d,puff(p,vec3(62.,-15.,71.),vec3(20.,15.6,14.)));
+    d=min(d,puff(p,vec3(73.,-21.,72.),vec3(15.4,11.,17.)));
+    d=min(d,puff(p,vec3(62.,-19.,71.),vec3(20.,12.6,14.)));
     d=min(d,puff(p,vec3(49.,-24.,79.),vec3(18.,13.4,17.4)));
     d=min(d,puff(p,vec3(36.,-19.,72.),vec3(15.6,10.3,11.)));
     d=min(d,puff(p,vec3(26.1,-20.,70.),vec3(13.9,7.47,9.)));
@@ -27,13 +27,14 @@ const bank=`
     d=min(d,puff(p,vec3(-85.,-40.,61.),vec3(39.,18.2,26.)));
     d=min(d,puff(p,vec3(-79.,-34.,69.),vec3(14.,15.,17.)));
     d=min(d,puff(p,vec3(-64.,-38.,71.),vec3(21.,10.6,10.)));
-    // Taller sunward turrets at the far end of the bank. They never
-    // enter the reserved cylinder around the wall, even in a crosswind.
-    d=min(d,puff(p,vec3(101.,-3.1,68.),vec3(29.,26.,19.)));
-    d=min(d,puff(p,vec3(94.,11.3,74.),vec3(15.31,15.75,13.2)));
-    d=min(d,puff(p,vec3(83.,3.81,61.),vec3(10.77,11.97,9.4)));
-    d=min(d,puff(p,vec3(77.,-4.74,65.),vec3(12.75,8.79,8.25)));
-    d=min(d,puff(p,vec3(109.,-.273,79.),vec3(25.74,13.19,13.25)));
+    // From below, the far bank crosses high in front of the eastern
+    // wall. Step its tops down into the valley under the battlements.
+    // Keep the lobes opaque so the lights and cloud share a silhouette.
+    d=min(d,puff(p,vec3(101.,-39.1,68.),vec3(29.,18.,19.)));
+    d=min(d,puff(p,vec3(98.,-25.3,74.),vec3(13.31,8.75,13.2)));
+    d=min(d,puff(p,vec3(83.,-23.81,61.),vec3(10.77,9.97,9.4)));
+    d=min(d,puff(p,vec3(77.,-22.74,65.),vec3(12.75,8.79,8.25)));
+    d=min(d,puff(p,vec3(109.,-34.273,79.),vec3(25.74,12.19,13.25)));
     return d;
  }
  vec3 textureAt(vec3 p){
