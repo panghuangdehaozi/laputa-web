@@ -101,6 +101,56 @@ test('both travellers can wake the tower scout without it creeping along the pat
    }
 })
 
+test('a downpour causes one shake on dry ground and a visitor can interrupt it',()=>{
+   for(const fps of [30,60,120]){
+      const rain=forecast('rain'),arc=forecast('arc'),s=scout()
+      const step=weather=>s.advance(1/fps,null,null,null,weather)
+      let events=0,seconds=0,prev=-1
+      for(let i=0;i<fps*20;i++){
+         const p=step(i<fps*1.3?rain:arc)
+         if(p.dry>=0){
+            assert.ok(i>=fps*1.3&&p.run<.08&&(p.dry>=.78||!p.groom),'shake overlapped running or washing')
+            if(prev<0)events++
+            seconds+=1/fps
+         }
+         prev=p.dry
+      }
+      assert.ok(events===1&&seconds>1.15&&seconds<1.24)
+      const damp=scout()
+      for(let i=0;i<fps*1.8;i++)damp.advance(1/fps,null,null,null,i<fps*1.3?rain:arc)
+      assert.ok(damp.pose.dry>0)
+      const close={at:damp.at.clone().add(new Vector3(.06,0,0))}
+      assert.ok(damp.advance(1/fps,null,close,null,arc).dry<0)
+   }
+})
+
+test('a sleeping scout wraps its brush beside the muzzle and wakes eyes first',()=>{
+   for(const fps of [30,60,120]){
+      const s=scout(),pet=squirrel(new Group(),false,1.04)
+      const bones=pet.mesh.material.uniforms.bones.value
+      const near={at:s.at.clone().add(new Vector3(.21,0,.04))}
+      const night=forecast('night'),tip=new Vector3(),last=new Vector3()
+      let awake=false,unfurled=false
+      for(let i=0;i<fps*8;i++){
+         const guest=i<fps*7?null:near
+         pet.pose(s.advance(1/fps,guest,null,null,night))
+         tip.setFromMatrixPosition(bones.at(-1))
+         const blink=pet.mesh.material.uniforms.expression.value.x
+         if(i===fps*7-1){
+            const cheek=new Vector3().setFromMatrixPosition(bones[1])
+            assert.ok(blink>.97&&tip.x<cheek.x&&tip.distanceTo(cheek)<.16,'the tail must rest alongside the face')
+         }
+         if(guest){
+            assert.ok(tip.distanceTo(last)*fps<3.6,'brush snapped open')
+            if(blink<.32&&tip.y<.16)awake=true
+            if(awake&&tip.y>.32)unfurled=true
+         }
+         last.copy(tip)
+      }
+      assert.ok(awake&&unfurled)
+   }
+})
+
 test('front paws catch the bound before the hocks, hold the ground and lift to the muzzle',()=>{
    const fox=squirrel(new Group())
    const spine=fox.rig.children[0]

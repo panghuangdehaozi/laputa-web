@@ -84,6 +84,40 @@ export function glowworms(scene,env,metres=false){
  glow.material.uniforms={uSkyTime:env.uSkyTime,uPx:env.uPx,uStill:env.uStill,uSeason:env.uSeason,uField:{value:+metres}}
  return glow
 }
+// Shaken from the wet coat in alternating arcs. The caller leaves the
+// launch frame fixed while the animal turns, so airborne drops do not
+// follow its head. Units here are metres in the scout's local frame.
+export function dew(scene){
+ const drops=sprites(scene,{uDry:{value:-1}},28,false,seed+`
+    uniform float uDry;
+    void main(){
+       float id=float(gl_InstanceID);
+       vec3 rand=hash31(id+61.);
+       float pulse=floor(id*.25);
+       float side=mod(pulse,2.)*2.-1.;
+       float age=max(0.,uDry-.123-.092*pulse-.047*rand.x);
+       vec3 speed=vec3(side*(.41+.81*rand.x),.31+1.24*rand.y,(rand.z-.5)*1.03);
+       vec3 p=vec3(.078*side,.24+.116*rand.z,.147-.20*rand.y*rand.y)+speed*age;
+       p.y-=4.905*age*age;
+       opacity=smoothstep(0.,.029,age)*smoothstep(.012,.119,p.y);
+       vec4 v=modelViewMatrix*vec4(p,1.);
+       vec2 tangent=(modelViewMatrix*vec4(speed-vec3(0.,9.81*age,0.),0.)).xy;
+       vec2 along=tangent/max(.0001,length(tangent));
+       float radius=.00024+.00029*rand.z;
+       loc=position.xy;
+       v.xy+=radius*(vec2(-along.y,along.x)*loc.x+along*loc.y*(1.+3.4*length(tangent)));
+       gl_Position=projectionMatrix*v;
+    }`,`
+    varying vec2 loc;
+    varying float opacity;
+    void main(){
+       float mask=1.-smoothstep(.18,1.,dot(loc,loc));
+       gl_FragColor=vec4(.82,.968,1.,.838*opacity*mask);
+    }`)
+ drops.name='临云塔 · 水珠'
+ return drops
+}
+
 export function showers(scene,env){
  const lights=glowworms(scene,env)
  const shower=sprites(scene,env,5400,false,seed+`

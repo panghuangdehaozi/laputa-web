@@ -1,15 +1,33 @@
-import {BufferGeometry,DoubleSide,Float32BufferAttribute,Group,Mesh,Object3D,PlaneGeometry,ShaderMaterial,Quaternion,Vector3,Vector4} from 'three'
+import {BufferGeometry,DoubleSide,Euler,Float32BufferAttribute,Group,Mesh,Object3D,PlaneGeometry,ShaderMaterial,Quaternion,Vector3,Vector4} from 'three'
 
 const {cos,sin,PI,abs,max,min,exp}=Math
 const amber=0xf1a140,honey=0xffc462,clove=0x683526,red=0xd47830
 const ink=0x2d1b1b,fur=0xffecbf
 const tau=PI*2
+// Unused surface code below the travellers' 251–254 range. The tower
+// pass only reads it inside the scout's own bounds, at night.
+export const furAlpha=249
 export const stride=.92
 export function bound(tread,run){
  const swing=((tread+.375)%1)/.487
  return swing<1?sin(PI*swing)**1.34*run:0
 }
 const sat=x=>min(1,max(0,x))
+const smooth=x=>x*x*(3-2*x)
+// Resting tangents in the animal's frame. Wrap the plume around the
+// left flank. Let its broadest part touch the ground and turn the tip
+// up beside the chin. Store each tangent relative to the last one.
+const curled=[]
+{
+ const headings=[.94,1.39,1.91,2.31,2.57,2.85,3.09,3.29,3.48,3.63,3.89,4.12,4.27]
+ const slopes=[-.28,-.24,-.12,.122,.17,.19,.12,-.034,-.188,-.26,-.348,-.427,-.092]
+ const last=new Quaternion()
+ headings.forEach((angle,i)=>{
+    const direction=new Quaternion().setFromEuler(new Euler(slopes[i],angle,0,'YXZ'))
+    curled.push(last.clone().invert().multiply(direction))
+    last.copy(direction)
+ })
+}
 
 // Each ring stores its own bone index. The plume bends continuously through
 // twelve rings. No seams between ellipsoids, no geometry upload per frame.
@@ -51,8 +69,7 @@ function coat(bones){
     const a=cos(tilt),b=sin(tilt),g=cos(yaw),m=sin(yaw)
     loft(j,rows,c,n,(i,v,d)=>[x+(i*a-v*b)*g+d*m,y+i*b+v*a,z+d*g-(i*a-v*b)*m])
  }
- // Loft the neck into the chest. The pale fur turns up either side of
- // the throat so a raised head still rests on the bib.
+ // Fine locks on the crown and inside the ear.
  function lock(id,c,a,b,w,d,bow=0){
     const [x,y,z]=a,[u,v,t]=b
     loft(id,[[0,0,0,w*.68,d*.6],[.33,0,0,w,d],[.67,0,0,w*.72,d*.69],[1,0,0,.0001,.0001]],c,9,
@@ -66,25 +83,31 @@ function coat(bones){
    [.042,0,.012,.069,.08],[.082,0,.017,.075,.092],[.116,0,.024,.073,.094],
    [.141,0,.035,.066,.09],[.166,0,.046,.049,.071],[.184,0,.053,.008,.009]
  ],(d,v,z)=>v>.61?red:v<-.02?honey:amber,26)
- coatPart=0
  // Horizontal sections through the actual skull. Carry the nose bridge
  // forward only down the centre, keeping a broad round face beside it.
  // Each row gives height, temple, occiput, brow and muzzle projection.
  coatPart=1
  const skull=[
-    [-.082,1,-18,4,0],[-.078,32,-52,36,3],[-.066,65,-73,68,11],
-    [-.051,89,-88,82,23],[-.04,101,-96,89,30],[-.03,106,-99,93,32],
-    [-.019,108,-101,96,25],[-.007,107,-102,98,11],[.007,105,-102,99,4],
+    [-.084,1,-18,4,0],[-.08,34,-52,36,3],[-.071,61,-73,62,10],
+    [-.062,78,-81,75,17],[-.053,92,-89,82,24],[-.045,99,-94,87,28],
+    [-.037,105,-97,91,31],[-.029,109,-99,93,32],[-.02,110,-101,96,26],
+    [-.012,109,-102,98,16],[-.004,107,-102,99,9],[.007,105,-102,99,4],
     [.023,103,-100,98,1],[.041,99,-96,94,0],[.06,91,-89,85,0],
     [.076,78,-79,72,0],[.09,57,-65,53,0],[.099,33,-43,28,0],[.103,2,-9,-6,0]
  ]
+ // Grow each cheek out of the same surface as the jaw. The longest
+ // strands sweep back underneath the ear and the lower ones turn down.
+ // Keep the muzzle and both eyes clear of the ruff.
+ const ruff=[0,0,0,4,12,6,9,18,8,5,9,2]
  for(let k=0;k<skull.length;k++){
-    const [y,w,back,front,nose]=skull[k],n=56
+    const [y,w,back,front,nose]=skull[k],n=72
     const start=joints.length
     for(let j=0;j<n;j++){
-       const a=tau*j/n,x=sin(a)*w
-       const z=(front+back+(front-back)*cos(a))*.5+nose*max(0,cos(a))**9
-       vertex(x*.001,y,.001*z,y>.06?amber:honey,head)
+       const a=tau*j/n,d=cos(a),s=sin(a)
+       const tuft=(ruff[k]||0)*exp(-((d+.134)**2)*9)
+       const x=s*(w+tuft)
+       const z=(front+back+(front-back)*d)*.5+nose*max(0,d)**9-tuft*1.39
+       vertex(x*.001,y+tuft*(y+.015)*.008,.001*z,y>.06?amber:honey,head)
     }
     if(k)bridge(start-n,n)
  }
@@ -100,9 +123,6 @@ function coat(bones){
  }
  for(const s of [-1,1]){
     const ear=ears[+(s>0)]
-    lock(head,0xfac467,[.081*s,-.013,.042],[.13*s,.004,-.052],.023,.018,-.004)
-    lock(head,fur,[.071*s,-.035,.048],[.134*s,-.026,-.046],.029,.021,-.003)
-    lock(head,fur,[.065*s,-.05,.042],[.11*s,-.061,-.052],.027,.016,-.007)
     // Cup each ear using a single rolled edge. A dark cap wraps right
     // around the tip, with the light of the sky on the inner down.
     const leaf=[
@@ -126,8 +146,8 @@ function coat(bones){
     // Whiskers fan back, just above the edge of the pale cheek.
     for(let k=0;k<2;k++){
        const y=-.035-.008*k
-       loft(head,[[0,0,0,.00091,.00089],[.45,0,0,.00072,.00073],[1,0,0,.0001,.0001]],clove,5,
-         (x,h,t)=>[s*(.048+t*(.1-.012*k)),y+.008*t*t-.021*k*t+h,.098-.043*t+x])
+       loft(head,[[0,0,0,.00073,.00072],[.45,0,0,.00064,.0006],[1,0,0,.00008,.00008]],0x865137,5,
+         (x,h,t)=>[s*(.044+t*(.107-.018*k)),y+.014*t-.012*t*t-.023*k*t+h,.098-.051*t+x])
     }
     for(const f of feet.filter(f=>f.side===s)){
        const r=f.rear
@@ -143,49 +163,29 @@ function coat(bones){
        for(let k=-1;k<=1;k++)oval(f.pad,0x78402e,.0119*k,.009,(r?.038:.03)-.003*abs(k),.009,.009,.014,0,8)
     }
  }
- // The spine carries a rounded brush and several staggered wisps.
- // Sample colours in strand coordinates so the rings travel with the
- // skin even when the tail is coiled over the hips.
- const sizes=[.028,.042,.057,.073,.086,.095,.1,.11,.115,.11,.093,.06,.001]
- const rings=[],start=joints.length
- const h=(k)=>sizes[min(12,max(0,k))]
- function barb(k,a,r,z,slope,side=0){
-    const x=cos(a),y=sin(a)
-    coatPart=3+(k-z/.045)*.05
-    vertex(x*r,y*r*1.09,z,amber,tail[k])
-    rings.push([x+side*y,y-side*x,slope])
- }
- const n=36
- for(let k=0;k<tail.length;k++){
-    const base=joints.length
+ // Each ring belongs to one bone. The last rings share the last
+ // transform, closing into a few uneven locks instead of a flat cap.
+ const sizes=[27,41,54,69,86,99,107,112,113,105,88,63,39,16,0]
+ const start=joints.length,rings=[],n=54
+ for(let j=0;j<sizes.length;j++){
+    const k=min(j,12),base=joints.length
+    const end=j>=12,peak=sat((j-8)/5)
+    const slope=end?[-1.21,-2.08,-7][j-12]:(sizes[min(j+1,12)]-sizes[max(0,j-1)])/90
     for(let i=0;i<n;i++){
-       const a=-i*tau/n
-       const wave=sin(7*a-.23*k)+.43*sin(12*a+.44*k)
-       const z=k===0||k===12?0:.0062*wave
-       const r=sizes[k]*(1-.019*wave+.016*cos(3*a+.3*k))
-       barb(k,a,r,z,(h(k+1)-h(k-1))/.09)
+       const a=-i*tau/n,x=cos(a),y=sin(a)
+       const flow=a-.084*j
+       const strand=sin(8*flow+.82*sin(a*3)+.4)+.47*cos(flow*15-.21*j)
+       const w=(.48+.52*cos(.76*j-3*a))*strand
+       const tuft=cos(6*a+.61*sin(3*a)-.34*j)
+       const z=end?.014-.013*(j-12)-(j===14?0:.012*tuft+.005*w+.008*y):
+          (j>0?-6.1*w-peak*(10*y+5*x):0)*.001
+       const r=sizes[j]*(1-.023*cos(3*flow)+.034*w+.045*strand*peak+.084*tuft*peak**2)
+       coatPart=3+(k-z/.045)*.05
+       vertex(.001*(x*r+14*peak**2),.001*(y*r*1.057-16*peak**2),z,amber,tail[k])
+       const side=.077*cos(8*flow)*(.68+peak)
+       rings.push([x+side*y,y-side*x,slope+.17*peak*(y-x)])
     }
-    if(k)bridge(base-n,n)
- }
- // Fold short tufts into the brush instead of fanning the ends into
- // straight spikes. The roots stay beneath the neighbouring skin.
- for(let i=0;i<15;i++){
-    const roll=2.4*i,tip=i<7?12:5+i%6
-    const width=.308+.04*sin(i*17)
-    for(let j=0;j<=4;j++){
-       const k=tip-2+Math.floor(j*.5),base=joints.length
-       const z=j===4?-.004-.013*sin(i*3.13+.5*i):-.022*(j%2)
-       const e=tip===12,rise=.005+.006*(.5+.5*cos(17*i))
-       const radius=e?[.065,.08,.066,.049,.019+.01*sin(i*7.1)][j]:
-          [h(k)-.024,(h(k)+h(k+1))*.5+.004,h(k)+rise,(h(k)+h(k+1))*.5+rise,h(k)+rise][j]
-       for(let m=0;m<10;m++){
-          const a=tau*m/10
-          const x=cos(a)*width*[.75,1,.89,.65,.015][j]
-          const w=sin(a)*[.011,.017,.013,.008,.00014][j]
-          barb(k,roll-.085*j+x,radius+w,z,(h(k+1)-h(k-1))/.09-.08,-x*1.98)
-       }
-       if(j)bridge(base-10,10)
-    }
+    if(j)bridge(base-n,n)
  }
  const g=new BufferGeometry()
  const attr=(key,values,n=3)=>g.setAttribute(key,new Float32BufferAttribute(values,n))
@@ -265,18 +265,18 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
      vec3 portrait(vec3 p,vec3 col){
         float x=abs(p.x),y=p.y,z=p.z;
         vec3 cream=vec3(1.,.929,.756),umber=vec3(.23,.121,.111);
-        float cheek=y+28.-12.*smoothstep(55.,102.,x)-11.*smoothstep(62.,114.,z)
-            +6.*exp(-.006*x*x);
+        float cheek=y+28.-13.*smoothstep(54.,123.,x)-11.*smoothstep(62.,114.,z)
+            +6.*exp(-.006*x*x)+smoothstep(72.,108.,x)*(1.9*sin(.147*z)+7.*smoothstep(23.,81.,-z));
         col=mix(col,vec3(.91,.524,.168),.49*smoothstep(13.,83.,y));
         if(z<32.){
-           float stripe=abs(y-.34*z-20.)+.005*max(z+8.,0.)*max(z+8.,0.);
-           col=mix(col,vec3(.614,.285,.151),wash(stripe-10.)*(1.-smoothstep(-9.,30.,z))*smoothstep(-96.,-66.,z));
+           float stripe=abs(y-.26*z-17.+.0015*z*z);
+           col=mix(col,vec3(.614,.285,.151),.86*wash(stripe-8.)*(1.-smoothstep(-19.,23.,z))*smoothstep(-91.,-48.,z));
         }
         // Short strokes on the crown and a warm transition into the
         // whisker pads. A quiet gradient softens the line of the ruff.
         float fore=abs(x-9.)-.45*(y-53.+.19*x);
         col=mix(col,vec3(.998,.765,.357),.47*wash(fore)*smoothstep(-3.,74.,z));
-        col=mix(col,cream,wash(cheek));
+        col=mix(col,cream,.75*wash(cheek)+.25*(1.-smoothstep(-6.,6.,cheek)));
         float blush=max(0.,1.-length(vec2((x-72.)*.58,y+19.))*.078);
         col=mix(col,vec3(.995,.545,.249),blush*.51*smoothstep(2.,55.,z));
         if(z<37.)return col;
@@ -315,13 +315,14 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
         if(localCoat.w>.5&&localCoat.w<1.5)base=portrait(p,c);
         if(localCoat.w>2.5){
            float f=(localCoat.w-3.)*20.;
-           float phase=f+.048*sin(.084*p.x+.026*p.y)+.045*sin(p.y*.12+.056*p.x)+.002*p.x;
-           float line=min(abs(phase-7.36)-.954,abs(phase-3.38)-.544);
-           float band=1.-smoothstep(-.076,.119,line);
-           vec3 coffee=mix(vec3(.557,.268,.141),vec3(.26,.152,.142),smoothstep(2.,11.,f));
+           float strand=sin(.071*p.x+.04*p.y-.63*f)+.54*sin(p.y*.129+.038*p.x-.49*f);
+           float phase=f+.061*strand+.0019*p.x-.0021*p.y+.14*sin(.027*p.x-.013*p.y+.28*f);
+           float line=min(abs(phase-7.64)-.96,abs(phase-3.54)-.781);
+           float band=.77*wash(line*19.)+.23*(1.-smoothstep(-.27,.23,line));
+           vec3 coffee=mix(vec3(.582,.295,.173),vec3(.3,.162,.138),smoothstep(2.,11.,f));
            vec3 gold=mix(vec3(1.,.65,.211),vec3(1.,.807,.421),smoothstep(1.,9.,f));
            base=mix(mix(c,coffee,smoothstep(.59,1.81,phase)),gold,band);
-           base+=vec3(.052,.033,.009)*smoothstep(.32,.96,p.y*.009)*(1.-band);
+           base+=vec3(.084,.053,.025)*(.19*strand+smoothstep(.21,.96,p.y*.012)*(1.-band));
         }else if(localCoat.w>1.5){
            // Lay a soft edge across the breast and below the jaw.
            float fringe=abs(sin(p.x*.134))*.56+.44*abs(sin(.097*p.z));
@@ -343,24 +344,34 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
         vec3 col=base*tint;
         col+=vec3(.103,.085,.049)*smoothstep(.45,.94,edge)*lit*max(u,0.);
         col*=1.-.41*smoothstep(.731,1.,edge)*(1.-.65*lit);
-        // Amber guard hairs should take moonlight, never the warm
-        // highlight the city compositor reserves for lit windows.
-        col=mix(col,vec3(col.r*.824,col.g,max(col.g*.68,col.b)),expression.w);
-        if(inside>.5)col=sRGBTransferEOTF(vec4(col*vec3(.823,.851,.881),1.)+vec4(.0,.017,.023,.0)).rgb;
-        gl_FragColor=vec4(col,1.);
+        float alpha=1.;
+        if(inside>.5){
+           col=mix(col,vec3(col.r*.824,col.g,max(col.g*.68,col.b)),expression.w);
+           col=sRGBTransferEOTF(vec4(col*vec3(.823,.851,.881),1.)+vec4(.0,.017,.023,.0)).rgb;
+        }else if(expression.w>.001){
+           float ray=dot(N,normalize(mat3(viewMatrix)*vec3(-.096,.493,-1.)));
+           vec3 moon=col*vec3(.455,.468,.604)+vec3(.006,.021,.064);
+           moon+=vec3(.061,.118,.181)*smoothstep(.26,.87,ray);
+           moon+=vec3(.15,.226,.29)*smoothstep(.43,.94,edge)*smoothstep(.02,.68,ray);
+           col=mix(col,moon,expression.w);
+           alpha=${furAlpha}./255.;
+        }
+        gl_FragColor=vec4(col*alpha,alpha);
      }`,side:DoubleSide
  })
  const mesh=new Mesh(shared,material)
  mesh.frustumCulled=false
  root.add(mesh)
- const shadow=new Mesh(new PlaneGeometry(.48,.70),new ShaderMaterial({
-    uniforms:{weight:{value:1}},
+ const shadow=new Mesh(new PlaneGeometry(.74,.70),new ShaderMaterial({
+    uniforms:{weight:{value:1},curl:{value:0}},
     vertexShader:`varying vec2 p;
       void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 p;uniform float weight, pads[12];
+    fragmentShader:`varying vec2 p;uniform float weight, pads[12],curl;
       void main(){
-        vec2 at=p*vec2(.24,-.35)-vec2(0.,.022);
-        float shade=.48*(1.-smoothstep(0.,.87,dot(p,p)));
+        vec2 at=p*vec2(.37,-.35)-vec2(0.,.022);
+        vec2 sun=p*vec2(1.54,1.);
+        vec2 tuft=(at+vec2(.172,-.019))*vec2(6.72,4.08);
+        float shade=.48*(1.-smoothstep(0.,.87,dot(sun,sun)))+.53*curl*(1.-smoothstep(.05,1.,dot(tuft,tuft)));
         for(int k=0;k<12;k+=3){
            vec2 d=(at-vec2(pads[k],pads[k+1]))*vec2(19.8,16.1);
            shade+=.44*(1.-smoothstep(0.,1.,dot(d,d)))*pads[k+2];
@@ -378,38 +389,51 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
  const shoulder=new Quaternion(),forearm=new Quaternion()
  const pads=new Float32Array(12),flick=new Float32Array(13)
  shadow.material.uniforms.pads={value:pads}
- let before=0
- function pose({time,run=0,tread=0,listen=0,sniff=0,look=0,pitch=0,tilt=0,air=0,turn=0,nap=0,grip=0,groom=0,startle=0,night=0}){
+ let before=0,rest=0,nest=0
+ function pose({time,run=0,tread=0,listen=0,sniff=0,look=0,pitch=0,tilt=0,air=0,turn=0,nap=0,grip=0,groom=0,startle=0,night=0,dry=-1,listenEar=0,cant=0}){
+    const jump=time<before||time-before>.24
     const dt=max(0,min(.127,time-before));before=time
     const t=time+seed,phase=tread*tau
     const tick=sin(t*3.12)+.45*sin(t*7.77)
     const inhale=sin(3.89*t)+.41*sin(8.2*t)
+    // Eyes and ears react first. Give the body and the heavier plume
+    // separate settling times so the brush never snaps out of a coil.
+    const downbeat=smooth(sat(nap*1.32))*(1-run)
+    rest+=(downbeat-rest)*(jump?1:1-exp(-dt*(12+run*9)))
+    const wrap=smooth(sat(nap*1.62-.62))*(1-run)
+    nest+=(wrap-nest)*(jump?1:1-exp(-dt*(5.1+run*7)))
+    shadow.material.uniforms.curl.value=nest**3
     const wash=groom*(1-run)*(1-nap)
-    const sit=max(.932*wash,listen*(1-run)*(1-nap)),curl=sniff*(1-run)*(1-wash)*(1-nap)
+    // A damp animal braces its feet and rolls the head first. The
+    // shoulders, ears and tail follow the same diminishing wave.
+    const shakeOff=dry>0?smooth(sat(dry/.196))*smooth(sat((.843-dry)/.27)):0
+    const wave=shakeOff?dry*(38.7-6.4*dry):0
+    const shakeHead=shakeOff*sin(wave),shakeBody=shakeOff*sin(wave-1.24)
+    const sit=max(.932*wash,listen*(1-run)*(1-rest)),curl=sniff*(1-run)*(1-wash)*(1-rest)
     const spine=joints[body],face=joints[head],nose=joints[muzzle]
     const tuck=.5+.5*sin(phase-.19)
-    const rise=.146+.0036*inhale+.009*sit-.029*curl-.044*nap+run*(.009-.03*tuck)-.011*startle
+    const rise=.146+.0036*inhale+.009*sit-.029*curl-.044*rest+run*(.009-.03*tuck)-.011*startle-.018*shakeOff
     const lean=-.775*sit+.238*curl+run*.138*cos(phase-.55)+tilt+.071*startle
     spine.position.y=rise
-    spine.rotation.set(lean,.053*run*sin(phase*.5),-.101*turn)
+    spine.rotation.set(lean,.053*run*sin(phase*.5),-.101*turn+.158*shakeBody)
     const scrub=t*11.32+.52*sin(6.38*t),shake=.65+.35*sin(scrub-.31)
     const settle=wash*shake
-    face.position.set(.031*nap,.080+.018*sit-.019*curl-.079*nap-.022*settle,.158+.019*curl-.018*sit+.011*air-.017*nap)
+    face.position.set(.026*rest,.080+.018*sit-.019*curl-.074*rest-.022*settle,.158+.019*curl-.018*sit+.011*air-.018*rest)
     const pause=1-Math.max(run,wash,nap)
     const dart=.5*Math.tanh(6.1*sin(2.82*t+sin(1.23*t)))+.5*Math.tanh(4.2*cos(5.3*t))
-    const glance=look*(1-wash)*(1-nap)+.023*tick+.087*wash+.073*pause*dart+.92*nap
-    face.rotation.set(-lean*.815+.49*curl+.037*inhale-.036*sit+pitch*(1-wash)*(1-nap)+.18*nap+.55*settle,
-       glance,.042*tick+.061*sit+.147*turn-.137*settle+.16*nap+pause*(young?.157:.081)*sin(1.65*t),'YXZ')
+    const glance=look*(1-wash)*(1-rest)+.023*tick+.087*wash+.073*pause*dart-.46*rest
+    face.rotation.set(-lean*.815+.49*curl+.037*inhale-.036*sit+pitch*(1-wash)*(1-rest)+.159*rest+.55*settle+.18*shakeOff,
+       glance+.185*shakeHead,cant+.042*tick+.061*sit+.147*turn-.137*settle-.171*rest+.414*shakeHead+pause*(young?.157:.081)*sin(1.65*t),'YXZ')
     nose.position.y=-.028+(.0008+.0019*curl+.001*wash)*sin(28.42*t)
     nose.rotation.x=.047*curl*sin(t*21.4)
     const flash=(p,offset)=>sat(1-abs((t+offset)%p-.088)/.088)
-    const blink=max(flash(3.71,1.42),flash(6.31,2.25),nap,Math.min(1,.67*wash+.63*settle))
+    const blink=max(flash(3.71,1.42),flash(6.31,2.25),shakeOff,sat(1.81*nap-.81),Math.min(1,.67*wash+.63*settle))
     expression.set(blink*blink*(3-2*blink),2.8*glance+.56*tick+1.53*pause*dart,-pitch*4-.73*curl,night)
     for(let i=0;i<2;i++){
        const ear=joints[ears[i]],side=i?1:-1
-       const twitch=flash(3.03+.96*i,.378+i)*(1-.84*nap)+.34*pause*max(0,dart*side)
+       const twitch=flash(3.03+.96*i,.378+i)*(1-.84*nap)+.34*pause*max(0,dart*side)+i*listenEar
        ear.rotation.set(-.164-.585*run-.3*nap+.297*twitch+.061*tick+.13*startle-.271*air,
-          .26*side+.107*look+.32*side*twitch,side*(-.134-.341*twitch-.65*nap+.047*tick)+.08*turn)
+          .26*side+.107*look+.32*side*twitch,side*(-.134-.341*twitch-.65*nap+.047*tick-.32*shakeOff)+.08*turn-.213*shakeOff*cos(wave-.23*side))
     }
     // The contact part of a stride travels backwards exactly as fast
     // as the ground. The fore pair lands first, the hocks spring last.
@@ -437,17 +461,18 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
        if(paw)chin.set(side*(.038+.012*cos(beat)),-.043+.022*sin(beat),.104+.012*sin(beat-.81))
            .multiply(face.scale).applyQuaternion(face.quaternion).add(face.position)
            .applyQuaternion(spine.quaternion).add(spine.position)
-       const resting=.002+.047*lift+.019*air+.13*tucked
+       const peep=tucked*(1-wash)*(.011*sin(4.68*t+side)+.006*side*dart)
+       const resting=.002+.047*lift+.019*air+.13*tucked+peep
        const sole=resting+(.033+.004*sin(3.36*t+side))*tucked*(1-paw)+(chin.y-.014-resting)*paw
-       const natural=(rear?-.123:.112)+(rear?.068:-.022)*sit+stroke*stride
-       const z=natural+.051*tucked*(1-paw)+(chin.z+.005-natural)*paw
+       const natural=(rear?-.123:.112)+(rear?.068:-.022)*sit+stroke*stride+(rear?.026:.038)*rest
+       const z=natural+(.051*tucked+.41*peep)*(1-paw)+(chin.z+.005-natural)*paw
        const x=upper.x-(.023+.003*tick)*side*tucked*(1-paw)+(chin.x-upper.x)*paw
        // A raised elbow swings OUT around the chest before the wrist
        // comes up to the muzzle. Project that bend onto the plane normal
        // to the shoulder-to-paw vector so the toe stays on target.
        distance.set(x-upper.x,sole-rise-upper.y,z-upper.z)
        const len=distance.length()
-       const segment=max(rear?.087-.01*sit:.082-.006*tucked,len*.506)
+       const segment=max(rear?.087-.01*sit:.082-.006*tucked-.01*rest,len*.506)
        const bend=Math.sqrt(segment*segment-len*len*.25)
        pole.set(side*(rear?.102:.064+.682*tucked),-1.04*tucked,rear?1:1.21*tucked-1)
        pole.addScaledVector(distance,-pole.dot(distance)/max(1e-9,len*len)).setLength(bend)
@@ -462,7 +487,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
     }
     // Carry lateral acceleration down the plume. Each link follows the
     // last so the tip changes direction after the hips.
-    let signal=turn
+    let signal=turn+.47*shakeBody
     for(let k=0;k<tail.length;k++){
        const f=k/12,node=joints[tail[k]],last=flick[k]
        flick[k]+=(signal-last)*(1-exp(-dt*39))
@@ -473,6 +498,7 @@ export function squirrel(parent,indoor=false,scale=1,seed=0){
        const bend=k===0?.536-.195*speed-lean*.61+.092*sway-.34*nap+.084*startle:
           (.076+.147*sin(f*PI)+.02*cos(f*tau))*grazing+.024*sway+.023*speed*sin(phase-3*f)
        node.rotation.set(bend,(k===0?.16:.042)*sway+.102*flick[k]+(k<6?.28:.092)*nap+(.29*(1-speed)+.039*wash)*(k===0?1:k<6?.22:-.134),.039*sway)
+       if(nest)node.quaternion.slerp(curled[k],nest)
     }
     rig.updateMatrixWorld(true)
  }

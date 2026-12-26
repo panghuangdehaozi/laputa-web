@@ -1914,8 +1914,8 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
     const states=[],normal=new Vector3(),toe=new Vector3(),palm=new Vector3()
     const rest=b.perch.position.clone(),before=rest.clone()
     let land=0,turn=0,beat=0,front=0,open=0
-    const tip=[new Vector3(),new Vector3()]
-    let span=0,folded=0
+    const tip=[new Vector3(),new Vector3()],tail=new Vector3()
+    let span=0,folded=0,reply=0,called=false
     for(let i=0;i<fps*10;i++){
        guide.update(guest,dt)
        draw(b.root.position,{dt},guest)
@@ -1928,12 +1928,27 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
           b['primaries'+side].localToWorld(tip[j].set(.004*side,-.016,-.113))
        }
        const spread=tip[0].distanceTo(tip[1])
+       if(bird.reply>.8){
+          assert.ok(bird.state==='rest'&&states.includes('back'))
+          if(bird.voice>.2)called=true
+          // Both animals must face across the shoulders, even as the
+          // gardener turns. Compare the two gaze vectors in world space.
+          const bill=b.birdhead.getWorldDirection(toe)
+          const face=cub.rig.children[0].children[0]
+          const gaze=normal.set(0,0,1).transformDirection(face.matrixWorld).applyQuaternion(cub.root.quaternion)
+          if(bill.dot(gaze)<-.7)reply+=dt
+       }
        if(bird.state==='out'||bird.state==='back'){
           if(bird.open>.76&&bird.beat>.62)beat++
           open=Math.max(open,bird.open)
           span=Math.max(span,spread)
        }
        if(bird.state==='hand'){
+          if(!land)assert.ok(bird.open>.34,'the flight feathers folded before the feet landed')
+          for(const s of [-1,1]){
+             b.fanTail.localToWorld(tail.set(s*.0234,-.019,-.114))
+             assert.ok(b.perch.worldToLocal(tail).y>0,'the braking fan cut through the palm')
+          }
           if(bird.open<.05)folded=Math.max(folded,spread)
           b.perch.getWorldPosition(toe)
           b.hand1.localToWorld(palm.set(.006,-.16,.082))
@@ -1947,6 +1962,7 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
     assert.deepEqual(states,['rest','gather','out','hand','back','rest'])
     assert.ok(land>1.47&&land<1.61&&open>.95&&beat>1)
     assert.ok(span>.4&&folded>0&&folded<.12,'wings must spread in flight and fold against the back on landing')
+    assert.ok(called&&reply>.28,'the cub and finch should meet each other’s gaze on the shoulder')
     assert.ok(turn>.31,'the cub watches the flight')
     assert.ok(b.perch.position.distanceTo(rest)<1e-4&&bird.open<.01)
  }

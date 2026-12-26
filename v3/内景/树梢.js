@@ -49,7 +49,7 @@ export function treetop(room){
  const memory=new Vector3(),towards=new Vector3()
  const initial=track.getPointAt(.14)
  let angle=memorial.angle-.41,turn=0,elapsed=0,phase=.14,speed=0,pitch=.57,wait=2.34
- let direction=1,look=0,forage=0,stroll=0,tread=0,ear=0,watch=0,nod=0
+ let direction=1,look=0,forage=0,stroll=0,tread=0,ear=0,watch=0,nod=0,listen=0,answer=0
  const attention=(m)=>atan2(head.x-m.x,head.z-m.z)
  function draw(cam,state,w){
     const night=state.climate?.night||0
@@ -80,8 +80,13 @@ export function treetop(room){
        const target=clamp(atan2(local.x,local.z),-1.19,.73)*presence
        // Follow the flutter with the ears and eyes before the whole
        // body turns. The cub stays braced on its own patch of moss.
-       const notice=guide.bird.state!=='rest'
-       watch=ease(watch,notice?1:0,dt*(notice?6.6:3.7))
+       const {state:flight,voice,reply}=guide.bird
+       const notice=flight!=='rest'?1:reply
+       watch=ease(watch,notice,dt*(notice>watch?6.6:3.7))
+       // The sound reaches the cub while it is still watching the bird.
+       // Turn one ear first and let the head cant linger after the call.
+       listen=ease(listen,voice*reply,dt*(voice>listen?25:3.9))
+       answer=ease(answer,listen,dt*8)
        let bearing=target,dip=.41*presence
        if(watch>.001){
           bones.perch.getWorldPosition(towards)
@@ -94,7 +99,8 @@ export function treetop(room){
        const facing=(-.46+.186*sin(t*.791)+min(.18,ear*.4))*(1-watch)+.32*ear*watch
        root.quaternion.copy(perch).multiply(pivot.setFromAxisAngle(up,facing))
        const nap=smooth((night-.61)/.39)*(1-.97*presence)*(1-walk*.62)
-       pose({time:t,night,look:ear*(.76-.08*watch)+.31*sin(t*1.63)*(1-watch),pitch:nod+.029*sin(t*5.11),
+       pose({time:t,night,look:ear*(.76-.08*watch)+.31*sin(t*1.63)*(1-watch),pitch:nod+.029*sin(t*5.11)-.16*answer,
+           listenEar:listen,cant:-.53*answer,
            listen:(.49+.19*sin(t*2.7)+.23*watch)*(1-walk),turn:sin(t*2.7)*.208,
            tilt:-.053-.074*walk*cos(t*5.01),grip:.12*walk,nap:max(nap,crouch*.29)})
        nearest=dist

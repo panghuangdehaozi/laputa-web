@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {site,anchorLeg} from './园丁.js'
+import {spreadWing} from './黄雀.js'
 const {sin,cos,abs,hypot,atan2,exp,PI}=Math
 const {clamp,smoothstep}=T.MathUtils
 const fade=(v,target,h,dt)=>target+(v-target)*exp(-dt*h)
@@ -247,10 +248,7 @@ export function keeper(group){
     n.fanTail.scale.x=1+.57*stretch
     for(let s of [-1,1]){
        n['finchEye'+s].scale.y=1-.948*blink
-       adjust(n['winglet'+s],-.168+.26*stretch,-s*(.039+.82*stretch),s*(.06+.88*open))
-       adjust(n['cover'+s],0,0,s*1.18*stretch)
-       adjust(n['primaries'+s],-.096+.18*stretch,s*(.245-.26*stretch),-.14*s*open)
-       n['primaries'+s].scale.set(1,.636+.69*stretch,.826+.184*stretch)
+       spreadWing(n,s,.71*stretch,.88*open)
     }
     n.root.updateMatrixWorld(true)
     for(const {mesh,bone,inverse} of packs){

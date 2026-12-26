@@ -1,6 +1,7 @@
 import {Vector3} from 'three'
 import {squirrel,stride,bound} from './狐松鼠.js'
 import {hilltop,causeway,knoll,crest,towerAxis,missingTile} from './水系.js'
+import {dew} from './雨幕.js'
 
 const {min,max,cos,sin,hypot,atan2,abs,round}=Math
 const angle=x=>atan2(sin(x),cos(x))
@@ -30,6 +31,7 @@ export function scout(){
  const at=spots[0].clone()
  let goal=0,step=0,clock=0,wait=4.9,yaw=causeway-.71,startle=0,look=0,pace=0
  let tilt=0,tread=0,run=0,ear=0,body=0,sniff=0,nap=0
+ let soaked=0,dry=-1
  const pose={}
  function advance(dt,guest,other,ground,weather){
     const rain=weather?.rain||0
@@ -47,6 +49,17 @@ export function scout(){
        wait=0
     }
     const hurry=startle>0
+    // Soak through first. One shower earns one shake, at a halt long
+    // enough to finish it. A startled scout can always leave at once.
+    if(rain>.41)soaked=min(1,soaked+dt)
+    if(rain<.09&&soaked<1)soaked=0
+    if(dry>=0){
+       dry+=dt
+       if(dry>1.19||hurry||rain>.38)dry=-1
+    }else if(soaked===1&&rain<.09&&wait>1.23&&!hurry&&run<.08&&nap<.1&&(weather?.night||0)<.53){
+       dry=0
+       soaked=0
+    }
     // Let the scout curl up only at a stop. Approaching either
     // traveller opens its eyes before it rises to listen again.
     const doze=wait>0&&!active&&!hurry?since(.51,.94,weather?.night||0):0
@@ -89,9 +102,10 @@ export function scout(){
     body=ease(body,clamp(ear*(.57+.44*sin(clock*1.24))+.337*sin(clock*.81),0,1)*(1-sniff)*(1-.95*rain),5,dt)
     look=ease(look,clamp(delta,-.94,.94)*.824+.213*sin(clock*1.86)+.107*sin(clock*4.7),10,dt)
     tilt=ease(tilt,clamp(spin*.118,-1,1),7,dt)
-    const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-rain)*since(.37,1.04,wait)
+    const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-max(soaked,rain))*since(.37,1.04,wait)*(dry<0?1:since(.78,1.18,dry))
     const air=bound(tread,run)
-    Object.assign(pose,{time:clock,tread,nap,night:weather?.night||0,listen:body,run,sniff:sniff+.24*rain,turn:tilt,
+    const brace=dry<0?0:since(0,.17,dry)*since(1.08,.77,dry)
+    Object.assign(pose,{time:clock,tread,nap,night:weather?.night||0,dry,listen:body*(1-brace),run,sniff:sniff+.24*rain,turn:tilt,
        groom:wash,air,startle:since(2.37,2.63,startle),
        look,pitch:-ear*.337-.072*cos(clock*3.91)})
     return pose
@@ -99,9 +113,10 @@ export function scout(){
  return {at,advance,pose,get yaw(){return yaw}}
 }
 export function towerGuest(group){
- let pet,track
+ let pet,track,drops
  const center=new Vector3(cx,crest,cz)
  return {draw(cam,state,guest,other,ground){
+    if(drops)drops.visible=false
     if(cam.position.distanceToSquared(center)>25||state.clay||state.isolate||state.plain){
        if(pet)pet.root.visible=false
        return
@@ -120,6 +135,16 @@ export function towerGuest(group){
     pet.shadow.material.uniforms.weight.value=1-.62*track.pose.air
     root.rotation.y=track.yaw
     pose(track.pose)
+    if(track.pose.dry>=0){
+       drops??=dew(group)
+       const timer=drops.material.uniforms.uDry
+       if(track.pose.dry<timer.value||timer.value<0){
+          drops.position.copy(track.at);drops.rotation.y=track.yaw
+          drops.scale.copy(root.scale)
+       }
+       timer.value=track.pose.dry
+       drops.visible=timer.value>.12
+    }else if(drops)drops.material.uniforms.uDry.value=-1
     if(guest)guest.patter=Math.floor(track.pose.tread-.132)
     return track.at
  }}

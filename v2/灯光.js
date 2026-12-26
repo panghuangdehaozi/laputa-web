@@ -9,6 +9,7 @@ import {wingWake} from './航行/翼流.js'
 import {firmament,cityLight} from '../v3/天象.js'
 import {windows} from '../v3/灯盏.js'
 import {towerGuest} from '../v3/塔畔.js'
+import {furAlpha} from '../v3/狐松鼠.js'
 import {showers,openAir} from '../v3/雨幕.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
@@ -177,7 +178,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  const u={front:{value:updraft?.texture??TEX.aerial},cloudFront:{value:0},horizon:{value:skyVolume?.texture??TEX.aerial},cloudiness:{value:0},skytex:{value:TEX.aerial},field:{value:TEX.field},info:{value:new T.Vector4()},current:{value:new T.Vector4()},src:{value:target.texture},depthBuf:{value:target.depthTexture},pixel:{value:new T.Vector2()},persp:{value:0},unit:{value:1},style:{value:0}}
  Object.assign(u,{groveEye:{value:v()},groveTime:env.uTime,groveSun:env.uSun,groveCone:{value:new T.Vector2()},
    groveWorld:{value:new T.Matrix4()},groveDepth:{value:empty},groveGain:{value:0},groveShadow:{value:key.shadow.matrix}})
- Object.assign(u,{uSeason:env.uSeason,uBow:{value:0},uSkyTime:env.uSkyTime})
+ Object.assign(u,{uSeason:env.uSeason,uBow:{value:0},uSkyTime:env.uSkyTime,scoutAt:{value:v()}})
  const halfTarget=new T.WebGLRenderTarget(2,2,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
     meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
@@ -265,6 +266,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  fragmentShader:`${shared}
  uniform sampler2D src,skytex,horizon,front,halfTex;
  uniform float cloudiness,cloudFront;
+ uniform vec3 scoutAt;
  uniform int uCloudMode;
  uniform float uRush,uFlightTime;
  uniform float meniscus;
@@ -451,7 +453,18 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
        float rim=smoothstep(.311,.746,lit.r-.084*lit.b)*smoothstep(.473,.853,uv0.y);
        lit+=vec3(.1,.077,.032)*rim*fade;
      }
-     if(uSeason.x+uSeason.y>.001)lit=airLight(lit,depth(uv0),1.);
+     if(uSeason.x+uSeason.y>.001){
+        float z=depth(uv0);
+        // Amber fur has its own moonlight. A depth check prevents
+        // partially covered leaves or spray from sharing the same tag.
+        bool coat=false;
+        if(uSeason.x>.001&&abs(255.*c.a-${furAlpha}.)<.48&&z<3.62&&scoutAt.y>0.){
+           vec3 point=groveEye+z*(mat3(groveWorld)*vec3((2.*uv0-1.)*groveCone,-1.));
+           coat=distance(point,scoutAt)<.115;
+        }
+        if(coat)c.a=1.;
+        else lit=airLight(lit,z,1.);
+     }
      outColor=mix(bg,lit,c.a);
    }
    if(mistGain>0.)outColor=driftAtBridge(outColor);
@@ -1008,6 +1021,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
    weather.draw(cam,state,quality)
    const visitor=fox.draw(cam,state,hero,hero&&travel.friend,travel.ground)
+   if(visitor)u.scoutAt.value.copy(visitor)
+   else u.scoutAt.value.y=-1
    if(hero){
       hero.squirrel=visitor
       if(travel.friend)travel.friend.squirrel=visitor
