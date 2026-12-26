@@ -57,7 +57,7 @@ export function pair(wardrobe){
  let other=null,last=null,axis=0,waiting=false,side=1,stuck=0
  let pass=0,bank=0,narrow=0,probe=0,jump=null,tap=0,held=0,returns=0,overGap=false
  const pos=new T.Vector3(),trail=[],branch=new T.Vector3()
- let perched=false,search=0,turning=false
+ let perched=false,search=0,turning=false,watching=false
  // For a steep fork the second clear spot may be ahead or behind the
  // leader. Aim at real bark on that same limb before the feet flare.
  function findBranch(w,y){
@@ -132,7 +132,7 @@ export function pair(wardrobe){
  function history(w){
     aside=null
     last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=pass=bank=narrow=probe=tap=held=0
-    returns=w.returns||0;jump=w.leap
+    returns=w.returns||0;jump=w.leap;watching=false
     waiting=true;trail.length=0
     trail.push(w.at.clone())
     w.paired=true
@@ -233,7 +233,23 @@ export function pair(wardrobe){
    }
    overGap=left
    if(w.leap&&w.leap!==jump&&!w.leap.stepOff&&!w.leap.sailing&&w.leap.stage==='load'){
-      jump=w.leap;tap=clamp(gap/max(w.speed,5)*.45,.067,.188)
+      jump=w.leap
+      // A hop in place is something to look at. There is no obstacle
+      // for a waiting companion to clear. Resume the shared jump if
+      // a direction arrives during take-off or the stone catches air.
+      watching=!w.asked&&w.speed<.18&&other.speed<.45&&!other.leap&&
+         w.riser<.14&&other.riser<.14&&abs(a.y-b.y)<.029&&gap<2.81
+      if(watching){
+         other.hopNotice=other.clock
+         tap=held=0
+      }else tap=clamp(gap/max(w.speed,5)*.45,.067,.188)
+   }
+   if(watching){
+      if(w.leap!==jump||jump.stage==='land')watching=false
+      else if(w.asked>.08||w.speed>.34||jump.sailing){
+         watching=false
+         tap=dt
+      }
    }
    let pressed=false
    if(tap>0&&(tap-=dt)<=0){pressed=true;held=jump?.cut ? .08 : .34}

@@ -193,6 +193,18 @@ export function attention(w,dt){
             side=lerp(side,clamp(theta,-.62,.62)+.049*sin(1.4*t),seek)
          }
       }
+      // Track the actual height of a nearby traveller's standing hop.
+      // Eyes move first, shoulders follow, the chin dips on touchdown.
+      if(friend&&w.hopNotice!=null&&t-w.hopNotice<1.21){
+         const since=t-w.hopNotice,dx=friend.x-x,dz=friend.z-z
+         const theta=gaze(dx,dz)
+         const watch=arc(since,.041,.246,.697,1.21)*(1.-smooth(1.88,2.52,abs(theta)))*
+             (1.-smooth(.28,1.24,w.speed))
+         const lift=atan2(friend.y-y+(w.boy?-.007:.007),max(.089,hypot(dx,dz)))
+         side=lerp(side,clamp(.617*theta,-.836,.836),watch)
+         shoulders=lerp(shoulders,clamp(.234*theta,-.347,.347),watch)
+         up=lerp(up,clamp(lift,-.19,.446)-.086*arc(since,.47,.62,.66,.874),watch)
+      }
    }
    if(w.visit){
       const {amount,face,bell}=w.visit,delta=face-a

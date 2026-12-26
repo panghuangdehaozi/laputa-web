@@ -429,6 +429,10 @@ function launch(w,f,gather=false){
    const upFlight=smooth(.116,.363,w.slope)
    duration=lerp(duration,w.hurry?.284+.022*upFlight:.294+.063*upFlight,w.riser)
    if(first&&w.leap?.stage==='land'&&!w.leap.sailing){
+      // The trailing boot is already in flight when the lead foot
+      // catches a running jump. Complete the remaining swing, not a
+      // second full stride with both feet off the ground.
+      duration=lerp(duration,w.boy?.211:.218,w.leap.through||0)
       duration=lerp(duration,.198,w.leap.stairs*running)
    }
    duration=lerp(duration,.196-.046*w.hairpin,turning)

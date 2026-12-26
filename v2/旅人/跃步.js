@@ -119,11 +119,16 @@ export function prepareLeap(w,input,dt){
       // finishes absorbing it, a little later for the lighter traveller.
       const stride=j.sailing||j.stepOff?0:run
       const settle=lerp(.362+.096*load,.238+.031*load,run)+stride*(w.boy?.119:.162)
-      const peak=lerp(.101+.023*load,.083+.016*load,run)+stride*(w.boy?.043:.058)
+      // A sprinter rolls past the forefoot in about a tenth of a
+      // second. Absorb the impact during that contact, then give the
+      // hips back to the recovering leg while the upper body catches up.
+      const through=j.through||0
+      const peak=lerp(lerp(.101+.023*load,.083+.016*load,run)+stride*(w.boy?.043:.058),
+         w.boy?.031:.035,through)
       const q=clamp(t/peak)
-      const sink=.38*smooth(0,peak,t)+.62*q*(2.-q),rise=smooth(peak,settle,t)
-      j.duck=(.226+.774*sink)*(1.-rise)*j.pressure
-      j.pose=1.-smooth(.02,settle,t)
+      const sink=.38*smooth(0,peak,t)+.62*q*(2.-q),rise=smooth(peak,lerp(settle,.245,through),t)
+      j.duck=(.226+(.774-.268*through)*sink)*(1.-rise)*j.pressure
+      j.pose=1.-smooth(.02,lerp(settle,.279,through),t)
       j.fall=1.-smooth(.018,settle,t)
       j.brace=smooth(.007,peak+.018,t)
       j.takeSide=j.landing
@@ -328,6 +333,8 @@ export function airborne(w,input,dt,plant,touch){
    if(land){
       w.at.copy(base);w.level=base.y;w.active=false
       const incoming=w.speed
+      j.through=j.sailing||j.stepOff?0:smooth(3.46,6.01,incoming)*
+         (1.-max(stair,w.riser,smooth(.051,.223,abs(w.slope)),smooth(.004,.014,abs(j.launch-base.y))))
       w.speed=lerp(incoming,min(incoming,2.79),stair)
       w.levelSpeed=.084*j.incline*w.speed*stair
       w.phase=w.cycle=w.order=0;w.lastKick=w.clock-.34
@@ -418,14 +425,17 @@ export function leapArms(w,n){
     const release=lerp(air,late,.117)
     let angle=lerp(start,drive,release)
     angle=lerp(angle,catchArm,(.468*late+.532*drop)*(1.-.82*cast))
-    angle+=press*(.244-.153*high+.198*run)+cast*(.121*back-.562*high)
+    // Let the wrist overtake a bent elbow near the top of the arc.
+    // The free hand sweeps behind the hip before opening for balance.
+    const driveThrough=cast*(1.-(j.stairs||0))
+    angle+=press*(.244-.153*high+.198*run)+cast*(.121*back-.562*high)+.144*high*driveThrough
     const spread=late*(1.-.268*press)
     const reach=j.stepOff||j.sailing?0:run*air*(1.-press)*(.72+.28*late)
     const open=.213+.104*Number(bag)+.085*j.duck+reach*(w.boy?-.061:.212)+
-       cast*(.447-.148*high)+(.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
+       cast*(.447-.148*high)-.177*back*driveThrough+(.484*back+.138*high)*air*openAir+(.378*back+.471*high)*spread*openAir
     const wind=lerp(.336+.693*run,.553+.583*run,wing)
     const turn=lerp(wind,.604+.433*high+.297*run-.268*back,air)
-    const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)-cast*(.273*high+.14*back)+reach*(w.boy?.211:-.145)
+    const fold=lerp(turn,.263+.226*high+.595*run+.136*press,spread)-cast*(.273*high+.14*back)+reach*(w.boy?.211:-.145)+.391*high*driveThrough
     arm.position.y+=weight*(.021*air+.027*high*air-.026*drop-.011*j.duck)
     arm.position.z+=weight*(high-back)*(.023*air+.007*run-.015*drop)
     arm.rotation.x=lerp(arm.rotation.x,angle,weight)

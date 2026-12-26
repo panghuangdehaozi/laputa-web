@@ -142,6 +142,54 @@ test('Both rooms below the quay receive the two pairs of shoes on the geometry i
  assert.ok(soles.value[0].y<100&&soles.value[2].y>500)
 })
 
+const levelRun={room:'heart',spawn:[0,-25.3,0,1.25,9,.39]}
+
+test('On level stone, a running landing takes the weight while the front foot still supports it',async()=>{
+ for(const boy of [false,true]){
+    const w=await travel.teleportTo(levelRun,boy,0)
+    const heights=[]
+    let off,catchUp
+    for(let i=0;i<120&&heights.length<19;i++){
+       travel.step(1/60,{y:+(i>0),run:true,jumpTap:i===46,jump:i>=46&&i<57})
+       if(w.leap?.stage!=='land'&&!heights.length)continue
+       const h=w.balance.y-w.balance.ground
+       if(heights.length)assert.ok(Math.abs(h-heights.at(-1))<.04,'hip snapped on recovery')
+       if(w.feet.every(f=>f.air))off??=heights.length
+       else if(off!=null)catchUp??=heights.length
+       heights.push(h)
+    }
+    assert.equal(heights.length,19,'missed the landing')
+    const low=Math.min(...heights)
+    assert.ok(low>.43&&low<heights[0]-.046,'failed to absorb the landing')
+    assert.ok(off>=3&&heights.indexOf(low)<=off+1,'still sinking after toe-off')
+    assert.ok(catchUp-off<=10&&catchUp<=15,'the second boot missed its stride')
+    travel.exit()
+ }
+})
+
+test('The companion watches a standing hop but follows a change of direction in the air',async()=>{
+ for(const boy of [false,true])for(const go of [false,true]){
+    const w=await travel.teleportTo(levelRun,boy,0)
+    const q=travel.friend,start=q.at.clone()
+    let high=0,turn=0,lead=false,follow=false
+    for(let i=0;i<148;i++){
+       travel.step(1/60,{y:+(go&&i>=54),run:true,jumpTap:i===46,jump:i>=46&&i<57})
+       if(i<46)continue
+       lead||=w.leap?.stage==='air'
+       follow||=q.leap?.stage==='air'
+       if(!go){
+          assert.ok(q.at.distanceTo(start)<.015,'moved while watching the hop')
+          high=Math.max(high,q.up)
+          turn=Math.max(turn,Math.abs(q.look))
+       }
+    }
+    assert.ok(lead)
+    assert.equal(follow,go)
+    if(!go)assert.ok(high>.095&&turn>.51,'the other traveller did not look up')
+    travel.exit()
+ }
+})
+
 test('A running jump up a visible tread never ejects a walker back down the flight',async()=>{
  const z=-5.81
  const y=sea(engine+(dock-engine)*(z*10-descent.end)/(descent.z-descent.end))
