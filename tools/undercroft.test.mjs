@@ -26,6 +26,11 @@ const entry=(j,boy=false)=>{
 }
 const label=w=>w.at.toArray().map(n=>n.toFixed(3)).join(',')+' '+(w.nav.room||'harbour')
 
+test('A bare northern dock spawn prepares the room visible through the arch',async()=>{
+ await entry(0)
+ assert.ok(travel.rooms.ready('heart'))
+})
+
 test('Every airship arch admits an aircraft called on that quay and lets it return',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
@@ -779,8 +784,19 @@ test('The real quay camera also sees struck coins before the hall switches to th
  const eye=new Vector3(...world([1.7,crystal.y+114,-266.3]))
  const w={at:new Vector3(1.65,1.25,-23.93),nav:room.nav}
  assert.equal(passage(w),0)
- const show=()=>room.updatePalace({time:0},null,null,0,eye,outside)
+ const globe=room.palace.getObjectByName('港内回廊 · 浮城仪')
+ const mirror=globe.clone()
+ outside.add(mirror)
+ const show=(time=0,reduceMotion=false)=>room.updatePalace({time,reduceMotion},null,null,0,eye,outside)
  show()
+ const start=globe.quaternion.clone()
+ for(const t of [3.5,9.25,15]){
+    show(t)
+    assert.ok(!globe.quaternion.equals(start))
+    assert.ok(mirror.quaternion.equals(globe.quaternion)&&mirror.position.equals(globe.position))
+ }
+ show(15,true)
+ assert.ok(mirror.quaternion.equals(start))
  const active=o=>o.children.filter(t=>t.visible&&t.isInstancedMesh)
  const main=active(room.palace),port=active(outside)
  assert.ok(main.length>0)

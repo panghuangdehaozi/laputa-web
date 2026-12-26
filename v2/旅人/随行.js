@@ -1286,7 +1286,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const together=landmark.room==='grove'||landmark.id==='grove'
     const interior=landmark.room||(together?'grove':null)
     const [actor,outer]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true),
-       wardrobe.load(!boy),interior?rooms.prepare(interior):landmark.layer==='dock'&&landmark.z< -21&&rooms.prepare('heart')])
+       wardrobe.load(!boy),interior?rooms.prepare(interior):landmark.layer==='dock'&&(landmark.spawn?.[1]??landmark.z)< -21&&rooms.prepare('heart')])
     if(run!==attempt)return null
     const surface=landmark.room?rooms.get(landmark.room).nav:outer
     const old=nav

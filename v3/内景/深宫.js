@@ -284,7 +284,7 @@ export function lowerCity(scene,packet,soles){
  const solids=[],courses=[]
  const kit=lampKit(soles)
  let purses=packet?.purses
- let model
+ let model,mirror
  const globeName='港内回廊 · 浮城仪'
  function record(geometry,name,mode,wall){
     if(!packet?.courses){
@@ -334,7 +334,15 @@ export function lowerCity(scene,packet,soles){
  const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
-    if(model)windGlobe(model,kit.uniforms.hour.value)
+    if(model){
+       windGlobe(model,kit.uniforms.hour.value)
+       // Keep the view through the doorway on the same frame as the hall.
+       if(facade&&mirror?.parent!==facade)mirror=facade.getObjectByName(globeName)
+       if(mirror){
+          mirror.position.copy(model.position)
+          mirror.quaternion.copy(model.quaternion)
+       }
+    }
     scatter(eye,facade)
  }
  return {palace,solids,courses,purses,impressions,coinPass,sunDust,blueDust,updatePalace}
