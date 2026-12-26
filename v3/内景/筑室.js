@@ -120,7 +120,7 @@ function chamber(packet){
    [path,'paver'],[edges,'stone'],[wall,'stone'],[source.roots,'bark'],
    [secondary,'stem'],[branches,'stem'],...below.solids,...buttons.map(o=>[o,'stone'])
  ],packet?.nav)
- return {scene,nav,source,hall,...sanctuary,...below}
+ return {scene,nav,base,source,hall,...sanctuary,...below}
 }
 
 export function assembleRoom(name,packet){

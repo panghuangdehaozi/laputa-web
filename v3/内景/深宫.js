@@ -10,6 +10,42 @@ import {crystal,groundM,unitM} from '../中轴.js'
 import {dock,engine,deck,spoke,spiral,descent,rim} from './地脉.js'
 
 const sides=[-1,1]
+// The storage batches follow the route, but some bound an entire arc.
+// Intersect the view with the passages between floors, in metres. Only
+// cull a neighbouring room when the eye is well clear of its door. Keep
+// the collision batches, the seaward facade and its lights independent.
+const portal=(z,w,y,h)=>new T.Box3(new T.Vector3(-w,crystal.y+y-4,z-5),new T.Vector3(w,crystal.y+y+h,z+5))
+const galleryDoor=portal(descent.z,12,dock,27)
+const engineDoor=portal(descent.end,10,engine,22)
+const returnDoor=portal(108,9,deck,20)
+const drumDoor=portal(104,10,engine,22)
+const aperture=new T.Frustum(),projection=new T.Matrix4()
+export function palaceView(room,cam){
+ const hidden=room.concealed??=[]
+ if(!cam){
+    for(const item of hidden)item.visible=true
+    hidden.length=0
+    return
+ }
+ function hide(o){
+    if(o.visible){o.visible=false;hidden.push(o)}
+ }
+ const {z}=cam.position,y=cam.position.y-crystal.y
+ aperture.setFromProjectionMatrix(projection.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+ const gallery=z<descent.z+8||z<0&&y>engine-2&&aperture.intersectsBox(galleryDoor)
+ const lower=y<engine-2&&(z<114||aperture.intersectsBox(returnDoor))
+ if(!lower){hide(room.base);hide(room.hall)}
+ const above=y>engine-3||z>96
+ const stairs=above&&(z<descent.end+8||aperture.intersectsBox(engineDoor))
+ const drum=above&&(z>descent.end-8||aperture.intersectsBox(engineDoor))
+ const wheel=z>95||aperture.intersectsBox(y>engine-3?drumDoor:returnDoor)
+ for(const {item,name,wall} of room.courses){
+    if(wall===2)continue
+    const see=name.startsWith('港内回廊')?gallery:name.startsWith('沉降长阶')?stairs:name.startsWith('机房')?drum:wheel
+    if(!see)hide(item)
+ }
+ if(!gallery)hide(room.sunDust)
+}
 const path=0x8b8b77,limestone=0x766c5a,iron=0x303b42,bronze=0x8c7650
 const slab=(b,x,y,z,w,h,d,c,a=0)=>b.box([x,y-h/2,z],[w,h,d],c,a)
 function arc(b,a,r,y,w,h,d,c,side=1){

@@ -349,6 +349,33 @@ test('A look back from the top of the long stair sees the same moving hull beyon
  assert.equal(draw(eye).visible,false,'port entered machine room')
 })
 
+test('The opaque engine floor and stair portals conceal whole rooms for one pass only',async()=>{
+ const {PerspectiveCamera}=await import('three')
+ const {crystal}=await import('../v3/中轴.js')
+ const {palaceView}=await import('../v3/内景/深宫.js')
+ const room=travel.rooms.get('heart'),cam=new PerspectiveCamera(50,16/9,.08,480)
+ const gallery=room.courses.find(c=>c.name==='港内回廊 · gold').item
+ const weights=room.courses.find(c=>c.mode===5).item
+ const old=room.courses.map(c=>c.item.visible)
+ const view=(y,z,d,dy)=>{
+   cam.position.set(0,crystal.y+y,z)
+   cam.lookAt(0,cam.position.y+dy,z+d)
+   cam.updateMatrixWorld()
+   palaceView(room,cam)
+   assert.ok(room.courses.every(c=>c.wall!==2||!c.item.visible))
+   const seen=[gallery.visible,weights.visible,room.base.visible,room.hall.visible]
+   palaceView(room,null)
+   assert.deepEqual(room.courses.map(c=>c.item.visible),old)
+   assert.ok(room.hall.visible&&room.base.visible&&room.sunDust.visible)
+   return seen
+ }
+ const y=(dock+engine)/2+2,z=(descent.z+descent.end)/2
+ assert.deepEqual(view(y,z,2,-1),[false,true,false,false])
+ assert.deepEqual(view(y,z,-2,1),[true,false,false,false])
+ assert.deepEqual(view(engine+1.7,-8,1,0),[false,true,false,false])
+ assert.deepEqual(view(deck+1.7,46,-1,.4),[false,false,true,true])
+})
+
 test('Palace transfer keeps full precision stair positions and compact colours and normals',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {transport}=await import('../v3/内景/转运.js')

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {setSoles} from './着地.js'
 import {quayView} from './远港.js'
+import {palaceView} from './深宫.js'
 import {unitM,groundM,shrine} from '../中轴.js'
 import {pigments} from './林色.js'
 import {meadowWindow} from './野花.js'
@@ -341,6 +342,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       else if(flying)for(const p of room.kit.stone.uniforms.soles.value)p.set(0,1000,0)
       else setSoles(room.kit.stone.uniforms.soles,env,!!travel.friend)
       gl.setRenderTarget(target)
+      if(dark)palaceView(room,cam)
       gl.render(room.scene,cam)
       gl.autoClear=false
       gl.render(cast,eye)
@@ -357,6 +359,9 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       gl.render(post,lens)
       if(overlap)gl.setRenderTarget(null)
    }finally{
+      // The harbour can clone the gallery later, even if the first
+      // visit came through the crystal room. Never clone a hidden wall.
+      if(dark)palaceView(room,null)
       sole.visible=false
       shadows.hide()
       gl.autoClear=prev
