@@ -94,7 +94,7 @@ export function treetop(room){
        const facing=(-.46+.186*sin(t*.791)+min(.18,ear*.4))*(1-watch)+.32*ear*watch
        root.quaternion.copy(perch).multiply(pivot.setFromAxisAngle(up,facing))
        const nap=smooth((night-.61)/.39)*(1-.97*presence)*(1-walk*.62)
-       pose({time:t,look:ear*(.76-.08*watch)+.31*sin(t*1.63)*(1-watch),pitch:nod+.029*sin(t*5.11),
+       pose({time:t,night,look:ear*(.76-.08*watch)+.31*sin(t*1.63)*(1-watch),pitch:nod+.029*sin(t*5.11),
            listen:(.49+.19*sin(t*2.7)+.23*watch)*(1-walk),turn:sin(t*2.7)*.208,
            tilt:-.053-.074*walk*cos(t*5.01),grip:.12*walk,nap:max(nap,crouch*.29)})
        nearest=dist
@@ -153,7 +153,7 @@ export function treetop(room){
        root.rotation.set(pitch,angle,-.17*turn,'YXZ')
        look=ease(look,clamp(wrap(toHead-angle),-.864,.864)*presence*(1-stroll),dt*8)
        forage=ease(forage,smooth((cos(2.11*t)-.43)/.57)*(1-stroll),dt*6)
-       pose({time:t,tread,run:stroll,look:look+.107*sin(1.45*t),
+       pose({time:t,night,tread,run:stroll,look:look+.107*sin(1.45*t),
           listen:(.58+.32*cos(2.8*t))*(1-forage),sniff:forage*.61,
           pitch:-.33*presence-.41*pitch,air:bounce,turn,nap,groom:smooth((wait-2.55)/.8)*smooth((4.92-wait)/.71)})
        if(near<nearest){

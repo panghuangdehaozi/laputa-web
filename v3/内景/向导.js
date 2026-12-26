@@ -42,7 +42,7 @@ function track(s){
  return {p,axis:atan2(d.x,d.z)}
 }
 
-function assemble(group,packet,asleep=false){
+function assemble(group,packet,asleep=false,weather=null){
  // Workshop positions are already expressed in the local frame of each
  // joint. Identity inverse binds preserve the sculpt's metal panel seams.
  const {body,joints}=packet?{joints:packet.joints,body:{geometry:packet.rig?.geometry||revive(packet.body)}}:gardenerSculpt()
@@ -79,6 +79,7 @@ function assemble(group,packet,asleep=false){
  // A spot of verdigris moves with its plate, even when the arm curls.
  mat.defines={HUSK:+asleep}
  mat.onBeforeCompile=s=>{
+    s.uniforms.plumeNight={get value(){return weather?.night||0}}
     s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n'+s.vertexShader.replace('#include <project_vertex>',`
       #if HUSK == 1
          keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
@@ -93,6 +94,7 @@ function assemble(group,packet,asleep=false){
         transformed.y+=.005*sin(position.x*14.+position.z*9.)+.004;
       }`)
     s.fragmentShader=`
+      uniform float plumeNight;
       varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;
       float crust(vec2 p){
         vec2 f=fract(p),i=floor(p); f=f*f*(3.-2.*f);
@@ -251,7 +253,10 @@ function assemble(group,packet,asleep=false){
          float sky=smoothstep(-.45,.22,dot(inverseTransformDirection(normal,viewMatrix),vec3(.41,.81,.33)));
          vec3 warm=diffuseColor.rgb*mix(vec3(.644,.572,.571),vec3(1.16,1.093,.958),sky);
          outgoingLight=mix(outgoingLight,warm,.68)*(.944+.081*vane+.09*(down-.5)+.032*vault);
-         outgoingLight+=vec3(.085,.061,.016)*rim*sky;
+         // Keep the sunlit cap out of the gold lamp range in moonlight.
+         outgoingLight.b=mix(outgoingLight.b,max(outgoingLight.g*.466,outgoingLight.b),plumeNight);
+         outgoingLight+=vec3(.062,.048,.019)*rim*sky;
+         outgoingLight*=1.-.48*smoothstep(.36,.93,rim);
       }
       #include <opaque_fragment>`)
  }
@@ -364,12 +369,12 @@ function tend(b,task,t){
 }
 
 export function gardener(group,nav,packet){
- const {bones,rig,joints}=assemble(group,packet)
+ const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0}
+ const {bones,rig,joints}=assemble(group,packet,false,duty)
  const {root,hip}=bones
  const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(15)
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
- const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0}
  const bird=companionBird(bones)
  const api={bones,rig,joints,duty,update,bird,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
  let s=4.8,goal=bank,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0

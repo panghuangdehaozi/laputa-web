@@ -247,8 +247,10 @@ export function keeper(group){
     n.fanTail.scale.x=1+.57*stretch
     for(let s of [-1,1]){
        n['finchEye'+s].scale.y=1-.948*blink
-       adjust(n['winglet'+s],-.05+.11*stretch,-s*(.075+.73*stretch),s*(.06+.88*open))
-       adjust(n['primaries'+s],-.046,-s*(.58*stretch-.077),-s*(.97*stretch+.163*open))
+       adjust(n['winglet'+s],-.168+.26*stretch,-s*(.039+.82*stretch),s*(.06+.88*open))
+       adjust(n['cover'+s],0,0,s*1.18*stretch)
+       adjust(n['primaries'+s],-.096+.18*stretch,s*(.245-.26*stretch),-.14*s*open)
+       n['primaries'+s].scale.set(1,.636+.69*stretch,.826+.184*stretch)
     }
     n.root.updateMatrixWorld(true)
     for(const {mesh,bone,inverse} of packs){

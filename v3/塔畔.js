@@ -29,7 +29,7 @@ const spots=clearings.map(p=>point(...p))
 export function scout(){
  const at=spots[0].clone()
  let goal=0,step=0,clock=0,wait=4.9,yaw=causeway-.71,startle=0,look=0,pace=0
- let tilt=0,tread=0,run=0,ear=0,body=0,sniff=0
+ let tilt=0,tread=0,run=0,ear=0,body=0,sniff=0,nap=0
  const pose={}
  function advance(dt,guest,other,ground,weather){
     const rain=weather?.rain||0
@@ -47,8 +47,12 @@ export function scout(){
        wait=0
     }
     const hurry=startle>0
+    // Let the scout curl up only at a stop. Approaching either
+    // traveller opens its eyes before it rises to listen again.
+    const doze=wait>0&&!active&&!hurry?since(.51,.94,weather?.night||0):0
+    nap=ease(nap,doze,doze>nap?1.23:7.4,dt)
     if(wait>0){
-       wait-=dt
+       wait-=dt*(1-nap)
        if(wait<=0){
           if(rain>.45)goal=goal===6?7:6
           else if(active&&!hurry&&dist<.39&&dist>.199&&step%3===0){
@@ -66,7 +70,7 @@ export function scout(){
     const length=hypot(x,z),walking=wait<=0&&length>.004
     const heading=walking?atan2(x,z):active?atan2(close.x-at.x,close.z-at.z):causeway+1.41*sin(.92*goal-1.21)
     const delta=angle(heading-yaw)
-    const spin=clamp(delta*(walking?10:4),walking?-9:-2.85,walking?9:2.85)
+    const spin=(1-nap)*clamp(delta*(walking?10:4),walking?-9:-2.85,walking?9:2.85)
     yaw=angle(yaw+spin*dt)
     const target=walking?min(hurry?.429:.276+.042*sin(goal),Math.sqrt(2*length*.9))*since(1.2,.15,abs(delta)):0
     pace=ease(pace,target,hurry?18:12,dt)
@@ -87,7 +91,7 @@ export function scout(){
     tilt=ease(tilt,clamp(spin*.118,-1,1),7,dt)
     const wash=since(.68,.945,cos(clock*1.01-2.027))*(1-rain)*since(.37,1.04,wait)
     const air=bound(tread,run)
-    Object.assign(pose,{time:clock,tread,listen:body,run,sniff:sniff+.24*rain,turn:tilt,
+    Object.assign(pose,{time:clock,tread,nap,night:weather?.night||0,listen:body,run,sniff:sniff+.24*rain,turn:tilt,
        groom:wash,air,startle:since(2.37,2.63,startle),
        look,pitch:-ear*.337-.072*cos(clock*3.91)})
     return pose

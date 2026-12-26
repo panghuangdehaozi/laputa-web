@@ -158,17 +158,18 @@ export function companionBird(b){
     fanTail.scale.x=1+.81*wing+.17*push
     for(const s of sides){
        const open=clamp(wing*(1+.08*s*bank),0,1)
-       const beatRoll=open*(flying?1.18*beat+.167:.37+.41*stretch)
+       const beatRoll=open*(flying?1.075*beat+.178:.37+.41*stretch)
        const finger=b['footlet'+s]
-       finger.rotation.x=-(.84*spread+.61*hop)
-       finger.position.y=.065*spread+.022*hop
-       finger.position.z=.002*s-.049*spread
-       finger.scale.y=.94-.29*tuck
+       finger.rotation.x=-(.53*spread+.51*hop)
+       finger.position.y=.049*spread+.019*hop
+       finger.position.z=.003*s-.036*spread
+       finger.scale.y=.94-.29*tuck-.23*spread
        b['finchEye'+s].scale.y=max(.064,1-.978*blink)
-       b['winglet'+s].rotation.set(-.061+.13*open,-s*(.076+.96*open),s*(.05+.016*tick+beatRoll),'ZXY')
+       b['winglet'+s].rotation.set(-.168+.31*open,-s*(.039+1.47*open),s*(.036+.018*tick+beatRoll),'ZXY')
+       b['cover'+s].rotation.z=s*(1.34+.124*drag)*open
        const flight=b['primaries'+s]
-       flight.rotation.set(-.035-.16*drag*open,-s*(-.077+.798*open),-s*(1.3*open+.21*drag*spread),'YXZ')
-       flight.scale.set(1,.67+.48*open,.82+.25*open)
+       flight.rotation.set(-.096+.28*open,-s*(-.245+(.48*(drag-beat)+.306)*open),s*.17*drag*open,'XYZ')
+       flight.scale.set(1,.636+.98*open,.826+.22*open)
     }
     if(dt>0){
        velocity.subVectors(foot,last).multiplyScalar(1/dt)

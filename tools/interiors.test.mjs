@@ -1914,6 +1914,8 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
     const states=[],normal=new Vector3(),toe=new Vector3(),palm=new Vector3()
     const rest=b.perch.position.clone(),before=rest.clone()
     let land=0,turn=0,beat=0,front=0,open=0
+    const tip=[new Vector3(),new Vector3()]
+    let span=0,folded=0
     for(let i=0;i<fps*10;i++){
        guide.update(guest,dt)
        draw(b.root.position,{dt},guest)
@@ -1921,11 +1923,18 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
        assert.ok(before.distanceTo(b.perch.position)<4.5*dt,'sudden change of perch')
        before.copy(b.perch.position)
        if(i===fps)front=cub.root.quaternion.clone()
+       for(let j=0;j<2;j++){
+          const side=j?1:-1
+          b['primaries'+side].localToWorld(tip[j].set(.004*side,-.016,-.113))
+       }
+       const spread=tip[0].distanceTo(tip[1])
        if(bird.state==='out'||bird.state==='back'){
           if(bird.open>.76&&bird.beat>.62)beat++
           open=Math.max(open,bird.open)
+          span=Math.max(span,spread)
        }
        if(bird.state==='hand'){
+          if(bird.open<.05)folded=Math.max(folded,spread)
           b.perch.getWorldPosition(toe)
           b.hand1.localToWorld(palm.set(.006,-.16,.082))
           assert.ok(toe.distanceTo(palm)<1e-5,'feet should travel with the wrist')
@@ -1937,6 +1946,7 @@ test('The yellow bird follows a moving palm, greets once and draws the cub’s g
     }
     assert.deepEqual(states,['rest','gather','out','hand','back','rest'])
     assert.ok(land>1.47&&land<1.61&&open>.95&&beat>1)
+    assert.ok(span>.4&&folded>0&&folded<.12,'wings must spread in flight and fold against the back on landing')
     assert.ok(turn>.31,'the cub watches the flight')
     assert.ok(b.perch.position.distanceTo(rest)<1e-4&&bird.open<.01)
  }

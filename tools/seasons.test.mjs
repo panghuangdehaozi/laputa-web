@@ -87,6 +87,20 @@ test('the wind rose scout listens, bounds away from either visitor and stays off
    assert.ok(pause>820&&moving>180&&top>.32)
 })
 
+test('both travellers can wake the tower scout without it creeping along the path asleep',()=>{
+   for(const second of [false,true]){
+      const s=scout(),origin=s.at.clone(),night=forecast('night')
+      const near={at:origin.clone().add(new Vector3(.21,0,.04))}
+      const far={at:origin.clone().add(new Vector3(0,0,1.4))}
+      for(let i=0;i<600;i++)s.advance(1/60,far,null,null,night)
+      assert.ok(s.pose.nap>.98&&s.pose.run===0)
+      assert.ok(s.at.distanceTo(origin)<.004)
+      for(let i=0;i<40;i++)s.advance(1/60,second?far:near,second?near:null,null,night)
+      assert.ok(s.pose.nap<.03&&s.pose.run===0)
+      assert.ok(s.at.distanceTo(origin)<.004)
+   }
+})
+
 test('front paws catch the bound before the hocks, hold the ground and lift to the muzzle',()=>{
    const fox=squirrel(new Group())
    const spine=fox.rig.children[0]
@@ -119,11 +133,35 @@ test('front paws catch the bound before the hocks, hold the ground and lift to t
    }
 })
 
+test('the forelegs come round the bib and brush alternate cheeks in a sustained wash',()=>{
+   const animal=squirrel(new Group())
+   const chest=animal.rig.children[0],head=chest.children[0]
+   const elbows=[1,3].map(i=>chest.children[i].children[0])
+   const paws=elbows.map(o=>o.children[0])
+   const up=new Set(),foot=new Vector3(),joint=new Vector3()
+   for(let k=0;k<=120;k++){
+      animal.pose({time:k/60,groom:1,look:.73})
+      const points=paws.map((paw,i)=>{
+         const side=i?1:-1
+         joint.setFromMatrixPosition(elbows[i].matrixWorld)
+         assert.ok(joint.x*side>.065,'elbow folded through the chest')
+         foot.setFromMatrixPosition(paw.matrixWorld)
+         head.worldToLocal(foot)
+         assert.ok(foot.x*side>.011&&foot.z>.061,'paw crossed behind muzzle')
+         return foot.y
+      })
+      if(Math.abs(points[0]-points[1])>.019)up.add(points[0]>points[1]?0:1)
+   }
+   assert.equal(up.size,2)
+})
+
 test('one instanced flock alternates strokes and glides independently and repeats at a fixed time',()=>{
    const update=visitors(new Group(),{uHour:{value:0}})
    const mesh=update.group.children[0],g=mesh.geometry
    const data=g.attributes.flight.array
    assert.ok(g.isInstancedBufferGeometry&&g.instanceCount>20)
+   assert.ok(g.attributes.position.array.every(Number.isFinite))
+   assert.ok(g.index.array.every(i=>i<g.attributes.position.count))
    let coasting=0,flapping=0,mixed=0
    const step=t=>update(t,{}, {span:28})
    step(0)
