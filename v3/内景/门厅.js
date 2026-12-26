@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {firmament} from '../天象.js'
 import {hall,gate,portal,corridor,inPortal,innerEdge} from '../中轴.js'
 import {mesh,batch,v,PI,tau,cos,sin,max,abs} from './造型.js'
 import {rng} from '../../v2/造型.js'
@@ -263,7 +264,7 @@ export function shell(group,[base,rings,pane]=envelope()){
        point=position;vn=normal;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
      }`,
-   fragmentShader:`varying vec3 point,vn;uniform float hour;
+   fragmentShader:`varying vec3 point,vn;uniform float hour,uSkyTime;uniform vec4 uSeason;
      void main(){
        vec3 view=normalize(point-cameraPosition),N=normalize(vn);
        float grazing=1.-abs(dot(view,N));
@@ -273,7 +274,17 @@ export function shell(group,[base,rings,pane]=envelope()){
        float gleam=pow(max(0.,dot(r,normalize(vec3(.54,-.74,-.31)))),24.);
        float strip=smoothstep(.4,.45,band)*(1.-smoothstep(.5,.61,band));
        vec3 tone=mix(vec3(.39,.78,.99),vec3(.94,.59,.36),hour);
-       gl_FragColor=vec4(mix(tone,vec3(1.,.971,.85),gleam),.032+.086*grazing*grazing+gleam*(.15+.163*strip));
+       // Rain runs along the outside of the glazing. The garden below
+       // stays dry and receives the shifting light of the cloud layer.
+       float water=0.;
+       if(uSeason.z>.001){
+          vec2 q=vec2(angle*49.,point.y*.41);
+          float seed=fract(sin(floor(q.x)*11.27)*1417.);
+          float bead=fract(q.y+seed*5.+uSkyTime*(.31+.32*seed));
+          float trail=abs(fract(q.x)-.531-.07*sin(q.y*2.31));
+          water=uSeason.z*smoothstep(.35,.93,seed)*exp(-13.*trail)*pow(1.-bead,2.);
+       }
+       gl_FragColor=vec4(mix(tone,vec3(1.,.971,.85),gleam),.032+.086*grazing*grazing+gleam*(.15+.163*strip)+.496*water);
        #include <colorspace_fragment>
      }`
  }),false)
@@ -288,8 +299,11 @@ export function sky(scene){
  `,fragmentShader:`
    uniform float hour,clock;
    varying vec3 ray;
+   uniform sampler2D field;
+   const float persp=1.;
+   ${firmament}
    float r(vec2 p){return fract(sin(dot(mod(p,173.),vec2(137.1,67.3)))*17852.7);}
-   float field(vec2 p){
+   float vapour(vec2 p){
      vec2 a=floor(p),b=fract(p); b=b*b*(3.-2.*b);
      return mix(mix(r(a),r(a+vec2(1,0)),b.x),mix(r(a+vec2(0,1)),r(a+1.),b.x),b.y);
    }
@@ -301,9 +315,10 @@ export function sky(scene){
      dusk+=vec3(.47,.24,.075)*pow(sunset,9.);
      vec3 color=mix(day,dusk,hour);
      vec2 q=d.xz*3.86/max(.145,d.y+.24)+vec2(.0029,-.0011)*clock;
-     float f=.65*field(q)+.19*field(q*2.7)+.11*field(q*5.)+.05*field(q*13.);
+     float f=.65*vapour(q)+.19*vapour(q*2.7)+.11*vapour(q*5.)+.05*vapour(q*13.);
      vec3 cloud=mix(vec3(1.,.992,.887),vec3(1.,.674,.47),hour);
      color=mix(color,cloud,.93*smoothstep(.528,.7,f)*smoothstep(.0,.3,d.y));
+     if(uSeason.x+uSeason.y+uBow>.001)color=eveningSky(color,d,max(.0004,length(dFdy(d))));
      gl_FragColor=vec4(color,1.);
      #include <colorspace_fragment>
    }`})

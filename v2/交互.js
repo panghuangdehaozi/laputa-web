@@ -1,4 +1,5 @@
 import {compass} from './旅人/小图.js'
+import {skies,almanac} from '../v3/四时.js'
 import {waterSide,district,gaze,onShore,steerGaze} from '../v3/水庭漫游.js'
 import {actionAt,calls,roomTitle,toBridge,toMeadow} from '../v3/内景/门径.js'
 import {site} from './园丁.js'
@@ -18,6 +19,7 @@ import {uploadCity} from './预热.js'
 import {views,order,sections,evenings} from './机位.js'
 
 const web=typeof PAGES!=='undefined'&&PAGES?window.voyage:null
+const season=web?almanac():null
 const $=id=>document.getElementById(id)
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 const drs=createDRS()
@@ -561,12 +563,12 @@ function tick(now){
              if(!input)dissolve()
              service.watching=false
           }
-          ears.advance(model.travel);map.record(model.travel.hero);area()
+          ears.advance(model.travel,season?.value);map.record(model.travel.hero);area()
        }
        if(hiking||nav.mode==='pilot')explore()
        then=now
        draw(dt,null)
-       if(web)web.tick(dt,elapsed,hiking,model.camera,nav,model.travel.hero)
+       if(web)web.tick(dt,elapsed,hiking,model.camera,nav,model.travel.hero,season.value,model.exposure)
     }
  }else then=0
  if(!backup&&running)raf=requestAnimationFrame(tick)
@@ -591,15 +593,16 @@ function pixels(size){
 function draw(dTime=0,size=null){
  if(!model||backup||!state)return
  const [w,h]=pixels(size)
+ const climate=season?.advance(dTime,reduce.matches)
  try{
    if(hiking){
      const view=onShore(model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged))
      if(model.arrival?.watching)Object.assign(view,model.arrival.view(w,h))
      framingChanged=false
-     model.draw({...view,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
+     model.draw({...view,climate,skyTime:elapsed,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
    }else{
      const view=nav&&(fitted||inSky())?nav.frame(state,w,h):state
-     model.draw({...view,reduceMotion:reduce.matches,dt:dTime,time:elapsed,live:running&&!size},w,h,false)
+     model.draw({...view,climate,reduceMotion:reduce.matches,dt:dTime,time:elapsed,live:running&&!size},w,h,false)
    }
    if(!size&&minimap)readout()
  }catch(e){
@@ -932,7 +935,7 @@ function save(){
    const ctx=copy.getContext('2d')
    draw(0,ratio)
    ctx.drawImage(stage,0,0)
-   const title='拉普达_'+(hiking?identity(boy)+'_'+lastPlace:views[index].title)+'_'+$(light).title+'.png'
+   const title='拉普达_'+(hiking?identity(boy)+'_'+lastPlace:views[index].title)+'_'+(web?$('weather').textContent:$(light).title)+'.png'
    copy.toBlob(file=>{
       if(!file){notice('浏览器无法生成图片');return}
       const a=document.createElement('a'),url=URL.createObjectURL(file)
@@ -1026,10 +1029,22 @@ function setupHud(){
     if(web.sound.playing&&ambient&&!ears.active)enableEars()
  }).observe($('audio'),{attributes:true,attributeFilter:['aria-pressed']})
  card('mixButton','soundPanel')
- $('weather').onclick=()=>{
-    changeLight(light==='sun'?'dusk':'sun')
-    icon($('weather'),light)
-    $('weather').querySelector('span').textContent=light==='sun'?'晴日':'黄昏'
+ const weather=$('weather')
+ let position=0
+ function markSky(){
+    const [key,label]=skies[position]
+    icon(weather,key)
+    weather.querySelector('span').textContent=label
+    weather.title=(key==='flow'?'昼夜与天气自动流转':label)+'，点击切换到'+skies[(position+1)%skies.length][1]
+    weather.setAttribute('aria-label',weather.title)
+ }
+ markSky()
+ weather.onclick=()=>{
+    position=(position+1)%skies.length
+    const [key]=skies[position]
+    season.choose(key)
+    markSky()
+    changeLight(key==='dusk'?'dusk':'sun')
  }
  const bar=$('returnBar')
  document.querySelector('.hud').append(bar)

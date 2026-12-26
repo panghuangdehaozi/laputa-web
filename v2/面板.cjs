@@ -23,7 +23,7 @@ function screen(){
       .replace('<!-- voyage -->',()=>`
         <button id="mixButton" aria-label="分轨音量" aria-expanded="false">⌄</button>
         <div id="soundPanel" class="glass" hidden><button id="music" aria-pressed="true">配乐 <kbd>N</kbd></button></div>
-        <button id="weather" title="切换光照"><svg class="icon"><use href="#i-sun"/></svg><span>晴日</span></button>`)
+        <button id="weather" title="切换天气"><svg class="icon"><use href="#i-flow"/></svg><span>流转</span></button>`)
       .replace('  <script id="manifest"',()=>stage+'  <script id="manifest"')
 }
 function style(transform){

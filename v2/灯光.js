@@ -6,6 +6,8 @@ import {winding} from './潮盘.js'
 import {atPad,padShadow,aircraftRange} from './停机坪.js'
 import {berthShadow} from './机坪日影.js'
 import {wingWake} from './航行/翼流.js'
+import {firmament} from '../v3/天象.js'
+import {showers,openAir} from '../v3/雨幕.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
@@ -127,6 +129,7 @@ export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
  const env={...shadowKit(),uShelter:{value:0},uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
  env.uScurry={value:family.map(()=>new T.Vector3())}
+ Object.assign(env,{uSeason:{value:new T.Vector4(0,0,0,0)},uSkyTime:{value:0},uStill:{value:0},uExposure:{value:1}})
  env.uKeel={value:new T.Vector4(0,0,0,9)}
  const wake=wingWake()
  env.uWingJets={value:wake.jets}
@@ -172,6 +175,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  const u={front:{value:updraft?.texture??TEX.aerial},cloudFront:{value:0},horizon:{value:skyVolume?.texture??TEX.aerial},cloudiness:{value:0},skytex:{value:TEX.aerial},field:{value:TEX.field},info:{value:new T.Vector4()},current:{value:new T.Vector4()},src:{value:target.texture},depthBuf:{value:target.depthTexture},pixel:{value:new T.Vector2()},persp:{value:0},unit:{value:1},style:{value:0}}
  Object.assign(u,{groveEye:{value:v()},groveTime:env.uTime,groveSun:env.uSun,groveCone:{value:new T.Vector2()},
    groveWorld:{value:new T.Matrix4()},groveDepth:{value:empty},groveGain:{value:0},groveShadow:{value:key.shadow.matrix}})
+ Object.assign(u,{uSeason:env.uSeason,uBow:{value:0},uSkyTime:env.uSkyTime})
  const halfTarget=new T.WebGLRenderTarget(2,2,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
     meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
@@ -268,6 +272,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  uniform bool useHalf;
  uniform vec2 halfPixel;
  ${valleyMist}
+ ${firmament}
  void tap(vec2 p,float z,float spatial,inout vec4 sum,inout float weights){
    float dz=abs(depth(depthCenter(p))-z)/max(.015,unit*(persp>.5?z:1.)*3.);
    float w=spatial/(1.+dz*dz);
@@ -418,6 +423,11 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
       bg=mix(bg,strat,noon*.853);
    }
    if(style>.5)bg=mix(vec3(.954,.939,.881),vec3(.722,.773,.757),dot(r,r)*.87);
+   if(uSeason.x+uSeason.y+uBow>.001){
+      vec2 cone=persp>.5?groveCone:vec2(info.x*.551,.551);
+      vec3 ray=normalize(mat3(groveWorld)*vec3((2.*uv0-1.)*cone,-1.));
+      bg=eveningSky(bg,ray,2.*pixel.y*cone.y);
+   }
    vec4 c=texture2D(src,uv0);
    vec4 indirect=useHalf?bilateral(depth(uv0)):vec4(0.,0.,0.,1.);
    vec3 outColor=bg;
@@ -438,12 +448,14 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
        float rim=smoothstep(.311,.746,lit.r-.084*lit.b)*smoothstep(.473,.853,uv0.y);
        lit+=vec3(.1,.077,.032)*rim*fade;
      }
+     if(uSeason.x+uSeason.y>.001)lit=airLight(lit,depth(uv0),1.);
      outColor=mix(bg,lit,c.a);
    }
    if(mistGain>0.)outColor=driftAtBridge(outColor);
-   if(style<.5)outColor=banks(uv0,outColor);
+   if(style<.5)outColor=mix(outColor,banks(uv0,outColor),1.-.982*uSeason.x-.36*uSeason.y);
    if(cloudFront>.001){
       vec4 mist=texture2D(front,uv0)*cloudFront;
+      if(uSeason.x+uSeason.y>.001)mist.rgb=airLight(mist.rgb/max(mist.a,.001),80.,1.)*mist.a;
       outColor=outColor*(1.-mist.a)+mist.rgb;
    }
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
@@ -485,6 +497,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  // Link their real materials while the city workers are still busy.
  // Keep them out of the city mesh, walk survey and culling index.
  const effects=new T.Group()
+ const weather=showers(effects,env)
  const depthHaze=twilight(effects,env,TEX.field)
  const creatures=visitors(effects,env),littleOnes=shoreLife(effects,env,field)
  const motes=seeds(effects,env),streams=streamPaint(effects,TEX,env)
@@ -514,14 +527,14 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     }finally{gl.setRenderTarget(previous)}
  }
  return {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
-    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather}
 }
 export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,hi),capture=hi){
  let quality
  const {scene,env,key,rim,wardrobe,wake}=stage
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
-    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}=stage.screens??screens(gl,TEX,stage,hi)
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather}=stage.screens??screens(gl,TEX,stage,hi)
  const gust=turnWindGauge(object),dial=clockwork(object),hands=winding(object)
  const nod=keeper(object)
  const lift=hoistRig(object)
@@ -678,7 +691,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  streams.apply(object)
  const {mist}=streams
  mist.layers.set(sprayLayer)
- omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower)
+ omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower,weather.shower)
  const visibilityBefore=new Array(omit.length)
  gl.shadowMap.enabled=true
  gl.shadowMap.type=T.PCFSoftShadowMap
@@ -846,14 +859,24 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    cam.lookAt(center)
    if(state.distance){cam.translateX(moveX);cam.translateY(moveY)}
    cam.updateProjectionMatrix()
-   const hour=state.dusk?1:0,sun=state.sun??48
+   const sky=state.climate
+   const hour=sky?.hour??(state.dusk?1:0),sun=state.sun??48
+   env.uSeason.value.set(sky?.night??0,sky?.cloud??0,sky?.rain??0,sky?.wet??0)
+   env.uSkyTime.value=state.reduceMotion?0:(state.skyTime??state.time??0)
+   env.uStill.value=+!!state.reduceMotion
+   u.uBow.value=sky?.arc??0
+   const wader=state.traveller
+   env.uExposure.value=sky?.wet||sky?.rain?+openAir(wader?.at||cam.position,wader?.nav):1
    // The water can be the first frame of an export, and the visitor can
    // change the hour below the surface. Aim its light before the dry
    // pass is skipped. lastSun still refers to the baked shadow map.
-   const lightChanged=hour!==env.uHour.value||sun*D!==u.current.value.w
+   // Atmospheric colour is continuous. Swap the long-shadow atlas only
+   // at dusk, never once per frame while the sky is turning.
+   const lowSun=hour>.67
+   const lightChanged=lowSun!==(env.uHour.value>.67)||sun*D!==u.current.value.w
    if(lightChanged||lastSun===undefined){
-      const radius=hour?182:124
-      key.position.set(radius*Math.sin(sun*D),hour?62:146,radius*Math.cos(sun*D)).add(key.target.position)
+      const radius=lowSun?182:124
+      key.position.set(radius*Math.sin(sun*D),lowSun?62:146,radius*Math.cos(sun*D)).add(key.target.position)
       env.uSun.value.copy(key.position).sub(key.target.position).normalize()
    }
    u.info.value.set(w/h,az*D,el*D,span)
@@ -954,7 +977,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    // A 24-million triangle sunlight pass cannot be redrawn on each inch
    // of ascent. Track motion in the local map and rebake once on docking.
    const ferry=state.traveller?.ferry,ship=service?(service.dz===0?0:-1):state.shipY||0
-   const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(hour<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
+   const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(lowSun<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
    const stableSun=!lightChanged&&sun===lastSun&&ship===lastShip
    const changed=flags!==lastFlags||!stableSun
    const onlyPad=live&&stableSun&&(flags^lastFlags)===256&&!key.shadow.needsUpdate
@@ -964,6 +987,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    }
    cam.updateMatrixWorld()
    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+   weather.draw(cam,state,quality)
    const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
    if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride,nave)
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
@@ -1015,9 +1039,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    // thin vegetation and every partially covered edge still need the sky.
    if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick,target.texture)
    u.groveDepth.value=key.shadow.map?.texture??empty
-   u.groveGain.value=bosque?(state.shafts??1):0
-   u.mistGain.value=quality.cloudMode?vapourGain(cam,bounds,state):0
-   if(bosque||u.mistGain.value>0){
+   const clear=1.-Math.max(env.uSeason.value.x,env.uSeason.value.y)
+   u.groveGain.value=bosque?(state.shafts??1)*clear:0
+   u.mistGain.value=quality.cloudMode?vapourGain(cam,bounds,state)*(1.-.93*env.uSeason.value.x):0
+   if(bosque||u.mistGain.value>0||sky){
       u.groveEye.value.copy(cam.position);u.groveWorld.value.copy(cam.matrixWorld)
       u.groveCone.value.set(1/cam.projectionMatrix.elements[0],1/cam.projectionMatrix.elements[5])
    }
@@ -1082,5 +1107,5 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
  if(playable)retirePaint(object)
- return {draw,replay,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel}
+ return {draw,replay,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},get exposure(){return env.uExposure.value},travel}
 }

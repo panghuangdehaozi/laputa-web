@@ -503,7 +503,7 @@ export function acoustics(ctx,seed=453216){
        step=s.touch
     }
     if(next<0)next=t+random(1.837,4.783)
-    if(t>next&&s.trees&&s.wet<.762&&!s.submerged){
+    if(t>next&&!s.quiet&&s.trees&&s.wet<.762&&!s.submerged){
        side=-side
        one(song(ctx,random),t+.018,.519,side*random(.347,.816))
        next=t+random(5.31,13.61)
@@ -567,8 +567,10 @@ export function listening(){
        return true
     }catch(e){if(key===version)close();throw e}
  }
- return {toggle,close,pause,cue(kind){if(!paused)sound?.cue(kind)},get active(){return enabled},advance(view){
+ return {toggle,close,pause,cue(kind){if(!paused)sound?.cue(kind)},get active(){return enabled},advance(view,climate){
     if(!enabled||paused||!view.hero)return
-    sound.mix(listen(view.hero,view.facing))
+    const s=listen(view.hero,view.facing)
+    if(climate?.night>.45||climate?.rain>.43)s.quiet=true
+    sound.mix(s)
  }}
 }

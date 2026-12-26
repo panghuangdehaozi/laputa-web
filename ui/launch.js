@@ -26,7 +26,7 @@ function soundscape(sound){
   const listener={position:audioEye,matrixWorld:null}
   let flight=null,onFoot=false
   const craft={root:{position:source},status:()=>flight}
-  return (dt,t,walking,cam,nav,traveller)=>{
+  return (dt,t,walking,cam,nav,traveller,climate,exposure)=>{
     if(onFoot!==walking){onFoot=walking;sound.setAmbienceScale(walking?.15:1)}
     // The new scene uses decametres. Keep the original engine distances
     // and velocities in metres while anchoring the pools to their new sites.
@@ -37,7 +37,9 @@ function soundscape(sound){
     source.copy(nav.plane.at).sub(cam.position).multiplyScalar(10).add(audioEye)
     flight=walking||nav.plane.parked?null:{phase:nav.plane.phase,speed:nav.speed*10}
     const submerged=(walking?traveller?.gaze:nav.diving)?Math.min(1,Math.max(0,(level-cam.position.y+.05)*3.6)):0
-    sound.tick({dt,t,mode,submerged,cam:listener,craft,keepers,basins,falls,boarding:walking?null:nav.plane.board})
+    const room=walking&&traveller?.nav?.room
+    const outside=room?room==='grove'?.21:0:exposure===0?audioEye.y<12?0:.29:1
+    sound.tick({dt,t,mode,submerged,climate,outside,cam:listener,craft,keepers,basins,falls,boarding:walking?null:nav.plane.board})
   }
 }
 

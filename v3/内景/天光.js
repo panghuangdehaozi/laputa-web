@@ -9,14 +9,19 @@ import {gateways,portalView,passage} from './门景.js'
 import {rain} from './积水.js'
 import {butterflies} from './花间.js'
 import {pollen} from './浮尘.js'
+import {glowworms} from '../雨幕.js'
 import {programs,settle} from '../../v2/预热.js'
 
 const sunVector=new T.Vector3(-104,100,23).normalize()
 const darkVector=new T.Vector3(-.23,.61,-.77).normalize()
+const gold=new T.Color(0xffbf76),silver=new T.Color(0xbad5ff)
+const warmFill=new T.Color(0xded8fa),haze=new T.Color(0xd7a18e)
 function daylight(room,q,tex,env){
  const {scene}=room
  pigments(room,tex,env)
  room.heaven.material.uniforms.clock=env.uTime
+ Object.assign(room.heaven.material.uniforms,{field:{value:tex.field},uSeason:env.uSeason,uSkyTime:env.uSkyTime,uBow:{value:0}})
+ Object.assign(room.glass.material.uniforms,{uSeason:env.uSeason,uSkyTime:env.uSkyTime})
  room.heaven.material.uniforms.hour=room.glass.material.uniforms.hour=env.uHour
  const sun=new T.DirectionalLight(0xfff3cf,2.63)
  const fill=new T.HemisphereLight(0xe5f7ff,0x9ab483,1.32)
@@ -34,7 +39,7 @@ function daylight(room,q,tex,env){
  const life=butterflies(room.flowers,room.roost)
  scene.add(sun,sun.target,fill,life.flock)
  pollen(scene,env.uTime)
- return {sun,fill,dusk:null,life,meadow:meadowWindow(room)}
+ return {sun,fill,dusk:null,life,meadow:meadowWindow(room),swarm:glowworms(scene,env,true)}
 }
 
 // Reproject the existing per-character depth stamp onto the flagstones.
@@ -87,7 +92,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  const post=new T.Scene()
  const sun=new T.Vector3()
  const world=new T.Matrix4(),eyeM=new T.Vector3()
- const uniforms={sceneColor:{value:target.texture},level:{value:0},hour:env.uHour,
+ const uniforms={sceneColor:{value:target.texture},level:{value:0},hour:env.uHour,uSeason:env.uSeason,
     transform:{value:world},viewer:{value:eyeM},depthMap:{value:target.depthTexture},density:{value:1},clock:air}
  const pane=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
     uniforms,depthWrite:false,depthTest:false,
@@ -95,6 +100,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
     fragmentShader:`varying vec2 tex;
       uniform sampler2D sceneColor,depthMap;
       uniform float level,hour,clock,density;
+      uniform vec4 uSeason;
       uniform mat4 transform;
       uniform vec3 viewer;
       // Project both ends of a view ray onto the earth along the sun.
@@ -151,8 +157,12 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
         vec3 c=texture2D(sceneColor,tex).rgb;
         if(level<1.5){
            c=sRGBTransferOETF(vec4(c,1.)).rgb;
-           if(density>.0)c=shafts(c);
+           if(density>.0&&uSeason.x<.99)c=mix(c,shafts(c),1.-max(uSeason.x,uSeason.y));
            c=mix(c,c*vec3(1.021,.912,.82),hour*.61);
+           c=mix(c,c*vec3(.782,.856,.915)+vec3(.016,.036,.064),uSeason.y);
+           float lamp=smoothstep(.66,.93,c.g)*smoothstep(.38,.57,c.g-c.b);
+           float dew=smoothstep(.73,.971,c.b)*smoothstep(.67,.94,c.g);
+           c=mix(c,c*vec3(.303,.476,.713)+vec3(.011,.032,.086)+dew*vec3(.19,.193,.17),uSeason.x*(1.-lamp));
         }
         vec2 q=tex-.5;
         float vignette=1.-dot(q,q)*.204;
@@ -297,14 +307,17 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    const prior=gl.shadowMap.needsUpdate
    if(!dark){
      const light=room.light
-     if(light.dusk!==!!state.dusk){
-        light.dusk=!!state.dusk
-        light.sun.color.setHex(state.dusk?0xffbf76:0xfff3cf)
-        light.fill.color.setHex(state.dusk?0xded8fa:0xe5f7ff)
-        light.sun.intensity=state.dusk?2.29:2.63
-        light.fill.intensity=state.dusk?1.09:1.32
-        room.scene.fog.color.setHex(state.dusk?0xd7a18e:0x68b8b3)
-        gl.shadowMap.needsUpdate=light.sun.shadow.needsUpdate=true
+     const {x:night,y:cloud}=env.uSeason.value,hour=env.uHour.value
+     light.swarm.visible=night>.01
+     room.heaven.material.uniforms.uBow.value=state.climate?.arc??0
+     if(light.dusk!==hour||light.cloud!==cloud||light.night!==night){
+        if(light.dusk===null)gl.shadowMap.needsUpdate=light.sun.shadow.needsUpdate=true
+        light.dusk=hour;light.cloud=cloud;light.night=night
+        light.sun.color.setHex(0xfff3cf).lerp(gold,hour).lerp(silver,night)
+        light.fill.color.setHex(0xe5f7ff).lerp(warmFill,hour)
+        light.sun.intensity=2.63-.34*hour-1.48*cloud-.763*night
+        light.fill.intensity=1.32-.23*hour+.19*cloud
+        room.scene.fog.color.setHex(0x68b8b3).lerp(haze,hour)
      }
    }
    // The two passes share a depth buffer. Scale both clipping planes and

@@ -1,4 +1,5 @@
 import {windowLight} from '../v3/窗光.js'
+import {wetStone} from '../v3/天象.js'
 import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass,foot} from './停机坪.js'
@@ -61,6 +62,7 @@ export async function palettes(pack,onLoad,textures={field:fieldTexture()}){
 }
 const fragment=`
 uniform sampler2D uWashes;
+${wetStone}
 uniform sampler2D uSward;
 uniform sampler2D uPlan;
 uniform sampler2D uMirror;
@@ -2265,6 +2267,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          final=final*(1.-.24*wet)+vec3(.31,.37,.41)*wet*polish*sun;
       }
    }
+#if defined(PAINT_FIXED) || defined(PAINT_WATER) || defined(PAINT_STONE)
+   if(uSeason.x+uSeason.w>.001&&uNoPaint<.5)weatherStone(final,p,N,distance(p,cameraPosition),uKind,detail);
+#endif
    return tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
 }
 `

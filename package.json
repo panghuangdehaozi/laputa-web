@@ -10,7 +10,7 @@
     "bench": "npm run build && node tools/bench.cjs",
     "bench:mobile": "npm run build && node tools/bench.cjs --mobile",
     "bench:interiors": "node tools/bench-interiors.mjs",
-    "test": "node --test tools/web.test.cjs tools/shader-pack.test.cjs tools/v3.test.mjs tools/interiors.test.mjs tools/journey.test.mjs tools/undercroft.test.mjs tools/中轴/几何.test.mjs",
+    "test": "node --test tools/web.test.cjs tools/shader-pack.test.cjs tools/seasons.test.mjs tools/v3.test.mjs tools/interiors.test.mjs tools/journey.test.mjs tools/undercroft.test.mjs tools/中轴/几何.test.mjs",
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
     "test:city": "node --test tools/geometry.test.cjs",
