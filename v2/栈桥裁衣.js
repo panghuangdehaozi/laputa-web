@@ -62,7 +62,7 @@ export function tailoring(B,id,tint){
     const bend=style===6?.85:grips?1.23:style===9||style===8||style===5?.24:.68
     const len=style===6?.915:grips?.79:.966
     tube(8,skin,[
-       [mix(end,hand,-.24),2.96,2.51,.81],
+       [mix(end,hand,-.155),2.79,2.414,.928],
        [mix(end,hand,.19),2.81,2.29,.92],
        [pos(.03,-.82),3.71,2.08],
        [pos(-.213,1.82),3.62,1.84],
@@ -93,30 +93,31 @@ export function tailoring(B,id,tint){
     const above=t=>mix(shoulder,elbow,t),below=t=>mix(elbow,end,t)
     // Roll the shoulder into the coat. The line of the sleeve rounds
     // the elbow even where the traveller has folded an arm against a bag.
-    const cap=above(-.259)
-    cap[0]-=k*4.26
+    const cap=above(-.316),crest=above(-.21),turn=above(-.095)
+    cap[0]-=k*2.39;crest[0]-=k*.951;turn[0]-=k*.15
     const bend=1-axis(shoulder,elbow).dot(axis(elbow,end))
     const curve=t=>{
        const start=above(.681-.052*bend),stop=below(.328+.061*bend)
        return mix(mix(start,elbow,t),mix(elbow,stop,t),t)
     }
     tube(10,jacket,[
-       [cap,4.25,4.96,.912],[above(-.161),6.543,6.42,1.044],
-       [above(-.065),7.56,7.44,1.057],[above(.064),7.89,7.94],
-       [above(.279),7.62,7.438],[above(.552),6.861,6.74,.984],
-       [curve(.04),6.717,6.814,.914],[curve(.171),6.979,7.052,1.052],
-       [curve(.369),6.55,6.42,.92],[curve(.56),6.271,6.34,.904],
-       [curve(.788),6.603,6.564,1.021],
+       [cap,3.19,3.78,.889],[crest,5.821,5.992,.957],
+       [turn,7.326,7.183,1.049],[above(.064),7.882,7.836,1.028],
+       [above(.279),7.549,7.491],[above(.552),6.411,6.346,.918],
+       [curve(.04),6.691,6.799,.765],[curve(.171),7.064,7.104,1.057],
+       [curve(.369),6.339,6.246,.878],[curve(.56),6.113,6.41,.76],
+       [curve(.788),worker?5.71:6.739,worker?5.83:6.685,1.027],
        ...worker?[]:[[curve(1),6.079,6.156],[below(.649),5.67,5.23],
           [below(.736),5.981,5.623,1.045],[below(.847),4.83,4.892,.836]]
     ])
-    if(worker)tube(9,skin,[[curve(.688),5.37,4.963,.789],[below(.389),5.29,4.737,.944],
-       [below(.617),4.45,4.101],[below(.922),3.23,3.229],[mix(end,hand,.075),2.871,2.66,.923]])
-    const r=worker?7.11:5.682
+    if(worker)tube(9,skin,[[curve(.688),4.85,4.613,.429],[below(.389),4.97,4.648,.54],
+       [below(.519),4.698,4.279,.99],[below(.677),4.103,3.877,1.06],
+       [below(.911),3.115,3.036,.964],[mix(end,hand,.024),2.725,2.491,.964]])
+    const r=worker?7.081:5.682
     tube(10,lining,[
-       [below(roll-.061),r*.864,r*.881,.826],[below(roll-.026),r*.965,r*.962,.976],
-       [below(roll),r,r,1.059],[below(roll+.094),r*.982,r*.99],
-       [below(roll+.147),r*.917,r*.94,.964],[below(roll+.168),r*.818,r*.831,.845]
+       [below(roll-.113),r*.863,r*.872,.745],[below(roll-.066),r*.979,r*.962,.951],
+       [below(roll),r,r,1.133],[below(roll+.071),r*.94,r*.967,.775],
+       [below(roll+.118),r*.981,r*.971,1.082],[below(roll+.168),r*.911,r*.909,.616]
     ])
     palm(skin,k,style,end,hand)
  }

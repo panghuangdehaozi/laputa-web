@@ -52,12 +52,25 @@ export function passage(p,d,q){
    // The foot sampler below follows exactly the same path as the torso.
    const u=min(1,max(0,(z0+34.97)/1.94))
    const fan=smooth(u)
-   const shift=.219*(1-smooth((x0-.94)/2.42))-.183*c*smooth((x0-4.68)/.98)
+   // Keep the centre files aboard the narrow approach. Open out only
+   // on the quay, with a continuous tangent on either side of the hinge.
+   const b0=min(1,max(0,(z0+33.074)/.877))
+   const quay=smooth(b0),side=smooth((x0-4.68)/.98)
+   const wide=1-smooth((x0-.94)/2.42)
+   const spreadX=.019+.2*quay
+   const shift=spreadX*wide-.148*c*side
    q.x=p.side*(x0+offset*c+shift*fan)
    q.z=z0-offset*s
-   const heading=s+c*shift*6*u*(1-u)/1.94
-   const norm=1/sqrt(heading*heading+c*c)
-   q.s=p.side*heading*norm;q.c=c*norm
+   // Differentiate both the turning radius and the offset. Otherwise
+   // the shoulders lead the heels through the narrow end of a bend.
+   const slope=k=>k>0&&k<1?6*k*(1-k):0
+   const bend=r?1/r:0
+   const across=.2*wide*c*slope(b0)/.877-spreadX*s*slope((x0-.94)/2.42)/2.42+
+      .148*s*(bend*side-c*slope((x0-4.68)/.98)/.98)
+   const speed=1-offset*bend
+   const heading=s*speed+shift*c*slope(u)/1.94+fan*across
+   const norm=1/sqrt(heading*heading+c*c*speed*speed)
+   q.s=p.side*heading*norm;q.c=c*speed*norm
    q.y=q.z< -33.109?1.252:1.262
    return q
 }
@@ -130,14 +143,15 @@ function stride(p,d,side,q){
 // until they pass. Otherwise a shoulder crossing the middle of the line
 // would snap a passenger from one side of the path to the other.
 function clearance(e,p,hero,mate,c,s){
+   const reach=e.path?.364:.412
    let left=0,right=0,hold=false
    for(let i=0;i<2;i++){
       const w=i?mate:hero
       if(!w||abs(p.y-w.y)>.196)continue
       const dx=p.x-w.x,dz=p.z-w.z
       const cross=dx*c-dz*s,along=abs(dx*s+dz*c)
-      if(abs(cross)>.249||along>.384)continue
-      const radius=.103*smooth((.364-along)/.284)
+      if(abs(cross)>.249||along>=reach)continue
+      const radius=.103*smooth((reach-along)/(reach-.08))
       if(abs(cross)<.054)hold=true
       // Keep the nearest free gap on either side of the party, including
       // a gap between them. A second independent push would undo the first.
@@ -152,14 +166,23 @@ function clearance(e,p,hero,mate,c,s){
       if(!w||abs(p.y-w.y)>.196)continue
       const dx=p.x-w.x,dz=p.z-w.z
       const cross=dx*c-dz*s,along=abs(dx*s+dz*c)
-      const radius=.103*smooth((.364-along)/.284)
+      const radius=.103*smooth((reach-along)/(reach-.08))
       if(abs(right+cross)<radius)right=radius-cross
       if(abs(left+cross)<radius)left=-radius-cross
    }
    if(!hold||!e.yieldSide||abs(right+left)>.103)e.yieldSide=right< -left?1:-1
    return e.yieldSide>0?min(.146,right):max(-.146,left)
 }
-function makeWay(e,p,hero,mate,t){
+// A bystander should only react to an approaching path, independently
+// of which way their own toes point. Teleports do not imply a heading.
+function heading(w,q,dt){
+   const x=w?w.x-q.x:0,z=w?w.z-q.z:0,r=x*x+z*z
+   const moving=dt>0&&dt<.22&&r>dt*dt*.0036&&r<dt*dt*2.25
+   const length=moving?sqrt(r):1
+   q.s=moving?x/length:0;q.c=moving?z/length:0
+   q.x=w?.x;q.z=w?.z
+}
+function makeWay(e,p,hero,mate,t,lead,friend){
    const dt=t-e.lastSeen
    e.lastSeen=t
    const old=e.shift||0
@@ -167,28 +190,34 @@ function makeWay(e,p,hero,mate,t){
       e.yieldSide=e.shift=e.shuffle=0
       return 0
    }
-   // A queuing passenger can take a step back when crossed broadside.
-   // Select the axis on approach, not again when the walkers pass.
+   // Keep the axis through the recovery. Re-evaluating it every frame
+   // caused two wide scissor steps even for an entirely clear pass.
    if(!e.path&&(!old||!(dt>0&&dt<.22))){
-      let range=.38*.38
+      let range=.412*.412,threat=false
       for(let i=0;i<2;i++){
          const w=i?mate:hero
          if(!w||abs(p.y-w.y)>.196)continue
          const x=p.x-w.x,z=p.z-w.z,r=x*x+z*z
-         if(r<range){
-            range=r
-            e.retreat=abs(x*p.c-z*p.s)>abs(x*p.s+z*p.c)
+         const q=i?friend:lead,moving=q.c||q.s
+         if(r>=range||r>.011&&(x*q.s+z*q.c<=0||abs(x*q.c-z*q.s)>.103))continue
+         range=r;threat=true
+         if(moving){
+            e.c=q.c;e.s=q.s
+         }else{
+            const back=abs(x*p.c-z*p.s)>abs(x*p.s+z*p.c)
+            e.c=back?p.s:p.c;e.s=back?-p.c:p.s
          }
       }
+      if(!threat){e.shift=e.shuffle=e.yieldSide=0;return 0}
    }
-   const c=e.retreat?p.s:p.c,s=e.retreat?-p.c:p.s
+   const c=e.path?p.c:e.c,s=e.path?p.s:e.s
    const target=clearance(e,p,hero,mate,c,s)
    // On a broadside crossing the nearest free place can switch sides.
    // Give the passenger time to get there, keeping both feet in sync.
-   const v=target?.273:.177
+   const v=e.path?(target?.273:.177):target?.164:.135
    const timed=dt>0&&dt<.22
    const step=e.shift=timed?old+min(v*dt,max(-v*dt,(target-old)*(1-Math.exp(-23*dt)))):target
-   e.shuffle=timed?min(1,abs(step-old)/(.09*dt)):0
+   e.shuffle=timed?min(1,abs(step-old)/(.068*dt)):0
    if(abs(step)<.0001){e.shift=e.shuffle=0;return 0}
    let mx=step*c,mz=-step*s
    // At the turnaround the closed bulkhead is only a few steps behind.
@@ -216,7 +245,7 @@ function occlusion(p,hero,eye){
    const side=Math.abs(az*dx-ax*dz)/sqrt(r)
    // The cone narrows towards the eye. The old, widening cone erased
    // walkers at the screen edge even with clear air between the faces.
-   const screen=smooth((.072-.031*min(1,u)-side)/.026)*smooth(u/.097)*smooth((1.11-u)/.149)
+   const screen=smooth((.059-.022*min(1,u)-side)/.021)*smooth(u/.097)*smooth((1.11-u)/.149)
    return vertical*screen
 }
 function articulate(mesh,rows,ink){
@@ -285,23 +314,25 @@ function articulate(mesh,rows,ink){
    }
    // One foot holds while the other lifts. Blend down from the knee so
    // the shoe keeps its shape, and move the shadow with the supporting sole.
-   function shuffle(e,lo,hi,i,weight){
+   const pace=.032
+   function shuffle(e,lo,hi,i,weight,sway,dip){
       rigid(lo,hi,P.c,P.s,P.x,P.y,P.z)
       const [x,z,w,d,c,s,alpha]=e.stamps[i]
       let dx=0,dz=0,lift=0
       if(e.shuffle){
-         const beat=abs(e.shift)/.044
-         const lead=e.shift<0?1:2
+         const beat=abs(e.shift)/pace
+         const lead=e.shift*(P.c*e.c+P.s*e.s)<0?1:2
          const u=beat-floor(beat),q=min(1,max(0,2*u-(i===lead?0:1)))
-         const offset=(smooth(q)-u)*.044*Math.sign(e.shift)*e.shuffle
+         const offset=(smooth(q)-u)*pace*Math.sign(e.shift)*e.shuffle
          lift=4*q*(1-q)*e.shuffle
-         dx=offset*(e.retreat?P.s:P.c)
-         dz=offset*(e.retreat?P.c:-P.s)
+         dx=offset*e.c
+         dz=-offset*e.s
          for(let j=lo;j<hi;j+=3){
             const k=1-smooth((bind[j+1]-.016)/.048)
-            out[j]+=k*dx
-            out[j+1]+=k*lift*.0084
-            out[j+2]+=k*dz
+            const looser=1-k
+            out[j]+=k*dx+looser*sway*e.c
+            out[j+1]+=k*lift*.0073+looser*dip
+            out[j+2]+=k*dz-looser*sway*e.s
          }
       }
       if(weight>0)ink.drop(x+P.x-e.x+dx,z+P.z-e.z+dz,w,d,c,s,alpha*weight*(1-lift*.58))
@@ -348,11 +379,14 @@ function articulate(mesh,rows,ink){
       mesh.geometry.setDrawRange(0,count)
       index.needsUpdate=true
    }
+   const lead={},friend={}
    let last=-Infinity,foreground=false
    return (t,hero,eye,frustum,traffic,mate)=>{
       const active=hero&&Math.abs(hero.x)<9&&hero.z< -30&&hero.z> -36&&Math.abs(hero.y-1.25)<.71?hero:null
       if(t===last&&!active&&!foreground&&!frustum&&!clipped&&traffic==null)return
       const dt=t-last
+      heading(active,lead,dt)
+      heading(active&&mate,friend,dt)
       clipped=!!frustum
       foreground=!!active
       let changed=false,crop=false
@@ -394,14 +428,24 @@ function articulate(mesh,rows,ink){
             step=-cos(cycle-.153)*walking
             rock=(-.00264-.00229*cos(2*(cycle-.185)))*walking
          }
-         part=makeWay(e,P,active,mate,t)
+         part=makeWay(e,P,active,mate,t,lead,friend)
+         let sway=0
+         if(!path&&e.shuffle){
+            const beat=TAU*part/pace
+            sway=-.0063*sin(beat)*e.shuffle
+            rock=-.0023*(1-cos(beat))*e.shuffle
+         }
          if(frustum){
             position.addUpdateRange(a,end-a)
             normal.addUpdateRange(a,end-a)
          }
-         const hide=active?max(occlusion(P,active,eye),occlusion(P,mate,eye)):0
+         const cover=active?max(occlusion(P,active,eye),occlusion(P,mate,eye)):0
          const old=e.veil||0
-         const veil=active&&dt>0&&dt<.22?old+min(6*dt,max(-4.75*dt,hide-old)):hide
+         // Only dither during a handover. The side of a face at rest may
+         // graze the view cone indefinitely without covering the player.
+         const flow=active&&dt>0&&dt<.22
+         const hide=cover>(flow&&old>.5?.29:.65)?1:0
+         const veil=flow?old+min(6*dt,max(-4.75*dt,hide-old)):hide
          const weight=1-veil
          if(path){
             leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
@@ -410,7 +454,7 @@ function articulate(mesh,rows,ink){
          }else if(active){
             const [u,v,w,depth,ca,sa,strength]=e.stamps[0]
             if(weight>0)ink.drop(u+P.x-x,v+P.z-z,w,depth,ca,sa,strength*weight)
-            shuffle(e,a,b,1,weight);shuffle(e,c,d,2,weight)
+            shuffle(e,a,b,1,weight,sway,rock);shuffle(e,c,d,2,weight,sway,rock)
          }else{
             rigid(a,b,P.c,P.s,P.x,y,P.z);rigid(c,d,P.c,P.s,P.x,y,P.z)
          }
@@ -421,9 +465,9 @@ function articulate(mesh,rows,ink){
          }
          const {temper,stanceShift,speaker}=e
          const pause=sin(.978*t+phase+.361*sin(phase*3+t*.762))
-         const turn=(.054+.023*temper)*step+.026*glance+.034*stanceShift*pause-1.71*part
+         const turn=(.054+.023*temper)*step+.026*glance+.034*stanceShift*pause-1.71*part+10*sway
          const drift=path?.00204*sin(phase+t*.748)-.00145*step:.00161*glance+.0017*pause*stanceShift
-         const X=P.x+drift*P.c,Z=P.z-drift*P.s,Y=P.y+rock+.0007*breath
+         const X=P.x+drift*P.c+(sway?sway*e.c:0),Z=P.z-drift*P.s-(sway?sway*e.s:0),Y=P.y+rock+.0007*breath
          const C=P.c*cos(turn)-P.s*sin(turn),S=P.s*cos(turn)+P.c*sin(turn)
          const action=smooth(.33+.876*sin(t*(1.194+.077*phase)+phase))
          const detail=sin(t*(2.486+.212*phase)+phase)*action

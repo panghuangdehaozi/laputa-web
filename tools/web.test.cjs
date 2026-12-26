@@ -1074,6 +1074,22 @@ test('The arrivals leave room for two walkers and an obscured passenger takes th
   const mesh=port.children.find(o=>o.userData.source==='figures')
   const xyz=mesh.geometry.attributes.position.array
   const slice={intersectsSphere:({center:q})=>Math.hypot(q.x-x,q.z-z)<.001}
+  // An oblique bystander can face the companion even though the path
+  // misses by 1.45 m. Turning the body mustn't invent a crossing.
+  const forward=yaw+.529
+  for(let n=0;n<=90;n++){
+    const along=(n-45)*.0104
+    const guest=new Vector3(x+.145*Math.cos(forward)+along*Math.sin(forward),1.262,
+      z-.145*Math.sin(forward)+along*Math.cos(forward))
+    port.tide(n/60,guest,null,slice,0)
+    assert.equal(person.shift,0,'scissor step on a clear path')
+  }
+  // Once a shoulder clears the closer end of the sight cone, the face
+  // should be solid. An unobstructed, very close hand is not a cutout.
+  const viewer=new Vector3(x+.037,1.369,z+.133)
+  const walker=new Vector3(x+.037,1.262,z-.335)
+  port.tide(2,walker,viewer,slice,0)
+  assert.equal(person.veil||0,0,'unneeded screen-door pattern')
   let prev,peak=0,excursion=0,first,lift=0,otherLift=0
   for(let n=0;n<=116;n++){
     const pos=Math.min(.414,n*.008-.414)
