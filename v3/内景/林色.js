@@ -180,7 +180,10 @@ const oldBark=`
 `
 const leaf=`
  void colour(inout vec3 c,vec3 p){
-    if(c.r>.75){c*=2.8;return;}
+    if(c.r>.75){
+       c*=mix(.78,2.8,smoothstep(.71,2.9,p.y));
+       return;
+    }
     vec2 s=(p.xz+vec2(-.36,.89)*p.y)*.06;
     vec3 t=ink(s);
     c*=mix(vec3(1.),vec3(.56,.98,1.38),smoothstep(76.,123.,length(p.xz)));
@@ -188,6 +191,15 @@ const leaf=`
     c*=mix(vec3(.29,.68,.81),vec3(1.24,1.53,.91),bud);
     c*=mix(vec3(.32,.64,.83),vec3(1.),smoothstep(-.02,.88,vPlane.y));
     c*=.74+.62*t.b;
+    if(p.y<1.24){
+       vec2 q=p.xz+p.y*vec2(1.04,-.23);
+       vec3 m=ink(q*.47+t.br*.03),dotting=ink(q*2.62+m.gr*.113);
+       float d=smoothstep(.51,.83,.47*m.r+.36*t.g+.48*m.b);
+       vec3 tone=mix(vec3(.39,.64,.91),vec3(1.18,1.14,.86),d);
+       tone*=.83+.29*dotting.g+.29*smoothstep(.39,.7,m.r*.46+dotting.r*.54);
+       tone*=mix(.54,1.,smoothstep(.0,.31,p.y));
+       c*=mix(tone,vec3(1.),smoothstep(.72,1.24,p.y));
+    }
  }
 `
 const blade=`
@@ -279,6 +291,27 @@ const metal=`
     block+=vec3(.151,.218,.207)*smoothstep(.54,.93,lip)*raised*(.31+.53*sun);
     block*=mix(.39,1.,smoothstep(.0,1.98,p.y));
     block*=mix(.39,1.,smoothstep(.0,1.15,11.61-p.y-a.g*.21));
+    if(p.y<1.39){
+       // The ledge is damp beneath the flowers. Its three receding
+       // stone courses catch the light differently from the inscription.
+       vec2 q=uv+vec2(.21,1.)*z;
+       vec3 pit=ink(q*1.72+.089*b.bg),fleck=ink(q*5.01+pit.gb*.21);
+       float ledge=1.-smoothstep(.548,.56,p.y);
+       float gleam=1.-smoothstep(.0,.017+.6*fwidth(p.y),abs(p.y-.54-.005*fleck.r));
+       float seam=min(abs(p.y-.319),abs(p.y-.426));
+       float split=1.-smoothstep(.002,.007+fwidth(p.y),seam);
+       float wear=.3*pit.g+.51*b.g+.26*fleck.b;
+       float scum=smoothstep(.49,.68,wear+.14*abs(uv.x)-.59*p.y);
+       float shadow=exp(-6.7*(uv.x-.283)*(uv.x-.283)-33.*(z-.12)*(z-.12));
+       vec3 blue=mix(vec3(.046,.081,.077),vec3(.17,.217,.168),wear);
+       vec3 rock=blue*(.35+.57*pit.r+.2*fleck.r+.66*lip);
+       rock*=.76+.17*sun-.53*split;
+       rock+=vec3(.103,.107,.072)*gleam*(.21+.62*fleck.g);
+       rock*=1.-.83*shadow*smoothstep(.429,.554,p.y);
+       vec3 peat=mix(vec3(.021,.047,.028),vec3(.153,.26,.084),smoothstep(.28,.82,wear*fleck.g+.27*pit.r));
+       block=mix(mix(block,rock,ledge),peat,scum);
+       block*=.49+.51*smoothstep(.023,.317,p.y);
+    }
     c=block;
  }
 `
@@ -319,6 +352,7 @@ export function pigments(room,tex,env){
         uniform float clock;
         ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
         uniform vec4 walker,walkingWith;
+        ${key==='ivy'?'uniform vec3 rim;':''}
         varying vec3 vSite,vPlane;
         ${trail?'attribute float trail,cover;varying float vTrail,vRoot;':''}
       `+s.vertexShader.replace('#include <begin_vertex>',`
@@ -347,7 +381,24 @@ export function pigments(room,tex,env){
  layer(room.trunk,'bole','bark',oldBark)
  for(const mesh of [room.aperture,room.arch,room.wall])layer(mesh,'arch','tile',stone)
  layer(room.tablet,'memorial','tile',metal)
- layer(room.ivy,'ivy','field',leaf)
+ layer(room.ivy,'ivy','field',leaf,`
+    // Keep the cut flowers still. Only the living stems on either
+    // side of the sill follow the draft and the nearest passing boot.
+    if(position.y<1.24&&position.y>0.){
+       vec2 rel=position.xz-rim.xz;
+       float soft=smoothstep(.034,.53,position.y)*(1.-smoothstep(.69,1.24,position.y))
+           *smoothstep(.98,1.51,length(rel))*(1.-smoothstep(9.,14.,length(rel)));
+       vec3 at=position+vec3(0.,${groundM.toFixed(3)},0.);
+       vec3 d=at-walker.xyz*10.;
+       if(walker.w<.5)d.y=100.;
+       vec3 nearB=at-walkingWith.xyz*10.;
+       if(walkingWith.w>.5&&dot(nearB,nearB)<dot(d,d))d=nearB;
+       float brush=soft*(1.-smoothstep(.12,.87,length(d)));
+       float draft=sin(1.48*clock+dot(rel,vec2(.58,-.47)))+.33*sin(2.73*clock+rel.x*1.25);
+       transformed.xz+=soft*vec2(.011,.003)*draft+.024*brush*d.xz/max(.1,length(d.xz));
+       transformed.y-=.035*brush;
+    }
+ `)
  layer(room.leaves.shade,'foliage','field',leaf)
  for(const mesh of [room.flowers,room.tufts,room.ferns]){
    const flowers=mesh===room.flowers

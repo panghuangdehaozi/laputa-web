@@ -1448,6 +1448,31 @@ test('The flowering moss breaks up both sides of the niche and stops short of th
  assert.ok(Math.min(l,r)>90,'no flowers among the roots')
 })
 
+test('Cut flowers rest on the memorial ledge, with living blooms at the two sides of the path',()=>{
+ const {ivy,tablet}=travel.rooms.get('grove')
+ const {position:p,color:c}=ivy.geometry.attributes
+ const {angle,face}=memorial
+ const cs=Math.cos(angle),sn=Math.sin(angle)
+ let left=0,right=0,bunch=0
+ const down=new Raycaster(new Vector3(),new Vector3(0,-1,0),0,1)
+ for(let i=0;i<p.count;i++){
+    if(c.getX(i)<.75||p.getY(i)>1)continue
+    const x=cs*p.getX(i)-sn*p.getZ(i),z=sn*p.getX(i)+cs*p.getZ(i)-face
+    if(z<0||z>2.5||Math.abs(x)>3.35)continue
+    if(Math.abs(x)<1){
+       assert.ok(z<.28&&p.getY(i)>.524,'petals clipping through the front face')
+       if(x>.26&&x<.72&&z<.196)bunch++
+    }else if(x<0)left++
+    else right++
+ }
+ assert.ok(bunch>100&&left>90&&right>90)
+ for(const x of [-.29,.07,.49,.69]){
+    down.ray.origin.set(...shrine(x,1,face+.115))
+    const stone=down.intersectObject(tablet,false)[0]
+    assert.ok(stone&&Math.abs(stone.point.y-.5455)<.002,'missing ledge under stems')
+ }
+})
+
 test('Ivy follows both visible buttresses without hanging over the inscription',()=>{
  const {ivy,trunk,tablet}=travel.rooms.get('grove')
  const into=new Vector3(...shrine(0,0,-1)).normalize()

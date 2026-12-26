@@ -4,9 +4,10 @@ import {Uint8BufferAttribute} from 'three'
 import {memorial,shrine,portal} from '../中轴.js'
 import {facade,spring,width,wells} from './门厅.js'
 import {batch,tau,sin,cos,PI,min,max} from './造型.js'
+import {basalLeaf,offering} from './碑前.js'
 
 // Place each small frond around its stalk, not on camera-facing cards.
-function spray(plant,origin,R,scale,shade=false){
+function spray(plant,origin,R,scale,shade=false,near=false){
  const count=4+Math.floor(R(0,4))
  const [x,y,z]=origin
  const green=shade?[0x237054,0x337346,0x4a8339,0x4c914b]:[0x428540,0x91ac42,0x73a840,0x3b8c4b,0x60993b]
@@ -15,6 +16,10 @@ function spray(plant,origin,R,scale,shade=false){
    const a=key+i*2.38,da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
    const l=scale*R(.44,1.09),w=l*R(.125,.29)
    const k=green[Math.floor(R(0,green.length))]
+   if(near&&l>.218){
+      basalLeaf(plant,origin,a,da,rise,fall,l,w,k)
+      continue
+   }
    const n=4
    for(let j=0;j<=n;j++){
       const t=j/n,h=a+t*da,u=l*t,r=w*(.001+sin(t*PI)**.76)*(j%2===0?.67:1)
@@ -207,7 +212,7 @@ export function ivy(group,trunk){
     }
     for(let i=0;i<80;i++){
        const x=R(2.17,10.72),d=R(.33,3.81)
-       spray(plants,p(side*x,.012,d+.47*(x-2)),R,R(.29,1.38),i%3===1)
+       spray(plants,p(side*x,-.016,d+.47*(x-2)),R,R(.29,1.38),i%3===1,x<5.8)
     }
     for(let i=0;i<24;i++){
       const a=R(.04,PI*.465),w=width(facade)+R(1.54,1.94)
@@ -261,6 +266,7 @@ export function ivy(group,trunk){
    coat[i]=Math.round(t*255)
  }
  trunk.geometry.setAttribute('lichen',new Uint8BufferAttribute(coat,1,true))
+ offering(plants,p)
  galleryPlants(plants)
  const leaves=plants.put(group,{},false)
  leaves.userData.soft=true
