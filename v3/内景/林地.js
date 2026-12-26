@@ -205,9 +205,13 @@ export function grove(group,parts={}){
        grove.tube([[x+lean*.81,h*.51,z+.58],[q[0],q[1]-2,q[2]],q],[.29,.21,.032],0x5d4a39,6,6,k)
        leaves.mass(q,[w*1.2,.77*w,w],k%2?0x17664a:0x498356,b)
     }
+    // Low shrubs cluster around the sheltered side of the trunk. Keep
+    // the sprouts nearest the path below a traveller's line of sight.
     for(let i=0;i<17;i++){
-       const w=shade(.63,3.17)
-       leaves.mass([x+shade(-5,5),w+.36,z+shade(-4,4)],[w*1.08,w,w],i%2?0x246941:0x378147,i)
+       const a=h+2.397*Math.floor(i/5),w=shade(.51,1.57)
+       const u=x+3.6*sin(a)+shade(-1.7,1.7),v=z+3.1*cos(a)+shade(-1.76,1.76)
+       const t=w*(.32+.26*smoothstep(distanceToPath(u,v),6,18))
+       leaves.mass([u,t*.78,v],[w*1.24,t,w*.9],i%2?0x246941:0x378147,i)
     }
  }
  // Under-canopy masses cover the ends of the long boughs from below.

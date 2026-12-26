@@ -1596,6 +1596,9 @@ test('The giant limbs sweep in both directions and their tips disappear inside t
 
 test('Overhead foliage has hanging leaf clusters underneath the near woodland as well as around it',()=>{
  const {leaves}=travel.rooms.get('grove')
+ // Near branches share their silhouette detail with two instanced fans.
+ const faces=leaves.shade.geometry.index.count/3+leaves.spray.reduce((n,m)=>n+m.geometry.index.count/3*m.count,0)
+ assert.ok(faces<1100000,'the fine canopy should not require a second solid layer')
  let down=0,total=0
  for(const spray of leaves.spray){
     const m=spray.instanceMatrix.array

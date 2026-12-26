@@ -193,14 +193,15 @@ const leaf=`
     c*=mix(vec3(.29,.68,.81),vec3(1.24,1.53,.91),bud);
     c*=mix(vec3(.32,.64,.83),vec3(1.),smoothstep(-.02,.88,vPlane.y));
     c*=.74+.62*t.b;
-    if(p.y<1.24){
+    float detail=min(smoothstep(.72,1.24,p.y),smoothstep(8.,21.,distance(p,cameraPosition)));
+    if(detail<1.){
        vec2 q=p.xz+p.y*vec2(1.04,-.23);
        vec3 m=ink(q*.47+t.br*.03),dotting=ink(q*2.62+m.gr*.113);
        float d=smoothstep(.51,.83,.47*m.r+.36*t.g+.48*m.b);
        vec3 tone=mix(vec3(.39,.64,.91),vec3(1.18,1.14,.86),d);
        tone*=.83+.29*dotting.g+.29*smoothstep(.39,.7,m.r*.46+dotting.r*.54);
        tone*=mix(.54,1.,smoothstep(.0,.31,p.y));
-       c*=mix(tone,vec3(1.),smoothstep(.72,1.24,p.y));
+       c*=mix(tone,vec3(1.),detail);
     }
  }
 `
@@ -452,7 +453,12 @@ function sprays(m,tex,env){
       // The texture is an atlas. Keep a ragged edge, never its square.
       // Preserve the fine silhouette after mip filtering above the roof.
       diffuseColor.a=min(1.,diffuseColor.a*(1.+.67*smoothstep(99.,169.,vViewPosition.z)));
-      diffuseColor.a*=1.-smoothstep(.437,.496,max(falloff.x,falloff.y));
+      // Thin a fan only when it is seen along its crease. Use the face
+      // plane; interpolated vertex normals point across the centre fold.
+      vec3 blade=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+      float facing=abs(dot(blade,normalize(vViewPosition)));
+      float border=max(length(falloff)*.923,max(falloff.x,falloff.y))+.041*sin(dot(vMapUv,vec2(117.,85.)))+.021*sin(dot(vMapUv,vec2(-93.,157.)));
+      diffuseColor.a*=(1.-smoothstep(.372,.469,border))*smoothstep(.036,.301,facing);
       diffuseColor.rgb*=vec3(.72,1.31,1.63);
    `).replace('#include <opaque_fragment>',`
       outgoingLight+=diffuseColor.rgb*(.184+.442*smoothstep(48.,174.,vViewPosition.z));

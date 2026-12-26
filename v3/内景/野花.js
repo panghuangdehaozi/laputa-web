@@ -32,17 +32,29 @@ export function canopy(group){
  function mass([x,y,z],[w,h,d],color,seed){
    const outside=y>134
    const over=y>66&&!outside,near=y>46&&!outside
-   const n=outside?(w>8?14:11):over?13:9
-   const jolt=near?h*.153:outside?h*.239:w*(y>16?.212:.16)
-   const rings=y>46?lobes:lathe
+   const low=y>6&&y<=46&&w>=2
+   // Spend the facets under the walking line. Distant sprays and very
+   // narrow pendants supply their silhouette through the leaf fans.
+   const small=w<=1.264,far=outside&&w<12
+   const n=small?6:far?8:outside?11:over||low?12:9
+   const jolt=near?h*.153:outside?h*.239:low?h*.17:w*(y>16?.212:.16)
+   const rings=(y>46||low)&&!small&&!far?lobes:lathe
    for(let j=0;j<rings.length;j++){
      const [b,r]=rings[j]
      for(let k=0;k<n;k++){
        const a=k*tau/n+seed+(y>46?.146:.34)*(j%2)
-       const lobe=y>46?b:j
+       const lobe=rings===lobes?b:j
        const m=(outside?.863:1)*r*(1+.097*sin(4*a+lobe+seed)+.08*cos(5*a+1.63*lobe))
        const tint=1+.19*sin(a*3-j+seed)
-       q.point([x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)],color,(.81+b*.43)*tint)
+       const p=[x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)]
+       q.point(p,color,(.81+b*.43)*tint)
+       // Tufts at real points on the lower lip break the long facets of
+       // each shaded mass. Their stems stay inside the same crown.
+       if(low&&(j===1||j===2&&k%2||j===0&&y<25&&k%3!==0)){
+          const u=a*4.71+j*1.92,xs=w*(j?.48+.12*cos(u):.39+.124*sin(u))
+          wisps.push([p[0],p[1]-.102*xs,p[2],xs,xs*.81,xs,
+             a,(j?.94:1.42)+.68*sin(u),new T.Color(color).multiplyScalar(1.113+.474*sin(u+2)),cos(u)])
+       }
      }
      if(j)q.strip(n)
    }
@@ -60,6 +72,12 @@ export function canopy(group){
      const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
      const b=over?R(1.1,1.96):outside?R(.82,1.71):i%3?R(-.11,.61):R(.7,1.14)
      list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
+   }
+   if(y<2&&w<2)for(let j=0;j<9;j++){
+      const a=j*2.39+seed,t=.77+.21*sin(a*5),span=w*(.64+.19*cos(a))
+      const tint=new T.Color(color).multiplyScalar(1.27+.71*cos(3*a))
+      wisps.push([x+w*t*sin(a),y+h*(1.33-t),z+d*t*cos(a),span,span,span,
+         a,.48+.301*cos(a+seed),tint,.35*sin(a*4.)])
    }
    // Smaller side shoots soften the joints in the pendant ropes of
    // foliage. Leave an exposed twig between neighbouring tufts.
@@ -106,7 +124,7 @@ export function canopy(group){
      // A slight fold catches the flank of the tree when the traveller turns.
      const g=new T.PlaneGeometry(1,1,2,1)
      const p=g.attributes.position
-     for(let i=0;i<p.count;i++)if(i%3===1)p.setZ(i,.18)
+     for(let i=0;i<p.count;i++)if(i%3===1)p.setZ(i,.103)
      g.computeVertexNormals()
      const cluster=instances(group,name,g,items)
      cluster.visible=false
