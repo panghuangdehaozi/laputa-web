@@ -2,6 +2,14 @@ import * as T from 'three'
 import {nearLimit} from './造型.js'
 import {portal,world,unitM,groundM,inPortal,gate,southMouth} from '../中轴.js'
 
+// The seven openings share one throat where the quay meets the nave.
+// Enclose the full cross section, including both returns and the roof.
+// Only a camera fully inside the nave can use the test.
+const throat=new T.Box3(new T.Vector3(-4.46,1,-26.53),new T.Vector3(4.46,6.57,-26.12))
+export function sheltered({x,y,z},bounds){
+ return Math.abs(x)<3.98&&y>1.27&&y<5.83&&z> -26.05&&z< -20.52&&!bounds.intersectsBox(throat)
+}
+
 // The walker's shoulders take a few steps to pass the deep stone reveal.
 // Keep the same lens and blend by position, including on a backward step.
 // Stay inside the two recessed screens so neither clips the lead actor.
@@ -159,6 +167,17 @@ export function gateways(gl,stage,target,pick,sky){
     windowCamera.projectionMatrixInverse.copy(windowCamera.projectionMatrix).invert()
  }
  const {scene,cast}=stage
+ // The distant hall is already visible from the water garden. Link
+ // its outer screen with the city's light count and offscreen colour
+ // space before the first approach. The inner view still loads on demand.
+ if(stage.screens){
+    outer=screen(scene,false,map.texture,rect)
+    const previous=gl.getRenderTarget()
+    try{
+       gl.setRenderTarget(target)
+       gl.compile(outer,windowCamera,scene)
+    }finally{gl.setRenderTarget(previous)}
+ }
  function reset(){
    if(outer)outer.visible=false
    if(inner)inner.visible=false
@@ -171,12 +190,15 @@ export function gateways(gl,stage,target,pick,sky){
    outer.visible=true
    outer.material.uniforms.distant.value=1
  }
- function look(room,from,dir){
+ function frame(room){
+   inner??=screen(room.scene,true,map.texture,rect,sky)
+ }
+ function look(room,from,dir,fade=0){
    const outside=dir<0
    outer??=screen(scene,false,map.texture,rect)
-   inner??=screen(room.scene,true,map.texture,rect,sky)
+   frame(room)
    outer.material.uniforms.distant.value=outside?0:
-      T.MathUtils.smoothstep(-inPortal(from.position.x,from.position.z)[1],83,103)
+      Math.max(fade,T.MathUtils.smoothstep(-inPortal(from.position.x,from.position.z)[1],83,103))
    const scale=Math.min(.68,896/Math.max(target.width,target.height))
    map.setSize(Math.max(16,Math.ceil(target.width*scale)),Math.max(16,Math.ceil(target.height*scale)))
    const active=gl.getRenderTarget(),shadow=gl.shadowMap.needsUpdate,visible=cast.visible
@@ -209,5 +231,5 @@ export function gateways(gl,stage,target,pick,sky){
       gl.shadowMap.needsUpdate=shadow
    }
  }
- return {reset,look,preview}
+ return {reset,look,preview,frame}
 }

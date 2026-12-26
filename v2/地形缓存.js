@@ -1,5 +1,5 @@
-// Only the two walk grids are persisted, never the gigabyte of generated
-// meshes. One replaceable record per origin, independent of the journal.
+// Only the two walk grids and four static light fields are persisted.
+// One replaceable record per origin, independent of the journal.
 // The hashed worker URL includes all its imports and changes with the model.
 function record(value){
  return new Promise((resolve,reject)=>{
@@ -39,6 +39,33 @@ export async function expandGrid(buffer){
  for(let i=1;i<data.length;i++)data[i]+=data[i-1]
  return data
 }
+// Same layout as the four unsigned-byte textures in 静光. Keep a single
+// gzip member. Its checksum and expected size must pass before upload.
+const sizes={plan:768*768*4,wood:256*80*256,canopy:192*192*4,fans:512*512*4}
+export function compressLight(wash){
+ if(!wash)return
+ const fields=[]
+ for(const k in sizes){
+    if(!(wash[k] instanceof Uint8Array)||wash[k].length!==sizes[k])return
+    fields.push(wash[k])
+ }
+ // The live fields can be transferred as soon as the blob is made.
+ const body=new Blob(fields).stream().pipeThrough(new CompressionStream('gzip'))
+ return new Response(body).arrayBuffer()
+}
+export async function expandLight(buffer){
+ if(!buffer)return
+ const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))
+ const data=await new Response(stream).arrayBuffer()
+ if(data.byteLength!==Object.values(sizes).reduce((a,b)=>a+b))return
+ const wash={}
+ let start=0
+ for(const k in sizes){
+    wash[k]=new Uint8Array(data,start,sizes[k])
+    start+=sizes[k]
+ }
+ return wash
+}
 async function transform(walk,convert){
  async function table(t){
     const [ids,offsets]=await Promise.all([convert(t.ids),convert(t.offsets)])
@@ -56,20 +83,21 @@ export async function loadSurvey(version){
  try{
     const saved=await record()
     if(saved?.version!==version)return
-    const walk=await transform(saved.walk,expandGrid)
+    const [walk,wash]=await Promise.all([transform(saved.walk,expandGrid),expandLight(saved.wash).catch(()=>{})])
     if(walk.berth||!walk.dock.berth||walk.dock.shore?.length!==131072)return
     for(const chart of [walk,walk.dock])for(const {offsets,ids} of [chart.fine,chart.wide]){
        if(!offsets.length||offsets[0]!==0||offsets.at(-1)!==ids.length)return
     }
-    return walk
+    return {walk,wash}
  }catch{} // Private browsing, storage pressure or a damaged entry.
 }
-export async function saveSurvey(version,walk){
+export async function saveSurvey(version,walk,wash){
  try{
-    const packed=await transform(walk,compressGrid)
+    const [packed,light]=await Promise.all([transform(walk,compressGrid),compressLight(wash)])
     let bytes=packed.dock.shore.byteLength
     for(const chart of [packed,packed.dock])for(const part of [chart.fine,chart.wide])
        bytes+=part.ids.byteLength+part.offsets.byteLength
-    if(bytes<20*1024*1024)await record({version,walk:packed})
+    const limit=20*1024*1024
+    if(bytes<limit)await record({version,walk:packed,wash:light&&bytes+light.byteLength<limit?light:undefined})
  }catch{} // Saving is optional, and never delays entry.
 }

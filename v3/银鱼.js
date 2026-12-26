@@ -126,14 +126,19 @@ export function silver(uniforms,channels){
        p.y+=.267*p.z*sin(j+s*1.3);
        vec3 pos=c+channel.w*(p.x*F+p.y*U+p.z*R);
        pos.y=mix(pos.y,32.075,flatWater);
-       float shine=pow(max(0.,sin(a*6.+j+s*1.213)),8.)*.463;
+       // A flank catches the light in a turn. From below, a passing
+       // fish reads against the lit surface as a cooler silhouette.
+       vec3 view=normalize(cameraPosition-pos);
+       float back=smoothstep(.26,.87,-view.y);
+       float shine=pow(max(0.,sin(a*6.+j+s*1.213)),8.)*.359*abs(dot(R,view));
        float dist=length(cameraPosition-pos);
        vec3 silver=mix(vec3(.233,.646,.671),vec3(.898,.967,.863),.277+.442*silk+shine);
        float gill=smoothstep(.17,.33,p.x)*smoothstep(.18,.62,silk);
        silver*=mix(vec3(.794,.941,1.05),vec3(1.133,1.,.756),bream);
        silver+=vec3(.119,.043,.015)*gill*bream;
-       outputLight=mix(vec3(.019,.159,.216),silver*(silk+shine)*stamp.z,
-          exp(-.028*d-.068*dist));
+       vec3 flank=silver*min(1.126,(silk+shine)*stamp.z);
+       flank*=mix(vec3(1.),vec3(.377,.612,.731),back);
+       outputLight=mix(vec3(.019,.159,.216),flank,exp(-.041*d-.078*dist));
        gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
     }`,
     fragmentShader:`
@@ -153,6 +158,15 @@ export function plankton(uniforms){
     p.push(R(-4.3,4.3),R(17.2,32.02),R(18.6,28.69))
     r.push(R(.523,1.673),R(0,TAU))
  }
+ // Pockets of air trapped in two broken arch joints and a low root.
+ // A negative radius distinguishes them within the same point draw.
+ for(const [x,y,z] of [[-1.982,29.74,21.93],[1.533,29.75,22.421],[1.911,21.6,26.66]]){
+    const beat=R(0,TAU)
+    for(let k=0;k<12;k++){
+       p.push(x+R(-.059,.059),y,z+R(-.061,.061))
+       r.push(-R(.54,1.39),beat+.24*k+R(-.061,.076))
+    }
+ }
  const g=new T.BufferGeometry()
  g.setAttribute('position',new T.Float32BufferAttribute(p,3))
  g.setAttribute('floaters',new T.Float32BufferAttribute(r,2))
@@ -160,18 +174,34 @@ export function plankton(uniforms){
     vertexShader:`
        uniform float sunkenTime,flatWater,density;
        attribute vec2 floaters;
-       varying float light;
+       varying float light,bubble;
        void main(){
           float a=sunkenTime*.168+floaters.y;
           vec3 q=position+vec3(.148*cos(a),.19*sin(a*.46),.114*sin(a));
+          bubble=step(floaters.x,0.);
+          float age=fract((position.y<24.?.046:.084)*sunkenTime+floaters.y*.15915);
+          if(bubble>.5){
+             q=position+vec3(.061*sin(a+age*17.),age*min(5.12,32.069-position.y),.048*cos(a*2.+age*16.));
+          }
           q.y=mix(q.y,32.075,flatWater);
           vec4 view=viewMatrix*vec4(q,1.);
           gl_Position=projectionMatrix*view;
           float d=-view.z;
           gl_PointSize=clamp(floaters.x*density*.0044/(.6+max(d,0.)),1.,5.);
           light=.213*smoothstep(.16,.49,d)*(1.-smoothstep(3.,9.,d))*(.69+.31*cos(7.*a))*(1.-flatWater);
+          if(bubble>.5){
+             gl_PointSize=clamp(-floaters.x*density*.019/(.42+max(d,0.)),1.,16.);
+             light=smoothstep(0.,.078,age)*(1.-smoothstep(.82,1.,age))*smoothstep(.12,.48,d)
+                *(1.-smoothstep(3.,8.1,d))*(1.-flatWater);
+          }
        }`,
-    fragmentShader:`varying float light;
-    void main(){gl_FragColor=vec4(.621,.862,.798,light*(1.-smoothstep(.1,.47,length(gl_PointCoord-.5))));}`})
+    fragmentShader:`varying float light,bubble;
+    void main(){
+       vec2 p=gl_PointCoord-.5;
+       float r=length(p);
+       float a=1.-smoothstep(.1,.47,r);
+       if(bubble>.5)a=.28*(1.-smoothstep(.014,.113,abs(r-.34)))+.68*(1.-smoothstep(.02,.201,length(p+.18)));
+       gl_FragColor=vec4(.621,.902,.838,light*a);
+    }`})
  return new T.Points(g,material)
 }

@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Group,PerspectiveCamera,Vector3} from 'three'
+import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Vector3} from 'three'
+import {programs,settle,uploadCity} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
 import {arrival} from '../v2/取景.js'
 import {koi,shoal} from '../v2/锦鲤.js'
@@ -12,12 +13,137 @@ import {navigation} from '../v2/航行/领航.js'
 import {freeLens} from '../v3/潜望.js'
 import {drownedStreet} from '../v3/沉城.js'
 import {silver} from '../v3/银鱼.js'
-import {level,basins,edge,shore,reservoir,hilltop,outpost,sill,causeway,watchSteps,crest} from '../v3/水系.js'
+import {level,basins,edge,shore,reservoir,hilltop,outpost,sill,causeway,watchSteps,crest,observatory,mirrorRadius,steadyMirror} from '../v3/水系.js'
+import {lookoutView} from '../v3/塔窗.js'
 import {family,colony,skim} from '../v3/池畔.js'
 import {tails,joints} from '../v3/尾随.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
+
+test('The warm-up queue does not query locations until the driver has linked the program',()=>{
+ let ready=false,queries=0
+ const shader={isReady:()=>ready,getUniforms:()=>queries++}
+ const gl={extensions:{has:name=>name==='KHR_parallel_shader_compile'},info:{programs:[null,shader]}}
+ const pending=programs(gl,1)
+ settle(pending)
+ assert.equal(queries,0)
+ assert.equal(pending.length,1)
+ ready=true
+ settle(pending)
+ assert.equal(queries,1)
+ assert.equal(pending.length,0)
+ assert.equal(gl.info.programs.length,2)
+ gl.extensions.has=()=>false
+ assert.deepEqual(programs(gl),[])
+})
+
+test('Buffer warm-up leaves visibility, subranges and the target intact even when a draw fails',async()=>{
+ const city=new Group(),prior={}
+ const visible=new Mesh(new BoxGeometry()),hidden=visible.clone()
+ visible.geometry.setDrawRange(6,12)
+ hidden.visible=false
+ city.add(visible,hidden)
+ let target=prior,fail=false,draws=0,disposed=0
+ const gl={
+    getRenderTarget:()=>target,
+    setRenderTarget:t=>target=t,
+    render(scene){
+       draws++
+       assert.notEqual(target,prior)
+       assert.equal(scene.children.length,1)
+       const [copy]=scene.children
+       assert.equal(copy.geometry,visible.geometry)
+       assert.deepEqual(copy.geometry.drawRange,{start:0,count:0})
+       target.addEventListener('dispose',()=>disposed++)
+       copy.material.addEventListener('dispose',()=>disposed++)
+       if(fail)throw Error('interrupted')
+    }
+ }
+ for(fail of [false,true]){
+    if(fail)await assert.rejects(uploadCity(gl,city),/interrupted/)
+    else await uploadCity(gl,city)
+    assert.deepEqual(visible.geometry.drawRange,{start:6,count:12})
+    assert.equal(visible.parent,city)
+    assert.equal(hidden.visible,false)
+    assert.equal(target,prior)
+    assert.equal(disposed,draws*2)
+ }
+ assert.equal(draws,2)
+})
+
+test('Bank reflections keep full reach up close and track the actual water footprint from the tower',()=>{
+ const [x,z]=hilltop(-.056,.965)
+ for(const b of basins){
+    assert.ok(b.area>0)
+    assert.equal(mirrorRadius(b,b),b.r)
+    for(const [x,z] of b.path)assert.equal(mirrorRadius(b,{x,z}),b.r)
+    const r=mirrorRadius(b,{x,z})
+    assert.ok(r>0&&r<=b.r)
+    const distance=(x-b.x)**2+(z-b.z)**2
+    assert.ok(900*2.15*r*(32.661-level)/Math.max(1,distance-b.r*b.r)<4.5,'edge-on channel '+b.id)
+ }
+ const pond=basins[1],d=Math.max(7,2*pond.r)
+ const at=x=>mirrorRadius(pond,{x:pond.x+x,z:pond.z})
+ assert.ok(Math.abs(at(d+.001)-at(d))<.00001)
+ assert.ok(Math.abs(at(d+6)-at(d+5.999))<.00001)
+})
+
+test('Reflection reuse tolerates settling, but tracks slow travel, turns and skimming the surface',()=>{
+ const cam=new PerspectiveCamera(50,16/9,.004,360)
+ cam.position.set(2,level+.34,26)
+ cam.updateMatrixWorld()
+ const last=cam.matrixWorld.clone()
+ function reuse(x,yaw=0){
+    cam.position.x=2+x
+    cam.rotation.y=yaw
+    cam.updateMatrixWorld()
+    return steadyMirror(cam,last,450)
+ }
+ assert.ok(reuse(.000001,2e-7))
+ assert.ok(reuse(.00002))
+ for(let i=1;i<20;i++)reuse(i*.00001)
+ assert.ok(!reuse(.0002),'compare to the last render so motion accumulates')
+ assert.ok(!reuse(0,.001))
+ cam.position.y=level+.016
+ reuse(0)
+ last.copy(cam.matrixWorld)
+ assert.ok(!reuse(.00002),'close to the water, parallax invalidates a smaller move')
+})
+
+test('The lookout retains every line of sight through all three windows and above the last tread',()=>{
+ const test=lookoutView(),camera=new PerspectiveCamera(76,1.78,.028,200)
+ const at=(u,t,h)=>{
+    const [x,z]=hilltop(u,t)
+    return new Vector3(x,observatory.base+h,z)
+ }
+ const aim=(eye,target)=>{
+    camera.position.copy(eye)
+    camera.lookAt(target)
+    camera.updateMatrixWorld()
+    const f=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
+    return test.update(eye,f)
+ }
+ const box=p=>new Box3(p.clone(),p.clone()).expandByScalar(.006)
+ for(const [u,t,h] of [[1.55,2,.12],[.73,1.53,.19],[1.286,.59,.07],[1.681,1.64,.302]]){
+    const eye=at(u,t,h)
+    for(let i=1;i<=3;i++)for(const k of [-1,0,1])for(const y of [.079,.225,.309]){
+       const angle=(i+.5)*Math.PI/16+k*(i===2?.19:.16)/2.845
+       const ray=at(2.69*Math.sin(angle),2.69*Math.cos(angle),y)
+       assert.ok(aim(eye,ray))
+       assert.ok(!test.hides(box(eye.clone().lerp(ray,38))))
+    }
+    const gate=at(watchSteps.u,.47,.33)
+    assert.ok(aim(eye,gate))
+    const aboveTread=h+(.33-h)*(t-watchSteps.z)/(t-.47)
+    assert.equal(test.hides(box(eye.clone().lerp(gate,32))),aboveTread<crest-.052-observatory.base)
+    assert.ok(!test.hides(box(at(.37,-1.8,.46))))
+    assert.ok(test.hides(box(at(watchSteps.u,-23,-.4))))
+ }
+ for(const eye of [at(1,.47,.2),at(1,.8,.52),at(1.29,2.65,.17),at(.29,.9,.18)]){
+    assert.ok(!aim(eye,at(0,-30,1)))
+ }
+})
 
 test('All four wing films keep the span and chord marks on their own moving hinge',async()=>{
  const {panels}=await import('../v2/航行/蒙皮.js')
@@ -435,6 +561,26 @@ test('The animals crouch under cover until the visitor leaves the flowers too',(
        assert(p.inhale<.87)
     }
     if(t>11.5)assert.equal(p.run,0)
+ }
+})
+
+test('The litter takes shelter short of boots already planted in the rear flower bed',()=>{
+ for(const hz of [24,60,120]){
+    const sample=colony(),a=family[4],b=family[1]
+    const w={at:new Vector3(a.nestX,sill.y,a.nestZ),speed:0,
+       companion:new Vector3(b.nestX,sill.y,b.nestZ),companionSpeed:0}
+    let last
+    for(let j=0;j<3*hz;j++){
+       // First startle the litter from the stone. Both travellers
+       // then step back and wait on the normal hiding places.
+       const visitor=j<hz?{...w,at:new Vector3(sill.x,sill.y,sill.z+.095),speed:3}:w
+       const poses=sample(j/hz,visitor)
+       if(j>hz&&last)assert.ok(Math.abs(poses[a.i].z-last)<.089)
+       if(j>1.65*hz)for(const body of poses){
+          for(const p of [w.at,w.companion])assert.ok(Math.hypot(p.x-body.x,p.z-body.z)>.076)
+       }
+       last=poses[a.i].z
+    }
  }
 })
 

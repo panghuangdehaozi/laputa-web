@@ -25,7 +25,7 @@ function digest(...values){
 }
 async function city(parallel){
   const crew=[]
-  let harbour
+  let harbour,water
   try{
     const model=await new Promise((resolve,reject)=>{
       function spawn(){
@@ -34,6 +34,7 @@ async function city(parallel){
         w.on('error',reject)
         w.on('message',data=>{
           if(data.failure)reject(Error(data.failure))
+          if(data.water)water=data.water
           if(data.port){
             const parts=data.port.pieces.map(p=>digest(p.name,p.data,p.box,...p.attributes.map(a=>a[1])))
             harbour={people:data.rows.length,source:digest(data.rows,parts)}
@@ -42,21 +43,52 @@ async function city(parallel){
         })
         return w
       }
-      const master=spawn(),feeders={}
-      if(parallel)for(const task of ['canopy','dwellings','waters']){
+      const master=spawn(),feeders={},paired=parallel==='paired',shared=paired&&spawn()
+      if(parallel)for(const task of ['waters','canopy','dwellings']){
         const {port1,port2}=new MessageChannel()
         feeders[task]=port1
-        spawn().postMessage({task,pipe:port2,harbour:task==='dwellings'},[port2])
+        const worker=shared||spawn()
+        worker.postMessage({task,pipe:port2,paired,harbour:task==='dwellings',water:task==='waters'},[port2])
       }
-      master.postMessage({task:'city',feeders,platform:'garden',harbour:true},Object.values(feeders))
+      master.postMessage({task:'city',feeders,paired,platform:'garden',harbour:true,water:!parallel},Object.values(feeders))
     })
     const {walk,parcels,flowers,pieces}=model
     assert.equal(harbour?.people,216,'The harbour must be ready before the geometry workers close')
     assert.equal(parcels.length,pieces.length)
     assert.ok(walk.count&&walk.dock?.count&&walk.dock.berth&&flowers.length)
     assert.ok(walk.dock.shore?.byteLength>0)
+    const {recover}=await import('../v2/装箱.js')
+    const signature=(group,routes=group.routes)=>digest(routes||[],...group.children.map(o=>
+       digest(o.userData.surface,o.geometry.index.array,...Object.values(o.geometry.attributes).map(a=>a.array))))
+    const galleries=water.map(part=>signature(recover(part),part.routes))
+    if(!parallel){
+      const {drownedStreet}=await import('../v3/沉城.js')
+      const {subchannels}=await import('../v3/支渠.js')
+      assert.deepEqual(galleries,[drownedStreet(),...subchannels().halls].map(group=>signature(group)))
+    }
+    // The single-worker path calculates the washes on the complete
+    // city. Compare with the compact position stream sent to the baker.
+    let fields=model.wash
+    if(!parallel){
+      const {bake}=await import('../v2/静光.js')
+      fields=bake(pieces.map(p=>[p.name,p.data.surface,p.data.source,
+          p.attributes.find(a=>a[0]==='position')[1]]))
+    }
+    assert.ok(fields?.wood&&fields.plan&&fields.canopy&&fields.fans)
+    if(parallel){
+      const {compressLight,expandLight}=await import('../v2/地形缓存.js')
+      const rawSize=Object.values(fields).reduce((sum,field)=>sum+field.byteLength,0)
+      const pending=compressLight(fields)
+      structuredClone(fields,{transfer:Object.values(fields).map(a=>a.buffer)})
+      const packed=await pending
+      assert.ok(packed.byteLength<rawSize/2,'light cache should save at least half of the uncompressed bytes')
+      fields=await expandLight(packed)
+      assert.equal(new Set(Object.values(fields).map(a=>a.buffer)).size,1)
+    }
     // Compare all original buffers without retaining two cities in memory.
     return {
+      light:digest(fields.plan,fields.wood,fields.canopy,fields.fans),
+      galleries,
       pieces:pieces.map(({name,box,attributes,order,cast,receive})=>[name,digest(
         box,order,cast,receive,...attributes.map(([id,a,n,normalized,half])=>
           digest([id,a.constructor.name,a.length,n,normalized,half],a)))]),
@@ -69,6 +101,7 @@ async function city(parallel){
 
 test('Workers preserve city geometry, pigments, draw ranges, garden anchors and walkable surfaces',async()=>{
   const baseline=await city(false)
+  assert.deepEqual(await city('paired'),baseline)
   assert.deepEqual(await city(true),baseline)
 })
 

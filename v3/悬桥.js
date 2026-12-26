@@ -248,6 +248,62 @@ function foundations(W,R){
  }
 }
 
+// The observatory's orrery is repeated in miniature above the two
+// newel stones. Both lamps sit on the cheeks, outside the walk strip.
+function starLamps(W,plant){
+ const {tint,lathe,cyl,beam,oval}=W
+ const {u,z}=watchSteps
+ const R=rng(49102)
+ for(const side of [-1,1]){
+    const x=u+.489*side,t=z+.045
+    // The left lamp must clear the folded wing from the arrival path.
+    const lift=side<0?.069:.028
+    const foot=(h,dx=0,dz=0)=>local(x+dx,t+dz,top+h)
+    const p=(h,dx=0,dz=0)=>foot(h+lift,dx,dz)
+    tint('facing')
+    lathe(foot(0),[[.098,.016],[.096,.052],[.075,.063],[.073,.086+lift],[.057,.102+lift],[0,.102+lift]],12)
+    tint('patina')
+    lathe(p(0),[[.065,.087],[.065,.111],[.036,.128],[.023,.157],[.028,.179],[.05,.186],[.05,.195],[0,.195]],12)
+    tint('oldGold')
+    cyl(foot(.055),.092,.093,.006,16)
+    for(const [h,r] of [[.108,.068],[.176,.031],[.19,.054]])cyl(p(h),r,r+.001,.006,16)
+    for(let i=0;i<8;i++){
+       const a=i*PI/4
+       beam(p(.11,.052*sin(a),.052*cos(a)),p(.157,.024*sin(a),.024*cos(a)),.004,.0017,5)
+    }
+    const ring=(a,r,q=0)=>p(.268+r*cos(a),r*sin(a)*cos(q),r*sin(a)*sin(q))
+    for(const q of [.21*side,1.38*side]){
+       tint(abs(q)<1?'oldGold':'patina')
+       const r=abs(q)<1?.081:.069
+       for(let j=0;j<32;j++)beam(ring(j*PI/16,r,q),ring((j+1)*PI/16,r,q),.0048,.0048,6)
+    }
+    tint('oldGold')
+    for(let j=0;j<8;j++){
+       const a=j*PI/4
+       beam(ring(a,.08,side*.21),ring(a,j%2?.091:.106,side*.21),j%2?.006:.011,.0009,6)
+    }
+    for(const k of [-1,1]){
+       beam(p(.268+k*.067),p(.268+k*.031),.004,.014,8)
+       cyl(p(.268+k*.03),.019,.019,.007,12)
+    }
+    tint('honeyGlass')
+    oval(p(.268),.028,.037,.028,0,2)
+    tint('celeste')
+    oval(p(.15,0,.028),.009,.013,.007,0,1)
+    for(let j=0;j<(side<0?4:9);j++){
+       const a=R(0,TAU)
+       plant.spray(foot(.028,.098*sin(a),.098*cos(a)),R(.015,.049),false)
+    }
+ }
+ // A shallow brass star sunk into the flag at the head of the stair.
+ for(let j=0;j<8;j++){
+    const a=j*PI/4,r=j%2?.036:.061
+    const pin=k=>local(u+k*sin(a),-2.107+k*cos(a),top+.0096)
+    tint('oldGold')
+    beam(pin(.004),pin(r),.005,.0006,5)
+ }
+}
+
 function crown(W,R){
  const {put,tint,skin,box}=W,center=local(0,0,top)
  const plant=rushes(W,40827,true),sprig=rng(61509)
@@ -353,6 +409,9 @@ function crown(W,R){
  tint('facing')
  stone(1.286,-2.106,top-.11,1.101,.239,.16)
  stone(1.286,.315,top-.043,1.164,.146,.267)
+ const edging=rushes(W,943808,true)
+ starLamps(W,edging)
+ edging.finish()
  tint('recess')
  stone(-1.399,-.731,top-.223,.84,.078,1.508)
  tint('oldPaving')

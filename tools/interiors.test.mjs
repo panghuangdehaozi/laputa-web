@@ -1027,7 +1027,20 @@ for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the s
  }
  assert.deepEqual(visual(room),visual(before))
  assert.deepEqual(room.nav.stats,before.nav.stats)
+ for(const [i,[positions,box]] of room.nav.shapes.entries()){
+    assert.equal(positions,packet.nav.shapes[i][0],'main thread reprojected an interior mesh')
+    assert.ok(box.equals(before.nav.shapes[i][1]),'restored collision bounds changed')
+ }
  if(id==='grove'){
+    for(const key of ['arch','overgrowth']){
+       const position=packet.garden[key].g.attributes.find(([k])=>k==='position')[1]
+       assert.equal(room[key].geometry.attributes.position.array,position)
+    }
+    assert.deepEqual(room.roost,before.roost)
+    for(const [i,s] of room.sleepers.entries()){
+       assert.ok(s.rig.boundingSphere.equals(before.sleepers[i].rig.boundingSphere))
+       assert.equal(s.rig.geometry,room.guide.rig.geometry)
+    }
     cross(room.nav,route.slice(4).map(world))
     const old=room.guide.bones.root.position.clone()
     room.guide.update({at:new Vector3(...world(stepAt(stations.forest)))},1/60)
@@ -1035,6 +1048,11 @@ for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the s
  }else{
     cross(room.nav,[[0,-11.92,9.8],[0,-11.92,5.4],[0,-11.92,2.25]])
     assert.equal(room.source.roots.material,room.kit.wood)
+    assert.equal(room.seal.children[0].material,room.kit.lit)
+    for(const [i,s] of room.stones.entries()){
+       assert.equal(s.geometry.index.array,packet.stones[i][1].index)
+       assert.equal(s.material,room.kit[Object.keys(before.kit).find(k=>before.kit[k]===before.stones[i].material)])
+    }
     assert.equal(room.kit.lit.uniforms.powerUp,room.kit.active)
     assert.equal(room.branches.geometry.attributes.position.count,before.branches.geometry.attributes.position.count)
  }
@@ -1170,9 +1188,10 @@ test('Only planted feet leave ripples, and the low preset skips both reflected p
  hero.updateProjectionMatrix();hero.updateMatrixWorld()
  const foot=(x,h)=>new Vector3(...world(shrine(x,h,62)))
  const env={uTime:{value:1},uHour:{value:0},uLSole:{value:foot(0,.01)},uRSole:{value:foot(.2,.13)}}
- const frame={},submissions=[]
+ const frame={},submissions=[],prelinked=[]
  let material
  const gl={active:frame,getRenderTarget(){return this.active},setRenderTarget(t){this.active=t},
+   compile(scene){prelinked.push(scene.children[0].material)},
    render(scene){
       if(scene===room.scene||scene===cast)submissions.push(scene)
       else material=scene.children[0].material
@@ -1180,6 +1199,8 @@ test('Only planted feet leave ripples, and the low preset skips both reflected p
  const draw=rain(gl,room,cast,{},env),high={mirrorScale:1,mirrorHz:30}
  const prints=()=>material.uniforms.wakes.value.filter(v=>v.w>0).length
  draw(eye,hero,{mirrorScale:0,mirrorHz:0})
+ assert.equal(prelinked.length,1)
+ assert.equal(prelinked[0],material)
  assert.equal(prints(),1)
  assert.equal(material.uniforms.amount.value,0)
  assert.equal(submissions.length,0)

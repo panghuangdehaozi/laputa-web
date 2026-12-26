@@ -40,8 +40,7 @@ export function woodField(root){
  }
  return data
 }
-export function woodTexture(root){
- const data=woodField(root)
+export function woodTexture(root,data=woodField(root)){
  const t=data?new T.Data3DTexture(data,W,H,W):new T.Data3DTexture(new Uint8Array(1),1,1,1)
  t.format=T.RedFormat;t.minFilter=t.magFilter=T.LinearFilter
  t.needsUpdate=true

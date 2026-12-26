@@ -9,8 +9,8 @@ const {sourceImages}=require('../v2/构建.cjs')
 const {screen,style}=require('../v2/面板.cjs')
 const target=['chrome95','safari16.4','firefox113']
 // All three entries and Three itself are built by a single esbuild call.
-// Only shorten directly invoked math methods, never DOM names, scene
-// properties, shader uniforms or message keys shared via structured clone.
+// Only shorten directly invoked math methods and Three's private fields.
+// Leave DOM names, uniforms, scene records and worker payloads alone.
 const mathMethods=[
   'addScaledVector','multiplyScalar','divideScalar','applyQuaternion',
   'fromBufferAttribute','applyMatrix4','applyMatrix3','setFromMatrixPosition',
@@ -32,7 +32,19 @@ const mathMethods=[
   'makeRotationFromQuaternion','makeTranslation','clearUpdateRanges','setHex','getHex',
   'setComponents','_onChangeCallback'
 ]
-const mangleProps=new RegExp('^('+mathMethods.join('|')+')$')
+// Restrict the extra names to the pinned renderer, not every leading
+// underscore in project code. Exclude magic names and quoted lookups.
+function rendererFields(){
+  const src=fs.readFileSync(require.resolve('three'),'utf8')
+  const quoted=new Set(Array.from(src.matchAll(/['"](_\w+)['"]/g),m=>m[1]))
+  const names=new Set()
+  for(const [,key] of src.matchAll(/\.(_{1,2}[a-z]\w{3,}[a-zA-Z0-9])\b/g)){
+    if(!quoted.has(key)&&!mathMethods.includes(key))names.add(key)
+  }
+  return [...names]
+}
+const internal=rendererFields()
+const mangleProps=new RegExp('^('+[...mathMethods,...internal].join('|')+')$')
 // Bundle the entry and the two workers together. Store shared code (notably
 // Three.js and the two fallback builders) exactly once. Hash the final bytes
 // including rewritten import URLs so immutable caching is safe across deploys.
@@ -94,3 +106,4 @@ module.exports=async function pages(emit){
   return {media,...scripts(emit),css:style(transformSync)}
 }
 module.exports.mathMethods=mathMethods
+module.exports.internal=internal

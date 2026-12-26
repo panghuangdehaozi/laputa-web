@@ -264,8 +264,7 @@ function partition(group,kit){
  }
  rim.beam([0,cy,110.838],[0,cy,111.032],.368,0x71e6fa,.186,6)
  const door=add(group,b,kit.gear,'飞行石前的轮门')
- add(door,rim,kit.lit,'轮门 · 蓝色嵌线')
- return door
+ return [door,add(door,rim,kit.lit,'轮门 · 蓝色嵌线')]
 }
 
 // Clip each corner independently. A bed immediately below the worn
@@ -353,8 +352,7 @@ function gallery(group,kit){
  }
  const path=add(group,floor,kit.stone,'门至树心 · 连续桥面')
  const edges=add(group,trim,kit.stone,'石桥 · 护缘与拱门')
- add(group,gold,kit.lit,'引路刻线')
- return {path,edges}
+ return [path,edges,add(group,gold,kit.lit,'引路刻线')]
 }
 
 // A carved face with original, individually cut marks. Three depths
@@ -477,10 +475,23 @@ function tablet(group,kit){
  return [obj,bevel,marks]
 }
 
+function stonework(group,kit,parts){
+ if(!parts)return [shell(group,kit),...partition(group,kit),...gallery(group,kit),...tablet(group,kit)]
+ // The blue inlay travels with the wheel. All other fragments are
+ // fixed to the hall and share this room's live lighting uniforms.
+ const items=[]
+ for(const [i,key] of ['stone','gear','lit','stone','stone','lit','stone','stone','lit'].entries()){
+    const [name,g]=parts[i]
+    const o=mesh(i===2?items[1]:group,revive(g),kit[key],false)
+    o.name=name
+    items.push(o)
+ }
+ return items
+}
 export function rootHall(group,heart,packet){
  group.position.set(gem.x,gem.y,gem.z)
- const kit=lightingKit(),wall=shell(group,kit),seal=partition(group,kit)
- const {path,edges}=gallery(group,kit),buttons=tablet(group,kit)
+ const kit=lightingKit(),stones=stonework(group,kit,packet?.stones)
+ const [wall,seal,,path,edges,,...buttons]=stones
  const tangle=packet?attach(group,kit,Object.fromEntries(Object.entries(packet.tangle).map(([k,g])=>[k,revive(g)]))):runners(group,kit,heart.lines)
  const secondary=tangle.roots
  const branches=packet?add(group,{geometry:()=>revive(packet.boughs)},kit.wood,'晶体周围的交错枝杈'):weave(group,kit,heart)
@@ -500,5 +511,5 @@ export function rootHall(group,heart,packet){
    roots.material=inside?kit.wood:ordinary[0]
    facet.material=inside?kit.gem:ordinary[1]
  }
- return {show,kit,path,edges,buttons,wall,seal,tangle,secondary,branches,plants}
+ return {show,kit,path,edges,buttons,wall,seal,tangle,secondary,branches,plants,stones}
 }

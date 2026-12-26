@@ -4,6 +4,7 @@ import {weather} from './天风.js'
 import {firstPlatform} from './旅人/随行.js'
 import {cutCloth} from './旅人/同行者.js'
 import {assemble,prepare} from './造城.js'
+import {programs,settle} from './预热.js'
 import {generate} from './模型.js'
 import {palettes} from './绘制.js'
 import {studio,renderer,lighting,screens} from './灯光.js'
@@ -22,10 +23,21 @@ async function loadWorld(building,ready,gl,tex){
  const group=building.finally(()=>{pending=false})
  const prefill=async()=>{
     await ready
+    const links=programs(gl)
+    let count=gl.info.programs.length
     for(const map of [...Object.values(tex),...Object.values(tex.weather||{})]){
        if(!pending||document.hidden)return
        if(!map?.isTexture)continue
+       if(count<gl.info.programs.length){
+          links.push(...programs(gl,count))
+          count=gl.info.programs.length
+       }
+       settle(links)
        gl.initTexture(map)
+       await new Promise(resolve=>setTimeout(resolve,16))
+    }
+    while(pending&&links.length&&!document.hidden){
+       settle(links)
        await new Promise(resolve=>setTimeout(resolve,16))
     }
  }
@@ -56,7 +68,11 @@ export async function run(){
  const boy=params.get('walk')==='pazu'
  const platform=warm?firstPlatform(Number(params.get('view'))||9):null
  // Start worker module downloads before the first WebGL context handshake.
- const early=online&&typeof Worker!=='undefined'&&assemble(report,platform,undefined,true)
+ let receive
+ const lake=online&&typeof Worker!=='undefined'&&new Promise(done=>receive=done)
+ const early=lake&&assemble(report,platform,undefined,true,receive)
+ // A fallback builder can finish without a separate water delivery.
+ if(early)early.then(()=>receive(),()=>receive())
  if(!hi&&!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
  const building=early||(threaded?assemble(report,platform,undefined,!!online):null)
  if(online)await window.voyage.assets
@@ -71,14 +87,14 @@ export async function run(){
  if(online)for(const url of Object.values(IMAGES))URL.revokeObjectURL(url)
  report(10,'砌筑城垣')
  const gl=renderer(canvas,hi)
- const ready=hi&&!playback?null:prepare(gl,tex)
  const stage=lighting(gl,tex,hi&&!playback)
+ const ready=hi&&!playback?null:prepare(gl,tex,stage.env)
  if(warm&&!hi){
     stage.wardrobe.load(boy).catch(()=>{})
     if(online||!matchMedia('(pointer:coarse)').matches)stage.wardrobe.load(!boy).catch(()=>{})
  }
  tex.weather=await sky
- if(!hi)stage.screens=screens(gl,tex,stage,false,true)
+ if(!hi)stage.screens=screens(gl,tex,stage,false,true,await lake)
  const group=early?await loadWorld(early,ready,gl,tex):building?await building:generate()
  if(!group)return
  if(!hi){report(87,'引入天光');await step()}

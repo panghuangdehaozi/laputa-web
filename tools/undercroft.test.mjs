@@ -561,6 +561,42 @@ test('Only nearby piles build extra struck relief and reuse it across a trip to 
  assert.ok(layers.every(m=>m.visible))
 })
 
+test('The treasury keeps the quay visible for rear views, peripheral views and the arch itself',async()=>{
+ const {PerspectiveCamera,Frustum,Matrix4}=await import('three')
+ const {sheltered}=await import('../v3/内景/门景.js')
+ const cam=new PerspectiveCamera(54,16/9,.01,400)
+ function closed(a,x=0,z=-24,y=1.37){
+    cam.position.set(x,y,z)
+    cam.lookAt(x+Math.sin(a),y,z+Math.cos(a))
+    cam.updateMatrixWorld()
+    const planes=new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
+    return sheltered(cam.position,planes)
+ }
+ assert.equal(closed(0),true)
+ assert.equal(closed(Math.PI),false)
+ for(const side of [-1,1]){
+    assert.equal(closed(side*1.45),false)
+    assert.equal(closed(0,4.08*side),false)
+ }
+ assert.equal(closed(0,0,-26.57),false)
+ assert.equal(closed(0,0,-20),false)
+ assert.equal(closed(0,0,-24,6.2),false)
+})
+
+test('Stone backs the crest of the treasury arch, leaving the stair opening clear',async()=>{
+ const {Mesh,MeshBasicMaterial,Raycaster,DoubleSide}=await import('three')
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const mat=new MeshBasicMaterial({side:DoubleSide})
+ const walls=assembleRoom('heart').courses.filter(c=>c.name.startsWith('港内回廊')&&c.mode===0&&c.wall!==2)
+    .map(c=>new Mesh(c.item.geometry,mat))
+ function distance(x,h){
+    const ray=new Raycaster(new Vector3(x,dock+h,-207),new Vector3(0,0,1),0,15)
+    return ray.intersectObjects(walls,false)[0]?.distance??Infinity
+ }
+ for(const x of [-6,0,6])assert.ok(distance(x,20)<12)
+ assert.equal(distance(0,3),Infinity)
+})
+
 test('The real quay camera also sees struck coins before the hall switches to the inner pass',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {world,crystal}=await import('../v3/中轴.js')

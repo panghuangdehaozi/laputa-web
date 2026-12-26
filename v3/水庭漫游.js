@@ -7,7 +7,7 @@ const deg=Math.PI/180
 export const shoreSeat=[.73,28.46,179,32.119,22,.529]
 export const visits=[
  {id:'cistern',name:'沉城水庭',x:.42,z:26.36,subtitle:'右前方有小兽在饮水。轻触「望向水下」，看鱼群游过旧街。',spawn:shoreSeat},
- {id:'outpost',name:'临云塔',x:hilltop()[0],z:hilltop()[1],subtitle:'沿花径上桥，或下石阶去望云室。小蜜蜂停在塔顶。',spawn:[...hilltop(-.056,.397),180+causeway/deg,32.548,6.1,.574]}
+ {id:'outpost',name:'临云塔',x:hilltop()[0],z:hilltop()[1],subtitle:'鼓翼机旁有两盏星灯，沿灯间的石阶下去就是望云室。',spawn:[...hilltop(-.056,.397),180+causeway/deg,32.548,6.1,.574]}
 ].map(p=>({...p,layer:'upper',vista:true,fastTravel:true}))
 
 export function waterSide({x,y,z}){

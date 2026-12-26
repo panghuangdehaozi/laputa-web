@@ -5,9 +5,10 @@ import {objectFragment,objectVertex,ceilingVertex,ceilingFragment} from './水�
 import {level,mouth} from './水系.js'
 import {silver,plankton} from './银鱼.js'
 import {freeLens} from './潜望.js'
+import {recover} from '../v2/装箱.js'
 
 const palette={soffit:-1,recess:0,coping:1,limestone:2,root:3,silt:4,fronds:5}
-export function chamber(gl,TEX,env,empty,resize,openings){
+export function chamber(gl,TEX,env,empty,resize,openings,water){
  const scene=new T.Scene()
  const shared={sunkenTime:env.uTime,sundown:env.uHour,lantern:env.uSun,
     swimmer:{value:new T.Vector3()},waterFriend:env.uCompanion,
@@ -15,7 +16,8 @@ export function chamber(gl,TEX,env,empty,resize,openings){
     flatWater:{value:0},density:{value:720}}
  const target=new T.WebGLRenderTarget(2,2,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const wetEye=new T.PerspectiveCamera()
- const masonry=drownedStreet(),{halls}=subchannels()
+ const [masonry,...halls]=water?water.map(part=>Object.assign(recover(part),{routes:part.routes})):
+    [drownedStreet(),...subchannels().halls]
  const streetFish=silver(shared),dust=plankton(shared)
  const materials=new Map()
  for(const group of halls){

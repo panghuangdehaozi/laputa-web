@@ -12,16 +12,17 @@ import {keeper} from './凝望.js'
 import {partitions} from './分区.js'
 import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
-import {basins,level as poolLevel} from '../v3/水系.js'
+import {basins,level as poolLevel,mirrorRadius,steadyMirror} from '../v3/水系.js'
 import {chamber} from '../v3/深水.js'
 import {interiorLight} from '../v3/内景/天光.js'
+import {sheltered} from '../v3/内景/门景.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {family} from '../v3/池畔.js'
 import {valleyMist,vapourGain} from '../v3/桥雾.js'
 import {companions,shadowKit} from './旅人/同行者.js'
 import {veil} from './近云.js'
 import {groveLight,seeds} from './林光.js'
-import {nearLeaves} from './梢叶.js'
+import {nearLeaves,leafPaint} from './梢叶.js'
 import {visitors} from './飞羽.js'
 import {atmosphere} from './天风.js'
 import {sward} from './草叶.js'
@@ -150,7 +151,7 @@ function resizeTarget(rt,w,h,samples=rt.samples){
 // Compile the actual sky, water and compositing passes while the model
 // is being built. Keep their original textures and uniforms for first use.
 // An offscreen target and the final canvas have different colour spaces.
-export function screens(gl,TEX,stage,hi,warm=false){
+export function screens(gl,TEX,stage,hi,warm=false,water){
  const {env,key}=stage
  const empty=new T.Texture()
  env.uDrowned={value:empty};env.uChannel={value:0}
@@ -474,26 +475,47 @@ export function screens(gl,TEX,stage,hi,warm=false){
  }`})
  const mesh=new T.Mesh(planeGeometry,sh)
  mesh.frustumCulled=false;quad.add(mesh)
+ // These effects only need the shared uniforms and the water field.
+ // Link their real materials while the city workers are still busy.
+ // Keep them out of the city mesh, walk survey and culling index.
+ const effects=new T.Group()
+ const depthHaze=twilight(effects,env,TEX.field)
+ const creatures=visitors(effects,env),littleOnes=shoreLife(effects,env,field)
+ const motes=seeds(effects,env),streams=streamPaint(effects,TEX,env)
+ const leafInk=leafPaint(env)
+ const book=journal(),lights=crystalLight(effects,book,env.uPendant),echo=responses(effects)
+ const splash=waterSplash(effects,env,field)
+ const openings=basins.map(b=>new T.Box3(v(b.x0,poolLevel-.004,b.z0),v(b.x1,poolLevel+.004,b.z1)))
+ const street=chamber(gl,TEX,env,empty,resizeTarget,openings,water)
  if(warm){
     const previous=gl.getRenderTarget()
     try{
        gl.setRenderTarget(target)
+       gl.compile(effects,lens,stage.scene)
+       gl.compile(new T.Mesh(planeGeometry,[...streams.materials,leafInk]),lens,stage.scene)
+       // Side channels first come into view at full speed over the
+       // causeway. Warm them with the submerged street, in both the
+       // offscreen water pass and the full-size diving view.
+       street.compile()
        field.compile()
        updraft?.compile()
        skyVolume?.compile()
        gl.compile(copyScene,lens)
        gl.compile(halfScene,lens)
        gl.setRenderTarget(null)
+       street.compile()
        gl.compile(quad,lens)
     }finally{gl.setRenderTarget(previous)}
  }
- return {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene}
+ return {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}
 }
 export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,hi),capture=hi){
  let quality
  const {scene,env,key,rim,wardrobe}=stage
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
- const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene}=stage.screens??screens(gl,TEX,stage,hi)
+ const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}=stage.screens??screens(gl,TEX,stage,hi)
  const gust=turnWindGauge(object),dial=clockwork(object),hands=winding(object)
  const nod=keeper(object)
  const lift=hoistRig(object)
@@ -524,19 +546,17 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const bounds=new T.Frustum(),eye=new T.Vector3(),up=new T.Vector3(),look=new T.Vector3()
  const pools=[new T.Sphere(v(17.3,32.075,19.65),4.58),new T.Sphere(v(24.35,32.075,-5.24),4.15),new T.Sphere(v(20.2,32.08,-14),3.58)]
  const surfaceBoxes=pools.map(({center,radius:r})=>new T.Box3(v(center.x-r,32.071,center.z-r),v(center.x+r,32.088,center.z+r)))
- for(const b of basins){
-    pools.push(new T.Sphere(v(b.x,poolLevel,b.z),b.r))
-    surfaceBoxes.push(new T.Box3(v(b.x0,poolLevel-.004,b.z0),v(b.x1,poolLevel+.004,b.z1)))
- }
+ const roundCount=pools.length
+ for(const b of basins)pools.push(new T.Sphere(v(b.x,poolLevel,b.z),b.r))
+ surfaceBoxes.push(...openings)
  const walk=new T.PerspectiveCamera(65,1,.028,210)
- const street=chamber(gl,TEX,env,empty,resizeTarget,surfaceBoxes.slice(-basins.length))
  const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
  painter(object,TEX,env)
  const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()
  // Throttle only animation in a stationary view. The image and its projection
  // must always describe the same camera, light and visible layers.
  const mirrorWorld=new T.Matrix4(),mirrorProjection=new T.Matrix4()
- let mirrorTime=-Infinity,mirrorLive=false,mirrorW,mirrorH,mirrorFlags,mirrorSun
+ let mirrorTime=-Infinity,mirrorLive=false,mirrorW,mirrorH,mirrorFlags,mirrorSun,mirrorMask
  // Render only the portion that refracted pool samples can reach. Keep
  // the full texture, its pixel grid and the original UV transform. An
  // off-axis projection draws the same rays into a smaller viewport.
@@ -595,7 +615,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
        if(!state.live||cam.isOrthographicCamera){visibility=1;break}
        const d2=cam.position.distanceToSquared(pool.center)
        const elevation=Math.abs(cam.position.y-pool.center.y)
-       const pixels=h*cam.projectionMatrix.elements[5]*pool.radius*elevation/Math.max(1,d2-pool.radius*pool.radius)
+       const radius=i<roundCount?pool.radius:mirrorRadius(basins[i-roundCount],cam.position)
+       const pixels=h*cam.projectionMatrix.elements[5]*radius*elevation/Math.max(1,d2-pool.radius*pool.radius)
        visibility=Math.max(visibility,T.MathUtils.smoothstep(pixels,4.5,15.3))
     }
     if(!visibility)return
@@ -604,7 +625,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     const flags=(state.hideCrown<<0)|(state.hideWall<<1)|(state.dusk<<2)|(state.plain<<3)|(state.isolate<<4)
     if(state.live&&mirrorLive&&seconds>=mirrorTime&&seconds-mirrorTime<1/quality.mirrorHz&&
        w===mirrorW&&h===mirrorH&&flags===mirrorFlags&&state.sun===mirrorSun&&
-       mirrorWorld.equals(cam.matrixWorld)&&mirrorProjection.equals(cam.projectionMatrix)){
+       mask===mirrorMask&&mirrorProjection.equals(cam.projectionMatrix)&&steadyMirror(cam,mirrorWorld,reflected.height)){
        env.uMirror.value=reflected.texture;env.uReflect.value=visibility
        return
     }
@@ -629,33 +650,28 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     try{
        gl.setRenderTarget(reflected)
        plane.constant=-32.0755
-       pick(ref===walkRef?ref:null)
+       pick(ref===walkRef?ref:null,state.live,false,ratio)
        gl.render(scene,ref)
     }finally{
        plane.constant=512
        for(let i=0;i<omit.length;i++)omit[i].visible=visibilityBefore[i]
     }
-    mirrorW=w;mirrorH=h;mirrorFlags=flags;mirrorSun=state.sun
+    mirrorW=w;mirrorH=h;mirrorFlags=flags;mirrorSun=state.sun;mirrorMask=mask
     mirrorWorld.copy(cam.matrixWorld);mirrorProjection.copy(cam.projectionMatrix)
     mirrorTime=seconds;mirrorLive=!!state.live
     env.uMirror.value=reflected.texture
     env.uReflect.value=visibility
  }
- scene.add(object)
- const depthHaze=twilight(scene,env,TEX.field)
+ scene.add(object,...effects.children)
  // Kerb and soil lookup tables store offsets into the triangle index.
  // Finish its in-place sorting before creating either lookup.
  const pick=partitions(gl,object,walk,walkRef)
  const blades=sward(scene,object,TEX,env)
- const canopyDetail=nearLeaves(scene,object,env,typeof PAGES!=='undefined'&&!!PAGES)
+ const canopyDetail=nearLeaves(scene,object,leafInk,typeof PAGES!=='undefined'&&!!PAGES)
  const moveFish=shoal(object)
- const creatures=visitors(scene,env)
- const littleOnes=shoreLife(scene,env,field)
- const motes=seeds(scene,env)
- const mist=streamPaint(scene,object,TEX,env)
+ streams.apply(object)
+ const {mist}=streams
  mist.layers.set(sprayLayer)
- const book=journal(),lights=crystalLight(scene,book,env.uPendant),echo=responses(scene)
- const splash=waterSplash(scene,env,field)
  omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower)
  const visibilityBefore=new Array(omit.length)
  gl.shadowMap.enabled=true
@@ -787,7 +803,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    state=reframe(state,w,h)
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
-      oldX=w;oldY=h;gl.setSize(w,h,false);resizeTarget(target,w,h);u.pixel.value.set(1/w,1/h)
+      oldX=w;oldY=h
+      if(state.rehearsal||c.width===w&&c.height===h)gl.setViewport(0,0,w,h)
+      else gl.setSize(w,h,false)
+      resizeTarget(target,w,h);u.pixel.value.set(1/w,1/h)
    }
    const extent=span*framing(state,w,h)
    const width=extent*Math.max(1,w/h),height=extent*Math.max(1,h/w)
@@ -945,7 +964,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    street.through(cam,bounds,w,h,quality,state)
    poolMirror(cam,state,w,h,quick)
    env.uShelter.value=state.shelter||0
-   pick(cam===walk?cam:null,live,live&&depthHaze.visible)
+   const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds)
+   pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave)
    gl.setRenderTarget(target)
    if(!visibleWater)cam.layers.enable(sprayLayer)
    try{gl.render(scene,cam)}

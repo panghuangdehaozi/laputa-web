@@ -44,9 +44,11 @@ export function rushes(W,seed,detail=false){
  function windflower(base,p,a,w,coral=false){
     const r=min(.00196,.084*w)
     const x=cos(a),z=-sin(a),h=p.y-base.y
-    for(let j=0;j<3;j++){
-       const t=j*.5,d=.53*t+.47*t*t
-       const cx=base.x+(p.x-base.x)*d,cz=base.z+(p.z-base.z)*d
+    const steps=detail?6:2
+    for(let j=0;j<=steps;j++){
+       const t=j/steps,d=.53*t+.47*t*t
+       const curve=detail?h*.056*sin(a*3.1)*sin(t*Math.PI*2):0
+       const cx=base.x+(p.x-base.x)*d+curve*x,cz=base.z+(p.z-base.z)*d+curve*z
        const k=flower.length/3
        for(let u=0;u<3;u++){
           const b=a+TAU*u/3
@@ -55,14 +57,27 @@ export function rushes(W,seed,detail=false){
           const next=(u+1)%3
           if(j)petals.push(k-3+u,k+u,k-3+next,k-3+next,k+u,k+next)
        }
-       if(j===1){
+       if(j===steps/2){
           const start=v(cx,base.y+.5*h,cz)
           blade(start,a+1.135,.25*w,.285*h,1.92*w)
           blade(start,a-1.738,.196*w,.194*h,1.52*w)
        }
     }
+    // A low calyx joins the stem to the cup, including the underside
+    // visible at water level. Open and younger blooms lean separately.
+    const age=.5+.5*cos(p.x*12.75+p.z*4.1+a)
+    if(detail||coral){
+       const foot=flower.length/3
+       flower.push(p.x,p.y-w*.078,p.z);flowerUV(0,-6)
+       for(let i=0;i<10;i++){
+          const b=a+i*TAU/10,r=w*(i%2?.151:.311)
+          flower.push(p.x+sin(b)*r,p.y+w*(i%2?.131:.19),p.z+cos(b)*r)
+          flowerUV(i,-6)
+          petals.push(foot,foot+1+(i+1)%10,foot+1+i)
+       }
+    }
     const centre=flower.length/3
-    flower.push(p.x,p.y+w*.393,p.z);flowerUV(0,-1)
+    flower.push(p.x,p.y+w*(coral?.451:.347),p.z);flowerUV(0,-1)
     for(let j=0;j<5;j++){
        const b=a+j*TAU/5
        flower.push(p.x+sin(b)*w*.291,p.y+.151*w,p.z+cos(b)*w*.291)
@@ -72,16 +87,37 @@ export function rushes(W,seed,detail=false){
     for(let j=0;j<5;j++){
        const b=a+j*TAU/5,n=flower.length/3
        const dx=sin(b)*w,dz=cos(b)*w
-       if(coral||detail&&w>.0126){
+       if(coral){
+          // Broad, overlapping lips with a dent in the centre. A twist
+          // between petals breaks the radial symmetry of the open cup.
+          const cup=R(.56,.78)-.349*age,lean=.175*sin(a*3.14)
+          for(let k=0;k<=7;k++){
+             const u=k/7
+             for(let i=0;i<5;i++){
+                const s=i*.5-1,rim=u*u*u
+                const t=s*(.043+.518*Math.pow(sin(2.48*u),.82))+.126*u
+                const reach=.056+u*(.813+.174*age)-.194*rim*s*s-.05*rim*cos(5.2*s)
+                const y=.085+cup*u*(1.38-.38*u)+.091*s*s*u+.136*t+.035*sin(6*s+b)*u
+                flower.push(p.x+dx*reach+dz*t,p.y+w*y+lean*(dx*x+dz*z)*u,p.z+dz*reach-dx*t)
+                flowerUV(-100+.48*s,u)
+                if(k&&i){
+                   const q=flower.length/3-1
+                   petals.push(q-6,q-1,q,q-6,q,q-5)
+                }
+             }
+          }
+          continue
+       }
+       if(detail&&w>.0075){
           // Round, cupped flowers with a rim of transmitted light.
-          const cup=coral?R(.64,.98):.401+.207*sin(a+b*3)
+          const cup=.401+.207*sin(a+b*3)
           for(let k=0;k<=6;k++){
              const u=k/6,h=.055+u*.89
              for(const side of [-1,0,1]){
                 const t=side*(.044+.448*sin(u*2.94)),reach=h-.143*t*t
                 const lift=.13+u*u*cup+.284*abs(t)+.059*sin(k*1.83+b)
                 flower.push(p.x+dx*reach+dz*t,p.y+w*lift+.392*(dx*x+dz*z)*u,p.z+dz*reach-dx*t)
-                flowerUV(coral?t-100:t,u)
+                flowerUV(t,u)
              }
              if(k)for(const i of [0,1]){
                 const l=n+3*k+i
@@ -100,19 +136,24 @@ export function rushes(W,seed,detail=false){
  // Marsh mallows cover the retreat. Fold the broad blades along a
  // curved rib and stagger the scallops between adjacent leaves.
  function mallow(p,a,size,open,height){
+    const close=detail&&size>.058
+    const rows=close?15:9
+    const pleats=close?[-1,-.88,-.652,-.327,0,.327,.652,.88,1]:[-1,-.468,0,.468,1]
     for(let j=0;j<6;j++){
        const b=a+j*2.399,w=size*R(.25,.42),run=size*R(.48,.79)
        const lift=size*R(.29,.79),roll=R(-.716,.816)
        const x=sin(b),z=cos(b)
-       for(let i=0;i<=9;i++){
-          const t=i/9,width=Math.sqrt(sin(Math.PI*t))*(1.216-.471*t)*(.94+.07*cos(t*25))
-          for(const m of [-1,-.468,0,.468,1]){
+       for(let i=0;i<=rows;i++){
+          const t=i/rows,width=Math.sqrt(sin(Math.PI*t))*(1.216-.471*t)*(.94+.07*cos(t*25))
+          for(const m of pleats){
              const u=m*width,d=t*run+w*(.054*cos(m*8.16)-.103*abs(u))
-             const y=lift*sin(t*2.079)+w*(u*roll-.218*abs(u)-t*t*.541)
+             const fold=close?.089*u*sin(t*17+b)+.042*cos(t*26-2.4*abs(m))*width-.226*u*u:0
+             const y=lift*sin(t*2.079)+w*(u*roll-.218*abs(u)-t*t*.541+fold)
              const l=leaves.length/3
              leaves.push(p.x+d*x+w*z*u,p.y+y*height,p.z+d*z-w*x*u)
              ribs.push(u,t-5)
-             if(i&&m!==-1)leaf.push(l-6,l-5,l,l-6,l,l-1)
+             const last=l-pleats.length
+             if(i&&m!==-1)leaf.push(last-1,last,l,last-1,l,l-1)
           }
        }
     }
@@ -300,7 +341,7 @@ function gardenScreen(W,plant){
  ivy(W,v(.5,32.855,21.9),-.499,3.626,.498,plant,R)
  ivy(W,v(11,34.753,15.1),1.134,3.309,.511,plant,R)
 }
-function waterside(W,plant){
+function waterside(W){
  // A projecting flag with chipped corners. Its back sits flush with the
  // path. The ledge is walkable, the little hollow behind it is all leaves.
  const {x,y,z}=sill
@@ -314,12 +355,13 @@ function waterside(W,plant){
  W.tint('paver')
  W.put(W.raw(cap.flatMap(p=>p.toArray()),fan))
  const R=rng(54231)
+ const plant=rushes(W,24890,true)
  for(const [dx,dz,r,n] of [[.288,.073,.098,12],[-.19,.281,.088,7],
     [.184,.284,.106,12],[-.035,.289,.128,13],[.084,.343,.155,8]]){
     for(let j=0;j<n;j++){
        const a=j*2.399+dx,d=r*Math.sqrt(j/n)
        const p=v(x+dx+d*sin(a),y-.012,z+dz+d*cos(a)*.681)
-       const s=r*R(.829,1.344)*(1.11-.336*j/n)
+       const s=r*R(.753,1.199)*(1.11-.336*j/n)
        // Low leaves along the approach let a child see over the hollow.
        const pocket=min(1,max(0,(p.z-z-.206)*12.4))*(1-min(1,max(0,(p.x-x+.048)*11)))
        const height=.48+.52*min(1,max(0,(p.x-x-.022)*6))+.194*pocket
@@ -327,6 +369,18 @@ function waterside(W,plant){
        if(j%2===0)plant.spray(p,s*.856*height,false)
     }
  }
+ // Root the small plants on the stone return, leaving a still patch
+ // of water between the two banks for the passing insects and fish.
+ for(const [dx,w] of [[-.788,.146],[-.599,.068],[.418,.107]]){
+    for(let k=0;k<9;k++){
+       const b=R(0,TAU),u=dx+w*sin(b)*R(.24,.93)
+       const p=v(x+u,y-.011,z+.135+w*.156*cos(b))
+       plant.spray(p,R(.023,.072),k===3)
+       if(k%2)plant.ivyLeaf(p,b,R(.016,.031),k%4===1?1:-1)
+       if(k%3===0)plant.mallow(p,b,R(.042,.075),k===0,.82)
+    }
+ }
+ plant.finish()
 }
 // Thin strips of sedge where surviving joints collect soil. Leave the
 // straight edges of the old wharf and the bays of cut stone in view.
@@ -421,7 +475,7 @@ export function wildBanks(W){
     }
  }
  gardenScreen(W,plant)
- waterside(W,plant)
+ waterside(W)
  margins(W,plant)
  plant.finish()
 }

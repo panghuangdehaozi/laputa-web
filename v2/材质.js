@@ -126,11 +126,14 @@ function project(mesh){
  const surface=mesh.userData.surface,[map,hex,scale,kind]=library[surface]
  const G=mesh.geometry,vert=G.attributes.position,normal=G.attributes.normal,I=G.index.array
  const pitch=1/scale,grain=G.attributes.grainMap
- const N=vert.count,n=3*N
- const indexMap=new Uint32Array(n),pos=new Float32Array(n*3),nor=new Float32Array(n*3)
+ // At most one new vertex per index, and at most three per source vertex.
+ const N=vert.count,n=Math.min(I.length,3*N)
+ const indexMap=new Uint32Array(3*N),pos=new Float32Array(n*3),nor=new Float32Array(n*3)
  const uv=new Float32Array(n*2),color=new Uint8Array(n*3),idx=new Uint32Array(I.length)
  const a=v(),b=v(),c=v(),d=v(),e=v()
- const base=new T.Color(hex),col=new T.Color()
+ const base=new T.Color(hex),col=new T.Color(),ledgeGreen=new T.Color(.183,.311,.146)
+ const radial=kind===1||kind===6,weathered=kind>=1&&kind<=8||surface==='path'
+ const wild=kind===47&&['grassTower','shoreline','tide'].includes(mesh.userData.source)
  let count=0
  for(let i=0;i<I.length;i+=3){
    const j=I[i],k=I[i+1],l=I[i+2]
@@ -155,8 +158,8 @@ function project(mesh){
          uv[n2]=grain.getX(id);uv[n2+1]=grain.getY(id)
        }
        col.copy(base)
-       const r=Math.sqrt(x*x+z*z)
-       const w=Math.sin(.62*x+.47*z+.375*y)*.52+Math.sin(1.27*x-.74*y+.84*z)*.28+Math.sin(.22*x+.57*y+z*.14)*.20
+       const r=radial?Math.sqrt(x*x+z*z):0
+       const w=weathered?Math.sin(.62*x+.47*z+.375*y)*.52+Math.sin(1.27*x-.74*y+.84*z)*.28+Math.sin(.22*x+.57*y+z*.14)*.20:0
        let f=1
        if(kind===1){
          f=.93+.09*w
@@ -171,7 +174,7 @@ function project(mesh){
          }
          if(y<.58)f*=.80
          if(y>ledge-.06&&ny>.57&&w>-.39&&r<49.9&&surface!=='pier'){
-           col.lerp(new T.Color(.183,.311,.146),.236+.145*w)
+           col.lerp(ledgeGreen,.236+.145*w)
          }
        }
        if(kind===2){
@@ -179,7 +182,7 @@ function project(mesh){
          if(surface==='verdigris'){col.r*=.67;col.b*=1.35}
        }
        if(kind===3){f=.971+.044*w;if(surface==='ivory')col.b=1}
-       if(surface==='path'&&grain&&Number.isFinite(grain.getX(id))){
+       if(surface==='path'&&custom){
           const t=grain.getX(id)-(x+.367*z)*.871
           const g=grain.getY(id)-(z-.367*x)*.871
           f*=.861+.219*t+.088*g
@@ -190,7 +193,7 @@ function project(mesh){
           const moss=sat((32.041-y)*127)*sat(.54+.35*w+.27*t)
           col.r*=1-.783*moss;col.g*=1-.306*moss;col.b*=1-.676*moss
        }
-       if(kind===16&&mesh.userData.source==='stonePaths'&&grain&&Number.isFinite(grain.getX(id))){
+       if(kind===16&&mesh.userData.source==='stonePaths'&&custom){
           const t=grain.getX(id)-(x+.267*z)*.642
           const g=grain.getY(id)-(z-.267*x)*.642
           f*=.847+.167*t+.126*g
@@ -207,7 +210,7 @@ function project(mesh){
        if(kind===6){f=.81+.24*w;if(r<27.9&&y>-.3)f*=.61}
        if(kind===8){f=.96+.1*w}
        if(kind===7)f=.9+.12*w
-       if(kind===47&&['grassTower','shoreline','tide'].includes(mesh.userData.source)){
+       if(wild){
           const tone=Math.sin(3.41*x-.79*z)+Math.cos(6.72*z+1.42*x)
           if(tone>1.12)col.setHex(0xff9d70)
           else if(tone>.59)col.setHex(0xfed656)

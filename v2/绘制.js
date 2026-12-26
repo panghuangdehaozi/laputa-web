@@ -3,11 +3,10 @@ import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass,foot} from './停机坪.js'
 import {woodTexture} from './根影.js'
-import {soilAt} from './草坡.js'
+import {planTexture} from './静光.js'
 import {fansTexture} from './叶笔.js'
 import {skyField} from './日冠.js'
 import * as T from 'three'
-import {towers,ponds,pillars,roads} from './庭院.js'
 import {chime,swayAxis} from './旧渡.js'
 import {rng} from './造型.js'
 import {poolEdgeGLSL} from './水波.js'
@@ -41,64 +40,6 @@ export function fieldTexture(){
  tex.magFilter=T.LinearFilter
  tex.generateMipmaps=true;tex.needsUpdate=true
  return tex
-}
-// The garden receives a soft footprint from each tower, path and pool.
-function planTexture(obj){
- const N=768,texels=new Uint8Array(N*N*4)
- function plot(x,z,extra,channel,shape){
-   let left=Math.max(0,Math.floor(N/2+(x-extra)*N/72)),right=Math.min(N,Math.ceil(N/2+(x+extra)*N/72))
-   let bottom=Math.max(0,Math.floor(N/2+(z-extra)*N/72)),top=Math.min(N,Math.ceil(N/2+(z+extra)*N/72))
-   for(let i=left;i<right;i++)for(let j=bottom;j<top;j++){
-      const u=(i+.5-N/2)*72/N-x,v=(j+.5-N/2)*72/N-z,k=(j*N+i)*4+channel
-      texels[k]=Math.max(texels[k],Math.min(255,Math.max(0,Math.round(shape(u,v)*255))))
-   }
- }
- for(const [x,z,r,H] of towers){
-   plot(x,z,r+6,0,(u,v)=>Math.exp(-Math.max(0,Math.hypot(u,v)-r)*1.36))
-   plot(x,z,r+1,1,(u,v)=>.45+1.84*(r-Math.hypot(u,v)))
- }
- for(const [x,z,r] of ponds){
-   plot(x,z,r+3,0,(u,v)=>.79*Math.exp(-Math.abs(Math.hypot(u,v)-r-.95)*2.4))
- }
- for(const [x,z] of pillars){
-   plot(x,z,3.2,0,(u,v)=>.72*Math.exp(-Math.max(0,Math.max(Math.abs(u),Math.abs(v))-1.1)*1.81))
- }
- for(const [j,route] of roads.entries())for(let i=1;i<route.length;i++){
-   const centre=[0,1,5].includes(j)?.361:.257
-   const [x,z]=route[i-1],[X,Z]=route[i],dx=X-x,dz=Z-z,q=dx*dx+dz*dz
-   plot(x,z,Math.max(Math.abs(dx),Math.abs(dz))+1.8,2,(u,v)=>{
-      const t=Math.max(0,Math.min(1,(u*dx+v*dz)/q))
-      return Math.exp(-Math.max(0,Math.hypot(u-t*dx,v-t*dz)-centre)*3.41)
-   })
- }
- for(const mesh of obj.children.filter(o=>o.userData.surface==='pad')){
-    const pos=mesh.geometry.attributes.position
-    for(let k=0;k<pos.count;k+=2){
-      const x=pos.getX(k),z=pos.getZ(k)
-      plot(x,z,.168,3,(u,v)=>.679*Math.exp(-151.*(u*u+v*v)))
-    }
- }
- // The grass rolls over the roots. Buried forks must stop casting a
- // contact shadow as they sink, even on the higher parts of the meadow.
- const soil=soilAt(obj)
- for(const part of obj.children){
-   if(!['bark','stem','fir','bush'].includes(part.userData.surface))continue
-   const P=part.geometry.attributes.position
-   const wood=part.userData.surface==='bark'
-   for(let k=1;k<P.count;k+=3){
-     const height=P.getY(k)
-     if(height<31.77||height>33.68)continue
-     const x=P.getX(k),z=P.getZ(k),y=height-soil(x,z)
-     if(y<-.012||y>.864)continue
-     const light=T.MathUtils.smoothstep(y,-.012,.053)
-     const w=light*(wood?.78:.91)*(1.-.92*y)
-     const size=(wood?.167:.248)+y*.502
-     plot(x,z,size,3,(u,v)=>w*Math.exp(-3.45*(u*u+v*v)/(size*size)))
-   }
- }
- const tex=new T.DataTexture(texels,N,N)
- tex.minFilter=T.LinearMipmapLinearFilter;tex.generateMipmaps=true;tex.magFilter=T.LinearFilter
- tex.needsUpdate=true;return tex
 }
 
 export async function palettes(pack,onLoad){
@@ -1738,9 +1679,11 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          else if(vInk.y<-.5)final=vec3(.961,.476,.044)*(.74+.28*sun);
          else if(vInk.x< -180.){
             float t=vInk.y,x=vInk.x+200.;
-            float pale=smoothstep(.688,1.,t)+.197*abs(sin(19.*x));
-            vec3 coral=mix(vec3(.794,.247,.132),vec3(1.,.858,.648),clamp(pale,0.,1.));
-            final=coral*(.667+.231*sun+.157*t+.123*up);
+            float edgeLight=smoothstep(.728,.974,t+.37*x*x);
+            float veins=.5+.5*cos(27.*x+1.77*t+1.33*sin(8.*x));
+            vec3 coral=mix(vec3(.547,.086,.11),vec3(.991,.302,.211),smoothstep(.13,.79,t));
+            coral+=vec3(.093,.073,.038)*veins*t;
+            final=mix(coral,vec3(1.,.855,.71),.93*edgeLight)*(.698+.227*sun+.151*t+.131*up);
          }else{
             float t=vInk.y,x=abs(vInk.x+100.);
             float filaments=.5+.5*cos(x*23.+t*2.3);
@@ -2297,10 +2240,12 @@ function paintPass(kind,constant){
  return 'GARDEN'
 }
 export function painter(root,TEX,env){
- TEX.wood??=woodTexture(root)
- TEX.fans??=fansTexture()
- TEX.plan??=planTexture(root)
- TEX.canopy??=skyField(root)
+ const wash=root.wash
+ TEX.wood??=woodTexture(root,wash?.wood)
+ TEX.fans??=fansTexture(wash?.fans)
+ TEX.plan??=planTexture(root,wash?.plan)
+ TEX.canopy??=skyField(root,wash?.canopy)
+ if(wash)delete root.wash
  // Specialize the most frequent stone, leaf and timber surfaces. Other
  // details share the general shader. Both use the same pigment formulas.
  if(!TEX.white){
@@ -2400,8 +2345,11 @@ export function painter(root,TEX,env){
    if(!id)mat.alphaTest=0
    mat.map=TEX[id]??TEX.white
    if(!mat.transparent)mat.blending=T.NoBlending
-   const specialized=mat.alphaTest>0?11:[1,3,4,5,8,16,17].includes(mat.userData.kind)?mat.userData.kind:0
-   const pass=paintPass(mat.userData.kind,specialized)
+   const fixed=mat.alphaTest>0?11:[1,3,4,5,8,16,17].includes(mat.userData.kind)?mat.userData.kind:0
+   const pass=paintPass(mat.userData.kind,fixed)
+   // Petals already have their own program (shore responses). Leave
+   // them in the water family but prune the entire refraction path.
+   const specialized=mat.userData.kind===47?47:fixed
    const bank=(mat.name==='frond'||mat.name==='petal')&&env.uScurry?.value.length||0
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uWalkstone:{value:['walkstone','facing','honeyStone'].includes(mat.name)?1:0},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})

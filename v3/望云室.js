@@ -86,6 +86,7 @@ export function lookout(W,local){
     brick('flint',mid+.245*(cos(a)+cos(b))/2,.333,(h+.384)/2,.245*(cos(a)-cos(b))+.004,.384-h,.393)
  }
  lookoutBench(W)
+ const windowPlants=rushes(W,96048,true),weather=rng(469582)
  for(let i=1;i<=3;i++){
     const a=(i+.5)*step,k=i===2?.058:.076
     // Gradual approaches to the three raised stone sills. Stop the
@@ -102,7 +103,8 @@ export function lookout(W,local){
     tint('flint')
     box(ray(a,2.69,k*.5-.021),.455,k+.014,.229,a+causeway)
     tint('facing')
-    put(facade(W,2.845,step+.001,-.016,.41,.296,[towerWindow(i,Y)]),pt(0,0),a+causeway)
+    const frame=towerWindow(i,Y)
+    put(facade(W,2.845,step+.001,-.016,.41,.296,[frame]),pt(0,0),a+causeway)
     tint('walkstone')
     box(ray(a,2.663,k-.022),.491,.042,.198,a+causeway)
     tint('patina')
@@ -111,7 +113,46 @@ export function lookout(W,local){
        const b=a+j*step*.5
        if(i===1||j===1)shaft(2.65*sin(b),2.65*cos(b),.051,.39,true)
     }
+    // Brass sighting scales fitted to the inner curve of the masonry.
+    // A thin patinated fillet catches the light around the sky opening.
+    const span=frame[2]/2,rise=frame[3]*.36,spring=k-.016+frame[3]-rise
+    const jamb=(u,h,d=0)=>ray(a+u/2.845,2.692-d,h)
+    const arch=(j,r,d)=>jamb((span+r)*cos(j*PI/36),spring+(rise+r)*sin(j*PI/36),d)
+    for(const [m,r,w] of [['patina',.024,.009],['oldGold',.011,.003]]){
+       for(let j=0;j<36;j++)line(m,arch(j,r,0),arch(j+1,r,0),w,w,6)
+       for(const dir of [-1,1]){
+          const col=h=>jamb(dir*(span+r),h)
+          line(m,col(k),col(spring),w)
+       }
+    }
+    for(let j=0;j<=36;j+=2){
+       const strong=j%6===0
+       line(strong?'dial':'oldGold',arch(j,.015,.009),arch(j,strong?.035:.025,.009),strong?.0024:.0013)
+    }
+    tint('oldGold');W.oval(arch(18,.019,.016),.016,.019,.006,a+causeway)
+    tint(i===2?'honeyGlass':'celeste');W.oval(arch(18,.017,.021),.009,.012,.006,a+causeway)
+    // The windward end is wetter. Keep the middle of each sill clear.
+    for(const dir of [-1,1]){
+       const u=dir*(span+.009)
+       for(let j=0;j<(i===1?7:3);j++){
+          const b=jamb(u+dir*weather(0,.021),k-.004,weather(-.047,.119))
+          windowPlants.spray(b,weather(.019,.048),j===0&&dir===1)
+       }
+       if(i===2&&dir<0||i===3&&dir>0)continue
+       for(let j=0;j<(i===1?6:3);j++){
+          const seed=u-dir*weather(-.018,.075),length=weather(.069,i===1?.229:.143)
+          const point=t=>jamb(seed+.012*sin(t*4+j),.394-length*t,.045+.023*sin(2.91*t+j*.27))
+          let last=point(0)
+          for(let n=1;n<=9;n++){
+             const b=point(n/9)
+             line('twigs',last,b,.0016,.0013,5)
+             windowPlants.ivyLeaf(b,causeway+a+PI+weather(-.38,.38),weather(.008,.017)*(1.28-.064*n),n%2?1:-1)
+             last=b
+          }
+       }
+    }
  }
+ windowPlants.finish()
  // Paired gilded ribs and a cove on the ceiling. A single run of
  // pilasters alternates with astrolabe fragments in the old recesses.
  const stars=(x,z,az,r,n)=>{
@@ -466,19 +507,35 @@ export function lookout(W,local){
        }
        plant.spray(pt(.26),R(.021,.065),false)
     }
+    // The gaps between adjacent flights open toward the sill. Root
+    // flowers in those gaps instead of under the stone treads.
     for(let j=0;j<8;j++){
-       const p=ray(a+R(-.041,.033),r-R(.036,.132),-.009)
+       const foot=i<1?r-R(.036,.132):R(2.389,2.532)
+       const gap=i<1?.035:.003+(foot-2.389)*.066
+       const p=ray(a+R(-gap,gap),foot,-.005)
        const m=R(.018,.076)
        tint('bush');W.oval(p,m,m*.512,m,a,1)
-       plant.spray(p,m*R(.83,1.59),j%5===1)
+       plant.spray(p,m*R(.69,1.136),j%5===1)
+       if(j%3===0)plant.mallow(p,causeway+a,.052,j===3,.71)
     }
  }
  // A worn line in the flags and the paired lamps lead back up.
  for(let s of [-1,1]){
-    const x=mid+s*.327
-    for(const z of [.096,.563]){
-       line('oldGold',pt(x,z,.158),pt(x,z,.237),.018,.008)
-       tint('honeyGlass');W.oval(pt(x,z,.209),.021,.03,.021,0,1)
+    const x=mid+s*.366
+    // Mount the bracket above a traveller's head. Leave the full
+    // landing free when sliding out of the corner beside the pilaster.
+    const lamp=(u,z,h)=>pt(u,z,h+.074)
+    for(const z of [.079,.575]){
+       const dir=z<.4?-1:1
+       line('patina',lamp(x,z-.074*dir,.137),lamp(x,z,.16),.017,.009)
+       line('oldGold',lamp(x,z,.153),lamp(x,z,.18),.009,.025)
+       tint('honeyGlass');W.oval(lamp(x,z,.209),.021,.036,.021,0,2)
+       tint('patina')
+       lathe(lamp(x,z,.236),[[.031,0],[.031,.004],[.017,.009],[.008,.018],[0,.019]],10)
+       for(const k of [-1,1]){
+          line('oldGold',lamp(x+k*.02,z,.179),lamp(x+k*.024,z,.239),.002)
+          line('oldGold',lamp(x+k*.012,z+.014*dir,.18),lamp(x-k*.012,z+.017*dir,.237),.0013)
+       }
     }
     for(let i=1;i<5;i++){
        const p=pt(x+R(-.058,.056),R(.53,.681))

@@ -126,6 +126,7 @@ export function rain(gl,room,cast,tex,env){
  mesh.updateMatrixWorld()
  const sheet=new T.Scene()
  sheet.add(mesh)
+ gl.compile(sheet,cam)
  const soles=[env.uLSole,env.uRSole].map(a=>({point:a.value,last:new T.Vector3(Infinity,Infinity,-1)}))
  const origin=new T.Vector3(0,0,0),dir=new T.Vector3(),aim=new T.Vector3()
  const skip=[room.grass,room.tufts,room.ferns,...room.leaves.spray]

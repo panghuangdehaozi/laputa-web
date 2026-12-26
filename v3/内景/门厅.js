@@ -137,7 +137,7 @@ function lightWells(arch,curve){
    for(let z=0;z<r-.25;z+=.52)for(const j of z?[-1,1]:[1])stone(1.2,3.1,j*z,.082,4.26,.048,0xa6bca8)
  }
 }
-export function hallDoor(group){
+function vault(group){
  const arch=batch(),R=rng(216), end=facade
  const curve=(d,a,extra=0)=>{
    const w=width(d)-extra,y=5.42+max(0,d-8)*.063+5.16*(1-T.MathUtils.smoothstep(d,7,26))
@@ -194,7 +194,10 @@ export function hallDoor(group){
  }
  arch.box(portal(0,-.55,(end+1.56)/2),[13.6,1.03,end-1.56],0x474433,gate.angle)
  entry(arch)
- const part=arch.put(group)
+ return arch.put(group)
+}
+export function hallDoor(group,cached){
+ const part=cached||vault(group)
  const l=new T.PointLight(0xffda9e,49,24)
  l.position.set(...portal(0,5.7,17))
  group.add(l)
@@ -203,7 +206,7 @@ export function hallDoor(group){
  group.add(far)
  return part
 }
-export function shell(group){
+function envelope(){
  const rings=batch(),base=batch()
  const pt=(a,y,r=1)=>[hall.rx*r*sin(a),y,hall.rz*r*cos(a)]
  for(let k=0;k<180;k++){
@@ -230,15 +233,6 @@ export function shell(group){
    const line=Array.from({length:97},(_,j)=>pt(tau*j/96,hall.wall+(hall.apex-hall.wall)*sin(a),cos(a)))
    rings.tube(line,line.map(()=>.091),0xc2dcd5,6,96,2,0)
  }
- const wall=base.put(group)
- // The edge is visible only near the curved return, where the
- // sky catches it. Keep the clear span above the forest luminous.
- const ribs=rings.put(group,{transparent:true,opacity:.085,depthWrite:false,emissive:0x667c86},false)
- ribs.material.onBeforeCompile=s=>{
-    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
-       diffuseColor.a*=mix(.249,1.,1.-smoothstep(34.,94.,length(vViewPosition)));
-       #include <opaque_fragment>`)
- }
  const pane=batch()
  for(let k=0;k<=20;k++){
    for(let j=0;j<128;j++){
@@ -249,7 +243,20 @@ export function shell(group){
    }
    if(k)pane.strip(128)
  }
- const glass=mesh(group,pane.geometry(),new T.ShaderMaterial({
+ return [base.geometry(),rings.geometry(),pane.geometry()]
+}
+export function shell(group,[base,rings,pane]=envelope()){
+ const paint={vertexColors:true,side:T.DoubleSide,roughness:.96}
+ const wall=mesh(group,base,new T.MeshStandardMaterial(paint))
+ // The edge is visible only near the curved return, where the
+ // sky catches it. Keep the clear span above the forest luminous.
+ const ribs=mesh(group,rings,new T.MeshStandardMaterial({...paint,transparent:true,opacity:.085,depthWrite:false,emissive:0x667c86}),false)
+ ribs.material.onBeforeCompile=s=>{
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
+       diffuseColor.a*=mix(.249,1.,1.-smoothstep(34.,94.,length(vViewPosition)));
+       #include <opaque_fragment>`)
+ }
+ const glass=mesh(group,pane,new T.ShaderMaterial({
    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{hour:{value:0}},
    vertexShader:`varying vec3 point,vn;
      void main(){
@@ -272,7 +279,7 @@ export function shell(group){
  }),false)
  glass.name='skylight'
  glass.renderOrder=-1
- return {wall,glass}
+ return {wall,glass,ribs}
 }
 export function sky(scene){
  const mat=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{hour:{value:0},clock:{value:0}},vertexShader:`

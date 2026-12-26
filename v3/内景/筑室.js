@@ -23,16 +23,24 @@ function surveyRoom(bounds,solids,grid){
  m.setPosition(0,groundM/unitM,0)
  const transform=new T.Matrix4()
  for(const [o,surface] of solids){
-    o.updateWorldMatrix(true,false)
-    transform.multiplyMatrices(m,o.matrixWorld)
-    const {position}=o.geometry.attributes
     const geometry=new T.BufferGeometry()
-    geometry.setAttribute('position',position.clone().applyMatrix4(transform))
+    const saved=grid?.shapes[root.children.length]
+    if(saved){
+       geometry.setAttribute('position',new T.BufferAttribute(saved[0],3))
+       geometry.boundingBox=new T.Box3().copy(saved[1])
+    }else{
+       o.updateWorldMatrix(true,false)
+       transform.multiplyMatrices(m,o.matrixWorld)
+       geometry.setAttribute('position',o.geometry.attributes.position.clone().applyMatrix4(transform))
+       geometry.computeBoundingBox()
+    }
     geometry.setIndex(o.geometry.index)
-    geometry.computeBoundingBox()
     root.children.push({geometry,name:o.name||surface,userData:{source:bounds.name,surface}})
  }
  const nav=survey(root,false,grid,bounds)
+ // Pass the surveyed coordinates themselves along with the grid. The
+ // worker already transformed them and the flight field uses them too.
+ nav.shapes=root.children.map(({geometry:g})=>[g.attributes.position.array,g.boundingBox])
  // Reuse the transformed collision mesh. Build only the air tiles visited
  // by a pilot in this room, never the city's solid exterior proxy.
  let field
@@ -76,9 +84,9 @@ function sanctuary(packet){
  const scene=new T.Scene(),hall=new T.Group()
  scene.add(hall)
  const aperture=doorReturn(hall)
- const arch=hallDoor(hall)
- const {wall,glass}=shell(hall)
  const garden=packet?groveFrom(hall,packet.garden):{}
+ const arch=hallDoor(hall,garden.arch)
+ const {wall,glass,ribs}=shell(hall,packet?.roof.map(revive))
  if(!packet){
    grove(hall,garden)
    garden.trunk=wood(hall)
@@ -95,7 +103,7 @@ function sanctuary(packet){
  ],packet?.nav)
  const heaven=sky(scene)
  const guide=gardener(hall,nav,packet?.guide)
- return {scene,nav,hall,aperture,arch,wall,glass,heaven,guide,...garden,...sleepUnderTree(hall,guide)}
+ return {scene,nav,hall,aperture,arch,wall,glass,ribs,heaven,guide,...garden,...sleepUnderTree(hall,guide,packet,garden.overgrowth)}
 }
 
 function chamber(packet){

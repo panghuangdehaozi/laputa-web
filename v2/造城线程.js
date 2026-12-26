@@ -5,10 +5,26 @@ import {construct,grow} from './模型.js'
 import {districtsOf} from './分区.js'
 import {survey} from './旅人/踏勘.js'
 import {pack,recover,forDisplay} from './装箱.js'
+import {samples,bake} from './静光.js'
 import {buildPort} from './尺度.js'
 import {loadSurvey,saveSurvey} from './地形缓存.js'
 import {prebuild} from '../v3/内景/筑室.js'
+import {drownedStreet} from '../v3/沉城.js'
+import {subchannels} from '../v3/支渠.js'
 
+// These galleries have their own camera and never enter the walk grid.
+// Release them to the renderer before the rest of the garden is ready.
+function sendWater(){
+   const buffers=[]
+   const water=[drownedStreet(),...subchannels().halls].map(group=>{
+      for(const o of group.children)o.geometry.computeBoundingSphere()
+      const [body,handles]=pack(group)
+      buffers.push(...handles)
+      body.routes=group.routes
+      return body
+   })
+   postMessage({water},buffers)
+}
 function sendPort(){
    const {body,rows}=buildPort(true)
    // The people keep their floating point bind pose for joint animation.
@@ -31,7 +47,7 @@ function finish(group){
    forDisplay(group)
    return parcels
 }
-async function distribute(root,ports){
+async function distribute(root,ports,baker){
    const lanes=Array.from({length:ports.length+1},()=>({children:[],slots:[],work:0}))
    const bins=root.children.map((o,i)=>{
       const g=o.geometry
@@ -51,9 +67,11 @@ async function distribute(root,ports){
    }
    const batches=ports.map(async(pipe,i)=>{
       const lane=lanes[i]
-      pipe.postMessage(...pack(lane))
+      const [parts,buffers]=pack(lane)
+      parts.baker=pipe===baker
+      pipe.postMessage(parts,buffers)
       const result=await receive(pipe)
-      pipe.close()
+      if(pipe!==baker)pipe.close()
       place(lane,recover(result),result.parcels)
    })
    const own=lanes[ports.length]
@@ -68,6 +86,7 @@ onmessage=async({data})=>{
       close()
       return
    }
+   if(data.water)sendWater()
    if(data.task!=='city'){
       const wing=grow(data.task)
       const plants=wing.userData
@@ -82,11 +101,20 @@ onmessage=async({data})=>{
       // The street builder has delivered the balconies by now. Use its
       // idle interval while the other three workers finish planting.
       if(data.harbour)sendPort()
-      const pieces=recover(await receive(data.pipe))
+      if(data.paired&&data.task!=='waters'){
+         data.pipe.close()
+         return
+      }
+      const batch=await receive(data.pipe)
+      const pieces=recover(batch)
       const parcels=finish(pieces)
       const [result,buffers]=pack(pieces)
       result.parcels=parcels
       data.pipe.postMessage(result,buffers)
+      if(batch.baker){
+         const fields=bake(await receive(data.pipe))
+         data.pipe.postMessage(fields,Object.values(fields).filter(Boolean).map(a=>a.buffer))
+      }
       data.pipe.close()
       close()
       return
@@ -95,8 +123,10 @@ onmessage=async({data})=>{
    const version=data.harbour&&data.platform==='garden'&&typeof MODULE_WORKERS!=='undefined'&&
       MODULE_WORKERS&&self.location.pathname
    // Overlap I/O with construction, never wait on a slow storage provider.
-   let cached,reading=!!version
-   if(version)loadSurvey(version).then(walk=>{cached=walk;reading=false})
+   let cached,storedLight,reading=!!version
+   if(version)loadSurvey(version).then(data=>{
+      cached=data?.walk;storedLight=data?.wash;reading=false
+   })
    const supply=feeders.map(async([key,port])=>[key,recover(await receive(port))])
    // While the quay is being finished the street and tree workers
    // have free time. Plant the window boxes, climbing flowers and
@@ -140,7 +170,13 @@ onmessage=async({data})=>{
       }
    }
    postMessage({progress:[81,'铺设石色']})
-   const parcels=supply.length?await distribute(step.value,Object.values(data.feeders)):finish(step.value)
+   // Reuse a finished worker while the city worker surveys the two
+   // walking decks. The short position stream is copied, never detached.
+   const baker=data.platform&&data.harbour&&!storedLight&&data.feeders.waters
+   const ports=data.paired?[data.feeders.waters]:Object.values(data.feeders)
+   const parcels=supply.length?await distribute(step.value,ports,baker):finish(step.value)
+   const light=baker&&receive(baker)
+   if(baker)baker.postMessage(samples(step.value))
    const [result,buffers]=pack(step.value,nectar)
    result.parcels=parcels
    if(data.platform){
@@ -164,7 +200,14 @@ onmessage=async({data})=>{
           result.walk.dock=chart(true,cached?.dock)
        }
    }
-   const saving=version&&!cached&&result.walk?.dock&&saveSurvey(version,result.walk)
+   if(light||version){
+      result.wash=light?await light:cached&&storedLight||bake(samples(step.value))
+      if(baker)baker.close()
+      // Cached layers share one backing buffer, fresh layers are separate.
+      const fields=Object.values(result.wash).filter(Boolean)
+      buffers.push(...new Set(fields.map(a=>a.buffer)))
+   }
+   const saving=version&&(!cached||!storedLight)&&result.walk?.dock&&saveSurvey(version,result.walk,result.wash)
    result.saving=!!saving
    postMessage(result,buffers)
    if(saving){await saving;close()}

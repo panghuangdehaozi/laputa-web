@@ -105,14 +105,8 @@ export function whitewater(root){
  }
  B.commit(root)
 }
-export function surfPaint(object,env,TEX){
- for(const o of object.children){
-    if(o.userData.surface!=='spume')continue
-    // Foam sits above the refracted water. Compositing it with the
-    // submerged stone bed projects its crests down into the canal.
-    o.castShadow=false;o.renderOrder=13
-    o.material.dispose()
-    o.material=new T.ShaderMaterial({uniforms:{tm:env.uTime,field:{value:TEX.field},hour:env.uHour},
+export function surfPaint(env,TEX){
+ return new T.ShaderMaterial({uniforms:{tm:env.uTime,field:{value:TEX.field},hour:env.uHour},
        transparent:true,forceSinglePass:true,side:T.DoubleSide,depthWrite:false,
        vertexShader:`
          uniform float tm;
@@ -204,5 +198,4 @@ export function surfPaint(object,env,TEX){
             if(alpha<.012)discard;
             gl_FragColor=vec4(color*mix(vec3(1.),vec3(1.,.919,.927),hour),alpha);
          }`})
- }
 }

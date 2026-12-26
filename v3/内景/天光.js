@@ -8,6 +8,7 @@ import {gateways,portalView,passage} from './门景.js'
 import {rain} from './积水.js'
 import {butterflies} from './花间.js'
 import {pollen} from './浮尘.js'
+import {programs,settle} from '../../v2/预热.js'
 
 const sunVector=new T.Vector3(-104,100,23).normalize()
 const darkVector=new T.Vector3(-.23,.61,-.77).normalize()
@@ -162,7 +163,8 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  // The door blends through an offscreen texture and then presents to
  // the canvas. Start both programs before the visitor reaches the sill.
  // The air view of the water court may be needed on the first step out.
- let warm=false,heart=false,arcade,quay,facade
+ let warm=false,heart=false,veil=0,arcade,quay,facade
+ const pending=[]
  function northernGallery(state,eye,fraction){
     const p=eye.position
     const near=fraction<1&&p.y>-.65&&p.y<12.5&&p.z< -16.6&&Math.abs(p.x)<29
@@ -198,42 +200,73 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
     }
     if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value,eye.position,facade)
  }
- function prepare(eye,room){
-   const previous=gl.getRenderTarget()
+ // The room workers finish well before most travellers reach a doorway.
+ // Link against the actual lights as soon as they arrive, independently
+ // of which door is visible. Never build either room on a distant orbit.
+ function prepare(eye,q){
+   const previous=gl.getRenderTarget(),start=gl.info.programs.length
    try{
-      if(!warm){
+      gl.setRenderTarget(target)
+      if(!warm&&travel.rooms.ready('grove')){
          warm=true
-         gl.setRenderTarget(crossing)
-         gl.compile(post,lens)
-         street.compile()
+         const room=travel.rooms.get('grove')
+         const light=room.light??=daylight(room,q,tex,{...env,uTime:air})
+         door.frame(room)
+         light.rain??=rain(gl,room,cast,tex,{...env,uTime:air})
+         if(!stage.screens)street.compile()
+         // Only the two indoor contact stamps need a new program. The
+         // travellers are still outside, using the city's lighting.
+         gl.compile(sole,eye,cast)
+         gl.compile(shadows.spots,eye,cast)
          gl.compile(room.scene,eye)
-         gl.setRenderTarget(null)
-         gl.compile(post,lens)
+         // All three resting guards share one skinned depth program.
+         // The shadow camera sees neither fog nor the water clip plane.
+         const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,side:T.DoubleSide})
+         for(const {rig} of room.sleepers)rig.customDepthMaterial=depth
+         const {scene}=room,fog=scene.fog,planes=gl.clippingPlanes,blank=new T.Scene()
+         try{
+            scene.fog=null
+            gl.setRenderTarget(crossing)
+            gl.clippingPlanes=[]
+            gl.render(blank,eye)
+            gl.compile(new T.SkinnedMesh(room.guide.rig.geometry,depth),eye,scene)
+         }finally{
+            scene.fog=fog
+            gl.clippingPlanes=planes
+            gl.render(blank,eye)
+            gl.setRenderTarget(target)
+         }
       }
       if(!heart&&travel.rooms.ready('heart')){
          heart=true
-         gl.setRenderTarget(target)
          gl.compile(travel.rooms.get('heart').scene,eye)
       }
+      gl.compile(post,lens)
+      gl.setRenderTarget(null)
+      gl.compile(post,lens)
+      pending.push(...programs(gl,start))
    }finally{gl.setRenderTarget(previous)}
  }
  return function inside(state,eye,q){
    const w=state.traveller||state.pilot,id=w?.nav?.room
    const fraction=passage(w)
+   if(!warm&&travel.rooms.ready('grove')||!heart&&travel.rooms.ready('heart'))prepare(eye,q)
+   if(pending.length)settle(pending)
    northernGallery(state,eye,fraction)
    const overlap=fraction>0&&fraction<1
    outer.doorMix.value=0
    door.reset()
    const other=overlap?(portalView(eye,'grove')||portalView(eye)):portalView(eye,id)
    if(!fraction&&!other){if(!id)door.preview(eye);return false}
-   if(!id&&!travel.rooms.ready('grove')){
+   if(!id&&(!warm||pending.length&&!fraction)){
       door.preview(eye)
-      travel.rooms.approach('grove')
+      if(!warm)travel.rooms.approach('grove')
+      veil=1
       return false
    }
    const room=travel.rooms.get(id||'grove')
    const dark=id==='heart'
-   if(dark)heart=true
+   veil=id||fraction||state.reduceMotion?0:Math.max(0,veil-(state.dt||0)*3.2)
 
    travel.rooms.advance(state.dt||0)
    air.value=state.reduceMotion?0:env.uTime.value
@@ -257,9 +290,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    if(dark)room.scene.background??=new T.Color(0x06191e)
    const prior=gl.shadowMap.needsUpdate
    if(!dark){
-     const light=room.light??=daylight(room,q,tex,{...env,uTime:air})
-     if(!warm||!heart&&travel.rooms.ready('heart'))prepare(eye,room)
-     light.rain??=rain(gl,room,cast,tex,{...env,uTime:air})
+     const light=room.light
      if(light.dusk!==!!state.dusk){
         light.dusk=!!state.dusk
         light.sun.color.setHex(state.dusk?0xffbf76:0xfff3cf)
@@ -286,7 +317,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       uniforms.density.value=target.depthTexture?1:0
    }
    if(other){
-     door.look(room,other>0?cam:eye,other)
+     door.look(room,other>0?cam:eye,other,veil)
      gl.shadowMap.needsUpdate=prior
      if(!fraction)return false
    }
@@ -434,5 +465,5 @@ function footing(cast){
    spots.visible=true
    spots.instanceMatrix.needsUpdate=ink.needsUpdate=true
  }
- return {place,hide(){spots.visible=false}}
+ return {spots,place,hide(){spots.visible=false}}
 }

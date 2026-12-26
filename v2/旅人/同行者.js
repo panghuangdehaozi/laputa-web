@@ -81,7 +81,12 @@ export function companions(scene,env,gl,rim,hi){
     const mesh=(parent,fragmentShader,options={})=>{
        const mat=new T.ShaderMaterial({vertexShader:shaders.sleeves,fragmentShader,uniforms,
           side:T.DoubleSide,clipping:parent===root,defines:{PATTERN:1},...options})
-       const o=new T.Mesh(g,mat);o.frustumCulled=false
+       const o=new T.Mesh(g,mat)
+       // Pose textures can move the crew off the centre of the gondola.
+       // Include the full boarding reach. The local sole stamp has its
+       // own coordinates and must stay independent of camera culling.
+       if(parent===root)o.boundingSphere=new T.Sphere(v(),4.5)
+       else o.frustumCulled=false
        parent.add(o)
        return o
     }
@@ -117,7 +122,10 @@ export function companions(scene,env,gl,rim,hi){
           let jobs
           try{
              gl.setRenderTarget(atlas)
-             jobs=[gl.compileAsync(actor.root,sun,scene),gl.compileAsync(actor.mask,sun,stamp)]
+             // The cast is a group. Its parent owns the two shadow lights.
+             // Warming against the group alone compiles an unused unlit variant.
+             const lit=scene.parent?.isScene?scene.parent:scene
+             jobs=[gl.compileAsync(actor.root,sun,lit),gl.compileAsync(actor.mask,sun,stamp)]
           }finally{gl.setRenderTarget(before)}
           await Promise.all(jobs)
        }

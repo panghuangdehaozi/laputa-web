@@ -4,8 +4,9 @@ import {rng,TAU,sin,cos,max,min} from './造型.js'
 // A sequence of pressure strokes laid across a fan of leaves. Red carries
 // the local value, green stays with the entire shoot, blue is the spark
 // on its folded tip. Wrap on all four boundaries for seamless projection.
-export function fansTexture(){
- const n=512,ink=new Uint8Array(n*n*4),R=rng(204138)
+const n=512
+export function fanBrush(){
+ const ink=new Uint8Array(n*n*4),R=rng(204138)
  for(let j=0;j<ink.length;j+=4){
     ink[j]=72;ink[j+1]=82;ink[j+2]=18;ink[j+3]=255
  }
@@ -51,6 +52,9 @@ export function fansTexture(){
            size*.483,w*.489,dir-.11,p*.771,137,hue,245,.911)
     }
  }
+ return ink
+}
+export function fansTexture(ink=fanBrush()){
  const texture=new T.DataTexture(ink,n,n,T.RGBAFormat)
  texture.wrapS=texture.wrapT=T.RepeatWrapping
  texture.minFilter=T.LinearMipmapLinearFilter

@@ -25,7 +25,11 @@ export function knoll(u,z){
  // The grass banks gently against the shallow step of the wind rose.
  // Keep the same elevation for the stones, grass and character survey.
  const margin=smooth((Math.hypot(u-padU,z-padV)-.456)/.29)
- return padY-.017+(wild-padY+.017)*margin
+ const ground=padY-.017+(wild-padY+.017)*margin
+ // Settle the turf just under the headstone, including the sampling
+ // margin of the radial lawn grid. The survey and blades use this too.
+ const landing=max(Math.abs(u-watchSteps.u)-.58,Math.abs(z-watchSteps.z+.087)-.16)
+ return ground-max(0,ground-crest+.009)*(1-smooth(landing/.22))
 }
 const [tx,tz]=hilltop(),cs=cos(causeway),sn=sin(causeway)
 export const nearTower=(x,z,r=10)=>(x-tx)**2+(z-tz)**2<r*r
@@ -122,9 +126,37 @@ function outline(path,id){
     return {x,z,u,w,a,b,L:length,inv:1/(a*a+b*b),nx:b/length,nz:-a/length}
  })
  const x=(x0+x1)/2,z=(z0+z1)/2,r=Math.hypot(x1-x,z1-z)
- return {x0,x1,z0,z1,x,z,r,id,path,lines}
+ const area=Math.abs(lines.reduce((s,e)=>s+e.x*e.w-e.z*e.u,0))*.5
+ return {x0,x1,z0,z1,x,z,r,id,path,lines,area}
 }
 export const basins=traces.map(outline)
+// A channel's diagonal can be many times its depth along the line
+// of sight. Divide its wet area by its span across the view. Near a
+// bank keep the full footprint, including the wide end of a dog-leg.
+export function mirrorRadius(b,eye){
+ const dx=eye.x-b.x,dz=eye.z-b.z,d=Math.hypot(dx,dz)
+ const fade=smooth((d-Math.max(7,2*b.r))/6)
+ if(!fade)return b.r
+ let lo=Infinity,hi=-Infinity
+ for(const e of b.lines){
+    const side=e.x*dz-e.z*dx
+    lo=min(lo,side);hi=max(hi,side)
+ }
+ return b.r+fade*(min(b.r,b.area*d/(2*(hi-lo)))-b.r)
+}
+// Compare with the last *drawn* view, never the previous frame. Bound
+// parallax at the nearest wave crest and rotation at the screen corners
+// to a fifth of one reflection texel. A slow pan still accumulates.
+export function steadyMirror(cam,from,height){
+ if(!cam.isPerspectiveCamera)return from.equals(cam.matrixWorld)
+ const a=cam.matrixWorld.elements,b=from.elements,p=cam.projectionMatrix.elements
+ let turn=0,travel=0
+ for(let i=0;i<12;i++)turn+=(a[i]-b[i])**2
+ for(let i=12;i<15;i++)travel+=(a[i]-b[i])**2
+ const near=Math.max(cam.near,Math.min(a[13],b[13])-level-.014)
+ const limit=.38/(height*p[5]*(1+1/p[0]**2+1/p[5]**2))
+ return 2*(turn+travel/(near*near))<limit*limit
+}
 const lookup=new Map()
 for(const p of basins){
  for(let k=floor((p.x0-2)*.5);k<=floor((p.x1+2)*.5);k++){

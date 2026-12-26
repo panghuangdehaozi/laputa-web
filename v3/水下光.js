@@ -24,6 +24,13 @@ uniform vec3 lantern;
 varying vec3 wallPoint,face;
 float ease(float a,float b,float x){return smoothstep(a,b,x);}
 float sq(float x){return x*x;}
+// Average the parabolic light slit over the whole eye ray. Thin rays
+// then survive between volume samples without attaching to the lens.
+float slit(float x,float span,float width){
+   vec2 q=clamp((x+vec2(0.,span))/width,-1.,1.);
+   q*=1.-q*q/3.;
+   return (q.y-q.x)*width/span;
+}
 float seed(vec2 p){return fract(52.9821*fract(dot(p,vec2(.06711056,.00583715))));}
 vec3 wash(vec2 q){return texture2D(pigment,q).rgb;}
 float opening(vec2 xz){
@@ -115,30 +122,32 @@ void main(){
    // Accumulate shafts in the water column, with a moving caustic mask
    // evaluated in light space so the rays stay put as the eye moves.
    vec3 dir=normalize(eye-p);
-   float shaft=0.,scatter=0.,sunbeam=0.;
+   float shaft=0.,scatter=0.,openLight=0.;
    float phase=seed(gl_FragCoord.xy);
    // Face the grain of the refracted light across the street. Filter
    // narrow streaks by the footprint of a step along the eye ray.
    vec2 stripe=vec2(.981,.194);
-   float slip=abs(dot(dir.xz-dir.y*skyDir,stripe))*distanceWater/6.;
-   float beamWidth=.166+.43*slip;
-   float shift=.067*sin(S*.527)+.031*sin(S*.74);
-   for(int k=0;k<6;k++){
-      vec3 at=p+dir*distanceWater*((float(k)+phase)/6.);
+   float travel=dot(dir.xz-dir.y*skyDir,stripe)*distanceWater;
+   float span=max(.002,abs(travel));
+   float u=dot(stripe,skyAt-vec2(.19,25.61))+min(0.,travel)+.076*sin(S*.527)+.029*sin(S*.74);
+   float fanLight=.41*slit(u+.72,span,.81)+.86*slit(u+.547,span,.173)
+      +.57*slit(u+1.103,span,.092)+.47*slit(u-1.173,span,.556)+.61*slit(u-1.69,span,.138);
+   const int steps=4;
+   for(int k=0;k<steps;k++){
+      vec3 at=p+dir*distanceWater*((float(k)+phase)/float(steps));
       float h=max(0.,32.075-at.y);
       vec2 q=at.xz+h*skyDir;
       vec3 f=wash(q*.192+vec2(.011,-.007)*S);
       float bars=.044+.956*ease(.478,.643,.752*f.g+.248*wash(q*.553-f.rg*.067+S*.008).b);
       float gather=exp(-.147*h)*opening(q);
       shaft+=gather*bars;
+      openLight+=gather;
       scatter+=exp(-.104*sq(at.x+.27)-.096*sq(at.z-18.9)-.114*h)*(.296+.653*f.b);
-      float u=dot(stripe,q-vec2(.19,25.61))+.093*(f.r-.5)+shift;
-      float strip=.427*exp(-sq((u+.638)*1.469))+.658*exp(-sq((u+.447)/beamWidth))
-          +.372*exp(-sq((u+.977)/beamWidth))+.559*exp(-sq((u-1.344)/(.166+beamWidth)));
-      sunbeam+=gather*strip*(.69+.33*f.g+.36*bars);
    }
-   rgb+=(vec3(.217,.543,.408)*shaft+vec3(.13,.411,.461)*scatter)*.1667*(1.-exp(-distanceWater*.292));
-   rgb+=vec3(.369,.489,.244)*sunbeam*.1667*(1.-exp(-.421*distanceWater))/(1.+.93*slip);
+   float light=fanLight*(openLight+.67*shaft)/float(steps);
+   rgb*=mix(vec3(1.),vec3(.67,.84,.941),ease(1.,10.,D));
+   rgb+=(vec3(.194,.517,.396)*shaft+vec3(.121,.348,.413)*scatter)/float(steps)*(1.-exp(-distanceWater*.292));
+   rgb+=vec3(.324,.511,.346)*light*(1.-exp(-.54*distanceWater));
    rgb*=1.-.092*ease(1.76,7.3,D)*(1.-pour);
    float fan=opening(skyAt)*day*ease(.407,.667,wash(skyAt*.269+S*.004).r);
    rgb+=vec3(.173,.282,.169)*fan*(.43+.57*along);
@@ -191,7 +200,7 @@ void main(){
    vec3 look=normalize(world-cameraPosition);
    vec3 ray=normalize(look+vec3(d.x,0.,d.y)*.174);
    vec2 spread=p+ray.xz*1.85;
-   vec2 tile=p*.896+wave.rg*.185+ripple.gr*.081;
+   vec2 tile=p*vec2(.722,.843)+wave.rg*.341+ripple.gr*.145;
    vec2 cell=floor(tile),st=fract(tile);
    float first=3.,second=3.;
    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
@@ -202,12 +211,12 @@ void main(){
       second=min(second,max(first,range));first=min(first,range);
    }
    float net=(1.-smoothstep(.004,.064,second-first))*smoothstep(.238,.594,wave.g);
-   float dapple=.23+smoothstep(.351,.662,noiseAt(spread*.083+d*.043).g)*.64;
-   vec3 hue=mix(vec3(.244,.531,.491),vec3(.692,.826,.578),dapple);
+   float dapple=.31+smoothstep(.272,.726,noiseAt(spread*.061+d*.043).g)*.59;
+   vec3 hue=mix(vec3(.173,.557,.571),vec3(.687,.875,.683),dapple);
    vec2 r=p-vec2(-.1,25.8)+d*.286;
    float tree=smoothstep(.541,.626,.679*noiseAt(r*.138).r+.321*ripple.g);
    hue=mix(hue,vec3(.164,.441,.379),tree*smoothstep(1.44,2.98,length(r))*.692);
-   hue-=vec3(.103,.129,.087)*net;
+   hue-=vec3(.123,.146,.119)*net;
    vec3 tide=noiseAt(p*vec2(.968,1.491)-wave.rb*.19+ripple.gb*.055);
    float glint=1.-smoothstep(.009,.108,abs(tide.r-.35*ripple.g-.293));
    float fresnel=clamp(1.-ray.y,0.,1.);

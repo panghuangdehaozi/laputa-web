@@ -29,11 +29,14 @@ function gallery(b){
  for(const s of sides){
     arc(b,spoke*3.5,282.49,dock+51,2.5,52,37.4,iron,s)
     slab(b,s*42.6,dock+49,-231.63,1.87,50,75.5,limestone)
-    slab(b,s*25.12,dock+47,-200,34.77,48,3,iron)
+    slab(b,s*25.12,dock+49,-200,34.77,50,3,iron)
  }
  slab(b,0,dock,-231.64,84,3.2,75.36,path)
  slab(b,0,dock+50,-231.64,86.71,2.6,75.36,iron)
  slab(b,0,dock+49,-200,18,28,3,iron)
+ // Bridge the last five metres between the high arch and the sloping
+ // stair roof. The top of the first rib must meet opaque stone.
+ slab(b,0,dock+22,-196.5,16.53,3.79,7.4,iron)
 }
 function greatStairs(b){
  const {z,end,n,half}=descent

@@ -14,6 +14,7 @@ import {listening} from './旅人/耳畔.js'
 import {atlas} from './旅人/旅图.js'
 import {motionInput} from './旅人/行走.js'
 import {arrival,framing} from './取景.js'
+import {uploadCity} from './预热.js'
 import {views,order,sections,evenings} from './机位.js'
 
 const web=typeof PAGES!=='undefined'&&PAGES?window.voyage:null
@@ -567,13 +568,16 @@ function winds(enable){
  if(running&&model&&!document.hidden)raf=requestAnimationFrame(tick)
  else request()
 }
-function draw(dTime=0,size=null){
- if(!model||backup||!state)return
+function pixels(size){
  const W=Math.max(2,innerWidth),H=Math.max(2,innerHeight)
  const quality=model.getQuality()
  const drsScale=quality===measuredQuality&&quality.drs?drs.scale:1
  const ratio=size||Math.min(window.devicePixelRatio||1,quality.maxDpr,Math.sqrt(quality.pixelBudget*drsScale/(W*H)))
- const w=Math.max(2,Math.round(W*ratio)),h=Math.max(2,Math.round(H*ratio))
+ return [Math.max(2,Math.round(W*ratio)),Math.max(2,Math.round(H*ratio))]
+}
+function draw(dTime=0,size=null){
+ if(!model||backup||!state)return
+ const [w,h]=pixels(size)
  try{
    if(hiking){
      const view=onShore(model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged))
@@ -1167,7 +1171,13 @@ async function prepareModes(){
  const rehearsal=navigation(model.air())
  rehearsal.take(reduce.matches)
  const frame=rehearsal.frame(state,w,h)
- model.draw({...frame,live:true,time:0},w,h)
+ if(web){
+    // Allocate the presentation buffer once. The two rehearsal views
+    // only need a small viewport while the city is being uploaded.
+    model.gl.setSize(...pixels(),false)
+    await uploadCity(model.gl,model.object)
+ }
+ model.draw({...frame,live:true,time:0,rehearsal:!!web},w,h)
  await step()
  if(backup)return
  fill(98,'准备漫游')

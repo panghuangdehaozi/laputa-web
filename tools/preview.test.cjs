@@ -33,6 +33,28 @@ async function inspect(profile,check){
       localStorage.setItem('laputa_v2_quality_v1',JSON.stringify({preset,drs:false}))
       window.targets={Framebuffer:0,Renderbuffer:0}
       const proto=WebGL2RenderingContext.prototype
+      // Enforce the order, not a GPU-dependent time limit. A late variant
+      // of the large city shader used to stall the first visible frame.
+      const NativeWorker=window.Worker,source=proto.shaderSource
+      const paint={ready:false,early:[],late:[]}
+      window.Worker=class extends NativeWorker{
+        constructor(...args){
+          super(...args)
+          this.addEventListener('message',({data})=>{
+            if(data?.walk&&data.pieces)paint.ready=true
+          })
+        }
+      }
+      proto.shaderSource=function(shader,text){
+        const name=text.match(/#define PAINT_(\w+)/)?.[1]
+        if(name)(paint.ready?paint.late:paint.early).push(name)
+        return source.call(this,shader,text)
+      }
+      window.bootPaint=()=>{
+        proto.shaderSource=source
+        window.Worker=NativeWorker
+        return paint
+      }
       for(const type in targets)for(const op of ['create','delete']){
         const original=proto[op+type]
         proto[op+type]=function(...args){
@@ -58,6 +80,9 @@ async function inspect(profile,check){
     assert.equal(await p.locator('#failure').isHidden(),true,issues.join('\n'))
     assert.equal(await p.evaluate(()=>typeof window.study),'undefined')
     assert.equal(await p.locator('[role=progressbar]').getAttribute('aria-valuenow'),'100')
+    const paint=await p.evaluate(()=>bootPaint())
+    assert.ok(paint.ready&&paint.early.includes('WATER')&&paint.early.includes('AIRFRAME'),JSON.stringify(paint))
+    assert.deepEqual(paint.late,[],'New paint shader compiled after the city arrived')
     await p.keyboard.press('g')
     assert.equal(await p.locator('body').getAttribute('data-camera'),'orbit')
     await p.evaluate(()=>{

@@ -36,7 +36,7 @@ test('Pages artifact only references local, content-addressed assets',()=>{
   assert.match(headers,/script-src 'self';/)
 })
 test('All three Pages entries use the same shorthand for math methods, keeping public data keys',()=>{
-  const T=require('three'),{mathMethods}=require('./pages.cjs')
+  const T=require('three'),{mathMethods,internal}=require('./pages.cjs')
   const prototypes=[T.Vector3,T.Sphere,T.Matrix3,T.Matrix4,T.Quaternion,T.Object3D,T.Box3,T.Plane,T.Frustum,T.PerspectiveCamera,
      T.BufferGeometry,T.BufferAttribute,T.Mesh,T.Color,T.Vector2,T.Vector4,T.Euler].map(t=>t.prototype)
   assert.ok(mathMethods.length>0)
@@ -47,6 +47,12 @@ test('All three Pages entries use the same shorthand for math methods, keeping p
   for(const name of ['clone','equals','toArray','getObjectByName','normalize','setPosition','setParameter','add','remove','set','has','toJSON'])assert.ok(!names.has(name),name)
   for(const name of names){
     assert.ok(prototypes.some(p=>typeof p[name]==='function'),name)
+  }
+  assert.ok(internal.includes('__webglTexture'))
+  for(const key of internal){
+    assert.match(key,/^_{1,2}[a-z]\w{3,}[a-zA-Z0-9]$/)
+    assert.ok(!names.has(key))
+    names.add(key)
   }
   const chunks=readdirSync(join(root,'dist/assets')).filter(k=>k.endsWith('.js')).map(k=>load('assets/'+k).toString())
   assert.ok(chunks.length>=4)
@@ -977,4 +983,12 @@ test('Survey compression preserves unsigned triangle IDs after the worker transf
   }
   await assert.rejects(expandGrid(new Uint8Array([1,2,3])))
   assert.equal(await loadSurvey('no-indexeddb'),undefined)
+})
+
+test('A missing or damaged static light layer can be regenerated without the walk cache',async()=>{
+  const {compressLight,expandLight}=await import('../v2/地形缓存.js')
+  assert.equal(compressLight({plan:new Uint8Array(7)}),undefined)
+  assert.equal(await expandLight(),undefined)
+  assert.equal(await expandLight(require('node:zlib').gzipSync(Buffer.alloc(32))),undefined)
+  await assert.rejects(expandLight(new Uint8Array([1,2,3])))
 })

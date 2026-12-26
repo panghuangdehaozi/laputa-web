@@ -224,22 +224,30 @@ const flowingVertex=`
     pos.xz+=outwards*(.038*swell+.021*k)*t+(.007*k+.019*sin(tm+x*4.87))*t*crosswind;
     gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
  }`
-export function streamPaint(scene,object,TEX,env){
- surfPaint(object,env,TEX)
+export function streamPaint(scene,TEX,env){
  // The map uses 10 m per scene unit. Transport the ripples, lobes and
  // foam down each fall with the travel time for its own head of water.
  const flightData=falls.map(({level,y,lo})=>new T.Vector2(Math.sqrt(2*(y-lo)/.981),level===2?1:0))
- for(const o of object.children){
-    if(o.userData.source!=='rivers')continue
-    const thread=o.userData.surface==='filaments'
-    const newMat=new T.ShaderMaterial({
+ const falling=thread=>new T.ShaderMaterial({
        defines:{FALL_COUNT:falls.length},
        vertexShader:flowingVertex,fragmentShader:flowing,uniforms:{tm:env.uTime,uField:{value:TEX.field},
        flightData:{value:flightData},
        uSun:env.uSun,uHour:env.uHour,uNoPaint:env.uNoPaint,threads:{value:thread?1:0}},
        // Spray and the second stream must stay visible through the clearer lanes.
        transparent:true,forceSinglePass:true,side:T.DoubleSide,depthWrite:false})
-    o.material.dispose();o.material=newMat;o.renderOrder=thread?12:11;o.castShadow=false
+ const flow=falling(false),threads=falling(true),foam=surfPaint(env,TEX)
+ function apply(object){
+    for(const o of object.children){
+       const {source,surface}=o.userData
+       const bubbles=surface==='spume',thread=surface==='filaments'
+       if(!bubbles&&source!=='rivers')continue
+       // Foam belongs above the refracted water. Compositing with the
+       // submerged bed would project its crests down into the canal.
+       o.material.dispose()
+       o.material=bubbles?foam:thread?threads:flow
+       o.renderOrder=bubbles?13:thread?12:11
+       o.castShadow=false
+    }
  }
  const pos=[],data=[],vel=[],perFall=684
  const R=rng(913881)
@@ -339,5 +347,5 @@ export function streamPaint(scene,object,TEX,env){
        gl_FragColor=vec4(mix(cool,vec3(.939,.807,.792),hour),alpha);
     }`,depthWrite:false,transparent:true})
  const mist=new T.Points(g,mat);mist.renderOrder=14;scene.add(mist)
- return mist
+ return {mist,apply,materials:[flow,threads,foam]}
 }

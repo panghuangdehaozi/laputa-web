@@ -1,4 +1,5 @@
 import {movingHoist} from './云梯.js'
+import {lookoutView} from '../v3/塔窗.js'
 import * as T from 'three'
 // The album, walk and GLB use identical geometry. A distant plate sees most
 // of the city. At pedestrian height only a handful of sectors are visible.
@@ -6,10 +7,15 @@ import * as T from 'three'
 // visible ranges. Normals, AO, welds and all original vertices are retained.
 const {min,max,floor,abs,sqrt}=Math
 const skip=new Set(['carp','pool','fallen','cascade','filaments','spume','veil','flapLight','membrane','windscreen'])
+function fixedMesh(o){
+ const {source,surface}=o.userData
+ return source!=='flapter'&&!movingHoist(source)&&!skip.has(surface)&&!o.material.transparent&&
+    source!=='sentinel'&&source!=='millWheel'&&source!=='calendar'&&!source?.startsWith('vane')&&
+    !source?.startsWith('windRose')&&!o.geometry.groups.length&&o.matrixWorld.equals(identity)
+}
 function parcel(o){
  const g=o.geometry,p=g.attributes.position.array,indices=g.index.array
- if(o.userData.source==='flapter'||movingHoist(o.userData.source)||skip.has(o.userData.surface)||o.material.transparent||!o.matrixWorld.equals(identity)||
-    o.userData.source==='sentinel'||o.userData.source==='millWheel'||o.userData.source==='calendar'||o.userData.source?.startsWith('vane')||o.userData.source?.startsWith('windRose')||g.groups.length||indices.length<3900)return
+ if(indices.length<3900||!fixedMesh(o))return
  const b=g.boundingBox,n=indices.length/3
  const longest=max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z)
  const leaf=o.userData.foliage
@@ -127,7 +133,7 @@ export function districtsOf(object){
 }
 export function partitions(gl,object,eye,mirror){
  const frustum=new T.Frustum(),vp=new T.Matrix4()
- const parcels=new Map()
+ const parcels=new Map(),small=new Map()
  const regions=object.parcels
  delete object.parcels
  for(const o of object.children){
@@ -138,25 +144,39 @@ export function partitions(gl,object,eye,mirror){
        if(part[part.length-1].end!==o.geometry.index.count)throw Error('视野索引与模型不符 '+o.name)
        part.maxRange=range(o)
        parcels.set(o,part)
+    }else if(o.geometry.boundingBox&&fixedMesh(o)){
+       // Single pieces need no index sorting or copies across the worker
+       // boundary. Preserve their own draw ranges and leave shadows alone.
+       small.set(o,o.geometry.boundingBox.clone().expandByScalar(o.userData.foliage?.61:.12))
     }
  }
  const shadowBounds=new T.Frustum()
  let camera=null,reflection=false,nearShadow=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
- const walls=massing()
- let limits=false,angular=1
- function prepare(c,lod=false,fixed=false){
+ const walls=massing(),lookout=lookoutView()
+ let limits=false,angular=1,inside=false,nave=false
+ function prepare(c,lod=false,fixed=false,scale=1,treasury=false){
     camera=c;fresh=true
+    nave=treasury
     if(!c)return
     reflection=c===mirror
-    limits=lod&&!reflection
+    limits=lod
     walls.update(c,fixed&&!reflection)
-    angular=min(2.75,max(.861,c.projectionMatrix.elements[5]*.515))
+    // Measure fine stems and individual leaves in the actual target
+    // pixels. The off-axis crop must not magnify them. The woody branches
+    // and complete sprays defining the skyline have infinite range.
+    angular=min(2.75,max(.861,(reflection?eye:c).projectionMatrix.elements[5]*.515))
+    if(reflection)angular*=max(.47,scale)
     c.updateMatrixWorld()
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
+    inside=fixed&&!reflection&&lookout.update(c.position,frustum)
  }
  const direct=gl.renderBufferDirect
  gl.renderBufferDirect=function(c,s,g,m,o,group){
+    // Two pieces of the exterior continue into the treasury. The shell
+    // remains visible beyond the first flight of stairs. Keep both and
+    // the full shadow casters, even when the seven arches are behind us.
+    if(nave&&c===camera&&o.parent===object&&o.name!=='heart'&&o.name!=='quay')return
     // The local sunlight camera covers just a few paving stones. Its
     // depth pass uses the same geometry ranges, with its own frustum.
     const depth=c===nearShadow
@@ -166,7 +186,12 @@ export function partitions(gl,object,eye,mirror){
     }
     const bounds=depth?shadowBounds:frustum
     const part=(c===camera||depth)&&!group?parcels.get(o):null
-    if(!part)return direct.call(gl,c,s,g,m,o,group)
+    if(!part){
+       const b=c===camera&&!group&&small.get(o)
+       if(b&&o.matrixWorld.equals(identity)&&(!bounds.intersectsBox(b)||reflection&&b.max.y<32.06||
+           walls.behind(b)||inside&&lookout.hides(b)))return
+       return direct.call(gl,c,s,g,m,o,group)
+    }
     const old=g.drawRange,first=old.start,count=old.count
     const limit=limits&&!depth?part.maxRange*angular:Infinity
     let begin=-1,last=0
@@ -175,7 +200,7 @@ export function partitions(gl,object,eye,mirror){
        const k=part[i],box=k.b
        if(!depth&&reflection&&box.max.y<32.06||!bounds.intersectsBox(box))continue
        if(limit!==Infinity&&box.distanceToPoint(c.position)>limit)continue
-       if(!depth&&walls.behind(box))continue
+       if(!depth&&(walls.behind(box)||inside&&lookout.hides(box)))continue
        if(begin===-1)begin=k.begin
        else if(k.begin-last>7611){
           g.setDrawRange(begin,last-begin)

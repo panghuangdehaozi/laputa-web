@@ -62,6 +62,17 @@ function alarm(m,a,w,t,dt){
  const radius=.154+.071*a.shy+.147*haste
  const near=1-rise(d,radius+.039,radius+.198)
  const step=(goal,current,rate)=>mix(goal,current,exp(-dt*rate))
+ // A visitor approaching from the flower bed may stand on the usual
+ // refuge. Stop in the first row of leaves, in front of those feet.
+ // Ease back into the deeper shelter as the visitor passes.
+ let cover=0
+ for(const foot of [w?.at,w?.companion]){
+    if(!foot||abs(foot.y-sill.y)>.147)continue
+    const lateral=1-rise(abs(foot.x-a.nestX),.044,.135)
+    const rear=rise(foot.z-sill.z,.198,.274)
+    cover=max(cover,lateral*rear*min(.153,max(0,a.nestZ+.115-foot.z)))
+ }
+ m.shelter=step(cover,m.shelter,cover>m.shelter?14:5.8)
  m.attention=step(near,m.attention,near>m.attention?10:2.51)
  const side=dx*cos(a.yaw)+dz*sin(a.yaw)
  m.turn=step(near*Math.tanh(8*side),m.turn,5.83)
@@ -174,7 +185,7 @@ function gesture(a,m,t,quiet,fly){
  const px=x+size*(.049*sin(u)*active+.168*launch*sin(heading)+running*.104*sin(steps))
  const pz=mix(z+size*move,front,reach)
  const tail=sin(2.66*u)+.48*cos(4.87*u)
- return {x:mix(px,a.nestX,m.run),z:mix(pz,a.nestZ,m.run),
+ return {x:mix(px,a.nestX,m.run),z:mix(pz,a.nestZ-m.shelter,m.run),
     y:sill.y+size*h,size,heading,pitch,bank,inhale,stretch,
     neck:(.133*idle+.197*whisk+.12*m.turn)*active*(1-lean)+.177*running*sin(steps+.65),
     ripple:(.041*running*sin(steps*2-.7)+.024*breath*active)*(1-lean),
@@ -211,7 +222,7 @@ export function colony(){
  return function sample(t,w,quiet=false){
     const dt=t-previous
     if(previous===undefined||dt<0||dt>.75){
-       mem=family.map(()=>({cover:0,attention:0,turn:0,follow:0,recoil:0,home:1}))
+       mem=family.map(()=>({cover:0,shelter:0,attention:0,turn:0,follow:0,recoil:0,home:1}))
     }
     previous=t
     const fly=skim(t-.119)

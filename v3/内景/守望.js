@@ -1,3 +1,4 @@
+import {Sphere} from 'three'
 import {seeded} from '../../v2/旧城部件.js'
 import {anchorLeg,chestPoint} from '../../v2/园丁.js'
 import {memorial,shrine} from '../中轴.js'
@@ -23,7 +24,7 @@ export function restingGround(group){
  return feet
 }
 
-function repose({bones:b,rig},index){
+function repose({bones:b,rig},index,bounds){
  const [u,d,yaw,h,lean,tilt]=resting[index]
  b.root.position.set(...shrine(u,-.038,d))
  b.root.rotation.y=memorial.angle+yaw
@@ -49,10 +50,11 @@ function repose({bones:b,rig},index){
    b['hand'+s].rotation.set(index===0?-.035:index===1?s<0?.13:.18:-.51,s*.21,.08*s)
  }
  rig.updateMatrixWorld(true)
- rig.computeBoundingSphere()
+ if(bounds)rig.boundingSphere=new Sphere().copy(bounds)
+ else rig.computeBoundingSphere()
 }
 
-export function sleepUnderTree(group,guide){
+export function sleepUnderTree(group,guide,packet,cached){
  const sleepers=[],q=batch(),u=seeded(2407)
  // Bake only the vines and flowers. The armour reuses the living
  // keeper's single vertex/index buffer with a separate frozen skeleton.
@@ -168,7 +170,8 @@ export function sleepUnderTree(group,guide){
  resting.forEach((row,i)=>{
     const old=guide.sleep(),b=old.bones
     sleepers.push(old)
-    repose(old,i)
+    repose(old,i,packet?.rest[i])
+    if(cached)return
     velvet(b.trunk,(a,t,k)=>{
        const base=.448+.147*sin(4*a+.7*i)+.036*sin(13*a)+.056*cos(a)+.049*cos(a*7.+.5*i)+.023*sin(17*a+i)
        const y=base+(.946-base)*t
@@ -220,6 +223,7 @@ export function sleepUnderTree(group,guide){
        }
     }
  })
+ if(cached)return {sleepers,overgrowth:cached,roost:packet.roost}
  const overgrowth=q.put(group)
  overgrowth.name='苔衣 · 细根与石竹'
  return {sleepers,overgrowth,roost}

@@ -287,6 +287,29 @@ export function glade(group,meadow,n){
     else if(group>1.04)row[8]=z>0?0xffdf92:0xf4dcb5
     else if(group>.59&&x<0)row[8]=0xe4e5ff
  }
+ // Pale woodruff catches the light around the resting machines and
+ // follows the two banks back to the visitor. Use broken, tilted drifts
+ // with a low fringe. Leave the view across the water and the path open.
+ const bloom=rng(93755)
+ for(const [u,v,w,d,amount] of [
+    [-5.7,58.8,2.94,1.24,63],[5.3,59.3,2.56,1.37,49],[-4.9,62.9,1.21,1.94,31],
+    [3.6,64.7,1.62,.89,36],[1.76,66.6,.94,1.28,22],[-3.19,67.2,1.88,1.16,43],
+    [-2.1,69.2,.98,.81,21],[2.67,70.31,1.86,1.13,32],[1.33,72.17,.73,.84,21],
+    [-1.46,72.64,.74,.53,17],[.85,73.89,.48,.77,11]
+ ]){
+    const hue=bloom()<.6?0xffefc3:0xcccaff
+    for(let i=0;i<amount;i++){
+       const t=bloom(-1,1),s=bloom(-1,1)*Math.sqrt(1-t*t)
+       const [x,,z]=shrine(u+w*(t+.21*s),0,v+d*(s+.34*sin(t*4.186+u)))
+       if(distanceToPath(x,z)<.81||bank(x,z)<1.035)continue
+       const y=at(x,z),h=bloom(.138,.323)*(1-.39*(s*s+t*t)),a=bloom(0,tau)
+       flowers.push([x,y,z,h,h,h,a,bloom(-.29,.19),i%4?0xfffceb:hue,bloom(-.2,.21)])
+       if(i%6===1){
+          const f=1.58*h
+          ferns.push([x,y,z,f,.81*f,f,a,0,0xc3de9d])
+       }else stalks.push([x,y,z,1.24*h,.51*h,1.24*h,a,0,0xf1f4b5])
+    }
+ }
  const dry=rows=>rows.filter(([x,,z])=>bank(x,z)>.99)
  return {
    tufts:instances(group,'sward',shape(0),dry(stalks)),

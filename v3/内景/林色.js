@@ -52,6 +52,12 @@ const grass=`
     float opening=smoothstep(.31,.73,stain.r*.49+wet.r*.49+wet.b*.17);
     vec3 key=mix(vec3(.67,.93,1.04),vec3(1.56,1.34,.82),opening);
     c*=key*mix(.69,1.24,tufts);
+    // Small, broken strokes at ankle height. Fade the extra grain in
+    // the distance so the green light under the tree still reads as one.
+    float nearGrass=1.-smoothstep(3.,19.,distance(cameraPosition.xz,s));
+    vec3 moss=texture2D(paint,mat2(1.17,.47,-.47,1.17)*s+.126*wet.gb).rgb;
+    float fleck=smoothstep(.06,.45,grain(moss));
+    c*=mix(vec3(1.),mix(vec3(.79,.84,.87),vec3(1.36,1.22,1.07),fleck),nearGrass);
     float sun=smoothstep(.58,.78,wet.r*.45+stain.g*.21+stain.r*.52+.071*tufts);
     c+=vec3(.11,.119,.019)*sun*lawn*tufts;
     c*=mix(vec3(.39,.66,.86),vec3(1.),smoothstep(.21,.53,wet.g+.14*blade));

@@ -204,6 +204,7 @@ function galleries(p,R){
     }
  }
  arch(q,0,y,-202.5,7.39,1.67,11.72,2.63,slate)
+ spandrel(q,0,-202.16,7.71,11.72,9.93,0)
  for(const s of sides){
     for(let j=0;j<4;j++){
        const X=s*(9.7+j*2.04),H=18.42-j*2.58

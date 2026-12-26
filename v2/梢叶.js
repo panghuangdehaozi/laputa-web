@@ -104,7 +104,7 @@ function switchLeaf(){
    return g
 }
 
-function pigment(env){
+export function leafPaint(env){
    return new T.ShaderMaterial({
       uniforms:{uTime:env.uTime,uWalker:env.uWalker,uSun:env.uSun,uHour:env.uHour},
       side:T.DoubleSide,
@@ -202,13 +202,13 @@ function clusters(mesh,stems,cells=new Map(),stride=36){
    }
    return cells
 }
-export function nearLeaves(scene,root,env,precompute=false){
+export function nearLeaves(scene,root,material,precompute=false){
    const mesh=root.getObjectByName('canopy_spray')
    if(!mesh)return ()=>{}
    const g=sprig(),capacity=4096
    const marks=new T.InstancedBufferAttribute(new Float32Array(capacity*4),4)
    g.setAttribute('anchor',marks.setUsage(T.DynamicDrawUsage))
-   const tips=new T.Mesh(g,pigment(env))
+   const tips=new T.Mesh(g,material)
    tips.name='树梢 · 近叶';tips.visible=false;tips.frustumCulled=false
    const mid=switchLeaf(),budget=7372
    const rim=new T.InstancedBufferAttribute(new Float32Array(budget*4),4)

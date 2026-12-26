@@ -56,8 +56,7 @@ export function canopyMap(root){
  }
  return rgba
 }
-export function skyField(root){
- const a=canopyMap(root)
+export function skyField(root,a=canopyMap(root)){
  const tex=new T.DataTexture(a||new Uint8Array(n*n*4),n,n,T.RGBAFormat)
  tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true
  return tex

@@ -68,7 +68,11 @@ export function assembleVehicle(city,TEX,env){
     g.setIndex(mesh.geometry.index)
     const o=new T.Mesh(g)
     o.name='cruise_'+surface;o.userData={surface,source:'airframe',painted:true,levels}
-    o.frustumCulled=false;o.receiveShadow=true
+    // The shared vertices are parked on the tower. Their bind transform
+    // only runs in the vertex shader. Use the moving rig's local envelope
+    // (both wing tips and folded position) for main and reflected frusta.
+    o.boundingSphere=new T.Sphere(new T.Vector3(),3.55)
+    o.receiveShadow=true
     root.add(o)
  }
  pigment(root,true);painter(root,TEX,env)
