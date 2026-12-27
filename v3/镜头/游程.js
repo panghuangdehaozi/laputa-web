@@ -48,7 +48,7 @@ export const journey=[
  rail('南塔回廊',7,'grove',[-7.14,32.289,14.31],[-7.22,32.249,12.29],[-6.97,32.406,11.398],[-7.13,32.47,9.97],[56,62,1.26]),
  rail('林中穹顶',9,'grove',[-6.91,32.34,9.489],[-4.56,32.38,8.576],[-1.55,33.54,1.92],[-.5,36.27,1.3],[67,72,1.47]),
  rail('碑前的花',9,'grove',[-2.34,32.41,8.35],[-1.49,32.315,7.46],[-1.44,32.55,5.63],[-1.23,32.53,5.68],[42,44,1.58]),
- {...rail('云下归航',8,'sky',[-18.5,-21.1,-72.5],[-5.3,-21.1,-65.5],[0,-12.38,-37.8],[0,1.31,-37.8],[36,38,1.37],'sun',56),berth:1.6,wide:36.45},
+ {...rail('云下归航',8,'sky',[-18.5,-21.1,-72.5],[-5.3,-21.1,-65.5],[0,-12.38,-37.8],[0,1.31,-37.8],[36,38,1.37],'sun',56),berth:1.6,wide:39.7},
  {...rail('北港候船',8,'sky',[-.41,1.773,-29.34],[.25,1.63,-31.05],[.62,1.79,-33.73],[.07,1.872,-33.76],[61,58,1.47],'sun',56),berth:9.6},
  rail('金色回廊',9,'heart',[0,1.514,-26.36],[.14,1.552,-24.08],[0,2.43,-21.5],[-.16,2.29,-20.5],[65,61,1.61]),
  rail('掌中浮城',7,'heart',[-.085,1.432,-21.52],[-.315,1.425,-21.65],[-.588,1.50,-20.99],[-.588,1.487,-20.99],[45,44,1.65]),
@@ -86,8 +86,11 @@ export function viewAt(index,seconds,ratio,reduced=false){
  const k=time/shot.seconds,u=.31*k+.69*k*k*(3-2*k)
  const narrow=clamp((1.48-ratio)/1.02,0,1)
  const pose=shot.frame(u,narrow,ratio)
- if(shot.wide)pose.height=Math.max(pose.height,(shot.wide-1.9*u)/ratio)
- return {...pose,ratio,shiftX:0,shiftY:0,room:shot.room,sun:shot.sun,hero:pose.distance===0,
+ // Leave room for the projecting bow, then centre the hull as it docks.
+ // Keep the horizontal field wide enough for both tail fins on narrow screens.
+ const shiftX=shot.wide ? .055*(1-u)*narrow : 0
+ if(shot.wide)pose.height=Math.max(pose.height,shot.wide/ratio)
+ return {...pose,ratio,shiftX,shiftY:0,room:shot.room,sun:shot.sun,hero:pose.distance===0,
     berthTime:(shot.berth??35)+time,denTime:shot.den?time+shot.at:-1,
     time:time+shot.at,skyTime:time+shot.at,climate:forecast(shot.sky)}
 }

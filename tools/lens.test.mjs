@@ -238,18 +238,40 @@ test('Seeking back to a shower reproduces the same pose and droplets, including 
  assert.throws(()=>codeFor({...shot,berthTime:Infinity}))
 })
 
+function tourCamera(p){
+ const k=Math.PI/180,a=p.az*k,b=p.el*k
+ const camera=new PerspectiveCamera(2*Math.atan2(p.height/2,p.distance)/k,p.ratio,.001,160)
+ const look=new Vector3(...p.focus)
+ camera.position.set(Math.cos(b)*Math.sin(a),Math.sin(b),Math.cos(b)*Math.cos(a)).multiplyScalar(p.distance).add(look)
+ camera.lookAt(look)
+ camera.setViewOffset(p.ratio,1,p.shiftX*p.ratio/2,-p.shiftY/2,p.ratio,1)
+ camera.updateMatrixWorld()
+ return camera
+}
+
+test('The entire ship has breathing room from the start of its ascent until the cut to the pier',()=>{
+ const i=journey.findIndex(s=>s.name==='云下归航')
+ const port=dock(new Group())
+ // Bow and outboard tips of the two tail fins in the harbour model.
+ const marks=[[-15.6,-.18,-38.4],[15.52,-1.62,-41.99],[15.52,-1.62,-34.81]]
+ for(const ratio of [390/844,9/16,1,4/3,16/9]){
+    for(let frame=0;frame<=journey[i].seconds*60;frame++){
+       const p=viewAt(i,frame/60,ratio)
+       const camera=tourCamera(p),{dy}=port.present(p.berthTime)
+       for(const [x,y,z] of marks){
+          const ndc=new Vector3(x,y+dy,z).project(camera)
+          assert.ok(Math.abs(ndc.x)<=.9&&Math.abs(ndc.y)<=.9,'clipped at '+ratio+' frame '+frame)
+       }
+    }
+ }
+})
+
 test('The moving subject stays inside the portrait view through takeoff and landing',()=>{
  const get=afterRain(),i=journey.findIndex(s=>s.den)
- const k=Math.PI/180
  for(let frame=0;frame<=420;frame++){
     const p=viewAt(i,frame/60,390/844)
     const {at,yaw}=get(p.denTime)
-    const a=p.az*k,b=p.el*k
-    const camera=new PerspectiveCamera(2*Math.atan2(p.height/2,p.distance)/k,p.ratio,.001,160)
-    const look=new Vector3(...p.focus)
-    camera.position.set(Math.cos(b)*Math.sin(a),Math.sin(b),Math.cos(b)*Math.cos(a)).multiplyScalar(p.distance).add(look)
-    camera.lookAt(look)
-    camera.updateMatrixWorld()
+    const camera=tourCamera(p)
     for(const d of [.038,-.102]){
        const point=at.clone().add(new Vector3(Math.sin(yaw)*d,.031,Math.cos(yaw)*d)).project(camera)
        assert.ok(Math.abs(point.x)<.92&&Math.abs(point.y)<.8,'framing at '+frame)
