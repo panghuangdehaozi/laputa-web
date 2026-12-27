@@ -48,7 +48,7 @@ const mangleProps=new RegExp('^('+[...mathMethods,...internal].join('|')+')$')
 // Bundle the entry and the two workers together. Store shared code (notably
 // Three.js and the two fallback builders) exactly once. Hash the final bytes
 // including rewritten import URLs so immutable caching is safe across deploys.
-function scripts(emit){
+function scripts(emit,add){
   const build=buildSync({
     entryPoints:{world:'ui/launch.js',city:'v2/造城线程.js',tailor:'v2/旅人/裁衣线程.js'},
     inject:['ui/inputs.js'],define:{PAGES:'true',MODULE_WORKERS:'true'},
@@ -56,7 +56,8 @@ function scripts(emit){
     platform:'browser',minify:true,mangleProps,target,charset:'utf8',sourcemap:false,legalComments:'none'
   })
   const files=new Map(build.outputFiles.map(f=>{
-    const name=basename(f.path),pack=name==='world.js'?compactShaders.entry:compactShaders.shared
+    const name=basename(f.path)
+    const pack=name==='world.js'?s=>compactShaders.entry(s,b=>add('palette',b,'bin')):compactShaders.shared
     const city=Object.hasOwn(build.metafile.outputs['dist/'+name].inputs,'v2/模型.js')
     return [name,pack(compactShaders(f.text),city)]
   }))
@@ -93,9 +94,11 @@ module.exports=async function pages(emit){
   const media={}
   function add(id,content,ext){
     media[id]={url:emit(content,ext),bytes:content.length}
+    return media[id].url
   }
-  // Send the two longest downloads first. Balance the smaller WebPs in
-  // independently cacheable packs, keeping the original encoded bytes.
+  // Start the material palette first so it is ready at module evaluation.
+  // Three balanced packs keep all original WebPs and the same request count.
+  const code=scripts(emit,add)
   add('theme',fs.readFileSync('media/theme.mp3'),'mp3')
   const {volumes,predictVolume,predictLight}=await import('../v2/云纹.js')
   for(const k of Object.keys(volumes).sort((a,b)=>volumes[b][0]-volumes[a][0])){
@@ -110,8 +113,9 @@ module.exports=async function pages(emit){
   }
   const images=await sourceImages()
   const packs=[
-    ['aerial','tile','stone','meadow','bark','wash','rust'],
-    ['sprigs','trails'],['camphor','spray'],['varieties','scumble']
+    ['camphor','spray','stone','meadow','aerial'],
+    ['sprigs','trails','wash','rust'],
+    ['varieties','scumble','tile','bark']
   ]
   for(const [i,names] of packs.entries()){
     const key='paint'+i
@@ -120,7 +124,7 @@ module.exports=async function pages(emit){
     for(const id of names)delete images[id]
   }
   if(Object.keys(images).length)throw Error('Missing textures in Pages manifest: '+Object.keys(images))
-  return {media,...scripts(emit),css:style(transformSync)}
+  return {media,...code,css:style(transformSync)}
 }
 module.exports.mathMethods=mathMethods
 module.exports.internal=internal

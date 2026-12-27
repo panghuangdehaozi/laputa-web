@@ -109,7 +109,7 @@ function contours(source,store){
 // Only the browser entry can await a decode. A shared renderer also runs
 // in the builders, where the message listener must be installed synchronously.
 // Store plain shader text, never JS or the values of runtime expressions.
-function table(original,shared,city=false){
+function table(original,shared,city=false,emit){
  const id='__laputaGL'
  if(original.includes(id)||city&&original.includes('__laputaPath'))return original
  const shaders=[],indexes=new Map()
@@ -128,14 +128,18 @@ function table(original,shared,city=false){
  if(!shaders.length)return original
  const raw=JSON.stringify(shaders)
  if(shared&&raw.length<32000)return original
- const bytes=(shared?deflateRawSync:gzipSync)(raw,{level:9}).toString('base64')
- const unpack='Uint8Array.from(atob("'+bytes+'"),c=>c.charCodeAt(0))'
+ // Pages fetches this small gzip archive with the other immutable assets.
+ // Its URL becomes part of the entry hash. Workers still decode synchronously.
+ const archive=(shared?deflateRawSync:gzipSync)(raw,{level:9})
+ const remote=emit&&!shared&&raw.length>=1024
+ const unpack=remote?'await globalThis.voyage.palette('+JSON.stringify(emit(archive))+')':
+    'Uint8Array.from(atob("'+archive.toString('base64')+'"),c=>c.charCodeAt(0))'
  const header=shared?'const '+id+'=JSON.parse(new TextDecoder().decode(('+decoder()+')('+unpack+')));\n':
    'const '+id+'=await (async()=>{try{const b='+unpack+';'+
    'return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json()}'+
    'catch(e){globalThis.voyage?.fail("画面解压失败，请更新浏览器后重试。");throw e}})();\n'
  const packed=header+paths+out+source.slice(start)
- return Buffer.byteLength(packed)<Buffer.byteLength(original)?packed:original
+ return remote||Buffer.byteLength(packed)<Buffer.byteLength(original)?packed:original
 }
 // Take just the raw inflater from the pinned Three distribution. Keep
 // its local variables private to the expression that decodes the table.
@@ -150,7 +154,7 @@ function decoder(){
  }
  return inflate
 }
-module.exports.entry=source=>table(source,false)
+module.exports.entry=(source,emit)=>table(source,false,false,emit)
 module.exports.shared=(source,city=false)=>{
  const small=module.exports.dictionary(source)
  const dense=table(source,true,city)

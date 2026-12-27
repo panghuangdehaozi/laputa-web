@@ -110,3 +110,18 @@ test('Only shader text shrinks, including around interpolations and Three includ
  assert.equal(result.code.replace(/\s/g,''),before.code.replace(/\/\/[^\n]*/g,'').replace(/\s/g,''))
  assert.ok(result.code.length<.87*before.code.length)
 })
+
+test('The browser loads its exact material palette once, without including source code or base64',async()=>{
+ const glsl='uniform vec3 view;\n#include <opaque_fragment>\n'.repeat(52)
+ const source='const name="行旅",x=7;return [name,'+JSON.stringify(glsl)+',`'+glsl+'${x}`]'
+ let blob,emitted=0,reads=0
+ const body=pack.entry(source,data=>{emitted++;blob=data;return '/assets/palette.bin'})
+ assert.equal(emitted,1)
+ assert.deepEqual(JSON.parse(require('node:zlib').gunzipSync(blob)),[glsl])
+ assert.doesNotMatch(body,/atob|opaque_fragment/)
+ const app={voyage:{palette:async url=>{reads++;assert.equal(url,'/assets/palette.bin');return blob}}}
+ const run=Object.getPrototypeOf(async()=>{}).constructor
+ assert.deepEqual(await new run('globalThis',body)(app),['行旅',glsl,glsl+7])
+ assert.equal(reads,1)
+ assert.equal(pack.entry('const a=1',()=>assert.fail()),'const a=1')
+})

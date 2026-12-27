@@ -205,6 +205,10 @@ test('Full-size resources survive packing and decompression',async()=>{
     if(url.endsWith('.webp'))assert.equal(data.toString('ascii',8,12),'WEBP')
   }
   assert.deepEqual(Object.keys(originals),[])
+  const glsl=JSON.parse(gunzipSync(load(manifest.palette.url)))
+  assert.ok(glsl.length>10&&glsl.every(s=>typeof s==='string'&&s.includes('\n')))
+  assert.ok(readdirSync(join(root,'dist/assets')).filter(f=>f.endsWith('.js'))
+    .some(f=>load('assets/'+f).includes(manifest.palette.url)))
   assert.ok(manifest.theme.url.endsWith('.mp3'))
 })
 test('Classic regression — a continuous tandem flight can be taken over and released without teleporting',()=>{

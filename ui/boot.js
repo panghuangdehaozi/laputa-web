@@ -184,7 +184,17 @@ const downloads=new Map(Object.entries(manifest).map(([key,entry])=>[key,read(ke
   fail('云端资源没有载入完整，请检查网络后重试。')
   return null
 })]))
-window.voyage={stage,progress,growth,ready,fail,mobile,lowMotion,load:async decode=>{
+// The renderer needs the palette before it can register image decoders.
+// Share the in-flight download, retries and progress with the asset loader.
+async function palette(url){
+  const data=downloads.get('palette')
+  if(!data||manifest.palette.url!==url)throw Error('Mismatched material archive')
+  downloads.delete('palette')
+  const bytes=await data
+  if(!bytes)throw Error('Missing material archive')
+  return bytes
+}
+window.voyage={stage,progress,growth,ready,fail,mobile,lowMotion,palette,load:async decode=>{
   const data=new Map()
   async function deliver(key,download){
     const bytes=await download
