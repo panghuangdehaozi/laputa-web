@@ -386,6 +386,7 @@ test('Trailing plants share one submerged draw and leave the crown of the first 
  assert.equal(leaves.length,1)
  const g=leaves[0].geometry
  assert(g.index.count/3<46000)
+ assert(street.children.reduce((total,o)=>total+o.geometry.index.count/3,0)<400000)
  const p=g.attributes.position
  let east=0,west=0
  for(let j=0;j<p.count;j++){
@@ -406,13 +407,17 @@ test('Trailing plants share one submerged draw and leave the crown of the first 
 test('Ribbon weed spills from the upper and lower courses on both sides of the flooded street',()=>{
  const p=street.children.find(o=>o.userData.surface==='fronds').geometry.attributes.position
  for(const side of [-1,1]){
-    let high=0,low=0
+    let high=0,low=0,piers=0,deep=0
     for(let i=0;i<p.count;i++){
+       const x=side*(p.getX(i)+.224),y=p.getY(i),z=p.getZ(i)
+       if(x>2.12&&x<3.8&&y>23.41&&y<25.41&&z>21.45&&z<22.96)piers++
+       if(side*p.getX(i)>2.89&&y>14.76&&y<19.7&&z>18&&z<28)deep++
        if(side*p.getX(i)<2.8||p.getZ(i)<20||p.getZ(i)>27)continue
        if(p.getY(i)>30.61)high++
        if(p.getY(i)<22.31&&p.getY(i)>20.52)low++
     }
     assert.ok(high>32&&low>42,'only an arch or balcony has plants on side '+side)
+    assert.ok(piers>24&&deep>150,'missing growth below a springing stone or on the deep drum '+side)
  }
 })
 

@@ -9,19 +9,21 @@ export function fronds(W,start,R,length){
  const {tint,oval,put,skin}=W
  const steps=start.y<18?5:start.y<24?6:8
  tint('silt')
- oval(start,.096,.052,.08,R(0,TAU),1)
+ oval(start,.096,.052,.08,R(0,TAU),start.y<23||length<.37?0:1)
  tint('fronds')
  for(let j=0;j<7;j++){
     const a=R(0,TAU),phase=R(0,TAU),L=length*R(.33,1.26)
-    const rows=[],down=j<3
-    for(let k=0;k<=steps;k++){
-       const t=k/steps,s=t*L
+    const rows=[],down=j<3,small=L<.301||start.y<16
+    const n=small?4:steps
+    for(let k=0;k<=n;k++){
+       const t=k/n,s=t*L
        const bend=(.582*t+.178*sin(t*4.38))*L
        const x=start.x+sin(a)*bend+.086*s*sin(8*t+phase)
        const z=start.z+cos(a)*bend+.084*s*cos(4.2*t+phase)
        const y=start.y+s*(down?-.86:.87-.61*t)
        const w=.038*(.16+.84*sin(t*PI))*(1.-t*.42),az=a+t*2.4
-       rows.push([v(x-w*cos(az),y,z+w*sin(az)),v(x,y+w*.43,z),v(x+w*cos(az),y,z-w*sin(az))])
+       const left=v(x-w*cos(az),y,z+w*sin(az)),right=v(x+w*cos(az),y,z-w*sin(az))
+       rows.push(small?[left,right]:[left,v(x,y+w*.43,z),right])
     }
     put(skin(rows,false,false))
  }
@@ -36,7 +38,7 @@ function waterFern(W,base,angle,size,R,slope=0,ledge=false){
  for(let j=0;j<5;j++){
     const t=j*.5-1,s=size*(1.13-.58*Math.abs(t))
     const x=t*size*.28
-    W.oval(at(x,x*slope-.01,-.04),s*R(.122,.205),s*R(.035,.082),s*.116,angle,1)
+    W.oval(at(x,x*slope-.01,-.04),s*R(.122,.205),s*R(.035,.082),s*.116,angle,ledge||base.y<20||s<.462?0:1)
  }
  W.tint('fronds')
  const lean=R(-.27,.36),fan=R(.86,1.48)
@@ -109,9 +111,43 @@ function balcony(W,foot,theta,width,reach,R){
 
 // Only build the city-facing half of the drums. Sleeves behind the
 // apertures stop light leaking through two unrelated rows of windows.
+// Long streamers colonise joints in the deeper masonry. Their cushions
+// curl around projecting courses, clear of the tall windows below.
+function seep(W,at,angle,r,h,L,R){
+ const p=(s,y,d)=>at(angle+s/r,h+y,.112+d)
+ W.tint('silt')
+ const pad=[]
+ for(let k=0;k<=8;k++){
+    const t=k*.25-1,u=t*.433*L
+    const w=(1-t*t)*L*R(.051,.136)+.004
+    pad.push([p(u,w+.024,-.095),p(u,w,.047),p(u,-w,.068),p(u,-1.31*w,-.139)])
+ }
+ W.put(W.skin(pad,false,false))
+ W.tint('fronds')
+ const bias=R(-.28,.28)
+ for(let j=0;j<16;j++){
+    const root=R(-.371,.371),fan=root+bias,phase=R(0,TAU)
+    const size=L*R(.33,1.43)*(1.-.9*Math.abs(root)),reach=R(.073,.246)
+    const w=R(.019,.047)*L,rows=[]
+    for(let k=0;k<=6;k++){
+       const t=k/6
+       const dx=root*L+size*t*(.7*fan+.084*sin(t*6.39+phase))
+       const y=j%5===0?size*t*(.75-t*t*.52):size*t*(.27-1.3*t)
+       const z=.019+size*t*(reach+.086*cos(t*5.13+phase))+.21*size*sin(PI*t)
+       const width=w*(.076+sin(PI*t))*(.97-t*.384)
+       const a=phase+t*2.56
+       const x=width*cos(a),d=width*sin(a)
+       rows.push([p(dx-x,y,z-d),p(dx+x,y,z+d)])
+    }
+    W.put(W.skin(rows,false,false))
+ }
+ W.tint('limestone')
+}
+
 function drum(W,X,Z,r,theta,range,top,lo,count,pattern,R){
  const {put,tint,box,skin}=W
  const step=range/count,centre=v(X,0,Z),wet=rng(15174+Math.round(137*X))
+ const runoff=rng(47713+Math.round(359*X))
  const at=(a,y,o=0)=>polar(r+o,a,y,X,Z)
  const strip=(low,high,b,d)=>[...Array(count*4+1)].map((_,i)=>{
     const a=theta-range*.5+range*i/(count*4)
@@ -165,6 +201,11 @@ function drum(W,X,Z,r,theta,range,top,lo,count,pattern,R){
        if(k%2===0&&k<=4){
           const a=theta+range*wet(-.23,.23),w=wet(.82,1.72)
           waterFern(W,at(a,low+.086,.107),a,w,wet,0,true)
+       }
+       if(k>=2){
+          const a=theta+range*runoff(-.346,.346)
+          seep(W,at,a,r,low,runoff(1.034,2.16),runoff)
+          if(k>=4&&X<2.1)seep(W,at,a+.194,r,low,runoff(.69,1.13),runoff)
        }
     }
     y=low
@@ -227,6 +268,16 @@ function span(W,x,z,y,rise,r,w,az){
        const slope=s*(rise+.152)*cos(a)/((r+.152)*sin(a))
        const size=k>16?water(.26,.472):water(.305,.715)
        waterFern(W,p(-(r+.152)*cos(a),(rise+.152)*sin(a),s*(w+.018)),side,size,water,slope)
+    }
+ }
+ if(y>12){
+    // An apron of roots just below the arch feet. The two nearest
+    // piers have different exposures to light, and to the current.
+    const drips=rng(Math.round(y*83))
+    for(const side of [-1,1]){
+       const face=y>24?1:side,reach=side*(r+.223)
+       const at=(u,h,d)=>p(reach+u,h,face*(w+.134+d))
+       seep(W,at,0,1,.174,side===face?1.623:.973,drips)
     }
  }
  const width=r+1.113,top=u=>rise+1.297+camber(u)

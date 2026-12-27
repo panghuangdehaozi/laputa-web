@@ -246,6 +246,11 @@ void main(){
       lower+=vec3(.077,.19,.112)*wellSun*pathLight*late*max(0.,n.y)*
           (.51+.57*stream)*(.48+.52*clearDay);
    }
+   if(matter>4.5){
+      float leaf=ease(.23,.731,.32*grains.g+.23*shade.r+.45*along);
+      lower+=mix(vec3(-.012,-.052,-.04),vec3(.117,.236,.096),leaf)
+             *pathLight*(.58+.42*clearDay);
+   }
    rgb=mix(rgb,lower,deep*.829);
    rgb=mix(rgb,vec3(.012,.092,.166),ease(17.1,32.7,D));
    #endif
@@ -273,6 +278,23 @@ uniform vec4 uSeason;
 uniform float sunkenTime,sundown;
 uniform sampler2D pigment;
 vec3 noiseAt(vec2 p){return texture2D(pigment,p).rgb;}
+// The underside has broad, drifting pieces of blue sky. Use the distance
+// between two wave crests so that refraction closes in little cells rather
+// than tracing long diagonal bands from a tiled noise texture.
+vec2 waterWindows(vec2 p,float t){
+   vec2 cell=floor(p),here=fract(p);
+   vec2 nearPair=vec2(9.);
+   for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
+      vec2 k=vec2(float(x),float(y));
+      vec3 seed=fract((cell+k).xyx*vec3(.1191,.1837,.2469));
+      seed+=dot(seed,seed.yzx+19.19);
+      vec2 h=fract((seed.xx+seed.yz)*seed.zy);
+      vec2 delta=k+.121+.758*h+.104*sin(h.yx*6.28+t*vec2(.417,-.381))-here;
+      float d=dot(delta,delta);
+      nearPair=vec2(min(d,nearPair.x),min(nearPair.y,max(nearPair.x,d)));
+   }
+   return sqrt(nearPair);
+}
 void main(){
    vec2 p=world.xz;
    float t=sunkenTime;
@@ -288,9 +310,13 @@ void main(){
    vec2 chop=vec2(.137*p.x+.074*p.y,.366*p.y-.068*p.x);
    vec3 curl=noiseAt(chop+swell+.11*wave.rb);
    vec3 rill=noiseAt(vec2(-.419*p.x+.357*p.y,.285*p.y+.109*p.x)-.156*curl.gr-.029*t);
-   vec2 heave=chop+wave.bg*.085;
-   float swellLine=sin(heave.y*12.+1.42*sin(heave.x*16.-t*.5)+t*.72);
-   float surge=.45*curl.g+.289*rill.r+.261*wave.b+.046*swellLine;
+   vec2 field=mat2(.501,-.216,.177,.57)*(p-vec2(0.,23.9));
+   field+=swell*.561+.218*curl.br+.032*rill.gr+.143*wave.gr;
+   field+=.169*sin(field.yx*1.87+curl.rb*.316+t*vec2(.071,-.097));
+   vec2 facets=waterWindows(field,t);
+   float border=facets.y-facets.x;
+   float groove=1.-smoothstep(.009,.068+fwidth(border),border);
+   float surge=.327*curl.g+.24*rill.r+.222*wave.b+.211*(1.-facets.x);
    float net=smoothstep(.334,.721,surge);
    float silk=1.-smoothstep(.007,.05,abs(surge-.516));
    float pulse=smoothstep(.349,.741,.55*ripple.b+.45*curl.g);
@@ -302,7 +328,10 @@ void main(){
    float depth=smoothstep(1.3,10.91,32.075-cameraPosition.y);
    hue=mix(hue,vec3(.618,.864,.722)+vec3(.023,.054,.073)*dapple,depth*.58);
    hue+=vec3(.176,.182,.154)*(net-.43)*(.66+.27*depth);
-   hue+=vec3(.251,.213,.142)*silk*pulse;
+   hue+=vec3(.168,.146,.102)*silk*pulse;
+   float crack=groove*(.089+.562*net+.126*curl.r);
+   hue=mix(hue,hue*vec3(.419,.684,.831),crack);
+   hue+=vec3(.157,.143,.119)*exp(-14.*abs(border-.106))*(.39+.64*pulse);
    hue=mix(hue,vec3(.237,.648,.795),depth*(.57-.41*dapple)*(1.-net));
    hue+=vec3(.118,.087,.041)*depth*smoothstep(.224,.838,ripple.g);
    vec3 tide=noiseAt(p*vec2(.968,1.491)-wave.rb*.19+ripple.gb*.055);
