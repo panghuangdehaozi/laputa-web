@@ -180,7 +180,17 @@ function project(mesh){
        }
        if(kind===2){
          f=1+.137*w;col.b*=.849;col.g*=.916
-         if(surface==='verdigris'){col.r*=.67;col.b*=1.35}
+         if(surface==='verdigris'){
+            col.r*=.67;col.b*=1.35
+            // Oxide collects on the shaded cheek, leaving a strip of
+            // russet on the dry side, interleaved with the wash shader.
+            if(mesh.userData.source==='tower13'){
+              const p=sat(.56+.56*nx+.33*ny+.47*w)
+              col.r*=1-.949*p;col.g*=1+.426*p;col.b*=1+.81*p
+            }
+          }else if(surface==='roof'&&mesh.userData.source==='tower12'){
+            col.g*=.569+.109*w;col.b*=.928
+          }
        }
        if(kind===3){f=.971+.044*w;if(surface==='ivory')col.b=1}
        if(surface==='path'&&custom){

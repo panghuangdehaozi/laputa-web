@@ -59,16 +59,35 @@ export function dome(W,x,z,r,top,slot){
     // sit on the local tangent, so the recess never floats off the bell.
     const oculus=slot>=11&&slot<=17||slot===1||slot===2||slot===5
     if(oculus&&r>2.021){
-       const t=.119,[s,y]=outline(t),q0=outline(t-.005),q1=outline(t+.005)
-       const tilt=Math.atan2((q0[0]-q1[0])*r,q1[1]-q0[1])
-       for(let i=0;i<n;i++){
-          if((i+slot)%13===2)continue
-          const a=TAU*(i+.5)/n+.04*slot
-          const o=point(s*r,a,y)
-          const axis=polar(cos(tilt),a,sin(tilt))
-          const pos=d=>o.clone().addScaledVector(axis,d)
-          tint('chalk');beam(pos(-.039),pos(.071),.119,.099,12)
-          tint('gloom');beam(pos(.070),pos(.084),.073,.071,12)
+       // The high row skips every other panel and sits much closer to
+       // the copper. Its shallow bronze lips read as insets in profile.
+       const high=slot===11||slot===14
+       for(const t of high?[.119,.375]:[.119]){
+          const [s,y]=outline(t),q0=outline(t-.005),q1=outline(t+.005)
+          const tilt=Math.atan2((q0[0]-q1[0])*r,q1[1]-q0[1])
+          for(let i=0;i<n;i++){
+             if((i+slot)%13===2||t>.25&&i%2===0)continue
+             const a=TAU*(i+.5)/n+.04*slot
+             const o=point(s*r,a,y)
+             const axis=polar(cos(tilt),a,sin(tilt))
+             const pos=d=>o.clone().addScaledVector(axis,d)
+             const b=t>.25?.104:high?.162:slot===12?.153:.119
+             const lip=t>.25?.015:.059
+             tint(t>.25?'bronze':'chalk')
+             beam(pos(-.056),pos(lip),b,.877*b,12)
+             tint('gloom');beam(pos(lip-.002),pos(lip+.009),.613*b,.605*b,12)
+             if(slot===12&&i%3!==2){
+                // Flat-browed vents on the broad drum. Sink their
+                // inner third into the slope behind each stone ring.
+                const q=pos(.044)
+                q.y+=.158
+                tint('umber')
+                box(q,.429,.056,.283,a)
+                tint('bronze')
+                q.y+=.032
+                box(q,.443,.025,.31,a)
+             }
+          }
        }
     }
     tint('bronze')
