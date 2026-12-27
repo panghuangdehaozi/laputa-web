@@ -315,7 +315,7 @@ export function sky(scene){
      float f=.65*vapour(q)+.19*vapour(q*2.7)+.11*vapour(q*5.)+.05*vapour(q*13.);
      vec3 cloud=mix(vec3(1.,.992,.887),vec3(1.,.674,.47),hour);
      color=mix(color,cloud,.93*smoothstep(.528,.7,f)*smoothstep(.0,.3,d.y));
-     if(uSeason.x+uSeason.y+uBow>.001)color=eveningSky(color,d,max(.0004,length(dFdy(d))));
+     if(uSeason.x+uSeason.y+uBow>.001)color=eveningSky(color,d,max(.0004,length(dFdy(d))),-vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z));
      gl_FragColor=vec4(color,1.);
      #include <colorspace_fragment>
    }`})

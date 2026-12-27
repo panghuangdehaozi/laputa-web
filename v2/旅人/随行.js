@@ -1301,6 +1301,9 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const interior=landmark.room||(together?'grove':null)
     const [actor,outer]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true),
        wardrobe.load(!boy),interior?rooms.prepare(interior):landmark.layer==='dock'&&(landmark.spawn?.[1]??landmark.z)< -21&&rooms.prepare('heart')])
+    // An instant map arrival skips the normal approach to the south gate.
+    // Finish just that view while the old location is still on screen.
+    if(together&&!landmark.room&&run===attempt)await rooms.primeGrove?.(()=>run===attempt)
     if(run!==attempt)return null
     const surface=landmark.room?rooms.get(landmark.room).nav:outer
     const old=nav

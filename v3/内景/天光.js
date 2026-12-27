@@ -5,7 +5,7 @@ import {palaceView} from './深宫.js'
 import {unitM,groundM,shrine} from '../中轴.js'
 import {pigments} from './林色.js'
 import {meadowWindow} from './野花.js'
-import {gateways,portalView,passage} from './门景.js'
+import {gateways,portalView,passage,hallLight} from './门景.js'
 import {rain} from './积水.js'
 import {butterflies} from './花间.js'
 import {pollen} from './浮尘.js'
@@ -95,7 +95,7 @@ function shade(env,mate=false){
  return floor
 }
 
-export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,city,harbour,showPlane){
+export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,city,harbour,showPlane,quality){
  const {wardrobe,cast,env}=stage
  const cam=new T.PerspectiveCamera()
  const air={value:0}
@@ -286,6 +286,18 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       pending.push(...programs(gl,start))
    }finally{gl.setRenderTarget(previous)}
  }
+ // Map travel can arrive beside this opening with its geometry available
+ // but materials still compiling. The driver can link behind the current
+ // view. Ordinary walks continue using the existing non-blocking preview.
+ travel.rooms.primeGrove=async active=>{
+   if(!warm)prepare(cam,quality()||{})
+   const end=performance.now()+1800
+   while(active()&&pending.length&&performance.now()<end&&!gl.getContext().isContextLost()){
+      settle(pending)
+      if(pending.length)await new Promise(done=>setTimeout(done,8))
+   }
+   if(active()&&!pending.length)veil=0
+ }
  return function inside(state,eye,q){
    const w=state.traveller||state.pilot,id=w?.nav?.room
    const fraction=passage(w)
@@ -369,7 +381,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    }
    const prev=gl.autoClear
    sun.copy(env.uSun.value)
-   doorwayLight(env.uSun.value,dark,fraction)
+   doorwayLight(env.uSun.value,dark,dark?fraction:hallLight(w.at))
    uniforms.level.value=env.uRoom.value=dark?2:1
    try{
       const flying=!!state.pilot

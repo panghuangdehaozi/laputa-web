@@ -1808,6 +1808,43 @@ test('The entire south sill and its first dry flags stand clear of the old moat'
  for(const x of [-6.16,-7.81])assert.equal(reservoir(x,16.54)?.id,1,'lost canal beside the bridge')
 })
 
+test('A bridge map arrival waits for the view through the door and can be cancelled mid-link',async()=>{
+ const rooms=travel.rooms
+ assert.equal(rooms.primeGrove,undefined)
+ const from=await travel.teleportTo(doorway.toMeadow,false)
+ let started=0
+ rooms.primeGrove=async active=>{
+    started++
+    assert.equal(travel.hero,from)
+    assert.ok(rooms.ready('grove')&&active())
+    if(started===1){
+       await travel.teleportTo(doorway.toMeadow,true)
+       assert.ok(!active())
+    }
+ }
+ try{
+    assert.ok((await travel.teleportTo(doorway.destinations[0],false))===null)
+    assert.ok(travel.hero.boy)
+    assert.equal(started,1)
+ }finally{delete rooms.primeGrove}
+})
+
+test('The sun changes direction over the length of the first bay at running speed',async()=>{
+ const {hallLight}=await import('../v3/内景/门景.js')
+ for(const sign of [-1,1]){
+    let prev=sign<0?1:0
+    for(let j=0;j<=100;j++){
+       const d=sign>0?-2+j*.107:8.7-j*.107
+       const at=new Vector3(...world(portal(0,0,d)))
+       const f=hallLight(at)
+       assert.ok((f-prev)*sign>=0&&Math.abs(prev-f)<.021,'sun rushed across the floor at '+d)
+       if(Math.abs(d)<.1)assert.ok(f>0&&f<.15,'keep the sun at the entrance')
+       prev=f
+    }
+    assert.equal(prev,sign>0?1:0)
+ }
+})
+
 test('Crossing either threshold sweeps the shared shadow continuously across the paving',async()=>{
  const {doorwayLight}=await import('../v3/内景/天光.js')
  const {passage}=await import('../v3/内景/门景.js')

@@ -24,7 +24,7 @@ export const firmament=`
     vec3 tint=mix(vec3(.56,.822,1.),vec3(1.,.902,.677),smoothstep(.45,.91,seed.x));
     return tint*gate*fire*(1.09+.237*sin(34.*seed.z+uSkyTime*(.67+seed.y)));
  }
- vec3 eveningSky(vec3 c,vec3 ray,float px){
+ vec3 eveningSky(vec3 c,vec3 ray,float px,vec3 forward){
     float night=uSeason.x;
     float cloud=smoothstep(.317,.845,c.r-.23*(c.b-c.r));
     float h=smoothstep(-.181,.71,ray.y);
@@ -57,7 +57,11 @@ export const firmament=`
        float altitude=smoothstep(-.065,.28,ray.y);
        deep+=points*altitude;
        vec3 toMoon=ray-${moon};
-       float d=length(toMoon);
+       // The painted disc is round on the image plane even at the edge
+       // of a wide lens. Keep its centre, halo and clouds on the sky dome.
+       vec3 offset=ray/max(.04,dot(ray,forward))-${moon}/max(.04,dot(${moon},forward));
+       float angle=length(toMoon);
+       float d=mix(length(offset),angle,smoothstep(.07,.31,angle));
        float ring=.35*exp(-10.*d)+.38*exp(-36.*d);
        deep+=vec3(.779,.872,1.)*ring;
        float disc=1.-smoothstep(.040-px,.040+px,d);

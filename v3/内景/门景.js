@@ -48,6 +48,11 @@ export function passage(w){
 const sx=Math.sin(gate.angle),sz=Math.cos(gate.angle)
 const wall=new T.Frustum(),project=new T.Matrix4()
 const opening=new T.Sphere(new T.Vector3(...world(portal(0,7.63,0))),.961)
+// Keep sunlight from the bridge until the lintel passes overhead. Its
+// footprint turns toward the high windows throughout the first arch bay.
+export function hallLight(at){
+ return T.MathUtils.smoothstep(inPortal(at.x*unitM,at.z*unitM)[1],-1.32,7.47)
+}
 export function portalView(cam,room){
  if(!cam.isPerspectiveCamera||room==='heart')return 0
  const p=cam.position

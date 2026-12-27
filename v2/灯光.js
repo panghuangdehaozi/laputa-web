@@ -431,7 +431,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
    if(uSeason.x+uSeason.y+uBow>.001){
       vec2 cone=persp>.5?groveCone:vec2(info.x*.551,.551);
       vec3 ray=normalize(mat3(groveWorld)*vec3((2.*uv0-1.)*cone,-1.));
-      bg=eveningSky(bg,ray,2.*pixel.y*cone.y);
+      bg=eveningSky(bg,ray,2.*pixel.y*cone.y,-groveWorld[2].xyz);
    }
    vec4 c=texture2D(src,uv0);
    vec4 indirect=useHalf?bilateral(depth(uv0)):vec4(0.,0.,0.,1.);
@@ -840,7 +840,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return skyway
  }
  const travel=routesIn(object,wardrobe,mooredShip)
- const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy,showPlane)
+ const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy,showPlane,()=>quality)
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
  const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces','waylights'])
