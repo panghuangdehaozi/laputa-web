@@ -502,7 +502,10 @@ const fragment=strideShade+sillWash+`
              // the notches on the lamps rather than the camera heading.
              float run=turn?(atan(abs(p.x),151.-p.z)-${spiral.a})*${spiral.n/(Math.PI-2*spiral.a)}
                            :(p.z-(${descent.z}.))*${descent.n/(descent.end-descent.z)};
-             run=mix(floor(tread+.004)+f,run,up);
+             // Distance unfolds over both surfaces of a step. One along-axis
+             // unit includes the rise AND the run, without resetting at the lip.
+             float face=mix(tread,run,up);
+             run=mix(run,tread,turn?.36:.333);
              float along=mod(run-(turn?0.:6.)+9.,18.)-9.;
              float width=clamp(fwidth(lane)+.026*fwidth(run),.012,.19);
              float keep=(1.-smoothstep(.08,.18,width))*(1.-smoothstep(20.,44.,dist));
@@ -523,13 +526,17 @@ const fragment=strideShade+sillWash+`
              metal=mix(metal,vec3(.109,.304,.251),oxidized*.836);
              c=mix(c,metal,skin*keep*(.33+.328*up)*(.72+.38*grain));
              float number=floor(clamp(section+1.5,0.,2.));
-             float stud=abs(mod(along+1.21+1.13,2.26)-1.13);
-             float row=step(-1.32-2.26*number,along+1.21)*step(along+1.21,1.13);
-             float cabochon=1.-smoothstep(.087,.105+width,abs(rail)+.158*stud);
+             // Each setting fits wholly inside a riser, with a smaller
+             // inset pin on the tread for a traveller looking down.
+             float peg=mod(floor(face)-(turn?0.:6.)+10.,18.)-9.;
+             float row=step(-2.*number,peg)*step(peg,.0)*step(mod(peg,2.),.5);
+             float stud=abs(fract(face)-.5);
+             float cut=abs(rail)+mix(.215,.423,up)*stud;
+             float cabochon=1.-smoothstep(.054,.064+min(.026,width),cut);
              vec3 glass=mix(vec3(1.19,.58,.137),vec3(.198,.962,.67),smoothstep(-.82,-.28,section));
              glass=mix(glass,vec3(.119,.772,1.03),smoothstep(.21,.83,section));
              float wave=.83+.13*cos(run*.138-hour*1.43)+.15*powerUp;
-             c+=glass*keep*row*wave*(.76*cabochon+.142*exp(-8.*rail*rail-1.76*stud*stud));
+             c+=glass*keep*row*wave*mix(1.,.47,up)*(.83*cabochon+.149*exp(-33.*rail*rail-17.*stud*stud));
              // Broad reflected colour separates bays at walking height.
              c+=glass*(.058+.152*halo)*(.12+.88*up)*exp(-.49*rail*rail)*(.56+.39*grain);
           }else{
@@ -593,8 +600,26 @@ const fragment=strideShade+sillWash+`
              c=mix(c,paint,enamel);
              c+=vec3(.026,.112,.126)*exp(-.51*sq(r-5.28))*light;
           }
-          if(p.z< -200.&&r>275.&&abs(p.y-${dock.toFixed(3)})<.055&&N.y>.88)
+          if(p.z< -200.&&r>275.&&abs(p.y-${dock.toFixed(3)})<.055&&N.y>.88){
              c=returnedLight(c,p.xz,r,sillPixel);
+             // Concentric strips in the same stone as the seven entrances.
+             // Symmetric about the axis, even at the centre of the main bay.
+             float joint=abs(abs(r-280.885)-1.885);
+             float span=clamp(sillPixel*.64,.004,.17);
+             if(joint<.49){
+                float w=abs(fract(atan(p.x,-p.z)*38.197186+.5)-.5)*7.36;
+                float diamond=joint+.72*w;
+                float line=min(joint,diamond-.115);
+                float pat=.69+.49*patina+.18*grain;
+                vec3 cut=vec3(.113,.087,.065)*pat;
+                vec3 brass=vec3(.793,.495,.149)*pat;
+                vec3 band=mix(cut,brass,edgeInlay(abs(line-.056)-.027,span));
+                band+=vec3(.29,.22,.11)*edgeInlay(abs(line-.072)-.008,span);
+                band=mix(band,vec3(.027,.262,.239)*pat,edgeInlay(line-.027,span));
+                band+=vec3(.16,.61,.483)*edgeInlay(diamond-.108,span);
+                c=mix(c,band,edgeInlay(line-.097,span)*(1.-smoothstep(.08,.208,span)));
+             }
+          }
           c*=grounded(p,N);
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
           // A broken light edge on the actual rise. The broad pools

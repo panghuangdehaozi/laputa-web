@@ -175,14 +175,8 @@ function galleries(p,R){
        }
     }
  }
- for(let i=-56;i<56;i++){
-    const ang=i*spoke/16,mid=ang+spoke/32
-    for(const d of [279,282.77]){
-       const point=t=>rim(t,d,y+.016)
-       a.beam(point(ang),point(ang+spoke/16),.076,patina,.077,5)
-       if(i%2===0)l.beam(point(mid),point(ang+spoke/16),.037,vein,.038,5)
-    }
- }
+ // Bands at radii 279 and 282.77 are engraved into the walkable floor
+ // by the material. Raised polygon rods left a lip under every stride.
  // Ribbed portico, then an abruptly taller nave.
  arch(q,0,y,-268.81,13.48,2.79,15.86,3.62,ivory)
  spandrel(q,0,-268.81,14.32,15.86,41.98,0)

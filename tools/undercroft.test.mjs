@@ -659,7 +659,7 @@ test('Gilt slopes use the visible coins as their walking surface and chests bloc
  assert.ok(Number.isFinite(lid),'closed coffer has no top')
 })
 
-test('Silk excludes minted relief at every distance and the three inlaid compasses are flush',async()=>{
+test('Silk clears coins, and the three compasses and both seaward bands are flush',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {transport}=await import('../v3/内景/转运.js')
  const {naveZ}=await import('../v3/内景/地脉.js')
@@ -692,7 +692,12 @@ test('Silk excludes minted relief at every distance and the three inlaid compass
     if(!name.startsWith('港内回廊 · '))continue
     const p=item.geometry.attributes.position
     for(let i=0;i<p.count;i++){
-       if(Math.abs(p.getX(i))>2.3||p.getY(i)-dock<.002||p.getY(i)-dock>.163)continue
+       const dy=p.getY(i)-dock
+       if(Math.abs(p.getX(i))<=2.9&&dy>-.025&&dy<.163){
+          const r=Math.hypot(p.getX(i),p.getZ(i))
+          for(const d of [279,282.77])assert.ok(Math.abs(r-d)>.18,'raised band across the arcade at '+r+' m, '+name)
+       }
+       if(Math.abs(p.getX(i))>2.3||dy<.002||dy>.163)continue
        for(let j=1;j<=3;j++){
           assert.ok(Math.hypot(p.getX(i),p.getZ(i)-naveZ(j))>2.23,'raised trim in the walking strip '+name)
        }
