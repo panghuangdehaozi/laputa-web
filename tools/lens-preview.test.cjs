@@ -71,6 +71,17 @@ test('Photography, a paused tour and a shared landscape leave the playable trip 
     await wait('finder')
     const before=await page.evaluate(()=>home)
     assert.equal(await visible('hud'),false)
+    // Opening the finder can overlap an animated discovery or a rescue.
+    // Keep both layers out of the view even while their timers are live.
+    const overlays=await page.evaluate(()=>['discovery','rescueVeil'].map(id=>{
+       const el=document.getElementById(id)
+       const hidden=el.hidden
+       el.hidden=false
+       const display=getComputedStyle(el).display
+       el.hidden=hidden
+       return display
+    }))
+    assert.deepEqual(overlays,['none','none'])
     await key('g');await key('m')
     assert.equal(await visible('atlas'),false)
     await tab('aids')

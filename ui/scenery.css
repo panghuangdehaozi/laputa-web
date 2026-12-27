@@ -1,6 +1,6 @@
 /* Brass and green enamel, like the controls on the airship's compass. */
 body.inFinder {background:#071e23}
-body.inFinder :is(.hud,#hud,#instruments,#compass,#fps,#notice,#mist,#dissolve){display:none!important}
+body.inFinder :is(.hud,#hud,#instruments,#compass,#fps,#notice,#discovery,#mist,#dissolve,#rescueVeil){display:none!important}
 body.inFinder #model{position:fixed;inset:0;object-fit:contain;object-position:center;background:#071e23;cursor:default;outline:none}
 #finder{
   --brass:#f6d48c;--edge-glow:#fff1bc4d;--rim:#f3ddad77;
