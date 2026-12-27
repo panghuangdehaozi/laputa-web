@@ -16,12 +16,13 @@ test('City profiles stay private, exact and independently mutable in the synchro
  assert.equal(pack.shared('const __laputaPath=2;'+src,true),'const __laputaPath=2;'+src)
 })
 
-for(const n of [6,8])test('Repeated '+n+'-point profiles shrink without sharing the points of separate branches',()=>{
+for(const n of [4,6,8])test('Repeated '+n+'-point profiles shrink without sharing the points of separate branches',()=>{
  const bend='['+Array.from({length:n},(_,k)=>'['+k+',.314,-.28]').join(',')+']'
- assert.ok(n===6?bend.length>=80&&bend.length<104:bend.length>=104&&bend.length<160)
- const paths=Array.from({length:320},(_,k)=>bend.replace('['+(n-1)+',','['+k+','))
+ const [lo,hi]=({4:[50,80],6:[80,104],8:[104,160]})[n]
+ assert.ok(bend.length>=lo&&bend.length<hi)
+ const paths=Array.from({length:n===4?640:320},(_,k)=>bend.replace('['+(n-1)+',','['+k+','))
  const src='const bends=['+paths.map(p=>'{left:'+p+',right:'+p+'}').join(',')+
-   '];bends[2].left[3][2]=10;return [bends[2].right[3],bends[2].left[3]]'
+   '];bends[3].left[3][2]=10;return [bends[3].right[3],bends[3].left[3]]'
  const packed=pack.shared(src,true)
  assert.deepEqual(new Function(packed)(),[[3,.314,-.28],[3,.314,10]])
  assert.doesNotMatch(packed,/\[0,\.314,-\.28\]/)
