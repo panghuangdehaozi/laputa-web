@@ -270,6 +270,21 @@ export function glade(group,meadow,n){
       }
    }
  }
+ // The first few metres of grass after the arcade are often seen
+ // beneath the camera. Break the rim with a succession of shallow drifts.
+ const spring=rng(68291)
+ for(let i=0;i<102;i++){
+    const s=stations.forest+spring(.67,36),r=spring(-4.17,4.17)
+    const [x,,z]=stepAt(s),[a,,b]=stepAt(s-.41)
+    const h=atan2(x-a,z-b),light=i%3?0xd2e3ad:0xffdda7
+    for(let j=0;j<6;j++){
+       const u=x+r*cos(h)+spring(-.46,.46),v=z-r*sin(h)+spring(-.38,.38)
+       const y=at(u,v),w=spring(.061,.138)*(.613+.551*clamp(abs(r)-.38,0,1))
+       stalks.push([u,y,v,w*1.784,w,w*1.478,spring(0,tau),0,light])
+       if(j<2&&i%4===2&&abs(r)>1.53)
+          flowers.push([u,y,v,w,w*1.234,w,spring(0,tau),.05,0xfff6c2])
+    }
+ }
  // Soft masks at the foot of each buttress break up the junction
  // between bark and soil. Do not fill the space occupied by the guide.
  for(let i=0;i<820;i++){

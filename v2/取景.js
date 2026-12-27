@@ -1,4 +1,5 @@
 import {nearParty,consoleBearing} from '../v3/内景/门径.js'
+import {gate,unitM} from '../v3/中轴.js'
 
 // Native framing in narrow windows. Offset in the camera plane, never
 // in world axes. Keep the subject between the upper and lower controls.
@@ -50,7 +51,15 @@ export function reframe(state,w,h){
 // offset is preserved by both portal copies and the reflected camera.
 export function partyLens(cam,view,width,other){
  cam.filmOffset=0
+ if(cam.view)cam.view.enabled=false
  if(!other||!view.traveller||cam.aspect>=.94||view.distance<.15)return
+ // Shift the vertical crop in portrait so the paving ends just under
+ // the heels. Keep the same eye, steering and reflection planes.
+ const actor=view.traveller
+ const into=actor.nav?.room==='grove'?blend(actor.at.z,gate.z/unitM-.09,gate.z/unitM-1.63):0
+ const lift=.071*into*blend(cam.aspect,.89,.569)*blend(Math.abs(view.el),31,12)
+    *(1-blend(view.distance,.407,.244))
+ if(lift>0)cam.setViewOffset(cam.aspect,1,0,-lift,cam.aspect,1)
  const a=view.az*Math.PI/180,b=view.el*Math.PI/180
  const x=other.at.x-view.focus[0],z=other.at.z-view.focus[2]
  const across=x*Math.cos(a)-z*Math.sin(a)

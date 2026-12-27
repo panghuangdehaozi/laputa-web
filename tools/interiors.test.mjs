@@ -717,7 +717,9 @@ test('The three resting guardians share plates but have independent, motionless 
 })
 
 test('The keeper patrols both ways, yields to either child, waits with planted feet and never respawns on handoff',()=>{
- const {guide,nav}=travel.rooms.get('grove')
+ // The staged encounter at frame 200 is relative to the start of the patrol.
+ // Earlier travel.step calls also advance the shared guide outside the grove.
+ const {guide,nav}=routesIn(city,wardrobe).rooms.get('grove')
  assert.ok(guide?.rig?.isSkinnedMesh,'missing articulated gardener')
  const far={at:new Vector3(...world(stepAt(stations.door))),nav,clock:0}
  const root=guide.bones.root,dt=1/60
@@ -762,7 +764,7 @@ test('The keeper patrols both ways, yields to either child, waits with planted f
       assert.ok(!contact||contact.wall==='keeper','patrol intersects '+contact?.wall+' at '+pos.toArray())
    }
  }
- assert.ok(moving>930&&gaze>.23&&standing>11900,'no stop or articulated walk')
+ assert.ok(moving>930&&gaze>.23&&standing>11900,`no stop or articulated walk (${moving} lifts, ${gaze} gaze, ${standing} planted)`)
  assert.ok(home&&highest>86&&lowest>3&&lowest<13,'missed return journey '+[highest,lowest])
 })
 
@@ -977,6 +979,32 @@ test('Portrait framing keeps both runners in view while passing the keeper and r
  const keeper=trip.rooms.get('grove').guide
  for(let j=0;j<1512;j++)keeper.update(null,1/120,null)
  await runToStone(trip,true)
+})
+
+test('Only a portrait walk inside the grove shifts the vertical crop and it clears on exit',()=>{
+ const cam=new PerspectiveCamera(72,390/844,.01,200),point=new Vector3(0,0,-1)
+ const traveller={at:new Vector3(0,32,gate.z/unitM-2),nav:{room:'grove'}}
+ const view={traveller,distance:.61,az:0,el:6,focus:[0,32,12]}
+ const measure=()=>{
+    partyLens(cam,view,.624,{at:new Vector3(0,32,12)})
+    cam.updateProjectionMatrix()
+    return point.clone().project(cam).y
+ }
+ const inside=measure()
+ assert.ok(inside<-.09&&inside>-.17,'too much paving or too little room at the heels')
+ traveller.at.z=gate.z/unitM-.86
+ assert.ok(measure()>inside&&measure()<0,'approach did not ease in')
+ traveller.at.z=gate.z/unitM
+ assert.equal(measure(),0)
+ traveller.at.z=gate.z/unitM-2
+ view.el=42
+ assert.equal(measure(),0)
+ view.el=6;cam.aspect=16/9
+ assert.equal(measure(),0)
+ cam.aspect=390/844
+ assert.equal(measure(),inside)
+ traveller.nav.room='heart'
+ assert.equal(measure(),0)
 })
 
 async function runToStone(travel,crossing=false){
@@ -2025,10 +2053,12 @@ test('The keeper offers an open silhouette, then lowers the palm around a close 
 })
 
 test('A stationary pair answers a moving keeper once with different gestures and can walk away mid-wave',async()=>{
+ const travel=routesIn(city,wardrobe)
+ await travel.rooms.prepare('grove')
+ const {guide}=travel.rooms.get('grove')
  for(const boy of [true,false]){
-    await travel.rooms.prepare('grove')
-    const {guide}=travel.rooms.get('grove')
-    guide.update(null,0)
+    for(let frame=0;frame<145;frame++)guide.update(null,1/60)
+    assert.ok(guide.speed>.8,'arrive while the keeper is walking')
     const [x,,z]=world(guide.bones.root.position.toArray())
     const w=await travel.teleportTo({room:'grove',spawn:[x,z-.35,0,32.06,7,.456]},boy,0)
     const pair=[w,travel.friend]

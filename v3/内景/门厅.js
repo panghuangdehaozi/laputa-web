@@ -3,7 +3,7 @@ import {firmament} from '../天象.js'
 import {hall,gate,portal,corridor,inPortal,innerEdge} from '../中轴.js'
 import {mesh,batch,v,PI,tau,cos,sin,max,abs} from './造型.js'
 import {rng} from '../../v2/造型.js'
-import {facade,bayStep,wells} from './投光.js'
+import {facade,bayStep,wells,flags} from './投光.js'
 export {facade,wells}
 
 export function width(d){
@@ -182,9 +182,9 @@ function vault(group){
    }
  }
  // Floor begins on the last existing flag in the dry stone threshold.
- for(let k=0;k<42;k++){
-   const a=3.126+(end-3.126)*k/42,d=3.126+(end-3.126)*(k+1)/42
-   const w=width(d)+.04,n=5
+ for(let k=0;k<flags.rows;k++){
+   const a=flags.start+flags.step*k,d=flags.start+flags.step*(k+1)
+   const w=width(d)+.04,n=flags.n
    for(let j=0;j<n;j++){
      const c=R(.67,.98)
      arch.box(portal(((j+.5)/n*2-1)*w,-.146,(a+d)/2),[w*2/n-.005,.28,d-a-.006],new T.Color(0xb5ac8d).multiplyScalar(c),gate.angle)

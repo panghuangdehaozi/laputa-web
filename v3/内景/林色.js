@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {panes,leafGaps} from './投光.js'
+import {panes,leafGaps,facade,flags} from './投光.js'
 import {sight} from './野花.js'
-import {gate,shrine,memorial,groundM} from '../中轴.js'
+import {gate,shrine,memorial,groundM,corridor} from '../中轴.js'
 
 // The same pool of watercolour textures supplies both the gardens above
 // the shell and this sheltered clearing. Everything is anchored in metres.
@@ -47,12 +47,35 @@ const grass=`
     c*=key*mix(.69,1.24,tufts);
     // Small, broken strokes at ankle height. Fade the extra grain in
     // the distance so the green light under the tree still reads as one.
-    float nearGrass=1.-smoothstep(3.,19.,distance(cameraPosition.xz,s));
+    float foot=distance(cameraPosition.xz,s);
+    float nearGrass=1.-smoothstep(3.,19.,foot);
     vec3 moss=texture2D(paint,mat2(1.17,.47,-.47,1.17)*s+.126*wet.gb).rgb;
     float fleck=smoothstep(.06,.45,grain(moss));
+    vec3 tip=ink(mat2(.931,-.316,.128,.494)*s+wet.bg*.32);
+    float seed=smoothstep(.36,.573,tip.g*.83+.29*tip.r);
+    float scatter=seed*(.31+.69*smoothstep(.037,.31,grain(moss)));
+    c+=vec3(.048,.057,.009)*scatter*nearGrass*(.57+.35*opening);
     c*=mix(vec3(1.),mix(vec3(.79,.84,.87),vec3(1.36,1.22,1.07),fleck),nearGrass);
+    // Stipple the flattened shoots between clumps. The short strokes
+    // stay fixed to the earth and vanish before they become subpixel.
+    vec2 plot=mat2(3.267,1.581,-1.733,3.853)*s;
+    float aa=length(fwidth(plot));
+    float visible=1.-smoothstep(.037,.148,aa);
+    if(visible>.001){
+       vec3 jitter=fract(floor(plot).xyx*vec3(.1147,.1381,.1197));
+       jitter+=dot(jitter,jitter.yzx+17.36);
+       vec3 h=fract((jitter.xxy+jitter.yzz)*jitter.zyx);
+       vec2 q=fract(plot)-.31-.38*h.xy;
+       q.x+=q.y*(.36-.68*h.z);
+       float tuft=abs(q.x-.016)+abs(.43*q.y)-.073;
+       float nick=abs(q.x+.093+.59*q.y)+abs(.34*q.y)-.052;
+       float stroke=1.-smoothstep(-.009,.016+aa*.481,min(tuft,nick));
+       float dark=smoothstep(.34,.76,h.z+.27*(tip.g-.54));
+       vec3 bud=mix(c*vec3(.56,.63,.53),c*1.38+vec3(.041,.057,.013),dark);
+       c=mix(c,bud,.83*visible*stroke*smoothstep(.11,.36,h.y));
+    }
     float sun=smoothstep(.58,.78,wet.r*.45+stain.g*.21+stain.r*.52+.071*tufts);
-    c+=vec3(.11,.119,.019)*sun*lawn*tufts;
+    c+=vec3(.078,.092,.022)*sun*lawn*tufts;
     c*=mix(vec3(.39,.66,.86),vec3(1.),smoothstep(.21,.53,wet.g+.14*blade));
     c*=mix(vec3(.49,.99,1.18),vec3(1.04,.82,.94),evening)*canopy(p);
     c+=vec3(.002,.012,.017)*(1.-smoothstep(74.,96.,ring));
@@ -211,7 +234,8 @@ const blade=`
     vec3 pattern=dappling(p);
     c*=mix(vec3(.31,.53,.61),vec3(.68,1.17,1.54),light)*mix(vec3(.84),pattern,.61);
     c*=mix(vec3(1.),canopy(p),.76);
-    c*=mix(.53,1.,smoothstep(.0,.16,p.y));
+    c*=mix(.61,1.,smoothstep(.0,.14,p.y));
+    c+=vec3(.039,.063,.008)*light*smoothstep(.016,.127,p.y);
  }
 `
 const stone=`
@@ -232,8 +256,39 @@ const stone=`
     bool glass=c.r>3.;
     c=mix(c,vec3(.07,.181,.082),.8*green);
     c*=vec3(.47,.69,.91)+vec3(.69,.59,.29)*paper.g;
+    // A thin seam in perspective already defines the edges of a flag.
+    // Reserve the larger cracked blocks for the high courses.
+    block=mix(block,vec3(.257+.16*speck.g),nearFloor*face*.641);
     c*=pow(max(block,vec3(.01)),vec3(.417))*vec3(1.43,1.54,1.83);
     c*=mix(.74,.95,face);
+    if(n.y>.57){
+       // Broken mica and the dark edge of exposed stone under the dust.
+       vec3 rake=ink(mat2(.831,-.49,.29,.512)*uv+speck.gr*.38);
+       vec3 chips=texture2D(paint,mat2(.296,.176,-.176,.296)*uv+.113*rake.gb).rgb;
+       float vein=grain(chips)+.091*speck.b;
+       float grit=1.-smoothstep(2.1,14.,distance(cameraPosition.xz,p.xz));
+       float salt=smoothstep(.57,.682,rake.g+.213*rake.r);
+       c*=1.+grit*(.49*(vein-.325)+.188*(salt-.43));
+       vec3 flint=texture2D(paint,uv*vec2(.956,1.361)+rake.gr*.074).rgb;
+       float pit=grain(flint);
+       c*=1.+grit*(.287*(pit-.29)-.27*(1.-smoothstep(.026,.093,pit)));
+       c+=grit*salt*vec3(.046,.038,.027);
+       if(abs(p.y+.006)<.002&&d>${flags.start.toFixed(4)}&&d<${facade.toFixed(5)}){
+          // The paving flares at the two ends. Match the actual course
+          // and its five stones so weathered edges never cross the joints.
+          float row=(d-${flags.start.toFixed(4)})/${flags.step.toFixed(6)};
+          float farEnd=(1.+floor(row))*${flags.step.toFixed(6)}+${flags.start.toFixed(4)};
+          float radius=5.38-1.19*smoothstep(7.,21.,farEnd)+2.63*smoothstep(${(corridor-15).toFixed(6)},${corridor.toFixed(6)},farEnd);
+          float width=radius*${(2/flags.n).toFixed(3)};
+          vec2 tile=fract(vec2(along.x/width+.5,row));
+          vec2 edge=min(tile,1.-tile)*vec2(width,${flags.step.toFixed(6)});
+          float dist=min(edge.x,edge.y);
+          float rim=1.-smoothstep(.0,.037+salt*.036,dist);
+          float bevel=1.-smoothstep(.003,.021,abs(dist-.037-.023*salt));
+          c*=1.-rim*.407-.064*(1.-smoothstep(.025,.157,dist));
+          c+=vec3(.129,.121,.071)*bevel*(.28+.6*salt);
+       }
+    }
     c*=mix(.36,1.,smoothstep(-.1,1.62,p.y+.22*paper.g)+face*.6);
     c*=mix(vec3(.49,.62,.86),vec3(1.42,1.48,1.07),outer);
     if(d>6.&&d<46.&&u<6.){
@@ -276,6 +331,12 @@ const metal=`
     block=mix(block,patina*cut,.66*worn);
     block*=.62+.31*a.g+.39*b.b+.16*sin(.3*b.r+p.y*.29);
     block*=.43+.71*edge;
+    // A notch between the two roots directs one pool of warm light
+    // across the crest. Preserve the darkness of the carved lettering.
+    float ray=(1.-smoothstep(.24,2.84,abs(uv.x+.459*(p.y-7.1)-.96*a.r)))*edge;
+    ray*=smoothstep(2.,7.3,p.y)*(.45+.55*smoothstep(.19,.736,b.g));
+    block+=vec3(.236,.269,.173)*ray*(.338+.672*cut);
+    block+=vec3(.069,.11,.098)*edge*cut;
     block*=.67+.47*sun+sun*smoothstep(5.35,11.,p.y)*.33;
     block*=1.-.72*raised;
     block+=vec3(.016,.051,.076)*relief;
@@ -336,7 +397,7 @@ export function pigments(room,tex,env){
     const luminous=key==='foliage'?`outgoingLight+=diffuseColor.rgb*(.18+.61*smoothstep(54.,174.,vSite.y));`:key==='bole'?
       'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='wood'?
       'if(vSite.y>35.)outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
-      'outgoingLight=outgoingLight*.41+diffuseColor.rgb*(.28+.14*smoothstep(4.3,9.,vSite.y));':
+      'outgoingLight=outgoingLight*.427+diffuseColor.rgb*(.311+.222*smoothstep(4.3,9.,vSite.y));':
       key==='arch'?'if(vColor.r>3.)outgoingLight=diffuseColor.rgb;':key==='ivy'?'outgoingLight=diffuseColor.rgb*.44+outgoingLight*.79;':''
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,uniforms,{paint:{value:tex[slab]},walker:env.uWalker,walkingWith:env.uCompanion})

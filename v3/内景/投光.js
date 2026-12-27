@@ -7,6 +7,7 @@ export const lectern=[slab.x,sanctum.deck+slab.height*.54,slab.z]
 // All inputs below are in metres measured from the south sill.
 export const facade=corridor+4.65
 export const bayStep=(facade-2.1)/64
+export const flags={start:3.126,rows:42,n:5,get step(){return (facade-this.start)/this.rows}}
 export const wells=[15,25,35].map((i,k)=>({
    d:2.1+i*bayStep,r:bayStep*(k===1?2:1),h:k===1?3.59:4.13
 }))
