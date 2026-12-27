@@ -1039,6 +1039,52 @@ test('Exploration only records nearby discoveries and tolerates unavailable stor
   assert.equal(blocked.resonate(crystals[0]),crystals[0])
 })
 
+test('Readers of either handedness keep the paper between their fingertips as they raise it',async()=>{
+  const {Vector3}=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {body,rows}=buildPort(true)
+  const {attributes:{position},index}=body.children.find(o=>o.userData.source==='figures').geometry
+  const at=i=>new Vector3().fromArray(position.array,i)
+  const readers=rows.filter(e=>e.style===10)
+  assert.deepEqual(new Set(readers.map(e=>e.handed)),new Set([-1,1]))
+  const probes=readers.map(e=>{
+    const first=e.hands[e.handed>0?1:0],end=e.bound[e.handed>0?4:2],paper=e.bound[6]
+    const project=()=>{
+      const origin=at(paper),u=at(paper+3).sub(origin),v=at(paper+9).sub(origin)
+      const w=u.length(),h=v.length(),n=new Vector3().crossVectors(u.normalize(),v.normalize())
+      const points=Array.from({length:(end-first)/3},(_,i)=>{
+        const p=at(first+3*i).sub(origin)
+        return new Vector3(p.dot(u),p.dot(v),p.dot(n))
+      })
+      return {w,h,points}
+    }
+    const {w,h,points}=project()
+    const within=p=>p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h
+    // Contact on both faces, with no triangle edge cutting through the paper.
+    for(const side of [-1,1])
+      assert.ok(points.some(p=>within(p)&&side*p.z>0&&side*p.z<.00036))
+    for(let i=e.from;i<e.to;i+=3){
+      const j=index.getX(i)-first/3
+      if(j<0||j>=points.length)continue
+      const vertex=k=>points[index.getX(i+k)-first/3]
+      for(let k=0;k<3;k++){
+        const a=vertex(k),b=vertex((k+1)%3)
+        if(a.z*b.z<0)assert.ok(!within(a.clone().lerp(b,a.z/(a.z-b.z))),'finger through ticket')
+      }
+    }
+    return ()=>{
+      const live=project().points
+      assert.ok(points.every((p,i)=>p.distanceTo(live[i])<.000025),'paper slipped out of the grip')
+    }
+  })
+  const port=greet(body,rows)
+  for(const t of [.12,1.73,3.9,6.4]){
+    port.tide(t,null,null,null,0)
+    for(const check of probes)check()
+  }
+})
+
 test('The arrivals leave room for two walkers and an obscured passenger takes their shadow with them',async()=>{
   const {Vector3}=await import('three')
   const {buildPort}=await import('../v2/尺度.js')

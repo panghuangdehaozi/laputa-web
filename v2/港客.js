@@ -135,13 +135,35 @@ export function harbourCrew(root,arrivals=false){
    // A box against the chest, a heavy case at one side, rolled charts,
    // a hand at the brow, friends in conversation, or loose arms in motion.
    const handed=pose()<.5?-1:1
-   const w=form(.861,1.116)*(lady?.898:worker?1.043:1)
+   // Fit the features, hair and frames to the same skull. Bone width,
+   // expression and posture vary separately from the coat pattern.
+   const age=.5+.5*cos(temper*29.87+variant*7.43)
+   const strong=worker||!lady&&age>.72
+   const browWeight=strong?1.48:lady?.71:1.07
+   const bulk=(worker?.63:lady?-.83:0)+.974*stanceShift
+   const w=form(.869,1.084)*(1+bulk*.072)
    const load=style===2?sock:jacket
    const stamps=[],hands=[]
    const stamp=(...values)=>stamps.push(values)
    if(!path)stamp(x+.005,z-.002,5.36,6.4,cos(yaw),sin(yaw),.304)
    const stance=[-1,1].map(k=>[k,k*form(travelling?7.3:9.1,travelling?10.2:13.5),form(.067,.231)*k])
    const hem=coat?form(49,64):form(72,80)
+   const side=delta*.82
+   const swing=coat?28.71:23.154,length=coat?24.417:16.913
+   const coatRows=[
+      [0,hem,-.11*tilt,swing*w,length],[0,hem+1.72,0,(swing+.391)*w,length+.518],
+      [0,86,.711,20.42*w,14.693],[.33,90,1,18.265*w,13.317],
+      [.4,94,1,17.672*w,12.72],[.45,96,1.3,18.449*w,13.571],
+      [side*.571,98,1.13,18.72*w,13.616],[side,113,tilt*.68,20.87*w,15.48],
+      [side,124,tilt*.952,(23.871+bulk*.46)*w,15.24],[delta,128,tilt,(22.26+bulk*.791)*w,13.958],
+      [delta,132,tilt,18.416*w,11.84],[delta,134,tilt,13.442,10.371]
+   ]
+   // Lay out the leather and fingers in the same tangent frame. U is
+   // across the strap and V follows the seam up to the shoulder. The
+   // document uses a separate, tilted plane with the thumb behind it.
+   const card=(u,y,d=0)=>[handed*(11.551+u),118.93+y,tilt+28.435+.443*y+d]
+   const grip=style===10?(u,v,z)=>card(.36+.86*u+.401*v,-1.68-.51*u+.86*v,z)
+      :(u,v,z)=>chest(handed*(8.17+.839*u+.544*v),120.7-.544*u+.839*v,3.791+z)
    for(const [k,tx,toe] of stance){
       mark()
       const heel=stride*k
@@ -171,7 +193,7 @@ export function harbourCrew(root,arrivals=false){
       }
       mark()
       const dx=k*19.94*w+delta,ex=(k*24.97+.71*delta)*w,walk=-k*stride
-      const shoulder=[dx,125+stitch(-.71,.641),tilt+walk*.174]
+      const shoulder=[dx,123.272+bulk+stitch(-.72,.781)+k*stanceShift+(style===11&&k===handed?1.14:0),tilt+walk*.174]
       let elbow=[ex,104+stitch(-1.34,1.12),tilt-3.27+walk*.587],hand=[ex+k*2.48,79+Math.abs(walk)*.317,tilt+walk*.896+stitch(3.4,10.764)]
       let end=[ex,hand[1]+7,hand[2]-1]
       const close=k===handed?1:-1
@@ -208,27 +230,18 @@ export function harbourCrew(root,arrivals=false){
          }
          if(style===11){
             elbow=[k*27.433,104.48,tilt+9.17]
-            end=[delta*.82+k*18.886,117.851,tilt+17.257];hand=[delta*.36+k*12.936,121.433,tilt+17.684]
+            end=[delta*.82+k*18.303,114.663,tilt+17.337];hand=[delta*.36+k*12.936,121.433,tilt+17.684]
          }
          if(style===13){
             elbow=[k*29.443,104,-5.88];end=[k*21.557,90.414,5.835];hand=[k*18.111,85.621,8.663]
          }
       }
       const first=B.get(id).ps.length
-      hands.push(sleeve(k,style===2||style===12||k===handed?style:0,shoulder,elbow,end,hand,load,lining,skin,worker))
+      hands.push(sleeve(k,style===2||style===12||k===handed?style:0,shoulder,elbow,end,hand,load,lining,skin,worker,grip))
       if(k===handed&&style>=7&&style<=9)folding={first,elbow:elbow.map(z=>.001*z)}
    }
    mark()
-   const side=delta*.82
-   const swing=coat?28.71:23.154,length=coat?24.417:16.913
-   const coatRows=[
-      [0,hem,-.11*tilt,swing*w,length],[0,hem+1.72,0,(swing+.391)*w,length+.518],
-      [0,86,.711,20.42*w,14.693],[.33,90,1,18.265*w,13.317],
-      [.4,94,1,17.672*w,12.72],[.45,96,1.3,18.449*w,13.571],
-      [side*.571,98,1.13,18.72*w,13.616],[side,113,tilt*.68,20.87*w,15.48],
-      [side,124,tilt*.952,23.714*w,15.24],[delta,128,tilt,22.77*w,13.958],
-      [delta,132,tilt,18.416*w,11.84],[delta,134,tilt,13.442,10.371]
-   ]
+
    // Paint the folds into the fitted section. The breast stays flat
    // under the straps. Ease behind the belt fans out towards the hem.
    const shadeRow=[.87,.98,.654,.83,.65,1.088,.936,1.07,1,.952,.718,.497]
@@ -332,21 +345,21 @@ export function harbourCrew(root,arrivals=false){
    mark()
    const hx=delta+.43*turn,hz=tilt+2.74,hy=style===10?turn*.31+handed*.139:turn
    const face=(u,t,d)=>[hx+u*cos(hy)+d*sin(hy),t,hz-u*sin(hy)+d*cos(hy)]
-   const chiselled=stitch()>.53&&!lady
-   const cheeks=1+.081*cos(variant*1.73+delta)+(chiselled?.046:0)
-   const jaw=chiselled?.954:lady?.652:.741
+   const chiselled=stitch()>.643&&!lady||strong
+   const cheeks=1+.112*cos(variant*1.73+delta)+(strong?.038:0)
+   const jaw=strong?1.043:chiselled?.917:lady?.664+.1*temper:.729+.128*temper
    const head=(n,col,profile,shade)=>shell(n,col,profile.map(([y,d,r,b,u=0])=>[...face(u,y,d),r,b]),hy,shade)
    const oval=(ink,u,y,d,w,h,r,n=6)=>shell(n,ink,[
       [...face(u,y-h,d),w*.33,r*.33],[...face(u,y-.34*h,d),w*.964,r*.968],
       [...face(u,y+.37*h,d),.935*w,r*.947],[...face(u,y+h,d),w*.332,r*.342]
    ],hy)
-   head(16,skin,[
-      [139.02+stanceShift*.617,5.03,4.134*jaw,5.45],[140.73,3.34,7.89*jaw,8.25],[143.98,2.48,(chiselled?8.591:7.984)*cheeks,9.491],
+   head(20,skin,[
+      [138.76+stanceShift*.48,5.03,3.938*jaw,5.227],[139.741,4.77,6.032*jaw,6.52],[141.25,3.34,7.711*jaw,8.17],[143.98,2.48,(chiselled?8.591:7.984)*cheeks,9.491],
       [147.92,1.69,9.12*cheeks,10.57],[151,1.197,9.594,10.718],[155,.671,9.89,10.776],[160,.24,9.572,9.62]
    ],(ink,i,u,v)=>{
       // Warm cheeks and the cool occlusion beneath a cap or fringe.
-      const value=[.561,.912,1.044,1.127,.987,cap?.39:.613,.44][i]
-      const cheek=i===3&&v>0?.207*Math.abs(u*v)*2:0
+      const value=[.561,.811,.959,1.054,1.128,1.014,cap?.424:.657,.44][i]
+      const cheek=i===4&&v>0?(lady?.277:.196)*Math.abs(u*v)*2:0
       ink[0]*=value+cheek*.31
       ink[1]*=value-cheek
       ink[2]*=value+.121*(1-value)-cheek*.64
@@ -377,34 +390,50 @@ export function harbourCrew(root,arrivals=false){
    })
    // Protrude the nose from the bridge. Set mouth and eyes directly
    // on the curved face, including those looking over their shoulder.
-   head(8,skin,[[146.457,11.86,.568,.661],[147.47,12.338,1.41,1.31],
-      [148.21,12.461,1.062,chiselled?1.984:1.422],[150.61,11.31,.609,.51]])
-   const smile=(talking?.889:.472)+.442*sin(delta)
+   const size=strong?.923:lady?.627:.763
+   head(10,skin,[[146.574,11.812,.452,.416],[147.216,12.067,1.174*size,1.204*size],
+      [147.902,12.26,1.211*size,1.358*size],[148.539,12.028,.862*size,.897*size],
+      [150.03,11.437,.433,.496]])
+   const read=style===10,bright=talking||temper<.287
+   const smile=read?.283:bright?.947+.25*stanceShift:strong?-.33+.547*temper:.192+.531*stanceShift
+   const grin=read?.81:bright?1.203:strong?1.132:.962
    const eyes=[]
    const skinStart=()=>B.get(id).ps.length
-   const lashes=lady?0x4a2c2b:0x463331
-   const irisSpacing=3.88+.354*cos(delta)
+   const lips=speaker?skinStart():0
+   if(lips)oval(0x692a2a,0,143.613,12.052,1.611,.739,.322,8)
+   const rim=skinStart()
+   const lashes=lady?0x49252a:0x422927
+   const irisSpacing=3.877+.327*cos(delta)
    const specs=!worker&&variant!==9&&stitch()<.132
+   const aperture=read?.883:strong?.734+.16*temper:lady?1.089+.199*stanceShift:.99+.216*stanceShift
+   const slant=(temper-.47)*.87+(strong?.11:0)
    if(specs)rod(bag,face(-1.486,150.94,12.629),face(1.486,150.94,12.629),.181,.179,4)
    for(const k of [-1,1]){
       const iris=k*irisSpacing,high=151.067+stitch(-.085,.089)
-      const me=face(0,143.566,12.237),corner=face(k*2.243,143.761+smile,11.826)
-      const lip=face(k*1.527,143.577+.29*smile,12.097)
-      rod(0x69352b,me,lip,.224,.209,5)
-      rod(0x69352b,lip,corner,.212,.125,4)
-      const shade=temper>.69?0x353128:0x382626
-      const aperture=(lady?1.16:1.104)+.126*stanceShift-(worker?.172:0)
+      const me=face(0,143.671,12.227),corner=face(k*2.273*grin,143.695+smile,11.849-.49*(grin-1))
+      const lip=face(k*1.411*grin,143.596+.34*smile,12.103)
+      rod(0x692f28,me,lip,.201,.209,5)
+      rod(0x692f28,lip,corner,.232,.105,4)
+      const shade=age>.63?0x39252a:age>.31?0x24333a:0x55352c
       const startEye=skinStart()
-      const line=high+aperture*1.479
-      oval(0xfff6e4,iris,high,10.724,1.829,1.552*aperture,1.052,8)
-      oval(shade,iris,high+.114,11.317,1.131,1.417*aperture,.731)
-      oval(0xfffef4,iris-.319,high+.691*aperture,12.036,.392,.417,.208,5)
-      rod(lashes,face(iris-k*1.391,line-.338,11.573),face(iris+.307*k,line,11.219),.144,.312,4)
-      rod(lashes,face(iris+.307*k,line,11.219),face(iris+1.746*k,line-.824,9.986),.329,.163,4)
-      eyes.push([startEye,skinStart(),high*.001])
-      const brow=154.583+.537*cos(delta+.22*k)+.539*stanceShift*k
-      rod(hair,face(k*2.09,brow-(chiselled?.67:.318),11.48),face(k*4.137,brow,10.42),.295,.416,5)
-      rod(hair,face(k*4.137,brow,10.42),face(k*6.243,brow-(lady?.536:.415),9.006),.429,.203,5)
+      const line=high+aperture*1.45
+      const radius=strong?1.738:1.841
+      const z=10.816-.414*(irisSpacing-3.842)
+      const u=iris+(read?handed*.251:.306*sin(.473+turn*3.5))
+      oval(0xfff6e4,iris,high,z,radius,1.582*aperture,1.045,10)
+      const pupil=skinStart(),lift=read?-.04:.021
+      oval(shade,u,high+lift,z+.621,strong?.941:1.146,1.268*aperture,.749,10)
+      oval(0xfffef4,u-.294,high+lift+.591*aperture,z+1.286,.319,.341,.217,5)
+      const fleck=skinStart()
+      const arc=face(iris+.215*k,line,z+.561)
+      rod(lashes,face(iris-k*1.431,line-.51-slant,11.664),arc,.162,.321,4)
+      rod(lashes,arc,face(iris+1.758*k,line-.637+slant,10.262),.314,.131,4)
+      eyes.push([startEye,skinStart(),pupil,fleck])
+      const brow=line+1.866+.296*cos(delta+.22*k)+.526*stanceShift*k
+      const slope=read?.081:strong?.58:bright?-.216:.213+slant
+      const tip=face(k*4.579,brow,10.426)
+      rod(hair,face(k*1.92,brow-slope,11.678),tip,.275*browWeight,.392*browWeight,5)
+      rod(hair,tip,face(k*6.464,brow-.543+.623*slant,9.089),.404*browWeight,.171,5)
       oval(skin,k*9.221,149.61,.682,1.912,3.035,2.045)
       oval(0xbf7352,k*10.012,149.718,1.322,1.192,1.805,1.185)
       head(6,hair,[[lady?147.77:149.04,6.727,.362,.539,k*8.261],
@@ -475,6 +504,19 @@ export function harbourCrew(root,arrivals=false){
          }
       }
    }
+   const width=(lady?.966:worker?1.052:1)+.106*sin(44.7*temper+variant)
+   const stretch=1+.086*stanceShift+(worker?-.032:0)
+   const ps=B.get(id).ps
+   for(let j=bound[5];j<ps.length;j+=3){
+      // Taper through the neck. Scaling across the local ear axis
+      // keeps ears, eyelashes and the lifted cap brim together at yaw.
+      const h=ps[j+1]*1000
+      const s=Math.min(1,Math.max(0,(h-137)*.13))
+      const u=(ps[j]-.001*hx)*cos(hy)-(ps[j+2]-.001*hz)*sin(hy)
+      const m=u*s*(width-1)
+      ps[j]+=m*cos(hy);ps[j+2]-=m*sin(hy)
+      ps[j+1]+=(stretch-1)*.001*(h-139)*s
+   }
    mark()
    if(style===2){
       const box=0xb37646
@@ -501,8 +543,10 @@ export function harbourCrew(root,arrivals=false){
       for(let t of [-12.8,9.96])rod(0xa85a34,map(t),map(t+1.541),3.932,3.946,12)
       for(let t of [-18.92,17.61])rod(0x9a7353,map(t),map(t+.134*Math.sign(t)),2.221,2.339,10)
    }else if(style===10){
-      // The stub of a boarding pass is pinched between thumb and fingers.
-      const ticket=(u,y,d=0)=>[handed*(11.551+u),118.93+y,tilt+28.435+.443*y+d]
+      // The lower corner clears the folded third finger, with thumb and
+      // fingertips on opposite faces of the card throughout the gesture.
+      const ticket=(u,y,d=0)=>card(u-2.18,y+.81,d-.017)
+
       for(const [ink,u,z,y] of [[0xf5dcaa,-5.1,5.1,10.5],[0x864137,-5.11,5.11,1.8]]){
          const a=ink===0xf5dcaa?-2.171:.411
          const n=B.get(id).ps.length/3
@@ -523,8 +567,9 @@ export function harbourCrew(root,arrivals=false){
       const over=row=>row.map(([u,...rest])=>[sideBag*u,...rest])
       strip(belt,over([[-11.231,87.756,1.886,1.614],[-9.37,91.346,2.172,2.636],
          [-7.38,94.77,2.318,2.422],[-5.94,97,2.357],[-3.664,102,2.342],[1.571,110,2.303],
-         [6.416,118,2.231],[10.31,124,2.192],[12.316,128,2.021],[13.416,131,2.013],[12.319,133.681,1.94]]),1.672)
-      strip(brass,over([[8.742,121.59,2.498],[9.663,123.207,2.543]]),2.143)
+         ...style===11?[[4.665,115.32,2.28],[6.416,118,2.23,3.47],[8.17,120.7,2.21,3.69],[10.31,124,2.192,3.047],[11.46,126.2,2.14,1.89]]
+             :[[6.416,118,2.231],[10.31,124,2.192]],[12.316,128,2.021],[13.416,131,2.013],[12.319,133.681,1.94]]),1.672)
+      strip(brass,over(style===11?[[2.48,111.43,2.53],[3.316,112.777,2.53]]:[[8.742,121.59,2.498],[9.663,123.207,2.543]]),2.143)
       tube(6,belt,[[chest(12.319*sideBag,133.681,1.94),2.091],[[delta+11.719*sideBag,134,tilt],2.149],
          [[delta+11.527*sideBag,127.617,tilt-11.22],2.13],[[x0+10*size*sideBag,87+32*size,tilt-17.39],2.161]])
       for(const k of [-1,1]){
@@ -552,7 +597,7 @@ export function harbourCrew(root,arrivals=false){
       }
    }
    mark()
-   rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,hands,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
+   rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,lips,rim,hands,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
  }
  // The outbound and returning passengers share a hatch. Wait for a
  // friend in the spaces to either side, never on the moving line.

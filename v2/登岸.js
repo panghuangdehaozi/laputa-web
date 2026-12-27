@@ -262,7 +262,8 @@ function contours(mesh){
            vec4 q=modelViewMatrix*vec4(position,1.);
            vec3 n=normalMatrix*normal;
            float near=1.-smoothstep(.36,1.05,length(q.xyz));
-           float width=near*min(.00053,-.000734*q.z);
+           float skin=step(1.,uv.y)*smoothstep(.17,.43,color.r);
+           float width=near*min(.00053,-.000734*q.z)*(1.-.54*skin);
            q.xy+=width*n.xy*inversesqrt(.046+dot(n.xy,n.xy));
            q.z-=width*.97;
            dye=color.rgb;
@@ -534,7 +535,7 @@ function articulate(mesh,rows,ink){
             if(style===2||style===12)return 0
             if(k===handed){
                if(style===10)return -.082+.151*read+.022*breath
-               if(style===11)return -.012+.046*detail
+               if(style===11)return 0
                if(style>=3&&style<=6||style===13)return .012*breath
                if(style>=7&&style<=9)return (style===9?.072:.114)*detail+.041*pause
             }
@@ -560,9 +561,20 @@ function articulate(mesh,rows,ink){
              lean+.047*breath+nod+.231*read,neck,front)
          const cycle=t/(2.37+temper*2.68)+phase
          const blink=smooth(1-abs(cycle-Math.round(cycle))*(2.37+temper*2.68)/.102)
-         if(blink>0)for(const [start,finish] of e.eyes){
-            const mid=out[start+1]+.001624
-            for(let j=start+1;j<finish;j+=3)out[j]+=(mid-out[j])*.932*blink
+         // A glance starts at the pupil. The upper lid follows the gaze
+         // down to the ticket. Move the catchlight with the iris.
+         const glanceX=.000264*glance+.000117*pause
+         const glanceY=.000067*pause-.000212*read
+         for(const [start,finish,pupil,fleck] of e.eyes){
+            const mid=.5*(out[start+1]+out[pupil-2])
+            for(let j=pupil;j<fleck;j+=3){
+               out[j]+=C*glanceX;out[j+2]-=S*glanceX;out[j+1]+=glanceY
+            }
+            if(blink>0)for(let j=start+1;j<finish;j+=3)out[j]+=(mid-out[j])*.964*blink
+         }
+         if(e.lips){
+            const low=out[e.lips+1],open=.17+.854*action*(.56+.44*sin(t*18+phase))
+            for(let j=e.lips+1;j<e.rim;j+=3)out[j]=low+.000692+(out[j]-low-.000692)*open
          }
          if(end>h){
             const swing=style===1||style===10?(handed===1?R:L):0
