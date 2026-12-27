@@ -419,8 +419,40 @@ function ram(m,a,r,foot,H,W,D,code){
  tablet(m,rim(a,r,foot+end+.028),W+.17,.381,D+.167,brass,a,code,true)
 }
 
+// Three copper risers emerge from each working bank and feed the
+// upper wall. At the closed banks the casting ends in cooling fins.
+// Both start above the existing casings, outside the walkable ring.
+function risers({aged:b,gold:g,lamp:l},a,r,h,bank){
+ const at=(x,y,z=0)=>[(r+z)*sin(a)+x*cos(a),h+y,(r+z)*cos(a)-x*sin(a)]
+ const metal=bank===1?0x976348:verdigris
+ if(bank===0){
+    block(b,a,r,h+.43,5.24,.519,4.97,dark)
+    lathe(b,at(0,.47),[[0,2.33],[.326,2.15],[1.93,1.46],[2.35,1.11],[2.38,0]],band,12)
+    for(let j=0;j<5;j++){
+       const w=2.596-.214*j
+       disk(b,...at(0,.94+.392*j),w,.14,j===4?gilt:verdigris,12)
+    }
+    disk(g,...at(0,2.7),.937,.237,gilt,12)
+    disk(l,...at(0,2.926),.667,.041,amber,12)
+    return
+ }
+ const lift=bank===1?4.87:7.39
+ for(let k=-1;k<=1;k++){
+    const x=k*1.59,t=lift-.749*k*bank,z=.372*k,y=t-1.986
+    const path=[at(x,.24,z),at(x,1.2,z),at(x,y,z),at(x,t-.519,z+.57),
+       at(x,t,z+1.83),at(x,t,4.77),at(x,t,10.71)]
+    b.tube(path,[.492,.548,.476,.522],k?metal:ash,10,16,0,0,true)
+    lathe(b,at(x,.199,z),[[0,.762],[.432,.72],[.493,.79,gilt],[.681,.79],
+       [.761,.636],[.937,.586,gilt],[.951,.421]],dark,12)
+    for(const u of [1.259,y])disk(g,...at(x,u,z),.62,.262,gilt,12)
+    b.beam(at(x,t,4.273),at(x,t,4.951),.676,dark,.666,10)
+    g.beam(at(x,t,4.482),at(x,t,4.648),.705,gilt,.705,10)
+    disk(l,...at(x,1.136,z),.596,.129,bank===2?jade:amber,10)
+ }
+}
+
 export function stoneEngine(p){
- const {stone:q,aged:b,lamp:l,moving:m,script:v,mist:air,contact:f}=p
+ const {stone:q,aged:b,gold:g,lamp:l,moving:m,script:v,mist:air,contact:f}=p
  const R=rng(1277),y=engine
  mosaic(p)
  const tones=[0x536660,0x435d60,0x6f8178,0x556f74]
@@ -434,7 +466,7 @@ export function stoneEngine(p){
        const h=7.98,R0=r+(row===0?0:R(-1.39,.98)),w=2*(r-3.42)*Math.tan(PI/n)-.231
        const X=rim(a,R0,y+row*8.84+4.16)
        const exposed=row>0&&row<4&&(i+3*row)%5===0
-       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,(i+7*row)%14+1)
+       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,(i+7*row+3*((i+row)%3))%14+1)
        if(exposed)drive(p,a,R0-d/2,X[1],(i*3+row)%4)
        if(!row)f.box(X,[w,8.32,d],0,a)
        if(row<4){
@@ -448,13 +480,15 @@ export function stoneEngine(p){
  for(const s of steps){
     for(let i=0;i<7;i++){
        const a=s*(.51+i*(PI-1.02)/6),r=i%3?32.1:31.913
-       const H=i%3===1?11.6:i%3===2?6.33:17.11
+       const H=(i%3===1?11.6:i%3===2?6.33:17.11)+1.44*sin(3.042*i+1.36*s)
        const base=rim(a,r,y)
        stone(q,base,6.13,1.18,6.47,ash,a,.14)
        f.box(rim(a,r,y+H*.5),[6.03,H,6.31],0,a)
        tablet(v,rim(a,r,y+H*.5+.57),5.47,H-1.18,5.97,tones[(i+1)%4],a,12-i)
        block(b,a,r,y+H,5.98,.39,6.22,gilt)
        block(l,a,r,y+H+.22,4.289,.047,4.38,0x317675)
+       const bank=s<0?[0,-1,2,1,-1,0,2][i]:[1,2,0,-1,2,1,-1][i]
+       if(bank>=0)risers(p,a,r,y+H,bank)
     }
     for(let i=0;i<5;i++){
        const a=s*(.71+.428*i),r=18.8+R(-1.52,1.34),count=i%2?2:1
@@ -470,6 +504,23 @@ export function stoneEngine(p){
              b.box(at(j*2.742,t*2.742,h),[.808,.245,.81],i%2?verdigris:gilt,a)
              l.egg(at(j*2.902,t*3.135,h),[.091,.09,.074],i%2?jade:amber,h,0)
           }
+       }
+       // Deep copper ties hold the double stack together. Bolt heads,
+       // shoes and indicator lights fit inside the surveyed stone plinth.
+       if(count===2){
+          const at=(x,h,d=3.003)=>[r*sin(a)+x*cos(a)-d*sin(a),y+h,r*cos(a)-x*sin(a)-d*cos(a)]
+          for(const t of steps){
+             const x=t*(i===3?1.93:1.38)
+             b.box(at(x,6.141),[.436,9.626,.27],dark,a)
+             g.box(at(x,6.135,3.146),[.143,9.123,.116],i===3?gilt:verdigris,a)
+             for(let h of [1.846,6.246,10.523]){
+                b.box(at(x,h,3.049),[.773,.724,.369],t===s?band:ash,a)
+                g.beam(at(x,h,3.202),at(x,h,3.355),.213,gilt,.141,6)
+             }
+          }
+          b.box(at(0,6.247,2.999),[5.639,.407,.21],dark,a)
+          for(const t of steps)g.box(at(0,6.247+.179*t,3.131),[5.78,.069,.105],gilt,a)
+          for(let k=-1;k<2;k++)l.box(at(.297*k,6.246,3.102),[.173,.149,.062],s*k>0?amber:jade,a)
        }
        // The north and south ends expose opposite sides of the drive.
        // Their caps remain inside the four iron feet used by the survey.

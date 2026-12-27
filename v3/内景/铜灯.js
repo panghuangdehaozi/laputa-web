@@ -322,8 +322,9 @@ const fragment=strideShade+sillWash+`
     float nd=dot(N,L),side=max(dot(N,vec3(.51,.18,.67)),0.);
     float diffuse=.21+.19*max(0.,nd)+.27*smoothstep(.1,.19,nd)+.16*smoothstep(.51,.72,nd);
     vec2 st=abs(N.y)>.71?p.xz:vec2(p.x*.79+p.z*.7,-p.y);
-    float clouds=weather(st*.41);
-    float grain=weather(st*vec2(3.4,.76)+clouds*.28);
+    float clouds=weather(mat2(.349,.216,-.216,.349)*st);
+    vec2 saw=mat2(.972,-.235,.235,.972)*st;
+    float grain=weather(saw*vec2(3.4,.76)+clouds*.486);
     float patina=clouds*.41+grain*.37+.22*weather(st*29.);
     float water=.5+.5*sin(p.x*.53+p.z*.26+sin(p.z*.971)*.17+hour*.15);
     float hot=exp(-.057*sq(abs(p.x)-5.7)-.069*sq(mod(p.z+2.,13.8)-6.9));
@@ -680,8 +681,37 @@ const fragment=strideShade+sillWash+`
              c+=tint*.093*wear*window;
              c=mix(c,c*vec3(.657,.826,.96),.39+.45*weather(st*.21));
              c+=tint*step(.5,code)*.134+vec3(.037,.056,.051)*(1.-wear);
+             #if MODE == 7
+                // Fixed housings keep a streak under the lip and a dull
+                // copper scale in the recess. A slotted soundboard breaks
+                // up the face of the bellows, between two cast frames.
+                float film=weather(st*vec2(1.98,.274)+.682*clouds);
+                float burn=smoothstep(.532,.861,film+.163*grain)*smoothstep(.2,.7,bevel.y);
+                float soot=smoothstep(.381,.8,bevel.x)*smoothstep(.45,.74,film);
+                float bloom=smoothstep(.58,.73,.41*film+.59*clouds);
+                c*=1.-.33*soot-.18*smoothstep(.713,.968,bevel.y);
+                c+=vec3(.029,.098,.068)*bloom*(.41+.67*grain);
+                c=mix(c,vec3(.178,.113,.062)*(.61+.69*clouds),.51*burn);
+                c*=.71+.33*film+.22*patina;
+                if(code==1.||code==7.){
+                   vec2 d=abs(uv-.5);
+                   float edge=max(max(d.x,d.y),.724*(d.x+d.y)+.007);
+                   float panel=1.-smoothstep(.321,.33+aa,edge);
+                   float line=1.-smoothstep(.01,.02+aa,abs(edge-.355));
+                   float slat=fract(uv.x*9.);
+                   float bar=max(abs(slat-.5)-.213,d.y*2.-.54+.32*d.x);
+                   float vent=1.-smoothstep(.0,.018+aa*3.,bar);
+                   vec3 bronze=mix(vec3(.102,.277,.241),vec3(.547,.289,.096),smoothstep(.345,.791,warm+.25*grain));
+                   float bevel=1.-smoothstep(.033,.069+aa,abs(slat-.236));
+                   vec3 fins=bronze*(.204+.252*film+.56*bevel);
+                   fins=mix(fins,vec3(.016,.043,.058),.88*vent);
+                   float spark=smoothstep(.61,.994,sin(floor(uv.x*9.)*13.31+phaseID));
+                   fins+=vec3(.14,.436,.499)*spark*vent*energy*(.541+.56*live)*exp(-13.*d.y);
+                   c=mix(c,fins,panel)+line*bronze*(.418+.74*patina);
+                }
+             #endif
              #if MODE == 5
-                // The low faces of a few counterweights mate with
+               // The low faces of a few counterweights mate with
                 // the old copper sockets in the mosaic below them.
                 float sideID=floor(letters.y);
                 if(sideID>=6.){
