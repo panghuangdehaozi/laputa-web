@@ -18,6 +18,8 @@ export const family=[
  [ .143,.042,.043,-3.57,  8.31,.93]
 ].map(([u,d,size,yaw,phase,shy],i)=>({
  x:sill.x+u,z:sill.z+d,size,yaw,phase,shy,i,
+ // Share the fitted coat width with the skin, shoulder contacts and tails.
+ breadth:.993+.119*(1-rise(size,.045,.076))-.116*sin(i*2.416+.531),
  nestX:sill.x+u*1.278+.004*sin(phase),nestZ:sill.z+.332+.018*cos(4*phase)
 }))
 
@@ -192,7 +194,7 @@ function gesture(a,m,t,quiet,fly){
  const pz=mix(z+size*move,front,reach)
  const tail=sin(2.66*u)+.48*cos(4.87*u)
  return {x:mix(px,a.nestX,m.run),z:mix(pz,a.nestZ-m.shelter,m.run),
-    y:sill.y+size*h,size,heading,pitch,bank,inhale,stretch,
+    y:sill.y+size*h,size,heading,pitch,bank,inhale,stretch,breadth:a.breadth,
     neck:(.133*idle+.197*whisk+.12*m.turn)*active*(1-lean)*(1-.86*rest)+.177*running*sin(steps+.65)+.314*rest-.19*guard,
     ripple:(.041*running*sin(steps*2-.7)+.024*breath*active)*(1-lean),
     sway:(.132*tail+.162*whisk*sin(9.23*u))*active*(1-.914*rest)-.28*launch+.68*(m.run-m.follow)+.17*running*sin(steps-.78),
@@ -207,12 +209,12 @@ function gesture(a,m,t,quiet,fly){
 // Three soft cross-sections per body let neighbours brush past each other
 // without pushing the drinking animal away from the waterline.
 function makeRoom(a,b){
- if(abs(b.z-a.z)>.082)return
+ if(abs(b.z-a.z)>.11)return
  let shift=0
- const ha=a.size*.239*cos(a.pitch),hb=b.size*.239*cos(b.pitch)
+ const ha=a.size*.239*cos(a.pitch)*a.stretch,hb=b.size*.239*cos(b.pitch)*b.stretch
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
     const dz=b.z-a.z+j*hb*cos(b.heading)-i*ha*cos(a.heading)
-    const r=a.size*(.346-.049*abs(i))+b.size*(.346-.049*abs(j))
+    const r=a.size*(.368-.05*abs(i))*max(a.breadth,.979)+b.size*(.368-.05*abs(j))*max(b.breadth,.979)
     if(abs(dz)>=r)continue
     const dx=b.x-a.x-j*hb*sin(b.heading)+i*ha*sin(a.heading)
     shift=max(shift,Math.sqrt(r*r-dz*dz)-dx)
@@ -238,6 +240,9 @@ export function colony(){
        return gesture(a,m,t,quiet,fly)
     })
     for(let j=1;j<list.length;j++)makeRoom(list[j-1],list[j])
+    // When two kits pass a sleeping adult together, allow both sides
+    // of the group to yield before the tail simulation starts.
+    for(let j=list.length-2;j>0;j--)makeRoom(list[j-1],list[j])
     return list
  }
 }

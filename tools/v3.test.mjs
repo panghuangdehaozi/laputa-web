@@ -627,6 +627,22 @@ test('A small and a grown shore creature can turn on the shared ledge without sw
  }
 })
 
+test('Coats keep shoulder room both while drinking and when startled together',()=>{
+ const visit={at:new Vector3(sill.x,sill.y,sill.z+.058),speed:2},poses=colony()
+ const widths=family.map(a=>a.breadth)
+ assert.ok(Math.max(...widths)>1.15*Math.min(...widths))
+ for(let i=0;i<60*45;i++){
+    const t=i/60
+    visit.at.x=sill.x+.17*Math.sin(5*t)
+    const list=poses(t,t>35&&t<43?visit:null)
+    for(let j=1;j<list.length;j++){
+       const a=list[j-1],b=list[j]
+       const contact=.36*(a.size*a.breadth+b.size*b.breadth)
+       assert.ok(Math.hypot(a.z-b.z,a.x-b.x)>contact,'coat overlap at '+[t,j])
+    }
+ }
+})
+
 test('Individual drinks reach the pool and the nearest dragonfly draws a delayed pounce',()=>{
  const sample=colony(),still=colony(),drinking=new Set(),hunters=new Set()
  let previous
@@ -719,6 +735,7 @@ test('At rest the two exposed tails curl apart and cast a shadow from the same a
  shoreLife(world,env,{hit:()=>{}})
  const [animals,shadow]=world.children[0].children
  assert.equal(animals.material.uniforms.joints,shadow.material.uniforms.joints)
+ assert.equal(animals.material.uniforms.sill,shadow.material.uniforms.sill)
  for(const m of world.children[0].children){m.geometry.dispose();m.material.dispose()}
 })
 

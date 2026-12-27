@@ -88,7 +88,7 @@ export function tails(){
              const {back,centre,front,line:other}=group[j],s=list[j].size
              if(centre.distanceToSquared(p)>.0196)continue
              repel(p,front,r+.29*s)
-             repel(p,centre,r+.33*s)
+             repel(p,centre,r+.335*s*family[j].breadth)
              repel(p,back,r+.304*s)
              for(let g=2;g<=joints;g++)repel(p,other[g],r+radius(g,s))
           }

@@ -11,7 +11,7 @@ const vertexShader=`
  varying vec3 pelt,axis,paint;
  varying float age,tone,dye;
  mat2 spin(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
- uniform vec3 joints[${(joints+1)*family.length}];
+ uniform vec3 sill,joints[${(joints+1)*family.length}];
  void bend(float t,out vec3 p,out vec3 tangent){
     float f=t*${joints}.;
     int j=min(int(f),${joints-1});
@@ -33,8 +33,8 @@ const vertexShader=`
     if(brush.x==1.){
        // Stretch the spaces between rings along the same centreline that
        // carries the painted grooves. Neither end of the tail moves.
-       float t=q.z+.126*dye*q.z*(1.-q.z);
-       q.xy*=.984+.042*dye*q.z+.049*age-.039*q.z*q.z;
+       float t=q.z+.228*dye*q.z*(1.-q.z);
+       q.xy*=.976+.112*dye*q.z+.081*age-.039*q.z*q.z;
        vec3 centre,tangent;
        bend(t,centre,tangent);
        vec3 right=normalize(cross(vec3(-.064,1.,.041),tangent));
@@ -52,7 +52,8 @@ const vertexShader=`
           float hood=smoothstep(.057,.373,q.y+.046*sin(27.*q.x+11.*q.z));
           float tuft=sin(36.*q.x+17.*q.z+3.17*mood.w);
           q+=n*brush.z*(.007+.01*tuft+.007*age);
-          paint.y*=1.+.184*dye*fleck+.327*bib+.083*age-.151*hood*(.5-.5*dye);
+          float saddle=smoothstep(.348,.666,tuft*.15+sin(q.z*9.324+.413)*.24+hood*.618-abs(q.x));
+          paint.y*=1.+.203*dye*fleck+.433*bib+.087*age-.236*saddle*(.5-.5*dye);
           paint.z=sin(8.*q.z+7.*q.x+2.31*dye)*.5+.5;
        }
        if(brush.x==2.)q.y+=n.y*brush.y*(mood.x-1.);
@@ -69,17 +70,28 @@ const vertexShader=`
        q.xy*=1.+tail.y*smoothstep(-.31,.158,q.z);
        q.z*=tail.z;
        q.y*=turn.w;
-       q.x*=(1.-.242*(tail.z-1.))*(1.+.077*age-.051*dye);
+       float crest=smoothstep(.032,.333,q.y)*smoothstep(-.34,.031,q.z);
+       q.y+=crest*(.08*dye-.035*age);
+       q.x*=(1.-.242*(tail.z-1.))*mood.z;
        q.xy=lean*q.xy;
        q.yz=pitch*q.yz;
        n.xy=lean*n.xy;
        n.yz=pitch*n.yz;
        n.xz=yaw*n.xz;
        q.xz=yaw*q.xz;
+       // Spread the lower pelt only above the dry lip. When a nose or
+       // chin passes the edge it can descend through the water normally.
+       float low=(rest.y-sill.y)/rest.w+q.y;
+       float shore=smoothstep(-.079,.097,q.z+(rest.z-sill.z)/rest.w);
+       float load=shore*(1.-smoothstep(.018,.239,low));
+       q.y+=load*(.008-low)*.921;
+       q.xz+=load*.087*vec2(n.x,n.z*.475);
+       n=normalize(n+vec3(0.,-.42*load,0.));
+       if(brush.x==0.)paint.y*=1.-.592*load;
        pelt=rest.xyz+rest.w*q;
     }
     axis=n;
-    tone=mood.y*mood.z;
+    tone=mood.y;
     vec4 mvPosition=viewMatrix*vec4(pelt,1.);
     gl_Position=projectionMatrix*mvPosition;
     #include <clipping_planes_vertex>
@@ -102,13 +114,13 @@ const fragmentShader=`
     float edge=1.-smoothstep(.103,.184,face);
     vec3 c;
     if(paint.x<.5){
-       c=mix(vec3(.182,.181,.226),vec3(.391,.377,.368),fill);
-       c+=.069*rim+.037*w+vec3(.058,.016,-.022)*dye;
-       c+=vec3(.042,.037,.031)*age+.034*(paint.z-.5);
+       c=mix(vec3(.182,.181,.226),vec3(.399,.388,.381),fill);
+       c+=.069*rim+.037*w+vec3(.061,.022,-.017)*dye;
+       c+=vec3(.056,.044,.026)*age+.048*(paint.z-.5);
        c*=tone*mix(1.,paint.y,.746);
        c=mix(c,pen,.831*edge);
     }else if(paint.x<1.5){
-       float phase=(4.48+.64*age)*age-.233+.067*N.x+.04*dye;
+       float phase=(4.48+.64*age+.433*dye)*age-.233+.067*N.x+.071*dye;
        float bend=smoothstep(.12,.88,age)*(.71+.29*N.y);
        float d=abs(fract(phase+.5)-.5),a=.65*fwidth(phase);
        float groove=1.-smoothstep(.007,.026+a,d);
@@ -145,8 +157,10 @@ function contact(params,lights){
        uniform vec3 sill,joints[${(joints+1)*family.length}];
        varying vec2 local,bank;
        varying vec3 rump,bend,end;
+       varying vec2 seat;
        void main(){
           float a=turn.x;
+          seat=vec2(clamp(.552*sin(turn.y)-.058,-.26,.229),1.-smoothstep(.384,.569,(rest.y-sill.y)/rest.w));
           local=position.xy*vec2(.863,1.079)+vec2(0.,.284);
           mat2 R=mat2(cos(a),sin(a),-sin(a),cos(a));
           vec2 mark=rest.xz+R*local*rest.w;
@@ -164,6 +178,7 @@ function contact(params,lights){
     fragmentShader:`
        varying vec2 local,bank;
        varying vec3 rump,bend,end;
+       varying vec2 seat;
        float segment(vec3 a,vec3 b){
           vec2 step=b.xy-a.xy;
           float t=clamp(dot(local-a.xy,step)/max(dot(step,step),.0001),0.,1.);
@@ -173,10 +188,11 @@ function contact(params,lights){
        void main(){
           float ground=smoothstep(.002,.009,bank.y)*(1.-smoothstep(.217,.261,abs(bank.x)));
           ground*=1.-smoothstep(.28,.321,bank.y);
-          float h=length(local*vec2(2.56,1.66));
+          float h=length((local-vec2(0.,seat.x))*vec2(2.361,1.654));
           float tip=min(segment(rump,bend),segment(bend,end));
-          float a=1.-smoothstep(.179,1.22,min(h,tip));
-          gl_FragColor=vec4(.067,.096,.161,.621*a*ground);
+          float a=.654*(1.-smoothstep(.209,1.268,min(h,tip)));
+          float dark=1.-smoothstep(.27,1.094,h);
+          gl_FragColor=vec4(.059,.078,.132,(a+.241*dark*seat.y)*ground);
        }`
  })
  mat.forceSinglePass=true
@@ -290,7 +306,7 @@ export function shoreLife(scene,env,field){
        attr.rest.setXYZW(i,b.x,b.y,b.z,b.size)
        attr.turn.setXYZW(i,b.heading,b.pitch,b.bank,b.inhale)
        attr.tail.setXYZW(i,b.neck,b.ripple,b.stretch,b.twitch)
-       attr.mood.setXYZW(i,b.eyes,b.shade,.93+.143*family[i].shy,i)
+       attr.mood.setXYZW(i,b.eyes,b.shade*(.93+.143*family[i].shy),b.breadth,i)
     }
     for(const a of Object.values(attr))a.needsUpdate=true
  }
