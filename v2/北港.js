@@ -20,14 +20,14 @@ export function arrival(port,reduced=false){
    else if(m.userData.source==='ship')hull.push(m)
    if(m.userData.source==='gangways')links.push(m)
  }
- const state={elapsed:reduced?ready+120:0,started:reduced,dy:0,dz:0,traffic:0,advance,conceals,
+ const state={elapsed:reduced?ready+120:0,started:reduced,dy:0,dz:0,traffic:0,advance,conceals,present,
     watching:false,view,wideUntil:8.66}
  port.arrival=state
  // A cylinder wholly inside the closed hull (see sections in 尺度.js).
  // Its shadow from a perspective eye is convex. Skip the entire passenger
  // batch only if all eight corners of its box are behind that cylinder.
- function conceals(eye,box){
-   const y=eye.y-state.dy,z=eye.z-berth.cz
+ function conceals(eye,box,dy=state.dy){
+   const y=eye.y-dy,z=eye.z-berth.cz
    if(z>=-3.5)return false
    for(let i=0;i<4;i++){
       const dy=(i&1?box.min.y:box.max.y)-eye.y
@@ -39,21 +39,42 @@ export function arrival(port,reduced=false){
    }
    return true
  }
- function pose(){
-   const t=state.elapsed
-   state.dy=-16*(1-ease(t/ascent))
-   state.dz=-1.995*(1-ease((t-ascent)/extend))
-   for(const mesh of hull)mesh.position.y=state.dy
+ // Render a sampled arrival without advancing the player's port, moving
+ // their collision deck or marking their first visit as seen. Reapply the
+ // live pose on the first ordinary draw, even when the ship was at rest.
+ const staged={elapsed:-1,watching:false}
+ function present(at){
+   if(Number.isFinite(at)){
+      if(staged.elapsed!==at){
+         const previous=staged.elapsed
+         staged.elapsed=at
+         if(previous<ready||at<ready)pose(staged)
+         staged.traffic=footTraffic(at)
+      }
+      return staged
+   }
+   if(staged.elapsed>=0){pose(state);staged.elapsed=-1}
+   return state
+ }
+ function footTraffic(t){
+   const age=max(0,t-ready)
+   return age<1?age*age*.5:age-.5
+ }
+ function pose(sample=state){
+   const t=sample.elapsed
+   sample.dy=-16*(1-ease(t/ascent))
+   sample.dz=-1.995*(1-ease((t-ascent)/extend))
+   for(const mesh of hull)mesh.position.y=sample.dy
    // Integral of a smooth braking curve. Whole turns leave the blades in
    // their surveyed positions when the ship comes to rest.
    const u=min(1,t/ascent),spin=2*u-u**4*(5-u*(6-2*u))
    for(const {mesh,hub,axis,turns} of propellers){
       mesh.rotation[axis]=u===1?0:turns*spin*Math.PI*2
       mesh.position.copy(hub).applyQuaternion(mesh.quaternion).negate().add(hub)
-      mesh.position.y+=state.dy
+      mesh.position.y+=sample.dy
    }
    for(const mesh of links){
-      mesh.position.set(0,state.dy,state.dz)
+      mesh.position.set(0,sample.dy,sample.dz)
       mesh.visible=t>ascent
    }
  }
@@ -91,8 +112,7 @@ export function arrival(port,reduced=false){
    state.elapsed+=dt
    if(moving)pose()
    // Integrate the first second of foot traffic even after the ship stops.
-   const age=max(0,state.elapsed-ready)
-   state.traffic=age<1?age*age*.5:age-.5
+   state.traffic=footTraffic(state.elapsed)
    if(aboard){
       const dy=state.dy-old
       p.y+=dy

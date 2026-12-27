@@ -45,9 +45,9 @@ export function wickSites(object){
 export function windows(object,quad,u,env){
  let bloom
  const vp=new Matrix4()
- return function apply(cam,allow){
+ return function apply(cam,allow,prime){
     const present=allow&&(env.uSeason.value.x+.52*env.uHour.value)>.004
-    if(present&&!bloom){
+    if((present||prime)&&!bloom){
        const {positions,wax}=wickSites(object)
        const g=new BufferGeometry()
        g.setAttribute('position',new Float32BufferAttribute(positions,3))
@@ -115,6 +115,7 @@ export function windows(object,quad,u,env){
        bloom.frustumCulled=false
        bloom.renderOrder=2
        quad.add(bloom)
+       prime?.(bloom)
     }
     if(!bloom)return
     bloom.visible=present

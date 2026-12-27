@@ -24,11 +24,11 @@ function screen(){
         <button id="mixButton" aria-label="分轨音量" aria-expanded="false">⌄</button>
         <div id="soundPanel" class="glass" hidden><button id="music" aria-pressed="true">配乐 <kbd>N</kbd></button></div>
         <button id="weather" title="切换天气"><svg class="icon"><use href="#i-flow"/></svg><span>流转</span></button>`)
-      .replace('  <script id="manifest"',()=>stage+'  <script id="manifest"')
+      .replace('  <script id="manifest"',()=>stage+ui('scenery.html')+'  <script id="manifest"')
 }
 function style(transform){
    const css=study('观景.css')
    const map=between(css,'#atlas{','#arrival{')+css.slice(css.indexOf('/* Compass */'))
-   return transform([ui('screen.css'),map,ui('voyage.css'),ui('updates.css')].join('\n'),{loader:'css',minify:true,charset:'utf8'}).code
+   return transform([ui('screen.css'),map,ui('voyage.css'),ui('updates.css'),ui('scenery.css')].join('\n'),{loader:'css',minify:true,charset:'utf8'}).code
 }
 module.exports={screen,style,asset,ui}

@@ -5,6 +5,8 @@ import {actionAt,calls,roomTitle,toBridge,toMeadow} from '../v3/内景/门径.js
 import {site} from './园丁.js'
 import {atPad} from './停机坪.js'
 import {chime} from './旧渡.js'
+import {createFinder} from '../v3/镜头/摄影.js'
+import {edgeLimit,readCode,roomForView} from '../v3/镜头/构图.js'
 import {createDRS} from './画质.js'
 import {navigation} from './航行/领航.js'
 import {fromLift} from './云梯.js'
@@ -23,7 +25,7 @@ const season=web?almanac():null
 const $=id=>document.getElementById(id)
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n))
 const drs=createDRS()
-let measuredQuality
+let measuredQuality,finder,lastView
 const mobile=()=>window.matchMedia('(pointer:coarse)').matches
 const lighting=['sun','dusk','plain']
 const icon=(button,key)=>button.querySelector('use').setAttribute('href','#i-'+key)
@@ -72,11 +74,14 @@ function showMode(){
  stage.setAttribute('aria-label',$('caption').textContent+'。'+$('note').textContent)
  if(!web)document.title=$('caption').textContent+' · 拉普达'
 }
-function dissolve(duration=254){
+function dissolve(duration=254,lastShot=null){
  if(reduce.matches)return
  // Presentation discards the canvas. A live outdoor frame can be
  // reconstructed from its retained colour, depth and lighting targets.
- if(!model.replay())draw(0)
+ if(!model.replay()){
+    if(lastShot)model.draw(lastShot,stage.width,stage.height,false)
+    else draw(0)
+ }
  const screen=$('dissolve')
  screen.getAnimations().forEach(a=>a.cancel())
  clearTimeout(shimmer)
@@ -215,7 +220,7 @@ const ears=listening()
 function hush(){
  if(!ears.active)return
  const silent=web?(!ambient||!web.sound?.playing||!guide.hidden||(!hiking&&nav?.mode!=='pilot')):!hiking
- ears.pause(silent||!running||document.hidden||gallery.open||guide.open||map.dialog.open,!hiking)
+ ears.pause(finder?.active||silent||!running||document.hidden||gallery.open||guide.open||map.dialog.open,!hiking)
 }
 function speaker(){
  const active=web?ambient:ears.active
@@ -531,7 +536,7 @@ function signal(){
 }
 function tick(now){
  raf=0
- if(backup||!running||!model||document.hidden)return
+ if(backup||!running||!model||document.hidden||finder?.active)return
  if(web&&document.body.classList.contains('boot')){
     if(hiking&&document.body.classList.contains('leaving')){
        const dt=then?clamp((now-then)*.001,0,.1):0
@@ -568,7 +573,7 @@ function tick(now){
        if(hiking||nav.mode==='pilot')explore()
        then=now
        draw(dt,null)
-       if(web)web.tick(dt,elapsed,hiking,model.camera,nav,model.travel.hero,season.value,model.exposure)
+       if(web&&!backup)web.tick(dt,elapsed,hiking,model.camera,nav,model.travel.hero,season.value,model.exposure)
     }
  }else then=0
  if(!backup&&running)raf=requestAnimationFrame(tick)
@@ -591,7 +596,7 @@ function pixels(size){
  return [Math.max(2,Math.round(W*ratio)),Math.max(2,Math.round(H*ratio))]
 }
 function draw(dTime=0,size=null){
- if(!model||backup||!state)return
+ if(!model||backup||!state||finder?.active)return
  const [w,h]=pixels(size)
  const climate=season?.advance(dTime,reduce.matches)
  try{
@@ -599,11 +604,12 @@ function draw(dTime=0,size=null){
      const view=onShore(model.travel.frame(dTime,state.sun??47,light==='dusk',framingChanged))
      if(model.arrival?.watching)Object.assign(view,model.arrival.view(w,h))
      framingChanged=false
-     model.draw({...view,climate,skyTime:elapsed,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'},w,h,false)
+     lastView={...view,climate,skyTime:elapsed,reduceMotion:reduce.matches,plane:nav.plane,live:!size,time:view.traveller.clock,plain:light==='plain'}
    }else{
      const view=nav&&(fitted||inSky())?nav.frame(state,w,h):state
-     model.draw({...view,climate,reduceMotion:reduce.matches,dt:dTime,time:elapsed,live:running&&!size},w,h,false)
+     lastView={...view,climate,reduceMotion:reduce.matches,dt:dTime,time:elapsed,live:running&&!size}
    }
+   model.draw(lastView,w,h,false)
    if(!size&&minimap)readout()
  }catch(e){
    console.error(e)
@@ -611,7 +617,7 @@ function draw(dTime=0,size=null){
  }
 }
 function request(){
- if(!model||backup||ticket)return
+ if(!model||backup||ticket||finder?.active)return
  // During navigation the normal frame loop draws the latest camera pose.
  // A second pending frame would starve input and freeze the water on drag.
  if(running&&raf&&!headingOut&&!gallery.open&&!guide.open&&!map.dialog.open&&!updates?.open)return
@@ -633,7 +639,7 @@ function fallbackImage(){
 }
 function failover(){
  if(backup)return
- backup=true;leave();nav=null
+ backup=true;finder?.exit();leave();nav=null
  if(web){cancelAnimationFrame(raf);web.fail('三维画面未能启动，请检查浏览器的 WebGL 2 和硬件加速。');return}
  $('helm').hidden=true;$('flightGuide').hidden=true
  $('walk').hidden=true;$('walkGuide').hidden=true
@@ -926,7 +932,7 @@ function save(){
  if(backup||!model||$('photo').disabled)return
  $('photo').disabled=true
  const W=innerWidth,H=innerHeight
- const max=model.gl.capabilities.maxTextureSize
+ const max=edgeLimit(model.gl.capabilities.maxTextureSize,navigator)
  const ratio=Math.min(3840/Math.max(W,H),Math.sqrt(8700000/(W*H)),max/Math.max(W,H))
  const copy=document.createElement('canvas')
  // Use a separate canvas so that the downloaded file contains only the scene.
@@ -1078,7 +1084,13 @@ function keys(){
  $('visit').onclick=()=>{scalePreference=true;select(28)}
  $('hide').onclick=()=>toggleClean(true)
  $('retryModel').onclick=()=>{const url=new URL(location.href);url.searchParams.set('view',index);url.searchParams.set('light',light);if(url.href===location.href)location.reload();else location.replace(url.href)}
- $('photo').onclick=save
+ if(web){
+    $('photo').title='摄影与自动游览 · V'
+    $('photo').setAttribute('aria-label',$('photo').title)
+    $('photo').setAttribute('aria-haspopup','dialog')
+    $('photo').setAttribute('aria-controls','finder')
+    $('photo').onclick=()=>finder?.enter('photo')
+ }else $('photo').onclick=save
  $('listen').onclick=async()=>{
     if(web){
        ambient=!ambient
@@ -1118,7 +1130,7 @@ function keys(){
    btn.setAttribute('aria-label',btn.title);request()
  })
  window.addEventListener('keydown',e=>{
-   if(e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.body.classList.contains('boot'))return
+   if(finder?.active||e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.body.classList.contains('boot'))return
    const k=e.key.toLowerCase()
    if(k==='escape'&&(document.pointerLockElement||performance.now()-unlockTime<250)){
       unlock();unlockTime=-Infinity
@@ -1144,6 +1156,7 @@ function keys(){
    }
    if(k==='tab'&&(hiking||nav.mode==='pilot')){if(!e.repeat)lock()}
    else if(k==='k'&&!e.repeat)save()
+   else if(web&&(k==='v'||k==='o')&&!e.repeat)finder?.enter(k==='o'?'tour':'photo')
    else if(k==='n'&&!e.repeat)music()
    else if(k==='g'&&!backup&&!e.repeat)takeControl()
    else if(k==='p'&&!backup&&!e.repeat){
@@ -1235,6 +1248,12 @@ export async function reveal(studio){
     web.frameStats=()=>({fps:drs.fps,emaMs:drs.emaMs,scale:drs.scale})
  }
  nav=navigation(model.air(),model.travel.rooms)
+ // Only a valid postcard needs an interior on arrival. Let its worker
+ // assemble the scenery while the flight and foot cameras are warming up.
+ if(web&&location.hash.startsWith('#view=')){
+    const room=roomForView(readCode(location.hash))
+    if(room)model.travel.rooms.approach(room)
+ }
  if(web||!mobile()||matchMedia('(any-pointer:fine)').matches){
     fill(96,'准备双人鼓翼机')
     try{await model.outfit();fitted=true}
@@ -1274,7 +1293,32 @@ export async function reveal(studio){
  document.body.classList.remove('boot')
  if(web){
     nextBanner=performance.now()+1400
+    const observer={mode:'orbit',speed:0,plane:{at:nav.plane.at,parked:true}}
+    finder=createFinder({
+       model,stage,reduce,notice,
+       source(){
+          if(backup||headingOut||!lastView||map.dialog.open||updates?.open||!guide.hidden)return null
+          const title=nav.mode==='pilot'?'云上飞行':lastView.diving?'沉城水庭':nav.mode==='free'?'云间漫游':'云海全景'
+          return {scene:lastView,title:hiking&&lastPlace?lastPlace:title}
+       },
+       begin(){
+          unlock();resetMotion();closeCards();wakeHUD();hush()
+          cancelAnimationFrame(raf);cancelAnimationFrame(ticket);raf=ticket=0
+       },
+       audio(dt,p){
+          observer.diving=p.room==='water'
+          web.tick(dt,p.time,false,model.camera,observer,null,p.climate,model.exposure)
+       },
+       resume(lastShot){
+          if(backup)return
+          if(lastShot)dissolve(340,lastShot)
+          resetMotion();wakeHUD();then=0
+          draw();winds(running)
+          stage.focus({preventScroll:true})
+       }
+    })
     winds(true)
+    finder.restore()
     return
  }
  winds(running)

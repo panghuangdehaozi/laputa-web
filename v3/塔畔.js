@@ -124,8 +124,21 @@ export function scout(){
  }
  return {at,advance,pose,get yaw(){return yaw}}
 }
+// An independent, seekable pass through one short shower. Never touch the
+// scout that follows the real party, including when scrubbing backwards.
+export function afterRain(){
+ let track,frame=-1
+ const cloud={rain:1}
+ return function sample(t){
+    const end=round(clamp(t,0,10)*120)
+    if(frame<0||end<frame){track=scout();track.advance(0);frame=0}
+    while(frame<end)track.advance(1/120,null,null,null,++frame<184?cloud:null)
+    return track
+ }
+}
 export function towerGuest(group){
- let pet,track,drops
+ let pet,resident,drops
+ const sample=afterRain()
  const center=new Vector3(cx,crest,cz)
  return {draw(cam,state,guest,other,ground){
     if(drops)drops.visible=false
@@ -133,13 +146,17 @@ export function towerGuest(group){
        if(pet)pet.root.visible=false
        return
     }
-    if(!pet){pet=squirrel(group,false,1.04);track=scout()}
+    if(!pet){pet=squirrel(group,false,1.04);resident=scout()}
+    const filmed=state.denTime>=0
+    const track=filmed?sample(state.denTime):resident
     const {root,pose}=pet
     root.visible=cam.position.distanceToSquared(track.at)<12.25
     if(!root.visible)return
     const dt=state.reduceMotion?0:clamp(state.dt??1/60,0,.126)
     const n=max(1,Math.ceil(dt*60))
-    for(let i=0;i<n;i++)track.advance(dt/n,guest,other,ground,state.climate)
+    if(!filmed&&(!state.optics||track.pose.time===undefined)){
+       for(let i=0;i<n;i++)track.advance(dt/n,guest,other,ground,state.climate)
+    }
     root.position.copy(track.at)
     const hop=.076*track.pose.air
     root.position.y+=hop*pet.size
@@ -150,7 +167,7 @@ export function towerGuest(group){
     if(track.pose.dry>=0){
        drops??=dew(group)
        const timer=drops.material.uniforms.uDry
-       if(track.pose.dry<timer.value||timer.value<0){
+       if(filmed||track.pose.dry<timer.value||timer.value<0){
           drops.position.copy(track.at);drops.rotation.y=track.yaw
           drops.scale.copy(root.scale)
        }

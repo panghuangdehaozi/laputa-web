@@ -199,6 +199,19 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  // The air view of the water court may be needed on the first step out.
  let warm=false,heart=false,veil=0,arcade,quay,facade
  const pending=[]
+ function facadeOf(room){
+    // The interior is in metres. Keep one transform for the exterior
+    // view, sharing all the gallery buffers and programs with the room.
+    arcade=new T.Group()
+    arcade.scale.setScalar(1/unitM);arcade.position.y=groundM/unitM
+    facade=room.palace.clone(false)
+    for(const {item,name,wall} of room.courses){
+       if(wall!==2&&(name.startsWith('港内回廊')||name.startsWith('沉降长阶')))facade.add(item.clone())
+    }
+    facade.add(room.sunDust.clone())
+    arcade.add(facade)
+    arcade.visible=false
+ }
  function northernGallery(state,eye,fraction){
     const p=eye.position
     const near=fraction<1&&p.y>-.65&&p.y<12.5&&p.z< -16.6&&Math.abs(p.x)<29
@@ -206,22 +219,10 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
     const ready=travel.rooms.ready('heart')
     if(!ready)return
     const room=travel.rooms.get('heart')
-    if(near&&!arcade){
-       // The interior is in metres. Keep one transform for the exterior
-       // view, sharing all the gallery buffers and programs with the room.
-       arcade=new T.Group()
-       arcade.scale.setScalar(1/unitM);arcade.position.y=groundM/unitM
-       facade=room.palace.clone(false)
-       for(const {item,name,wall} of room.courses){
-          if(wall!==2&&(name.startsWith('港内回廊')||name.startsWith('沉降长阶')))facade.add(item.clone())
-       }
-       facade.add(room.sunDust.clone())
-       arcade.add(facade)
-       stage.scene.add(arcade)
-    }
-    if(arcade)arcade.visible=near
+    if(near&&!arcade.parent)stage.scene.add(arcade)
+    arcade.visible=near
     env.uArcade.value=+near
-    const w=state.traveller||state.pilot
+    const w=state.traveller||state.pilot||state.observer
     if(w?.nav.room==='heart'){
        if(fraction>0){
           quay??=quayView(room,city,harbour,env.uHour)
@@ -229,10 +230,10 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
        }
        // The wheel opens on approach from either side of the old seal.
        const distance=p=>Math.hypot(p.at.x,p.at.y+11.92,p.at.z-10.79)
-       const r=Math.min(distance(w),travel.friend?distance(travel.friend):Infinity)
+       const r=Math.min(distance(w),!state.observer&&travel.friend?distance(travel.friend):Infinity)
        room.seal.position.y=13.76*(1-T.MathUtils.smoothstep(r,.53,2.35))
     }
-    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,travel.friend,tex.tile,room.kit.active.value,eye.position,facade)
+    if(near||fraction>0&&w?.nav.room==='heart')room.updatePalace(state,state.traveller&&travel.friend,tex.tile,room.kit.active.value,eye.position,facade)
  }
  // The room workers finish well before most travellers reach a doorway.
  // Link against the actual lights as soon as they arrive, independently
@@ -274,8 +275,11 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       if(!heart&&travel.rooms.ready('heart')){
          heart=true
          const room=travel.rooms.get('heart')
-         // The first struck coins are seen from the lit quay. Its
-         // shader key includes outdoor shadows, unlike the inner hall.
+         // The outer arcade and the inner hall share materials but use
+         // different shadow defines. Start both variants on the worker's
+         // return. No hidden triangle is drawn on the approach to port.
+         facadeOf(room)
+         gl.compile(arcade,eye,stage.scene)
          gl.compile(room.coinPass,eye,stage.scene)
          gl.compile(room.scene,eye)
          gl.compile(room.coinPass,eye,room.scene)
@@ -289,8 +293,30 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  // Map travel can arrive beside this opening with its geometry available
  // but materials still compiling. The driver can link behind the current
  // view. Ordinary walks continue using the existing non-blocking preview.
- travel.rooms.primeGrove=async active=>{
-   if(!warm)prepare(cam,quality()||{})
+ travel.rooms.primed=id=>(id==='grove'?warm:heart)&&!pending.length
+ // The grove sun never moves and only the static trees and resting
+ // guards cast into this map. Let their first depth pass run between
+ // underwater views, without replacing the active colour target.
+ travel.rooms.primeShade=()=>{
+   if(!warm||!gl.shadowMap.enabled||gl.getContext().isContextLost())return
+   const room=travel.rooms.get('grove'),lamp=room.light.sun
+   if(lamp.shadow.map)return
+   const prior=gl.shadowMap.needsUpdate,previous=gl.getRenderTarget()
+   const far=new T.PerspectiveCamera(8,1,.1,.2)
+   far.position.y=4000
+   try{
+     gl.setRenderTarget(crossing)
+     gl.shadowMap.needsUpdate=lamp.shadow.needsUpdate=true
+     gl.render(room.scene,far)
+   }finally{
+     gl.shadowMap.needsUpdate=prior
+     gl.setRenderTarget(previous)
+   }
+ }
+ travel.rooms.primeGrove=active=>travel.rooms.primeView('grove',active)
+ travel.rooms.primeView=async (id,active)=>{
+   if(!active())return
+   if(id==='grove'?!warm:!heart)prepare(cam,quality()||{})
    const end=performance.now()+1800
    while(active()&&pending.length&&performance.now()<end&&!gl.getContext().isContextLost()){
       settle(pending)
@@ -299,7 +325,8 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
    if(active()&&!pending.length)veil=0
  }
  return function inside(state,eye,q){
-   const w=state.traveller||state.pilot,id=w?.nav?.room
+   const w=state.traveller||state.pilot||state.observer,id=w?.nav?.room
+   if(state.observer)w.at.copy(eye.position)
    const fraction=passage(w)
    if(!warm&&travel.rooms.ready('grove')||!heart&&travel.rooms.ready('heart'))prepare(eye,q)
    if(pending.length)settle(pending)
@@ -331,8 +358,11 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       env.uWriting.value.set(relief.x/unitM,(relief.y+groundM+paper.origin.value.y)/unitM,relief.z/unitM,room.kit.active.value)
       room.source.star.material.opacity=.056+.13*room.kit.active.value
       const {foot,companion}=room.kit
-      foot.value.copy(w.at).multiplyScalar(unitM).sub(paper.origin.value)
-      foot.value.y-=groundM
+      if(state.observer)foot.value.set(0,0,200)
+      else{
+         foot.value.copy(w.at).multiplyScalar(unitM).sub(paper.origin.value)
+         foot.value.y-=groundM
+      }
       if(w.companion){
          companion.value.copy(w.companion).multiplyScalar(unitM).sub(paper.origin.value)
          companion.value.y-=groundM
@@ -346,7 +376,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
      light.swarm.visible=night>.01
      room.heaven.material.uniforms.uBow.value=state.climate?.arc??0
      if(light.dusk!==hour||light.cloud!==cloud||light.night!==night){
-        if(light.dusk===null)gl.shadowMap.needsUpdate=light.sun.shadow.needsUpdate=true
+        if(light.dusk===null&&!light.sun.shadow.map)gl.shadowMap.needsUpdate=light.sun.shadow.needsUpdate=true
         light.dusk=hour;light.cloud=cloud;light.night=night
         light.sun.color.setHex(0xfff3cf).lerp(gold,hour).lerp(silver,night)
         light.fill.color.setHex(0xe5f7ff).lerp(warmFill,hour)
@@ -367,7 +397,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       room.light.garden(cam.position)
       const visitor=room.light.visitors.draw(cam.position,state,w)
       if(w)w.squirrel=visitor
-      if(travel.friend)travel.friend.squirrel=visitor
+      if(state.traveller&&travel.friend)travel.friend.squirrel=visitor
       room.light.meadow(cam.position)
       room.light.life.update(air.value,state.traveller)
       world.multiplyMatrices(cam.matrixWorld,cam.projectionMatrixInverse)
@@ -387,14 +417,14 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
       const flying=!!state.pilot
       if(!showPlane(state,eye,flying?state.plane:null)){
          wardrobe.display(state.traveller,state.dt)
-         wardrobe.accompany(travel.friend)
+         wardrobe.accompany(state.traveller&&travel.friend)
       }
-      if(!dark&&!flying){
+      if(!dark&&!flying&&!state.observer){
          shadows.place(w,room.guide.bones)
          stepShadow(sole,w,w.nav)
          if(env.uCompanion.value.w>.5)stepShadow(mate,travel.friend,w.nav)
       }else if(!dark)shadows.place({nav:room.nav},room.guide.bones)
-      else setSoles(room.kit.stone.uniforms.soles,flying?null:env,!!travel.friend)
+      else setSoles(room.kit.stone.uniforms.soles,state.traveller?env:null,!!travel.friend)
       gl.setRenderTarget(target)
       if(dark)palaceView(room,cam)
       gl.render(room.scene,cam)

@@ -20,7 +20,10 @@ export function settle(pending){
 // Binding a zero-count range uploads both vertex and index buffers
 // without painting a triangle. Keep each range change synchronous and
 // restore it before yielding, including during a lost WebGL context.
-export async function uploadCity(gl,city){
+export async function uploadCity(gl,city,active=null){
+ // During a moving tour there is time for only a small batch per frame.
+ // A shared skinned mesh (e.g. a row of old keepers) needs binding once.
+ const seen=new Set(),budget=(active?8:32)*1024*1024
  const scene=new T.Scene(),eye=new T.PerspectiveCamera()
  const ink=new T.ShaderMaterial({
    vertexShader:'void main(){gl_Position=vec4(position,1.);}',
@@ -29,12 +32,13 @@ export async function uploadCity(gl,city){
  const tile=new T.WebGLRenderTarget(1,1)
  const ranges=[]
  function flush(){
-    const previous=gl.getRenderTarget()
+    const previous=gl.getRenderTarget(),refresh=gl.shadowMap?.needsUpdate
     try{
        for(const [g] of ranges)g.setDrawRange(0,0)
        gl.setRenderTarget(tile)
        gl.render(scene,eye)
     }finally{
+       if(gl.shadowMap)gl.shadowMap.needsUpdate=refresh
        gl.setRenderTarget(previous)
        for(const [g,start,count] of ranges)g.setDrawRange(start,count)
        ranges.length=0
@@ -44,21 +48,24 @@ export async function uploadCity(gl,city){
  try{
     let bytes=0
     for(const o of city.children){
+       if(active&&!active())return false
        const g=o.geometry
-       if(!g?.index||!o.visible)continue
+       if(!g?.index||!o.visible||seen.has(g))continue
+       seen.add(g)
        const copy=new T.Mesh(g,ink)
        copy.frustumCulled=false
        scene.add(copy)
        ranges.push([g,g.drawRange.start,g.drawRange.count])
        bytes+=g.index.array.byteLength
        for(const a of Object.values(g.attributes))bytes+=a.array.byteLength
-       if(bytes>=32*1024*1024){
+       if(bytes>=budget){
           flush()
-          if(document.hidden)return
+          if(document.hidden)return false
           bytes=0
-          await new Promise(r=>setTimeout(r,0))
+          await new Promise(r=>setTimeout(r,active?24:0))
        }
     }
     if(ranges.length)flush()
+    return true
  }finally{ink.dispose();tile.dispose()}
 }

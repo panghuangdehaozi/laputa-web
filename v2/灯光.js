@@ -852,7 +852,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  function draw(state,w,h,quick=false){
    composed=false
-   state=reframe(state,w,h)
+   if(!state.optics)state=reframe(state,w,h)
+   const shipPose=service?.present(state.berthTime)
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
       oldX=w;oldY=h
@@ -860,14 +861,21 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       else gl.setSize(w,h,false)
       resizeTarget(target,w,h);u.pixel.value.set(1/w,1/h)
    }
-   const extent=span*framing(state,w,h)
+   const extent=state.optics?span:span*framing(state,w,h)
    const width=extent*Math.max(1,w/h),height=extent*Math.max(1,h/w)
    const cam=currentCamera=state.distance?walk:ortho
    u.persp.value=state.distance?1:0
    if(state.distance){
       walk.fov=2*Math.atan(height/(2*state.distance))/D
       walk.aspect=w/h
-      partyLens(walk,state,width,travel.friend)
+      if(state.optics){
+         // Already framed on the sender's camera. A second application of
+         // the portrait chase bias would move both people in the print.
+         const [x,y]=state.optics
+         walk.filmOffset=0
+         if(x||y)walk.setViewOffset(w/h,1,x*w/(2*h),-y/2,w/h,1)
+         else if(walk.view)walk.view.enabled=false
+      }else partyLens(walk,state,width,travel.friend)
    }
    cam.left=-width*.5+moveX;cam.right=width*.5+moveX;cam.top=height*.5+moveY;cam.bottom=-height*.5+moveY
    u.unit.value=width/w/(state.distance||1);u.style.value=state.isolate?2:+state.plain
@@ -1010,7 +1018,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    skyway?.layers(withScale?anchorStudy:null,withScale?(state.shipY||0):0,!!hideCrown)
    // A 24-million triangle sunlight pass cannot be redrawn on each inch
    // of ascent. Track motion in the local map and rebake once on docking.
-   const ferry=state.traveller?.ferry,ship=service?(service.dz===0?0:-1):state.shipY||0
+   const ferry=state.traveller?.ferry,ship=service?(shipPose.dz===0?0:-1):state.shipY||0
    const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(lowSun<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
    const stableSun=!lightChanged&&sun===lastSun&&ship===lastShip
    const changed=flags!==lastFlags||!stableSun
@@ -1029,7 +1037,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       hero.squirrel=visitor
       if(travel.friend)travel.friend.squirrel=visitor
    }
-   const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
+   const nave=(hero||state.pilot||state.observer)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
    if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride,nave)
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
       wardrobe.display(state.traveller,state.dt)
@@ -1053,10 +1061,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       // The whole port is hidden below the gardens. The distant ship
       // remains in view from underneath, independently of its crew.
       const box=passengers.geometry.boundingBox
-      passengers.visible=!service||!service.watching&&bounds.intersectsBox(box)&&
+      passengers.visible=!service||!shipPose.watching&&bounds.intersectsBox(box)&&
          (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49&&
-            !service.conceals(cam.position,box):height<65)
-      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,service?.traffic,state.traveller?.companion)
+            !service.conceals(cam.position,box,shipPose.dy):height<65)
+      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,shipPose?.traffic,state.traveller?.companion)
       else env.uStudyOn.value=0
    }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
@@ -1149,5 +1157,6 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
  if(playable)retirePaint(object)
- return {draw,replay,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},get exposure(){return env.uExposure.value},travel}
+ const primeLamps=()=>windowsAtDusk(currentCamera,false,points=>gl.compile(points,lens,quad))
+ return {draw,replay,primeLamps,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},get exposure(){return env.uExposure.value},travel}
 }

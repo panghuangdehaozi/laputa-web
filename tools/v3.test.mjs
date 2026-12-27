@@ -138,6 +138,30 @@ test('The warm-up queue does not query locations until the driver has linked the
  assert.deepEqual(programs(gl),[])
 })
 
+test('Indoor prefetch skips duplicate rigs, respects cancellation and keeps the pending sun pass',async()=>{
+ const hall=new Group(),sun={needsUpdate:true}
+ const limb=new Mesh(new BoxGeometry())
+ limb.geometry.setDrawRange(1,4)
+ hall.add(limb,limb.clone())
+ let count=0
+ const gl={
+    shadowMap:sun,getRenderTarget:()=>null,setRenderTarget:()=>{},
+    render(scene){
+       count++
+       assert.equal(scene.children.length,1)
+       assert.deepEqual(limb.geometry.drawRange,{start:0,count:0})
+       sun.needsUpdate=false
+    }
+ }
+ assert.equal(await uploadCity(gl,hall,()=>false),false)
+ assert.equal(count,0)
+ assert.equal(await uploadCity(gl,hall,()=>true),true)
+ assert.equal(count,1)
+ assert.equal(sun.needsUpdate,true)
+ assert.deepEqual(limb.geometry.drawRange,{start:1,count:4})
+ limb.geometry.dispose();limb.material.dispose()
+})
+
 test('Buffer warm-up leaves visibility, subranges and the target intact even when a draw fails',async()=>{
  const city=new Group(),prior={}
  const visible=new Mesh(new BoxGeometry()),hidden=visible.clone()
