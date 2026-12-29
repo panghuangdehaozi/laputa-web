@@ -3,12 +3,14 @@ import assert from 'node:assert/strict'
 import * as T from 'three'
 import {readFileSync} from 'node:fs'
 import {workshop} from '../v2/造型.js'
+import {colored} from '../v2/彩绘.js'
 import {fortress} from '../v2/城体.js'
 import {wharf} from '../v2/泊台.js'
 import {port} from '../v2/下城.js'
 import {routesIn} from '../v2/旅人/随行.js'
 import {companions,shadowKit} from '../v2/旅人/同行者.js'
-import {comparison} from '../v2/尺度.js'
+import {buildPort} from '../v2/尺度.js'
+import {greet} from '../v2/港客.js'
 import {arrival} from '../v2/北港.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {interiorLight} from '../v3/内景/天光.js'
@@ -20,7 +22,8 @@ for(const [progress] of fortress(W))if(progress===20)break
 const city=W.finish()
 for(const m of city.children)m.geometry.computeBoundingBox()
 
-const ship=comparison(true)
+const {body,rows}=buildPort(true)
+const ship=greet(body,rows)
 const wardrobe=companions(new T.Scene(),shadowKit(),{},new T.DirectionalLight(),false)
 const travel=routesIn(city,wardrobe,()=>ship)
 const service=arrival(ship)
@@ -38,6 +41,57 @@ function standing(w,kind,minY,maxY){
    assert.match(w.nav.surface()||'',kind,where)
    assert.ok(!w.nav.contact(x,y,z,.025),'inside an obstacle at '+where)
 }
+
+test('packing independent passengers keeps one mesh with the original vertices and triangle order',()=>{
+   function build(split){
+      const B=colored('figures','北港旅客'),root=new T.Group(),id='people'
+      const batch=B.get(id)
+      for(let i=0;i<3;i++){
+         const a=new T.Vector3(i,0,0),b=new T.Vector3(i,1,0),c=new T.Vector3(i,0,1)
+         B.face(id,[a,b,c],[.7,.5,.3],[[0,1],[.25,0],[1,.75]])
+         B.face(id,[a,a,c],[.1,.3,.9]) // rejected triangle, vertices kept
+         if(split&&i<2){
+            assert.deepEqual(B.seal(id),{base:i*18,from:i*3,to:(i+1)*3})
+            assert.equal(batch.ps.length,0)
+            assert.equal(batch.ii.length,0)
+         }
+      }
+      B.commit(root)
+      assert.equal(root.children.length,1)
+      return root.children[0].geometry
+   }
+   const plain=build(false),packed=build(true)
+   for(const [k,a] of Object.entries(plain.attributes)){
+      assert.deepEqual(packed.attributes[k].array,a.array,k)
+      assert.equal(packed.attributes[k].normalized,a.normalized)
+   }
+   assert.deepEqual([...packed.index.array],[...plain.index.array])
+   assert.deepEqual(packed.boundingBox,plain.boundingBox)
+   assert.deepEqual(packed.boundingSphere,plain.boundingSphere)
+})
+
+test('each passenger owns its draw range and all its animation marks after packing',()=>{
+   const g=ship.children.find(m=>m.userData.source==='figures').geometry
+   let vertex=0,index=0
+   for(const {from,to,bound,hands,eyes,speaker,lips,rim,folding} of rows){
+      const [a,b,c,d,f,head,bag,end]=bound
+      assert.equal(a,vertex*3)
+      assert.equal(from,index)
+      assert.ok(b<hands[0]&&hands[0]<c&&d<hands[1]&&hands[1]<f)
+      if(folding)assert.ok(folding.first>=b&&folding.first<f)
+      assert.ok(speaker?lips>=head&&lips<rim:lips===0)
+      assert.ok(rim>=head&&rim<bag)
+      for(const [lo,hi,pupil,fleck] of eyes)assert.ok(head<=lo&&lo<pupil&&pupil<fleck&&fleck<hi&&hi<=bag)
+      for(let i=from;i<to;i++){
+         const v=g.index.array[i]
+         if(v<vertex||v>=end/3)assert.fail('triangle crosses passenger boundary at '+i)
+      }
+      vertex=end/3
+      index=to
+   }
+   assert.equal(vertex,g.attributes.position.count)
+   assert.equal(index,g.index.count)
+})
 
 test('an arriving vessel carries both travellers and planted feet when they land from above',async()=>{
    service.advance(5,null,null,{x:0,y:1.72,z:-38.4})

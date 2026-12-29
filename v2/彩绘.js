@@ -29,13 +29,42 @@ export function colored(owner,title){
     const idx=points.map((p,k)=>vert(id,p,N,Array.isArray(rgb[0])?rgb[k]:rgb,uvs?.[k]))
     for(let j=1;j<=idx.length-2;j++)tri(id,idx[0],idx[j],idx[j+1])
  }
+ // Seal an independent part only after its last vertex edit. Keep the
+ // scratch arrays local to that part, including double-precision positions
+ // for triangle rejection. Indices in the final mesh stay in authored order.
+ function seal(id){
+    const b=get(id),base=b.coords||0,from=b.count||0
+    const ii=new Uint32Array(b.ii)
+    for(let j=0;j<ii.length;j++)ii[j]+=base/3
+    const parts=(b.parts??=[])
+    parts.push({ps:new Float32Array(b.ps),ns:new Float32Array(b.ns),
+       cs:new Uint8Array(b.cs),uv:new Float32Array(b.uv),ii})
+    b.coords=base+b.ps.length
+    b.count=from+ii.length
+    b.ps.length=b.ns.length=b.cs.length=b.uv.length=b.ii.length=0
+    return {base,from,to:b.count}
+ }
  function commit(root){
-    for(let [id,{ps,ns,cs,uv,ii}] of batches){
-       if(!ii.length)continue
+    for(const [id,b] of batches){
+       const {parts}=b
+       if(parts&&b.ps.length)seal(id)
+       if(!b.ii.length&&!b.count)continue
+       // The attribute constructors take an ArrayBuffer without copying it.
+       function data(key){
+          if(!parts)return b[key]
+          const Type=parts[0][key].constructor
+          const array=new Type(parts.reduce((n,q)=>n+q[key].length,0))
+          let start=0
+          for(const q of parts){array.set(q[key],start);start+=q[key].length}
+          return array.buffer
+       }
        const g=new T.BufferGeometry()
-       g.setAttribute('position',new T.Float32BufferAttribute(ps,3));g.setAttribute('normal',new T.Float32BufferAttribute(ns,3))
-       g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setAttribute('color',new T.Uint8BufferAttribute(cs,3,true))
-       g.setIndex(ii);g.computeBoundingSphere();g.computeBoundingBox()
+       g.setAttribute('position',new T.Float32BufferAttribute(data('ps'),3))
+       g.setAttribute('normal',new T.Float32BufferAttribute(data('ns'),3))
+       g.setAttribute('uv',new T.Float32BufferAttribute(data('uv'),2))
+       g.setAttribute('color',new T.Uint8BufferAttribute(data('cs'),3,true))
+       g.setIndex(parts?new T.Uint32BufferAttribute(data('ii'),1):b.ii)
+       g.computeBoundingSphere();g.computeBoundingBox()
        const o=new T.Mesh(g)
        o.name=owner+'_'+id;o.userData={title,source:owner,surface:id,painted:true}
        o.castShadow=true;o.receiveShadow=true
@@ -43,5 +72,5 @@ export function colored(owner,title){
     }
     batches.clear()
  }
- return {get,vert,tri,face,commit}
+ return {get,vert,tri,face,seal,commit}
 }

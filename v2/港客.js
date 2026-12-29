@@ -69,7 +69,6 @@ export function harbourCrew(root,arrivals=false){
    const shade=worker?0x546576:variant===1?0xc79967:variant===0?sock:jacket
    const brass=0xc89252,cap=variant<4||variant===6||variant===7
    const at=(u,y,w)=>v(u*.001,y*.001,w*.001)
-   const from=B.get(id).ii.length
    const stitch=rng(41173+personCount*712141),bound=[],mark=()=>bound.push(B.get(id).ps.length)
    personCount++
    // A smooth radial section through each layer. Colour changes only at
@@ -597,7 +596,13 @@ export function harbourCrew(root,arrivals=false){
       }
    }
    mark()
-   rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,lips,rim,hands,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
+   // Animation marks count position components, while draw ranges count
+   // indices. Rebase the marks once, preserving zero for a closed mouth.
+   const {base,from,to}=B.seal(id)
+   for(const marks of [bound,hands,...eyes])for(let j=0;j<marks.length;j++)marks[j]+=base
+   if(folding)folding.first+=base
+   rows.push({x,z,y:f,path,stamps,from,to,talking,speaker,variant,eyes,lips:lips?lips+base:0,rim:rim+base,
+      hands,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
  }
  // The outbound and returning passengers share a hatch. Wait for a
  // friend in the spaces to either side, never on the moving line.
