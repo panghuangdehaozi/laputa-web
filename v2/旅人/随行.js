@@ -10,7 +10,7 @@ import {level as poolLevel,southStairs} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
 import {towers} from '../庭院.js'
 import {corbeilles} from '../花境.js'
-import {atPad,compass} from '../停机坪.js'
+import {fromCraft,support} from './下机.js'
 import {passMast} from '../看云台.js'
 import {nearby,takeSeat,restInput,cameraRest} from './坐憩.js'
 import {benches} from '../木椅.js'
@@ -128,14 +128,6 @@ export function routesIn(root,wardrobe,mooredShip=null){
  function prepare(boy,i){
     return Promise.all([wardrobe.load(boy),wardrobe.load(!boy),chart(startNear(i)[3]<10,false)])
  }
- function support(chart,x,z,h){
-    if(!Number.isFinite(h))return null
-    const timber=chart.onWood()
-    if(!chart.safe(x,z,h,timber?.029:.054)||chart.contact(x,h,z,timber?.043:.069))return null
-    if(chart.berth&&Math.abs(h-harbour.floor)<.056&&!chart.openDeck(x,z))return null
-    if(chart.inWood(x,h+.087,z))return null
-    return V(x,h,z)
- }
  // A visitor who flew up to a branch or into an arcade should be able
  // to put their feet there. Search below the free camera, never across
  // a wall. A distant aerial view still uses its regular arrival point.
@@ -235,7 +227,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const {p,az,pitch,r}=where.p?where:spawn(where)
     w=walker(nav,actor,p,az,t)
     moor(w)
-    company.follow(w,0)
+    company.follow(w,0,where.mate)
     if(nav.room==='grove')rooms.get('grove').guide.update(w,0)
     time=t;offset=0
     look=az;tilt=attitude=pitch*D
@@ -245,70 +237,22 @@ export function routesIn(root,wardrobe,mooredShip=null){
     focus.copy(p);focus.y+=.105
     return w
  }
- function fromCraft(surface,view){
-    const [x,y,z]=view.pos,az=view.bearing+PI
-    const pitch=clamp(10-(view.pitch??view.climb??0)*.6/D,-10,35)
-    const nearPad=atPad({x,y,z},.49)
-    if(view.pickup&&!nearPad){
-       // Recheck the original standing spot. A moving ship can have
-       // departed and a gardener can now be on the same patch of ground.
-       const [u,h,v]=view.pickup
-       const top=surface.probe(u,v,h,.008,.009)
-       if(Number.isFinite(top)&&hypot(u-x,v-z)<.49&&abs(h-y)<.87&&
-          !surface.contact(u,top,v,.031))return {p:V(u,top,v),az,pitch,r:.46}
-    }
-    const check=(a,b)=>{
-       // Do not set a passenger down inside the landing footprint when
-       // the lift from the skids is only a few centimetres in progress.
-       if(nearPad&&atPad({x:a,y,z:b},.222))return null
-       let floor=surface.probe(a,b,y,.08,.28)
-       // A nearby branch above the aircraft cannot serve as a landing.
-       if(floor>y)floor=surface.probe(a,b,y,0,.25)
-       return y-floor<=.25?support(surface,a,b,floor):null
-    }
-    let p=check(x,z)
-    const limit=nearPad?8:3
-    for(let step=1;step<=limit&&!p;step++){
-       for(let i=0;i<12&&!p;i++){
-          const a=az+PI/2+i*PI/6
-          const u=x+.05*step*sin(a),v=z+.05*step*cos(a)
-          p=check(u,v)
-          if(p&&surface.sight(V(x,y+.04,z),V(u,p.y+.12,v),.009)<hypot(u-x,v-z)-.003)p=null
-       }
-    }
-    if(p&&nearPad&&atPad(p,.86)){
-       // A dismount in front of the nose would leave the chase camera
-       // inside the remaining passenger. Put the lens on the open side.
-       const toward=Math.atan2(compass.x-p.x,compass.z-p.z)
-       return {p,az:toward,pitch:max(12,pitch),r:.46}
-    }
-    if(p)return {p,az,pitch,r:.46}
-    // Leave on the clear side of the fuselage. Never push the traveller
-    // through a nearby wall just to gain lateral clearance.
-    p=V(x,y-.06,z)
-    // A temporary flight is gone before the first frame on foot.
-    // Fall straight back onto the same stair instead of sidestepping
-    // into the railing. The real craft can remain over the launch pad.
-    const clear=view.summoned&&!nearPad&&!surface.contact(x,p.y,z,.053)
-    clearance:for(const arm of clear?[]:[.347,.263,.16]){
-       for(const sign of [1,-1]){
-          const u=x+sign*arm*cos(az),v=z-sign*arm*sin(az)
-          if(surface.contact(u,p.y,v,.05)||surface.probe(u,v,y,.1,.25)>-Infinity)continue
-          if(surface.sight(V(x,y,z),V(u,y,v),.02)<arm-.003)continue
-          p.set(u,p.y,v)
-          break clearance
-       }
-    }
-    const radius=hypot(p.x,p.z)
-    if(radius>56){p.x*=56/radius;p.z*=56/radius}
-    if(!surface.room)p.y=clamp(p.y,-1.2,74)
-    return {p,az,pitch,r:.46,glide:true}
- }
  // Select the collision layer before looking for a landing, including
  // entry from above the deck and a running jump from the high streets.
- let shipVisible=false
+ let shipVisible=false,shipReady=false
+ function preparePort(){
+    if(shipReady)return
+    const group=mooredShip?.(false)
+    if(!group)return
+    if(cache[1])shipReady=cache[1].prepareShip(group)
+    else if(!queue[1])chart(true,false).catch(()=>{})
+ }
  function berthLayer(chart,show=shipVisible){
-    if(chart.berth)chart.setShip(show&&mooredShip?mooredShip():null)
+    if(chart.berth){
+       // A live arrival is visible even without the optional study layer.
+       const group=mooredShip?.(show)
+       chart.setShip(show||group?.arrival?group:null)
+    }
     return chart
  }
  async function enter(boy=false,i=9,t=0,where=null,ship=null,camera=null){
@@ -323,13 +267,14 @@ export function routesIn(root,wardrobe,mooredShip=null){
        if(run!==attempt)return null
        chart(!berth,false).catch(()=>{})
        nav=berthLayer(surface,showShip)
-       const spot=fromCraft(surface,camera)
+       const spot=fromCraft(surface,camera,surface.berth?mooredShip?.(false)?.arrival:null)
        const who=place(actor,spot,t)
        who.dockScale=shipVisible=showShip
        if(spot.glide){
           const [vx,vy,vz]=camera.vel??[0,0,0]
-          startGlide(who,{vx,vy,vz})
-          company.glide(who,{vx,vy,vz})
+          const release=spot.mate?{vy:spot.shore?0:vy,shore:spot.shore,aligned:true}:{vx,vy,vz}
+          startGlide(who,release)
+          company.glide(who,release)
        }
        return who
     }
@@ -1314,7 +1259,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
        return next
     }catch(e){nav=old&&berthLayer(old);throw e}
  }
- const api={rooms,prepare,enter,exit,step,frame,ride,respond,teleportTo,onRescue:null,
+ const api={rooms,prepare,preparePort,enter,exit,step,frame,ride,respond,teleportTo,onRescue:null,
    ready:(boy,i)=>!!cache[+(startNear(i)[3]<10)]&&wardrobe.cache.has(boy)&&wardrobe.cache.has(!boy),
    get seat(){return w?.leap?null:w?.rest?.b||nearby(w)},
    get aboard(){return aboard()},orbit,center,lens,change,load:wardrobe.load,place,

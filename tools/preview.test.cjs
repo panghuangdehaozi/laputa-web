@@ -641,6 +641,39 @@ async function keyboard(p,mode){
       return people.visible&&people.geometry.drawRange.count>0&&
         [-6.53,0,6.53].every(x=>Math.abs(w.nav.probe(x,-34.11,1.26)-1.252)<.001)
     })
+    // Fly out over the gangway, then disembark with sideways momentum.
+    // Observing a floor ray from shore alone cannot catch an unsafe exit.
+    await p.evaluate(()=>{
+      const tick=voyage.tick
+      voyage.tick=(...args)=>{
+         tick(...args)
+         const [,,walking,,nav,w]=args
+         atPort.nav=nav
+         if(!walking)atPort.flying=true
+         if(atPort.flying&&walking){atPort.landed=w;voyage.tick=tick}
+      }
+    })
+    await key('g');await mode('pilot')
+    await p.waitForFunction(()=>atPort.flying&&atPort.nav.status().pos[1]>1.58)
+    await p.waitForFunction(()=>atPort.nav.status().speed<.01)
+    await press('w')
+    await p.waitForFunction(()=>atPort.nav.status().pos[2]<-33.68)
+    await up('w')
+    await p.waitForFunction(()=>atPort.nav.status().speed<.01)
+    await press('a')
+    await p.waitForFunction(()=>atPort.nav.status().pos[0]<-.261)
+    await key('g');await up('a');await mode('walk')
+    await p.waitForFunction(()=>atPort.landed&&!atPort.landed.leap||atPort.landed?.at.y<1.22)
+    const feet=await p.evaluate(()=>{
+       const {nav,at,companion}=atPort.landed
+       return [at,companion].map(({x,y,z})=>{
+          const floor=nav.probe(x,z,y,.016,.038)
+          return {x,y,z,floor,surface:nav.surface()}
+       })
+    })
+    for(const f of feet){
+       assert.ok(Math.abs(f.y-f.floor)<.015&&f.surface?.startsWith('gangways_'),JSON.stringify(feet))
+    }
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.laputa_v2_journal_v1).seen.includes('dock')),true)
     await key('m');await p.locator('#mapLayer').click()
     await p.locator('[data-landmark=meadow]').click();await p.locator('#travelTo').click()

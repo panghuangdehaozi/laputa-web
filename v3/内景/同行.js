@@ -78,12 +78,12 @@ export function pair(wardrobe){
     }
     return best<Infinity
  }
- function position(w,r,lag,course=axis){
+ function position(w,r,lag,course=axis,clearance=.05){
     pos.copy(w.at)
     pos.x+=(cos(course)*r*side-sin(course)*lag)/unitM
     pos.z+=(-sin(course)*r*side-cos(course)*lag)/unitM
     pos.y=w.nav.probe(pos.x,pos.z,w.at.y,.073,.15)
-    if(!Number.isFinite(pos.y)||w.nav.contact(pos.x,pos.y,pos.z,.05))return false
+    if(!Number.isFinite(pos.y)||w.nav.contact(pos.x,pos.y,pos.z,clearance))return false
     // A submerged landing is traversable, but is not a dry companion
     // slot. Try the other shoulder at spawn or fall in behind on a quay.
     if(w.nav.room||w.nav.berth)return true
@@ -93,7 +93,7 @@ export function pair(wardrobe){
  // At a blind corner the next shoulder slot can fall inside the wall.
  // Step towards the open side before the returning runner reaches us.
  // Retain that side in world space through the player's half turn.
- let aside
+ let aside,alighting=false
  function makeRoom(w,input,gap){
     const a=w.at,b=other.at,x=sin(w.wish),z=cos(w.wish)
     const dx=(b.x-a.x)*unitM,dz=(b.z-a.z)*unitM
@@ -130,7 +130,7 @@ export function pair(wardrobe){
     input.run=gap>1.31||s<.58
  }
  function history(w){
-    aside=null
+    aside=null;alighting=false
     last=w;turning=perched=overGap=false;search=0;axis=w.heading;stuck=pass=bank=narrow=probe=tap=held=0
     returns=w.returns||0;jump=w.leap;watching=false
     waiting=true;trail.length=0
@@ -149,14 +149,32 @@ export function pair(wardrobe){
     const turn=shore(x+.112*sin(heading),z+.112*cos(heading))
     return (1-T.MathUtils.smoothstep(d,.052,.26))*(1-T.MathUtils.smoothstep(abs(d-turn),.053,.104))
  }
- function reset(w,actor){
+ function reset(w,actor,mate){
     history(w)
+    if(mate){
+       pos.copy(mate)
+       return settle(w,actor)
+    }
     bank=margin(w)
     for(const [r,l] of [[1.39-.634*bank,.26+1.09*bank],[1.06,.62],[.24,1.48],[0,-1.36],[1.63,1.06],[.34,2.16]]){
        for(side of [1,-1])if(position(w,r,l))return set(w,actor)
     }
+    // An immediate remount restores the original standing point, but
+    // either shoulder can project over the edge of a curved engine pod.
+    if(w.nav.berth){
+       side=1
+       for(const r of [1.45,1.94,.98])for(let i=0;i<16;i++){
+          if(position(w,r,0,axis+i*Math.PI/8,.041)&&abs(pos.y-w.at.y)<.058&&
+             w.nav.safe(pos.x,pos.z,pos.y,.041))return settle(w,actor)
+       }
+    }
     pos.copy(w.at);pos.x+=.124*cos(axis);pos.z-=.124*sin(axis)
     set(w,actor)
+ }
+ function settle(w,actor){
+    alighting=true
+    side=cos(axis)*(pos.x-w.at.x)-sin(axis)*(pos.z-w.at.z)<0?-1:1
+    return set(w,actor)
  }
  function set(w,actor){
     other=walker(w.nav,actor,pos,axis,w.clock)
@@ -191,11 +209,11 @@ export function pair(wardrobe){
     transport(other,dy)
     if(!w.ferry.ride)moor(other)
  }
- function follow(w,dt){
+ function follow(w,dt,mate){
    if(!w){other=last=null;trail.length=0;return}
    const actor=wardrobe.cache.get(!w.boy)
    if(!actor)return
-   if(w!==last||!other||returns!==(w.returns||0))reset(w,actor)
+   if(w!==last||!other||returns!==(w.returns||0))reset(w,actor,mate)
    if(other.nav!==w.nav){
       other.nav=w.nav
       if(!w.ferry.ride)moor(other)
@@ -219,6 +237,16 @@ export function pair(wardrobe){
    }
    const a=w.at,b=other.at
    const gap=a.distanceTo(b)*unitM
+   // A safe berth can be narrower than the usual shoulder spacing.
+   // Keep the checked slot while settling, until the player steers.
+   if(alighting){
+      if(!w.asked&&(w.speed<.1||w.leap?.shore)&&gap<2.4&&(!w.leap||w.leap.sailing)){
+         other.step({amount:0,heading:other.heading,glideLead:w.leap?.stage==='air'?w:null},dt)
+         return
+      }
+      if(other.leap){other.leap.shore=null;other.leap.aligned=false}
+      alighting=false
+   }
    const sailing=w.leap?.sailing||other.leap?.sailing
    const airborne=w.leap?.stage==='air'||other.leap?.stage==='air'
    // Record only actual, traversed ground. Limit the history to the last

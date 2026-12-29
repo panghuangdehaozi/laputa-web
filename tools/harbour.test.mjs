@@ -1,0 +1,310 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import * as T from 'three'
+import {readFileSync} from 'node:fs'
+import {workshop} from '../v2/造型.js'
+import {fortress} from '../v2/城体.js'
+import {wharf} from '../v2/泊台.js'
+import {port} from '../v2/下城.js'
+import {routesIn} from '../v2/旅人/随行.js'
+import {companions,shadowKit} from '../v2/旅人/同行者.js'
+import {comparison} from '../v2/尺度.js'
+import {arrival} from '../v2/北港.js'
+import {survey} from '../v2/旅人/踏勘.js'
+import {interiorLight} from '../v3/内景/天光.js'
+globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/旅人/'+name+'.ao',import.meta.url))))
+const W=workshop()
+port(W)
+wharf(W)
+for(const [progress] of fortress(W))if(progress===20)break
+const city=W.finish()
+for(const m of city.children)m.geometry.computeBoundingBox()
+
+const ship=comparison(true)
+const wardrobe=companions(new T.Scene(),shadowKit(),{},new T.DirectionalLight(),false)
+const travel=routesIn(city,wardrobe,()=>ship)
+const service=arrival(ship)
+const dismount=(pos,summoned=false,vx=0,bearing=0,boy=false)=>
+   travel.enter(boy,9,0,null,true,{mode:'pilot',pos,bearing,vel:[vx,0,0],summoned})
+function tick(dt=1/30,motion={}){
+   service.advance(dt,null,travel.hero,null,travel.friend)
+   travel.step(dt,motion)
+}
+function standing(w,kind,minY,maxY){
+   const {x,y,z}=w.at
+   const where=JSON.stringify(w.at)
+   assert.ok(!w.leap&&y>=minY&&y<=maxY,'airborne or wrong floor at '+where)
+   assert.ok(Math.abs(y-w.nav.probe(x,z,y,.012,.045))<.021,'no floor at '+where)
+   assert.match(w.nav.surface()||'',kind,where)
+   assert.ok(!w.nav.contact(x,y,z,.025),'inside an obstacle at '+where)
+}
+
+test('an arriving vessel carries both travellers and planted feet when they land from above',async()=>{
+   service.advance(5,null,null,{x:0,y:1.72,z:-38.4})
+   await dismount([0,1.715,-38.4],true)
+   let rode=false
+   for(let i=0;i<450;i++){
+      tick()
+      const {hero,friend}=travel
+      if(hero.leap||friend.leap)continue
+      if(service.dy<-.12)rode=true
+      assert.ok(Math.abs(hero.at.y-friend.at.y)<.15,'companion left behind on ascent')
+      for(const w of [hero,friend])for(const f of w.feet){
+         if(!f.air)assert.ok(Math.abs(w.at.y-f.mark.y)<.08,'planted foot left below deck')
+      }
+   }
+   assert.ok(rode&&service.dy===0,'passengers prevented docking')
+   for(const w of [travel.hero,travel.friend])standing(w,/^ship_/,2.9,3.5)
+})
+
+for(const [name,pos,summoned,vx,bearing,boy] of [
+   ['a moving summoned craft',[-.345,1.7166,-34.07],true,-2.09,0,true],
+   ['a pad departure',[-.37,1.81,-34.2],false,0,0,false],
+   ['a passenger on the outboard side',[-.52,1.76,-34.15],true,0,0,false],
+   ['a turn over the starboard bridge',[6.92,1.71,-34.05],false,1.3,Math.PI,true],
+   ['the port bridge at low clearance',[-6.97,1.51,-34.2],false,0,0,false]
+])test('both passengers stay on the extended gangway after dismount from '+name,async()=>{
+   service.advance(22,{x:0,y:1,z:-31})
+   await dismount(pos,summoned,vx,bearing,boy)
+   for(let i=0;i<120;i++){
+      tick()
+      for(const w of [travel.hero,travel.friend])assert.ok(w.at.y>1.22,'fell through at '+JSON.stringify(w.at))
+   }
+   for(const w of [travel.hero,travel.friend])standing(w,/^gangways_/,1.24,1.28)
+})
+
+test('a quay bollard cannot strand a gliding passenger above the paving',async()=>{
+   service.advance(22,{x:0,y:1,z:-31})
+   await dismount([2.26,1.81,-33.03],true)
+   for(let i=0;i<150;i++)tick()
+   for(const w of [travel.hero,travel.friend])standing(w,/^quay/,1.24,1.29)
+})
+
+test('the low tailplane supports feet but the open slip beside it stays open',async()=>{
+   service.advance(22,{x:0,y:1,z:-31})
+   const w=await dismount([13,.81,-36.4],true)
+   for(let i=0;i<90;i++)tick()
+   for(const traveller of [w,travel.friend])standing(traveller,/^ship_/,.58,.61)
+   await dismount([2.1,1.79,-34.12],true)
+   for(let i=0;i<90;i++)tick()
+   assert.ok(travel.hero.at.y<1.15&&travel.hero.leap?.sailing,'invented a floor across empty air')
+})
+
+test('a narrow resting blade keeps both chosen footfalls until the player moves',async()=>{
+   service.advance(22,{x:0,y:1,z:-31})
+   for(const [x,y,z,bearing] of [[-6.53,4.9953,-37.3,1.391],[6.53,4.6063,-38.4,1.517]]){
+      await dismount([x,y,z],false,-1.4,bearing)
+      for(let i=0;i<180;i++)tick()
+      for(const w of [travel.hero,travel.friend])standing(w,/^propeller/,3.99,4.19)
+   }
+})
+
+test('rewinding a photograph cannot retract the live gangway beneath the pair',async()=>{
+   service.advance(22,{x:0,y:1,z:-31})
+   const w=await dismount([0,1.439,-34.03],true)
+   try{
+      service.present(0)
+      assert.ok(Math.abs(w.nav.probe(0,-34.03,1.25)-1.252)<.002,'paving moved with the preview')
+      assert.ok(w.nav.contact(.575,1.252,-34.03,.034),'rail moved with the preview')
+   }finally{service.present()}
+})
+
+test('a flight without an album overlay still uses the live ship',async()=>{
+   service.advance(22,{x:0,y:1,z:-31})
+   await travel.enter(false,9,0,null,false,{mode:'pilot',pos:[0,1.702,-34.1],bearing:0,summoned:true})
+   for(let i=0;i<120;i++)tick()
+   for(const w of [travel.hero,travel.friend])standing(w,/^gangways_/,1.24,1.28)
+})
+
+// Move the simulation to an ordinary first approach without touching
+// individual meshes. The ship is still well below its final position.
+function approach(t=8.02){
+   service.elapsed=0
+   service.advance(t,{x:0,y:1,z:-31})
+}
+for(const [x,z,y,t,dt] of [
+   [-.15,-34.043,1.752,8.02,1/60],[-6.68,-34.69,1.58,5,1/24],[6.87,-34.11,1.81,12.2,1/12],
+   [.177,-34.84,1.395,7.3,1/30],[6.74,-34.15,1.365,7.3,1/15],[-6.72,-33.55,1.421,12.8,1/30],
+   [-5.952,-34.84,1.395,7.3,1/30],[.59,-34.15,1.735,7.3,1/24],[5.982,-34.15,2.4,7.3,1/15]
+]){
+   test('a first flight at '+x+' before the gangway arrives glides to dry land without a jump cut',async()=>{
+      approach(t)
+      const w=await dismount([x,y,z],true,-.56)
+      assert.ok(Math.abs(w.at.z-z)<.06&&w.leap?.sailing)
+      const mate=travel.friend
+      for(let i=0;i<Math.ceil(6/dt);i++){
+         const start=w.at.clone(),buddy=mate.at.clone()
+         tick(dt)
+         assert.equal(mate===travel.friend,true,'companion was respawned')
+         assert.ok(w.at.distanceTo(start)<dt*1.16&&mate.at.distanceTo(buddy)<dt*1.16,'cut straight to the shore')
+         assert.ok(Math.min(w.at.y,mate.at.y)>1.22,'slipped below the lip of the pier')
+      }
+      for(const who of [w,mate]){
+         standing(who,/^quay/,1.24,1.29)
+         assert.ok(who.at.z> -33.105)
+      }
+      for(let i=0;i<400;i++)tick()
+      assert.ok(service.dy===0&&service.dz===0,'the visitors blocked the arrival')
+   })
+}
+
+test('releasing underneath the pier lip cannot pull the pair up through the quay',async()=>{
+   approach(6)
+   const w=await dismount([0,1.22,-34.41],true)
+   for(let i=0;i<30;i++)tick()
+   for(const person of [w,travel.friend])assert.ok(person.leap?.sailing&&person.at.y<1.14)
+})
+
+test('the open slip just outside a retracted plank stays clear for descent',async()=>{
+   approach(7)
+   const w=await dismount([.678,1.81,-34.11],true)
+   assert.ok(!w.leap?.shore)
+   for(let i=0;i<100;i++)tick()
+   assert.ok(w.leap?.sailing&&w.at.y<1.19)
+})
+
+test('steering after release cancels assistance, even when the stick is released again',async()=>{
+   approach()
+   const w=await dismount([0,1.75,-34.15],true)
+   for(let i=0;i<5;i++)tick()
+   assert.ok(w.at.z> -34.14,'no approach to interrupt')
+   for(let i=0;i<32;i++)tick(1/30,{amount:1,heading:Math.PI*.5,run:true})
+   for(let i=0;i<75;i++)tick()
+   assert.ok(w.at.x>.6&&w.at.z< -33.6&&w.at.y<1.22&&w.leap?.sailing,'steering was overridden')
+})
+
+test('a pair on the solid end of an extending bridge does not block its connection to shore',async()=>{
+   approach(13.65)
+   const w=await dismount([.18,1.46,-34.69],true)
+   for(let i=0;i<100;i++)tick()
+   assert.ok(service.dz===0,'gangway stayed retracted')
+   for(const who of [w,travel.friend])standing(who,/^gangways_/,1.24,1.28)
+})
+
+test('releasing higher up over the mooring still lands both on the same level, with no rescue',async()=>{
+   for(const [t,y,z,x] of [[5,3.8,-34.15,6.5],[8,3.8,-33.19,-.377],[10.5,2.45,-34.84,.3236],[20,3.8,-33.55,-.44]]){
+      approach(t)
+      const w=await travel.enter(true,9,0,null,true,{mode:'pilot',pos:[x,y,z],bearing:.037,
+         vel:[-1.8,-.21,1.07],summoned:false})
+      const partner=travel.friend
+      let low=y
+      for(let i=0;i<340;i++){
+         tick(1/24)
+         low=Math.min(low,w.at.y,partner.at.y)
+      }
+      assert.ok(partner===travel.friend&&low>1.2,'missed the boarding lane at '+[x,y,z])
+      assert.ok(service.dz===0,'blocked the arrival at '+[x,y,z])
+      for(const who of [w,partner])standing(who,/^(quay|gangways_|ship_)/,1.24,2.5)
+   }
+})
+
+test('the lower gallery and open rim take a moving aircraft anywhere around the ring',async()=>{
+   approach(24)
+   for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.75]){
+      const u=Math.sin(angle),v=-Math.cos(angle)
+      const w=await travel.enter(false,9,0,null,true,{mode:'pilot',summoned:true,
+         pos:[47.39*u,1.76,47.39*v],vel:[2*u,0,2*v],bearing:Math.PI/2-angle})
+      for(let i=0;i<120;i++)tick()
+      for(const who of [w,travel.friend])standing(who,/^quay/,1.23,1.28)
+   }
+   // Deliberately walking off the same ledge must still engage the stone.
+   for(let i=0;i<55;i++)tick(1/30,{amount:1,heading:Math.PI*1.25,run:true})
+   assert.ok(travel.hero.leap?.sailing&&travel.hero.at.y<1.23,'invisible cliff wall')
+})
+
+test('approaching an upper rotor parks its blades before touchdown and never stalls the lift',async()=>{
+   approach(9)
+   const blade=ship.children.find(o=>o.userData.rotor?.axis==='y')
+   assert.notEqual(blade.quaternion.w,1)
+   const w=await dismount([-6.53,3.004,-37.3],true)
+   const mate=travel.friend
+   let aboard=false
+   for(let i=0;i<300;i++){
+      tick()
+      if(!w.leap||w.leap.stage==='land'){
+         assert.equal(blade.quaternion.w,1,'the visible blade is out of line with the landing')
+         assert.ok(Math.abs(blade.position.y-service.dy)<1e-6)
+         if(service.dy<-.1)aboard=true
+      }
+   }
+   assert.ok(aboard&&service.dy===0&&service.dz===0)
+   for(const person of [w,mate])standing(person,/^propeller/,4,4.16)
+})
+
+test('descending onto a low engine nacelle targets the rising hull, not a fixed quay height',async()=>{
+   approach(5)
+   const w=await travel.enter(false,9,0,null,true,{mode:'pilot',pos:[8.61,1.79,-41.53],bearing:1.16,
+      vel:[1.4,0,-1.84],summoned:true})
+   const mate=travel.friend
+   for(let i=0;i<480;i++)tick()
+   assert.ok(service.dz===0&&mate===travel.friend)
+   for(const person of [w,mate])standing(person,/^ship_/,.28,.55)
+})
+
+test('calling G again on a narrow part of the hull leaves both walkers on supported ground',async()=>{
+   approach(22)
+   const pickup=[12.961302,1.625499,-37.608728]
+   await travel.enter(true,9,0,null,true,{mode:'pilot',summoned:true,pickup,bearing:.1247,
+      pos:[pickup[0],2.1674,pickup[2]],vel:[0,.043,0]})
+   const {hero,friend}=travel
+   for(let j=0;j<150;j++)tick()
+   assert.ok(hero.at.distanceTo(new T.Vector3(...pickup))<.008)
+   assert.ok(hero.at.distanceTo(friend.at)>.08&&friend===travel.friend)
+   for(const person of [hero,friend])standing(person,/^ship_/,1.53,1.71)
+})
+
+test('approach work is incremental, invisible until activation and safe to interrupt with G',()=>{
+   approach(20)
+   for(const interrupt of [true,false]){
+      const chart=survey(new T.Group(),true)
+      const next=()=>chart.prepareShip(ship)
+      assert.equal(next(),false,'one frame did all of the ship survey')
+      if(!interrupt){
+         let budget=120
+         while(!next())assert.ok(--budget>0,'ship survey did not converge')
+      }
+      assert.equal(chart.probe(0,-34.11,1.26),-Infinity,'hidden bridge became solid')
+      chart.setShip(ship)
+      assert.ok(Math.abs(chart.probe(0,-34.11,1.26)-1.252)<.001)
+      assert.ok(Math.abs(chart.probe(0,-38.4,3.21)-3.209)<.001&&chart.onHull())
+      assert.equal(next(),true)
+      chart.setShip(null)
+      assert.equal(chart.probe(0,-34.11,1.26),-Infinity)
+      chart.setShip(ship)
+      assert.ok(Math.abs(chart.probe(13,-36.4,.61)-.595)<.001)
+   }
+})
+
+test('a flight towards the quay keeps the exterior visible until the arcade finishes linking',()=>{
+   let linked=false,requested=false,built=false,queries=0
+   const program={isReady:()=>linked,getUniforms:()=>queries++}
+   const gl={
+      extensions:{has:()=>true},info:{programs:[]},getRenderTarget:()=>null,setRenderTarget(){},
+      compile(){if(!this.info.programs.length)this.info.programs.push(program)}
+   }
+   const stage={cast:new T.Scene(),scene:new T.Scene(),env:{uArcade:{value:0}}}
+   const hall={palace:new T.Group(),courses:[],sunDust:new T.Group(),kit:{active:{}},updatePalace(){}}
+   const rooms={ready:id=>built&&id==='heart',get:()=>hall,approach:id=>{requested=id==='heart'}}
+   const eye=new T.PerspectiveCamera()
+   const inside=interiorLight(gl,stage,{rooms},{},eye,{},{doorMix:{}})
+   const state={pilot:{nav:{},at:eye.position}}
+   const sample=(x,y,z)=>{
+      eye.position.set(x,y,z)
+      assert.equal(inside(state,eye,{}),false)
+      return stage.env.uArcade.value
+   }
+   assert.equal(sample(0,31,-35),0)
+   assert.equal(requested,false,'a distant flyover loaded the interior')
+   assert.equal(sample(-11,14,-54),0)
+   assert.ok(requested,'the approach did not start the room worker')
+   assert.equal(sample(0,7,-54),0)
+   built=true
+   assert.equal(sample(0,6,-52),0,'a draw forced a synchronous link')
+   assert.equal(queries,0)
+   linked=true
+   assert.equal(sample(0,5,-49),1)
+   assert.equal(queries,1)
+   assert.equal(sample(0,26,-35),0)
+   assert.equal(sample(0,4,-34),1)
+   assert.equal(queries,1)
+})

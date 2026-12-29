@@ -530,6 +530,9 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     try{
        gl.setRenderTarget(target)
        gl.compile(effects,lens,stage.scene)
+       // A dismount can light the stone and its ground reflection on
+       // consecutive frames. Link those hidden materials with the cast.
+       gl.compile(stage.cast,lens,stage.scene)
        gl.compile(new T.Mesh(planeGeometry,[...streams.materials,leafInk]),lens,stage.scene)
        // Side channels first come into view at full speed over the
        // causeway. Warm them with the submerged street, in both the
@@ -818,8 +821,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const center=v(0,17,0)
  const playable=typeof PAGES!=='undefined'&&!!PAGES
  let anchorStudy,skyway,passengers
- function mooredShip(){
-    if(!anchorStudy){
+ function mooredShip(create=true){
+    if(!anchorStudy&&create){
        anchorStudy=object.harbour||comparison(playable)
        delete object.harbour
        passengers=anchorStudy.children.find(m=>m.userData.source==='figures')
@@ -1064,8 +1067,11 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       passengers.visible=!service||!shipPose.watching&&bounds.intersectsBox(box)&&
          (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49&&
             !service.conceals(cam.position,box,shipPose.dy):height<65)
-      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,shipPose?.traffic,state.traveller?.companion)
-      else env.uStudyOn.value=0
+      if(passengers.visible){
+         anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,shipPose?.traffic,state.traveller?.companion)
+         passengers.visible=passengers.geometry.drawRange.count>0
+      }
+      if(!passengers.visible)env.uStudyOn.value=0
    }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
    const visibleWater=field.update(cam,state,bounds,wake)

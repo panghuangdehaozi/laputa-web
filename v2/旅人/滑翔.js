@@ -66,6 +66,12 @@ export function descend(w,input,dt){
       const lift=smooth(0,.155,j.open)*(1.-smooth(.169,.693,j.open))
       const terminal=lerp(1.81,lerp(target,.477,lift),near)
       j.velocity=ease(before,-terminal,5.49,dt)
+      // Spend the remaining height over the actual run to shore, then
+      // let the normal ground sweep and landing flare take over.
+      if(j.shore&&j.shore.z-p.z>.185){
+         const seconds=(j.shore.z-p.z)/.71+.38
+         j.velocity=max(j.velocity,-max(.064,(prior-j.shore.y-.046)*10/seconds))
+      }
       j.open+=dt
    }else{
       // Short presses add downward acceleration while rising. Releasing

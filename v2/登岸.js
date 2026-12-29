@@ -423,9 +423,10 @@ function articulate(mesh,rows,ink){
             lines.visible=count>0
          }
       }
-      index.clearUpdateRanges()
-      if(count)index.addUpdateRange(0,count)
       mesh.geometry.setDrawRange(0,count)
+      if(!count)return
+      index.clearUpdateRanges()
+      index.addUpdateRange(0,count)
       index.needsUpdate=true
    }
    const lead={},friend={}
@@ -438,10 +439,8 @@ function articulate(mesh,rows,ink){
       heading(active&&mate,friend,dt)
       clipped=!!frustum
       foreground=!!active
-      let changed=false,crop=false
-      position.clearUpdateRanges();normal.clearUpdateRanges()
+      let changed=false,crop=false,any=false
       last=t
-      ink.begin(active)
       const walking=traffic==null?1:smooth(traffic/.41)
       for(const e of rows){
          const {x,y,z,path,phase,yaw,bound,style,handed,tilt}=e
@@ -463,6 +462,13 @@ function articulate(mesh,rows,ink){
          const visible=!frustum||frustum.intersectsSphere(focus)
          if(e.inView!==visible){e.inView=visible;crop=true}
          if(!visible)continue
+         // The overall quay box can be in view while every person is
+         // behind the lens. A dirty buffer with no ranges uploads in full.
+         if(!any){
+            any=true
+            position.clearUpdateRanges();normal.clearUpdateRanges()
+            ink.begin(active)
+         }
          if(path){
             stride(path,distance,-1,foot)
             stride(path,distance,1,next)
@@ -582,6 +588,7 @@ function articulate(mesh,rows,ink){
          }
       }
       if(crop)schedule()
+      if(!any)return
       if(changed)uv.needsUpdate=true
       position.needsUpdate=true;normal.needsUpdate=true
       ink.finish()

@@ -215,7 +215,7 @@ export function scaleStudy(W,rotors=null){
     for(let k=0;k<21;k++){
        const z=lerp(start,end,(k+.5)/21)
        W.tint(k===20||k===0?'harbour':'bridge')
-       box(v(x,floor-.006,z),1.196,.016,(end-start)/21-.0026)
+       box(v(x,floor-.006,z),berth.gangwayWidth,.016,(end-start)/21-.0026)
        W.tint('ropeIron')
        for(let side of [-1,1])cyl(v(x+.562*side,floor+.002,z),.0064,.0079,.0048,6)
     }

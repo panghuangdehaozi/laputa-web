@@ -214,15 +214,22 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  }
  function northernGallery(state,eye,fraction){
     const p=eye.position
-    const near=fraction<1&&p.y>-.65&&p.y<12.5&&p.z< -16.6&&Math.abs(p.x)<29
-    if(near&&!travel.rooms.ready('heart'))travel.rooms.approach('heart')
-    const ready=travel.rooms.ready('heart')
-    if(!ready)return
+    const north=fraction<1&&p.y>-.65&&p.z< -16.6
+    const close=north&&p.y<12.5&&Math.abs(p.x)<29
+    if(!heart){
+       const inbound=state.pilot&&north&&p.y<19&&p.z> -76&&Math.abs(p.x)<36
+       if(close||inbound)travel.rooms.approach('heart')
+       return
+    }
+    const w=state.traveller||state.pilot||state.observer
+    // The intact exterior masks the entrance until its replacement can
+    // draw without a synchronous shader link. Once installed, later
+    // compilation for the grove must never close an open passage.
+    const near=close&&(!pending.length||!!arcade.parent||w?.nav.room==='heart')
     const room=travel.rooms.get('heart')
     if(near&&!arcade.parent)stage.scene.add(arcade)
     arcade.visible=near
     env.uArcade.value=+near
-    const w=state.traveller||state.pilot||state.observer
     if(w?.nav.room==='heart'){
        if(fraction>0){
           quay??=quayView(room,city,harbour,env.uHour)

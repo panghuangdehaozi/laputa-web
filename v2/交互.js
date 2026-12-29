@@ -555,7 +555,8 @@ function tick(now){
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
        model.arrival?.advance(dt,model.camera.position,hiking?model.travel.hero:null,
-         !hiking&&nav.mode==='pilot'?nav.plane.at:null)
+         !hiking&&nav.mode==='pilot'?nav.plane.at:null,hiking?model.travel.friend:null)
+       if(!hiking&&nav.mode==='pilot'&&model.arrival?.started)model.travel.preparePort()
        if(hiking)nav.cruiseOnly(dt)
        else shiftInAir(dt)
        if(hiking){

@@ -6,7 +6,11 @@ import {v,polar,D,TAU,PI,lerp,sin,rng} from './造型.js'
 
 // The docking box is free of permanent structure from below. A 10 m design
 // unit is used for clearance studies, not an assertion of canonical scale.
-export const berth={length:34.5,width:10.5,cz:-38.4,floor:1.25,zInner:-33.15,zOuter:-43.65}
+export const berth={length:34.5,width:10.5,cz:-38.4,floor:1.25,zInner:-33.15,zOuter:-43.65,gangwayWidth:1.196}
+export function boardingLane(x,z){
+ const lane=6.53*Math.round(x/6.53)
+ return Math.abs(x-lane)<.75&&Math.abs(x)<7.3&&z<berth.zInner-.004&&z> -35.37?lane:null
+}
 export const bollards=[-15.91,-13,-10.64,-8.29,-5.47,-2.23,2.23,5.47,8.29,10.64,13,15.91]
 export function port(W){
  const {group,put,box,beam,lathe,arc}=W

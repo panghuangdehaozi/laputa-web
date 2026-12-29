@@ -21,11 +21,7 @@ function grid(xz,y,lo,hi,saved,box=null){
  const slots=width*depth*h+1
  if(saved&&saved.offsets?.length!==slots)throw Error('不匹配的地形索引')
  const offsets=saved?.offsets||new Uint32Array(slots)
- function key(i,j,k){
-    if(i<l||i>=r||j<f||j>=t||k<b||k>=b+h)return -2
-    return ((k-b)*width+i-l)*depth+j-f
- }
- return {xz,y,offsets,key,ids:saved?.ids,l,r,f,t,b,h,width,depth,
+ return {xz,y,offsets,ids:saved?.ids,l,r,f,t,b,h,width,depth,stride:width*depth,
     size(){
        let total=0
        for(let j=0;j<offsets.length;j++){total+=offsets[j];offsets[j]=total}
@@ -103,7 +99,6 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
       let slot=start
       for(const o of children){
        const {source,surface,foliage}=o.userData,g=o.geometry,b=g.boundingBox
-       if(ship&&source!==ship)continue
        // The flowers can part, their stone planter and soil cannot.
        const bed=source==='flowerbeds'&&(surface==='planter'||surface==='loam')
        if(movingHoist(source)||!bed&&(foliage||ignored.has(surface))||b.max.y<lower||b.min.y>upper)continue
@@ -139,7 +134,10 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
              // A branch supports soles only from above. A projecting sill
              // may support a traveller, but the rest of the moulding is solid.
              const sill=stoneTrim&&ly>32.25&&hy-ly<.0002&&dy>.011
-             const good=(!berth||hy>1.169)&&!(source==='gangways'&&ly>1.29)&&(!noGround||sill)&&(timber?dy:abs(dy))>1e-11&&
+             // The quay cut removes masonry under the paving. A ship's
+             // local Y can be much lower, especially on its tailplanes.
+             const deck=source==='ship'&&!o.userData.rotor
+             const good=(!berth||hy>1.169||deck)&&!(source==='gangways'&&ly>1.29)&&(!noGround||sill)&&(timber||deck?dy:abs(dy))>1e-11&&
                 dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
              id=(mesh+k/3)|(good?0:0x80000000)
           }else count++
@@ -163,28 +161,50 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
  if(cached&&(names.length!==cached.names.length||names.some((n,i)=>cached.names[i]!==n)))
     throw Error('行走地形与模型的分区次序不同')
  const capacity=fine.ids.length+wide.ids.length,baseCount=names.length
- let moored=null
+ let moored=null,preparing=null,hullEnd=baseCount
+ function* shipTables(group){
+    const out=[]
+    // Survey each rigid part once in its local coordinates. Use the
+    // live translations for soles, walls and camera ribbons. Staging
+    // a picture can move the render meshes without moving the player.
+    for(const key of ['ship','gangways','quayPath']){
+       const parts=group.children.filter(o=>o.userData.source===key)
+       const mesh=parts[0]
+       if(!mesh)continue
+       // The path and boarding planks occupy a thin strip at one
+       // height. Do not allocate a hull-sized volume for either strip.
+       const extent=new T.Box3()
+       for(const o of parts)extent.union(o.geometry.boundingBox)
+       const {min:a,max:b}=extent,bounds=[a.x,b.x,a.z,b.z]
+       const tables=[grid(4,2,a.y,b.y,null,bounds),grid(.83,.76,a.y,b.y,null,bounds)]
+       yield* append(parts,tables,a.y,b.y,null,true)
+       if(key==='ship')hullEnd=names.length
+       const live=group.arrival
+       const bridge=key==='gangways'
+       const motion=bridge?live?.bridge:key==='ship'?live?.deck:null
+       for(const table of tables){
+          table.moving=motion||mesh.position
+          if(bridge)table.link=motion||mesh
+          out.push(table)
+       }
+    }
+    return out
+ }
+ // Slice the same survey across flight frames. Don't expose a partial
+ // ship. An early dismount finishes the pending iterator before probing.
+ function prepareShip(group){
+    if(!berth||!group||moored)return true
+    preparing??=shipTables(group)
+    const batch=preparing.next()
+    if(!batch.done)return false
+    moored=batch.value
+    preparing=null
+    return true
+ }
  function setShip(group){
     if(!berth)return
     if(!group){levels.length=2;return}
-    if(!moored){
-       const bounds=[-17,17,-44,-30],lo=-4.5,hi=5.5
-       moored=[]
-       // Survey each rigid part once in its local coordinates. Use the
-       // actual drawn translations for soles, walls and camera ribbons.
-       for(const key of ['ship','gangways','quayPath']){
-          const mesh=group.children.find(o=>o.userData.source===key)
-          if(!mesh)continue
-          const tables=[grid(4,2,lo,hi,null,bounds),grid(.83,.76,lo,hi,null,bounds)]
-          const job=append(group.children,tables,lo,hi,null,key)
-          while(!job.next().done){}
-          for(const table of tables){
-             table.moving=mesh.position
-             if(key==='gangways')table.link=mesh
-             moored.push(table)
-          }
-       }
-    }
+    while(!prepareShip(group)){}
     if(levels.length===2)levels.push(...moored)
  }
  // Send only the compact section and indices. Vertex arrays are shared
@@ -195,6 +215,9 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
  // Signed barycentrics at the exact XZ. Several stories may have the
  // same plan position, so only search within reach of the current foot.
  let last=-1
+ // The hull batch includes the rotors, whose mesh names differ from
+ // the body. The bridge and the shore path have their own motion.
+ const onHull=()=>last>=0&&(last>>>20)>=baseCount&&(last>>>20)<hullEnd
  function probe(x,z,from,up=.029,down=.052){
     const highest=from+up,lowest=from-down
     let best=-Infinity
@@ -207,10 +230,12 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     for(const L of levels){
        if(L.link&&!L.link.visible)continue
        const dy=L.moving?.y||0,dz=L.moving?.z||0
-       const X=floor(x*L.xz),Z=floor((z-dz)*L.xz),hi=floor((highest-dy)*L.y)
-       for(let j=floor((lowest-dy)*L.y);j<=hi;j++){
-          const id0=L.key(X,Z,j)
-          if(id0<0)continue
+       const X=floor(x*L.xz),Z=floor((z-dz)*L.xz)
+       if(X<L.l||X>=L.r||Z<L.f||Z>=L.t)continue
+       const lo=max(0,floor((lowest-dy)*L.y)-L.b),hi=min(L.h-1,floor((highest-dy)*L.y)-L.b)
+       const column=(X-L.l)*L.depth+Z-L.f
+       for(let j=lo;j<=hi;j++){
+          const id0=j*L.stride+column
           for(let i=L.offsets[id0];i<L.offsets[id0+1];i++){
              const id=L.ids[i]
              if(id>=0x80000000)continue
@@ -252,12 +277,18 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     for(const L of levels){
        if(L.link&&!L.link.visible)continue
        const dy=L.moving?.y||0,dz=L.moving?.z||0,y=worldY-dy,z=worldZ-dz
-       const X=floor((x+r)*L.xz),Z=floor((z+r)*L.xz),Y=floor((y+hi)*L.y)
-       for(let i=floor((x-r)*L.xz);i<=X;i++)
-       for(let j=floor((z-r)*L.xz);j<=Z;j++)
-       for(let k=floor((y+lo)*L.y);k<=Y;k++){
-          const id0=L.key(i,j,k)
-          if(id0<0)continue
+       // Clip the sweep to this grid once. In particular, a camera far
+       // from the ship should not walk through all six empty ship grids.
+       const x0=max(L.l,floor((x-r)*L.xz)),X=min(L.r-1,floor((x+r)*L.xz))
+       if(x0>X)continue
+       const z0=max(L.f,floor((z-r)*L.xz)),Z=min(L.t-1,floor((z+r)*L.xz))
+       if(z0>Z)continue
+       const y0=max(0,floor((y+lo)*L.y)-L.b),Y=min(L.h-1,floor((y+hi)*L.y)-L.b)
+       if(y0>Y)continue
+       for(let i=x0;i<=X;i++)
+       for(let j=z0;j<=Z;j++)
+       for(let k=y0;k<=Y;k++){
+          const id0=k*L.stride+(i-L.l)*L.depth+j-L.f
           for(let f=L.offsets[id0];f<L.offsets[id0+1];f++){
              const id=L.ids[f]&0x7fffffff,part=id>>>20,t=(id&MASK)*3
              const P=position[part],I=index[part],a=I[t]*3,b=I[t+1]*3,c=I[t+2]*3
@@ -363,7 +394,8 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     return berth&&y>.71&&y<10.57&&x*x+z*z<(28.981+r)**2
  }
  function safe(x,z,y,r=.031){
-    if(reserved(x,z,y,r)||berth&&y<1.176)return false
+    if(reserved(x,z,y,r))return false
+    if(berth&&y<1.176&&(probe(x,z,y,.012,.045)===-Infinity||!onHull()))return false
     return land(x+r,z,y,.065,.073)>-Infinity&&land(x-r,z,y,.065,.073)>-Infinity&&
        land(x,z+r,y,.065,.073)>-Infinity&&land(x,z-r,y,.065,.073)>-Infinity
  }
@@ -539,5 +571,5 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     last=saved
     return height
  }
- return {packet,setShip,berth,sample,set keeper(p){keeper=p},get keeper(){return keeper},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
+ return {packet,setShip,prepareShip,berth,sample,onHull,set keeper(p){keeper=p},get keeper(){return keeper},room:room?.name,openDeck,inWood,onWood:()=>last>=0&&wood[last>>>20],around,land,probe,contact,safe,move,drift,separate,sight,surface:()=>last===-2?'hoistCart_oldWood':names[last>>>20],stats:[count,capacity,(capacity+fine.offsets.length+wide.offsets.length)*4]}
 }

@@ -1294,9 +1294,18 @@ test('North port lifts the ship, docks three walkable bridges and only then rele
     assert.ok(Math.abs(sea.traffic-.5*(i/60)**2)<1e-10)
   }
   sea.advance(122,visitor)
-  port.tide(sea.elapsed,visitor,null,{intersectsSphere:()=>false},sea.traffic)
-  assert.equal(crowd.geometry.drawRange.count,0)
-  port.tide(sea.elapsed,visitor,null,null,sea.traffic)
+  // The quay box can cross the lens while every actual person is out
+  // of frame. Marking an empty update range dirty uploads a full buffer.
+  const {index,attributes:{position,normal,uv}}=crowd.geometry
+  const uploads=()=>[position,normal,index,uv,port.footholds].map(a=>a.version)
+  const before=uploads()
+  for(let i=0;i<2;i++){
+    port.tide(sea.elapsed+i/60,visitor,null,{intersectsSphere:()=>false},sea.traffic)
+    assert.equal(crowd.geometry.drawRange.count,0)
+    assert.deepEqual(uploads(),before,'hidden crowds queued a full upload')
+  }
+  port.tide(sea.elapsed+.1,visitor,null,null,sea.traffic)
+  assert.ok(uploads().every((n,i)=>i===3||n>before[i]),'on re-entry the crowd must refresh')
   assert.equal(crowd.geometry.drawRange.count,crowd.geometry.index.count)
   assert.ok(rows.every(e=>e.inView))
   dock.setShip(null)
