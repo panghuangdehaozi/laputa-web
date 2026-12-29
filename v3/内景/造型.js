@@ -41,11 +41,19 @@ export function easeRoots(points,amount){
 export function batch({bark=false}={}){
  const positions=[],colors=[],faces=[],c=new T.Color()
  const fibre=bark?[]:null
+ // A single material often covers a whole strip. Reuse only numeric
+ // dyes. A caller may mutate a Color between two adjacent vertices.
+ let lastDye
+ const shells=new Map()
  function point(p,color,f=1,u=0,t=0){
    const i=positions.length/3
-   positions.push(...p)
+   if(Array.isArray(p))positions.push(p[0],p[1],p[2])
+   else positions.push(...p)
    if(fibre)fibre.push(u,t)
-   c.set(color)
+   if(typeof color!=='number'||color!==lastDye){
+      c.set(color)
+      lastDye=color
+   }
    colors.push(c.r*f,c.g*f,c.b*f)
    return i
  }
@@ -67,8 +75,11 @@ export function batch({bark=false}={}){
    g.dispose()
  }
  function egg(pos,radii,col,seed=0,detail=1){
-   const g=new T.IcosahedronGeometry(1,detail)
-   const a=g.attributes.position
+   // Only positions enter the batch. Keep one unit shell per detail
+   // and deform a private copy in the same Float32 transform order.
+   if(!shells.has(detail))shells.set(detail,new T.IcosahedronGeometry(1,detail).attributes.position)
+   const a=shells.get(detail).clone()
+   const g=new T.BufferGeometry().setAttribute('position',a)
    for(let j=0;j<a.count;j++){
       const x=a.getX(j),y=a.getY(j),z=a.getZ(j)
       const k=1+.081*sin(6*x+8*y+seed)*cos(7*z+seed)

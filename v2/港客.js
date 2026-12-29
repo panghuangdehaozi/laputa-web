@@ -22,7 +22,7 @@ function footprintSheet(){
  const fixed=ink.slice()
  const table=new Uint8Array(1024)
  for(let i=0;i<table.length;i++)table[i]=Math.round(255*Math.exp(-i/128))
- function drop(x,z,w,d,c,s,power){
+ function paint(x,z,w,d,c,s,power){
     const u=(x+8)*scale,v=(z+35.42)*scale,r=Math.ceil(Math.max(w,d)*2.5)
     const x0=Math.max(0,Math.floor(u-r)),x1=Math.min(width,u+r)
     for(let y=Math.max(0,Math.floor(v-r));y<Math.min(height,v+r);y++){
@@ -39,7 +39,33 @@ function footprintSheet(){
  }
  const texture=new DataTexture(ink,width,height,RedFormat)
  texture.generateMipmaps=false;texture.minFilter=LinearFilter;texture.magFilter=LinearFilter
- return {drop,texture,freeze(){fixed.set(ink)},begin(live){if(live)ink.fill(0);else ink.set(fixed)},finish(){texture.needsUpdate=true}}
+ // While the gangways extend, heads and arms keep moving even when
+ // all the feet are still. Compare the exact ordered paint inputs, not
+ // just the traffic clock. A turn, a step aside or a fade also counts.
+ const stamps=[]
+ let frozen=false,live,used,same
+ function drop(x,z,w,d,c,s,power){
+    if(!frozen)return paint(x,z,w,d,c,s,power)
+    const i=used
+    used+=7
+    if(same&&stamps[i]===x&&stamps[i+1]===z&&stamps[i+2]===w&&stamps[i+3]===d&&
+       stamps[i+4]===c&&stamps[i+5]===s&&stamps[i+6]===power)return
+    same=false
+    stamps[i]=x;stamps[i+1]=z;stamps[i+2]=w;stamps[i+3]=d
+    stamps[i+4]=c;stamps[i+5]=s;stamps[i+6]=power
+ }
+ function begin(active){
+    used=0;same=live===!!active;live=!!active
+ }
+ function finish(){
+    if(same&&used===stamps.length)return
+    stamps.length=used
+    if(live)ink.fill(0)
+    else ink.set(fixed)
+    for(let i=0;i<used;i+=7)paint(stamps[i],stamps[i+1],stamps[i+2],stamps[i+3],stamps[i+4],stamps[i+5],stamps[i+6])
+    texture.needsUpdate=true
+ }
+ return {drop,texture,freeze(){fixed.set(ink);frozen=true},begin,finish}
 }
 export function harbourCrew(root,arrivals=false){
  const {floor,zInner}=berth

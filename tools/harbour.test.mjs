@@ -362,3 +362,54 @@ test('a flight towards the quay keeps the exterior visible until the arcade fini
    assert.equal(sample(0,4,-34),1)
    assert.equal(queries,1)
 })
+
+test('waiting passengers reuse identical contact shadows until a footprint changes',()=>{
+   const texture=ship.footholds
+   const view={intersectsSphere:({center:p})=>Math.abs(p.x)<1.1&&p.z< -32}
+   const hero=new T.Vector3(0,1.262,-32.6),mate=new T.Vector3(-.139,1.262,-32.574)
+   const eye=new T.Vector3(0,1.508,-32.003)
+   const pose=(t,traffic,clip=view)=>ship.tide(t,hero,eye,clip,traffic,mate)
+   pose(10,0)
+   const fixed=texture.image.data.slice(),version=texture.version
+   const mesh=ship.children.find(o=>o.userData.source==='figures')
+   const positions=mesh.geometry.attributes.position
+   const before=positions.version
+   pose(10.1,0)
+   assert.equal(texture.version,version,'identical shadow queued for upload')
+   assert.ok(positions.version>before,'the rest of the animation stopped')
+   assert.deepEqual(texture.image.data,fixed)
+   pose(10.2,0,{intersectsSphere:({center:p})=>p.x<0&&view.intersectsSphere({center:p})})
+   assert.ok(texture.version>version,'lost a change in the visible set')
+   assert.notDeepEqual(texture.image.data,fixed)
+   pose(10.3,0)
+   assert.deepEqual(texture.image.data,fixed)
+   pose(16,1)
+   assert.notDeepEqual(texture.image.data,fixed)
+   pose(10,0)
+   assert.deepEqual(texture.image.data,fixed,'seeking back left stale footprints')
+})
+
+test('a map trip prepares the moving deck before activation and can be cancelled mid-survey',async()=>{
+   const {landmarks}=await import('../v2/旅人/见闻.js')
+   const dock=landmarks.find(p=>p.id==='dock')
+   let available=false
+   const path=routesIn(city,wardrobe,()=>available?ship:null)
+   const start=await path.enter(false,9,0,dock.spawn,false)
+   const chart=start.nav,step=chart.prepareShip
+   path.rooms.prepare=async()=>{}
+   available=true
+   let slices=0,finished=false
+   chart.prepareShip=group=>{
+      if(++slices===1)queueMicrotask(()=>path.exit())
+      finished=step(group)
+      return finished
+   }
+   const cancelled=await path.teleportTo(dock,false,0,true)
+   assert.ok(slices>0&&!finished,'the ship survey never yielded')
+   assert.equal(cancelled,null)
+   assert.equal(chart.probe(0,-34.11,1.26),-Infinity)
+   const again=await path.teleportTo(dock,false,0,true)
+   assert.ok(finished&&chart===again.nav)
+   assert.equal(path.friend.nav,chart)
+   assert.ok(Math.abs(again.at.y-dock.y)<.002)
+})

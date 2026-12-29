@@ -2406,3 +2406,31 @@ test('The gardener picks a flower, carries it across the meadow and leaves it at
     assert.equal(k.held,false)
  }
 })
+
+test('interior batches preserve numeric and mutable dyes and independent egg transforms',async()=>{
+ const T=await import('three')
+ const {batch}=await import('../v3/内景/造型.js')
+ const set=batch(),tint=new T.Color(0x346598),expected=[]
+ for(const [index,value] of [0x56712a,0x56712a,tint,tint,0x56712a].entries()){
+    if(index===3)tint.setHex(0xefa928)
+    const k=.72+index*.14
+    set.point([index,0,1],value,k)
+    expected.push(...new T.Color(value).multiplyScalar(k).toArray())
+ }
+ const points=[]
+ for(const [detail,seed] of [[1,.83],[0,.45],[1,1.75]]){
+    const p=[2,3,seed],r=[.3,.17,.88]
+    set.egg(p,r,0xeed589,seed,detail)
+    const g=new T.IcosahedronGeometry(1,detail),a=g.attributes.position
+    for(let i=0;i<a.count;i++){
+       const x=a.getX(i),y=a.getY(i),z=a.getZ(i)
+       const k=1+.081*Math.sin(6*x+8*y+seed)*Math.cos(7*z+seed)
+       a.setXYZ(i,x*k,y*k,z*k)
+    }
+    g.scale(...r).rotateY(seed).translate(...p)
+    points.push(...a.array)
+ }
+ const g=set.geometry()
+ assert.deepEqual(g.attributes.color.array.slice(0,15),Float32Array.from(expected))
+ assert.deepEqual(g.attributes.position.array.slice(15),Float32Array.from(points))
+})

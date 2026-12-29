@@ -1240,11 +1240,30 @@ export function routesIn(root,wardrobe,mooredShip=null){
     }
  }
  function exit(){attempt++;w=null;company.follow(null,0)}
+ // A first map trip already waits for the gallery worker. Survey the
+ // moving deck in short turns during that wait, keeping the new layer
+ // invisible until berthLayer commits this particular trip. A cancelled
+ // trip can leave a partial survey for the next trip or a pilot landing.
+ async function destinationChart(landmark,run){
+    const surface=await chart(landmark.layer==='dock',true)
+    if(landmark.id!=='dock'||!surface.berth||run!==attempt||shipReady)return surface
+    const group=mooredShip?.(false)
+    if(!group?.arrival)return surface
+    while(run===attempt&&!shipReady){
+       const start=performance.now()
+       do{shipReady=surface.prepareShip(group)}while(!shipReady&&performance.now()-start<4)
+       if(!shipReady){
+          if(globalThis.scheduler?.yield)await globalThis.scheduler.yield()
+          else await new Promise(done=>setTimeout(done,0))
+       }
+    }
+    return surface
+ }
  async function teleportTo(landmark,boy=w?.boy??false,t=w?.clock??0,ship=false){
     const run=++attempt
     const together=landmark.room==='grove'||landmark.id==='grove'
     const interior=landmark.room||(together?'grove':null)
-    const [actor,outer]=await Promise.all([wardrobe.load(boy),chart(landmark.layer==='dock',true),
+    const [actor,outer]=await Promise.all([wardrobe.load(boy),destinationChart(landmark,run),
        wardrobe.load(!boy),interior?rooms.prepare(interior):landmark.layer==='dock'&&(landmark.spawn?.[1]??landmark.z)< -21&&rooms.prepare('heart')])
     // An instant map arrival skips the normal approach to the south gate.
     // Finish just that view while the old location is still on screen.
