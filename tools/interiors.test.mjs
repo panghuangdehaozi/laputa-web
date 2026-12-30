@@ -2556,6 +2556,19 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  assert.ok(friend.settle<.1&&leader.keeperNod<.1,'the reply never returned to rest')
 })
 
+test('A toe spanning the groove between flags stays level on the slow approach',async()=>{
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[a,,b]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(a-x,b-z),dt=1/30
+ await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ for(let i=0;i<=135;i++){
+    trip.step(dt,i<8?{}:{heading,amount:1})
+    trip.frame(dt,48,false,i===0)
+    const foot=trip.friend.feet[0]
+    if(i>=124)assert.ok(!foot.air&&Math.abs(foot.pitch)<.04,'shoe pitched into grout at '+i)
+ }
+})
+
 test('The palm web and all four finger sockets have outward faces on both sides',async()=>{
  const {hand}=await import('../v2/旅人/hand.js')
  for(const boy of [false,true])for(const side of [-1,1]){

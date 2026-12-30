@@ -769,7 +769,12 @@ export function balance(w,goal,dt){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
     const l2=(a.x-x-offset.x)**2+(a.z-z-offset.z)**2
     const behind=smooth(.064,.265,offset.z+z-a.z)
-    const reserve=.005*levelWalk*k*smooth(.181,.315,offset.z+z-a.z)
+    // Keep a little bend as the free heel reaches its furthest point
+    // and the trailing leg pushes off. Fade by reach, not by frame,
+    // so touchdown itself cannot switch the allowance on or off.
+    const extent=a.z-z-offset.z
+    const reserve=levelWalk*k*(.006*smooth(.12,.259,extent)+
+       .007*smooth(.158,.326,-extent))
     const reach=length-race*(.004+.011*behind)-reserve
     const h=sqrt(max(0,reach*reach-l2))
     const short=y+offset.y-a.y-h

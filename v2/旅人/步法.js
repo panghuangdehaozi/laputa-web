@@ -17,6 +17,13 @@ function height(nav,x,z,plane,range=.054){
    const y=nav.land(x,z,plane,range,range+.018)
    return isFinite(y)?y:plane
 }
+// A narrow joint is not a change of grade if the sole is supported
+// 18 mm to either side. Missing ground must never count as support.
+function spansJoint(nav,x,z,dx,dz,y){
+   const fore=nav.probe(x+.0018*dx,z+.0018*dz,y,.004,.004)
+   const aft=nav.probe(x-.0018*dx,z-.0018*dz,y,.004,.004)
+   return abs(fore-y)<.00035&&abs(aft-y)<.00035
+}
 // The nominal step is measured at the ankle with the sole flat. On steep
 // flights slide the intended mark a few centimetres to find a whole tread.
 // Once weight is on that foot, the mark is immutable until the next toe-off.
@@ -30,8 +37,12 @@ function foothold(w,point,yaw,rough){
       const y=nav.land(x,z,point.y,.042,.056)
       if(!Number.isFinite(y))continue
       const length=w.boy?.01742:.01385
-      const front=height(nav,x+length*dx,z+length*dz,y),back=height(nav,x-.00655*dx,z-.00655*dz,y)
+      let front=height(nav,x+length*dx,z+length*dz,y),back=height(nav,x-.00655*dx,z-.00655*dz,y)
       const middle=height(nav,x+.0031*dx,z+.0031*dz,y)
+      if(abs(middle-y)<.00035){
+         if(front<y-.0009&&abs(back-y)<.00035&&spansJoint(nav,x+length*dx,z+length*dz,dx,dz,y))front=y
+         else if(back<y-.0009&&abs(front-y)<.00035&&spansJoint(nav,x-.00655*dx,z-.00655*dz,dx,dz,y))back=y
+      }
       const peak=max(front,back,middle,y),low=min(front,back,y,middle)
       let penalty=abs(d)*.614+(peak-low)+.49*abs(y-middle)+.307*abs(y-point.y)
       if(penalty>=loss)continue
@@ -46,15 +57,11 @@ function foothold(w,point,yaw,rough){
       const l=height(nav,x+.0037*dz,z-.0037*dx,y)
       const r=height(nav,x-.0037*dz,z+.0037*dx,y)
       roll=abs(l-r)<.0035?clamp(atan2(l-r,.0074),-.261,.261):0
-      // A narrow grout line can catch just one outside sample while
-      // the rest of the sole is planted on level flags. Check support
-      // 18 mm ahead and behind that edge before banking the whole boot.
+      // Check the outside edge too before banking the whole boot.
       if(roll&&peak-low<.0004&&abs(max(l,r)-y)<.00035&&min(l,r)<y-.0009){
          const side=l<r ? .0037 : -.0037
          const u=x+side*dz,v=z-side*dx
-         const fore=nav.land(u+.0018*dx,v+.0018*dz,y,.004,.004)
-         const aft=nav.land(u-.0018*dx,v-.0018*dz,y,.004,.004)
-         if(abs(fore-y)<.00035&&abs(aft-y)<.00035)roll=0
+         if(spansJoint(nav,u,v,dx,dz,y))roll=0
       }
       const slope=max(y,middle+.0031*sin(pitch),front+length*sin(pitch),back-.00655*sin(pitch))
       mark.set(x,slope,z)
@@ -769,6 +776,10 @@ function swing(w,f,motion,dt){
    // on the landing mark, the stride frequency or the length of a step.
    const clear=ascent*(.025+.009*running-.016*bound)*smooth(.527,.759,t)*(1.-smooth(.782,.994,t))
    f.lift=clear+shock*(stepHeight+.014*w.inWater+.013*climb*smooth(.403,.738,rise))+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
+   // The heel is still descending as the shin swings out. Leave
+   // clearance until the last part of the arc, before the heel plants.
+   const reachHeel=followThrough*(1-running)*(1-rough)*smooth(.63,.894,t)*(1-smooth(.894,1,t))
+   f.lift+=.0063*reachHeel
    const travel=ahead(w.heading),side=across(w.heading)
    f.mark.addScaledVector(side,s*shock*(.00053+.00019*(1.-step)+.00042*running))
    // A foot leaving the ground folds behind the thigh. Keep a live arc
@@ -896,7 +907,7 @@ function ground(w,f,dt){
    const extend=smooth(.175-.079*incline-.103*w.running-.064*fast+.035*carrying,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline-.183*carrying)
    // Let a long, level stride finish rolling over the toe as the pelvis
    // passes the planted mark. Keep the sole tangent to the same stone.
-   const roll=.159*smooth(.311,.428,dist)*w.strength*(1-w.running)*(1-w.riser)*
+   const roll=.218*smooth(.329,.437,dist)*w.strength*(1-w.running)*(1-w.riser)*
       (1-smooth(.041,.269,abs(w.slope)))
    const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+(extend*(.897+.103*load)+roll)*
       (1.-.419*smooth(.119,.472,-w.ramp))*
