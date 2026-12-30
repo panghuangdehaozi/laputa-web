@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Vector3,Vector4} from 'three'
+import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Scene,Vector3,Vector4} from 'three'
 import {programs,settle,uploadCity} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
 import {arrival} from '../v2/取景.js'
@@ -21,7 +21,7 @@ import {tails,joints} from '../v3/尾随.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
-import {partitions,districtsOf} from '../v2/分区.js'
+import {partitions,districtsOf,detailRange} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
 
 test('Wing pressure follows both folded spars and clears on parking, cuts and reduced motion',()=>{
@@ -101,6 +101,50 @@ test('Transparent spill crests and the scaled gallery retain their face order an
  g.setDrawRange(0,Infinity)
  fail=true;assert.throws(draw,/interrupted/)
  assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+})
+
+test('Whole-mesh detail thresholds preserve overlapping owner and surface limits',()=>{
+ for(const source of ['terraces','flapter','sentinel','shallowsA','garden',undefined])
+ for(const key of ['frond','corolla','pad','fallen','carp','tuft','pollen','twigs','moor','sash','wall'])
+ for(const quick of [false,true])for(const d of [0,19,20,32,32.1,33,34,73,74,82,83,115,116]){
+    const old=(d>19&&key==='fallen')||(d>33&&(key==='carp'||key==='pad'&&source?.startsWith('shallows')))||
+       (d>82&&(source==='sentinel'||source==='flapter'))||(d>32&&key==='corolla')||
+       (d>33&&(key==='tuft'||key==='pollen'||key==='twigs'))||
+       (d>73&&(key==='frond'||key==='moor'||key==='sash')&&source!=='terraces')||
+       (quick&&d>115&&key==='frond')
+    assert.equal(d>detailRange(source,key,quick),!!old,[source,key,quick,d].join(' '))
+ }
+})
+
+test('Fixed exterior matrices stay valid while the escapement, lift and pond animate',()=>{
+ const stage=new Scene(),city=new Group(),cam=new PerspectiveCamera()
+ stage.add(city)
+ for(const [source,surface] of [['citadel','wall'],['windBalance-1','oldGold'],['hoistCart','wall'],
+      ['garden','carp'],['millWheel','iron'],['vaneRotor','ivory'],['calendar','bronze'],['sentinel','keeper']]){
+    const g=new BoxGeometry()
+    g.clearGroups()
+    g.computeBoundingBox()
+    const mesh=new Mesh(g)
+    Object.assign(mesh.userData,{source,surface})
+    city.add(mesh)
+ }
+ partitions({shadowMap:{needsUpdate:false},renderBufferDirect(){}},city,cam)
+ const [stone,...moving]=city.children
+ stage.updateMatrixWorld()
+ assert.equal(stone.matrixAutoUpdate,false)
+ let updates=0
+ const multiply=stone.matrixWorld.multiplyMatrices
+ stone.matrixWorld.multiplyMatrices=function(...args){updates++;return multiply.apply(this,args)}
+ for(let i=1;i<=8;i++){
+    for(const o of moving)o.position.y=i*.13
+    stage.updateMatrixWorld()
+    for(const o of moving)assert.equal(o.matrixWorld.elements[13],i*.13,o.userData.source)
+ }
+ assert.equal(updates,0)
+ city.position.y=4
+ city.updateMatrix()
+ stage.updateMatrixWorld()
+ assert.equal(stone.matrixWorld.elements[13],4)
 })
 
 test('Sheltered views release the exterior before shadow updates and never reveal a hidden mesh',()=>{

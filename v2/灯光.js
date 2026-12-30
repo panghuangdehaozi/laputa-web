@@ -16,7 +16,7 @@ import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
 import {hoistRig} from './云梯.js'
 import {keeper} from './凝望.js'
-import {partitions} from './分区.js'
+import {partitions,detailRange} from './分区.js'
 import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
 import {basins,level as poolLevel,mirrorRadius,steadyMirror} from '../v3/水系.js'
@@ -983,26 +983,24 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    const live=!!state.live||quick
    const close=cam===walk
    const away=close?0:height
-   for(let o of object.children){
-     let block=o.userData.source
-     if(block==='flapter'&&parked){
-        const dist=live?(away||o.geometry.boundingBox.distanceToPoint(cam.position)):0
-        aircraftRange(o,dist)
-     }
-     o.visible=!(block==='flapter'&&!parked)&&!(hideCrown&&crown.has(block))&&!(hideWall&&wall.has(block))
-   }
-   if(live){
-     for(const o of object.children){
-        if(!o.visible)continue
-        const key=o.userData.surface,owner=o.userData.source
-        const d=away||(o.geometry.boundingBox?.distanceToPoint(cam.position)??0)
-        if((d>19&&key==='fallen')||(d>33&&(key==='carp'||key==='pad'&&owner?.startsWith('shallows'))))o.visible=false
-        if((d>82&&(owner==='sentinel'||owner==='flapter'))||(d>32&&key==='corolla'))o.visible=false
-        if(d>33&&(key==='tuft'||key==='pollen'||key==='twigs'))o.visible=false
-        if(d>73&&(key==='frond'||key==='moor'||key==='sash')&&owner!=='terraces')o.visible=false
-        if(quick&&d>115&&key==='frond')o.visible=false
-        if(!close&&state.span>45&&state.el<-18&&(owner==='garden'||owner==='arboretum'||owner==='gardenWork'))o.visible=false
-     }
+   const underside=live&&!close&&state.span>45&&state.el<-18
+   for(const o of object.children){
+      const {source,surface}=o.userData
+      let distance=away
+      if(source==='flapter'&&parked){
+         distance=live?(away||o.geometry.boundingBox.distanceToPoint(cam.position)):0
+         aircraftRange(o,distance)
+      }
+      o.visible=!(source==='flapter'&&!parked)&&!(hideCrown&&crown.has(source))&&!(hideWall&&wall.has(source))
+      if(!live||!o.visible)continue
+      if(underside&&(source==='garden'||source==='arboretum'||source==='gardenWork')){
+         o.visible=false
+         continue
+      }
+      // Only a handful of surfaces have a distance limit. The rest of
+      // the city does not need a point-to-box lookup on every step.
+      const limit=detailRange(source,surface,quick)
+      if(limit!==Infinity&&(distance||(o.geometry.boundingBox?.distanceToPoint(cam.position)??0))>limit)o.visible=false
    }
    const withScale=!!service||!!state.scaleStudy
    if(withScale)mooredShip()

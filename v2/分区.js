@@ -73,6 +73,20 @@ function parcel(o){
 // Match detail to the projected size of the small embellishments. Never
 // drop a primary canopy, wall, trunk or roof with this test. Use each
 // parcel's closest point so the nearest blossoms stay at full detail.
+// Whole-mesh ranges are independent of the smaller parcel ranges below.
+// A mesh can be subject to both an owner and a surface limit.
+export function detailRange(source,surface,quick){
+ const limit=source==='sentinel'||source==='flapter'?82:Infinity
+ if(surface==='fallen')return 19
+ if(surface==='corolla')return 32
+ if(surface==='tuft'||surface==='pollen'||surface==='twigs'||surface==='carp'||
+    surface==='pad'&&source?.startsWith('shallows'))return 33
+ if(surface==='frond'||surface==='moor'||surface==='sash'){
+    if(source!=='terraces')return 73
+    if(quick&&surface==='frond')return 115
+ }
+ return limit
+}
 function range(o){
  const {surface,source}=o.userData
  switch(surface){
@@ -141,9 +155,24 @@ export function districtsOf(object){
 export function partitions(gl,object,eye,mirror){
  const frustum=new T.Frustum(),vp=new T.Matrix4()
  const parcels=new Map(),small=new Map()
+ // The exterior scene and its city group have fixed transforms. A
+ // freshly composed parent otherwise forces a full world-matrix pass
+ // for every light, reflection and camera, even for invisible stonework.
+ const exterior=object.parent?.isScene
+ if(exterior)for(const root of [object.parent,object]){
+    if(root.matrixAutoUpdate)root.updateMatrix()
+    root.matrixAutoUpdate=false
+ }
  const regions=object.parcels
  delete object.parcels
  for(const o of object.children){
+    // The escapement weights translate even though their initial
+    // bounding boxes are in world coordinates. Leave all rigs live.
+    if(exterior&&o.isMesh&&!o.children.length&&o.matrixAutoUpdate&&
+       o.userData.source&&!o.userData.source.startsWith('windBalance')&&fixedMesh(o)){
+       o.updateMatrix()
+       o.matrixAutoUpdate=false
+    }
     const part=regions?regions.get(o.geometry)?.map(([begin,end,x,y,z,X,Y,Z])=>({
        begin,end,b:new T.Box3(new T.Vector3(x,y,z),new T.Vector3(X,Y,Z))
     })):parcel(o)
