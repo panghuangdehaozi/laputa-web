@@ -67,14 +67,16 @@ function entry(arch){
       flag(s*x,h/2-.1,(d0+d1)*.5,1.582,h+.1,abs(d0-d1)+2.47,j%4?0x8f9476:0xada98c)
       flag(s*x,h+.16,(d0+d1)*.5,1.61,.379,abs(d0-d1)+2.9,0xb4b498)
    }
+   // Terminate each course inside a pier. Use longer stones where the
+   // wall is straight and shorter ones along the two curved returns.
+   const cuts=[11.4,15,18,20,22,29,38,40.5,42.4,44.1,46]
    for(const y of [.32,.72,6.31]){
-     for(let d=15;d<45;d+=3){
-       // Follow both ends of the tapered gallery. Parallel strips
-       // otherwise disappear into the wall or hang clear of it.
-       const a=width(d-3),b=width(d),delta=s*(b-a)
-       const centre=portal(s*((a+b)*.5-.022),y,d-1.5)
-       arch.box(centre,[.121,y<1?.154:.067,Math.hypot(3,delta)+.014],
-          y<1?0xbaae84:0x989c82,gate.angle-Math.atan(delta/3))
+     for(let j=1;j<cuts.length;j++){
+       const z=cuts[j-1],d=cuts[j],span=d-z
+       const a=width(z),b=width(d),delta=s*(b-a)
+       const centre=portal(s*((a+b)*.5-.022),y,(z+d)*.5)
+       arch.box(centre,[.121,y<1?.154:.067,Math.hypot(span,delta)+.014],
+          y<1?0xbaae84:0x989c82,gate.angle-Math.atan(delta/span))
      }
    }
  }
