@@ -73,6 +73,16 @@ export function harbourCrew(root,arrivals=false){
  const {tube,sleeve,trunk}=tailoring(B,id,tint)
  const queue=rng(16227),rnd=rng(207),pose=rng(75148),form=rng(782951)
  const pick=a=>a[form(0,a.length)|0]
+ // The same small rings occur on every layer of every traveller.
+ // Cache only the azimuth terms, before applying the cut and pose.
+ const rings=[]
+ function section(n){
+    return rings[n]??=Array.from({length:n},(_,j)=>{
+       const a=TAU*j/n
+       return {a,dx:sin(a),dz:cos(a),light:.962+.048*cos(a+.6)}
+    })
+ }
+ const pt=v(),normal=v(),ink=[0,0,0]
  let personCount=0
  const rows=[],idle=rng(17371)
  function person(x,z,f,steer,path=null,talking=false,speaker=false){
@@ -100,19 +110,19 @@ export function harbourCrew(root,arrivals=false){
    // A smooth radial section through each layer. Colour changes only at
    // sewn seams. Hem, toe and hat overhangs all have their own profiles.
    const shell=(n,col,rows,ang=0,wash)=>{
-     const ca=cos(ang),sa=sin(ang)
+     const ca=cos(ang),sa=sin(ang),ring=section(n),hue=tint(col)
      const shape=rows.map(([x0,y0,z0,w,d],i)=>{
        const p=rows[Math.max(0,i-1)],q=rows[Math.min(rows.length-1,i+1)]
        const slope=(p[3]+p[4]-q[3]-q[4])*.5/Math.max(1,Math.abs(p[1]-q[1]))
-       const hue=tint(col)
-       const start=B.get(id).ps.length/3
+       const start=B.get(id).ps.length/3,level=.739+.31*i/(rows.length-1)
        for(let j=0;j<n;j++){
-         const a=TAU*j/n,dx=sin(a),dz=cos(a)
+         const {a,dx,dz,light}=ring[j]
          const tr=dx*w*ca+dz*d*sa,fd=dz*d*ca-dx*w*sa
-         const pt=at(x0+tr,y0,z0+fd)
-         const normal=v(sin(ang+a),slope,cos(ang+a))
-         const val=(.739+.31*i/(rows.length-1))*(.962+.048*cos(a+.6))
-         const ink=[hue[0]*val,hue[1]*val,hue[2]*val]
+         // Both wash and vert consume the current sample immediately.
+         pt.set((x0+tr)*.001,y0*.001,(z0+fd)*.001)
+         normal.set(ang?sin(ang+a):dx,slope,ang?cos(ang+a):dz)
+         const val=level*light
+         ink[0]=hue[0]*val;ink[1]=hue[1]*val;ink[2]=hue[2]*val
          if(wash)wash(ink,i,dx,dz,pt,normal)
          B.vert(id,pt,normal,ink)
        }

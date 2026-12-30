@@ -5,10 +5,17 @@ import {v} from './造型.js'
 // vertices. In particular no window, piece of garden equipment or flower
 // depends on a custom fragment shader to have a silhouette.
 export function colored(owner,title){
- const batches=new Map(),p=v(),n=v(),ab=v(),ac=v(),normal=v()
+ const batches=new Map(),n=v()
+ let current,previous
  function get(id){
-   if(!batches.has(id))batches.set(id,{ps:[],ns:[],uv:[],cs:[],ii:[]})
-   return batches.get(id)
+   if(current&&previous===id)return current
+   previous=id
+   current=batches.get(id)
+   if(!current){
+      current={ps:[],ns:[],uv:[],cs:[],ii:[]}
+      batches.set(id,current)
+   }
+   return current
  }
  function vert(id,P,N,c,uv=[0,0]){
    const batch=get(id),i=batch.ps.length/3
@@ -21,8 +28,14 @@ export function colored(owner,title){
  }
  function tri(id,a,b,c){
     const {ps,ii}=get(id)
-    p.fromArray(ps,3*a);ab.fromArray(ps,3*b).sub(p);ac.fromArray(ps,3*c).sub(p)
-    if(normal.crossVectors(ab,ac).lengthSq()<1.e-19)return
+    // Keep the area test in the original double precision. More
+    // than a million small faces share this path at the harbour.
+    const i=3*a,j=3*b,k=3*c
+    const x=ps[i],y=ps[i+1],z=ps[i+2]
+    const u=ps[j]-x,v=ps[j+1]-y,w=ps[j+2]-z
+    const l=ps[k]-x,m=ps[k+1]-y,n=ps[k+2]-z
+    const dx=v*n-w*m,dy=w*l-u*n,dz=u*m-v*l
+    if(dx*dx+dy*dy+dz*dz<1.e-19)return
     ii.push(a,b,c)
  }
  function face(id,points,rgb,uvs,normal){
@@ -72,6 +85,7 @@ export function colored(owner,title){
        root.add(o)
     }
     batches.clear()
+    current=previous=undefined
  }
  return {get,vert,tri,face,seal,commit}
 }

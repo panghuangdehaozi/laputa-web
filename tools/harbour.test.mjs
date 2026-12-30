@@ -84,6 +84,17 @@ test('packing independent passengers keeps one mesh with the original vertices a
    assert.deepEqual(packed.boundingSphere,plain.boundingSphere)
 })
 
+test('alternating paints and reusing a cleared builder retain independent vertex offsets',()=>{
+   const draw=colored('sample','materials'),root=new T.Group()
+   const make=x=>new T.Vector3(x,x*x,0)
+   for(let pass=0;pass<2;pass++){
+      for(const id of ['light','dark','light'])draw.face(id,[make(0),make(1),make(2)],[.7,.3,.1])
+      draw.commit(root)
+   }
+   assert.deepEqual(root.children.map(o=>o.geometry.index.count),[6,3,6,3])
+   assert.deepEqual([...root.children[2].geometry.index.array],[0,1,2,3,4,5])
+})
+
 test('each passenger owns its draw range and all its animation marks after packing',()=>{
    const g=ship.children.find(m=>m.userData.source==='figures').geometry
    let vertex=0,index=0
