@@ -848,7 +848,7 @@ function swing(w,f,motion,dt){
    // The rear boot can leave a landing almost flat. A fast pop onto
    // its toe would throw the knee forward in one frame. Allow time
    // to roll before the heel reaches the top of its arc.
-   const flat=smooth(.123,.686,release-a.toe)*(1.-sprint)
+   const flat=a.gather?1.-rough:smooth(.123,.686,release-a.toe)*(1.-sprint)
    const high=lerp(.194,.269,running)+(.071+.044*(1-running)*(1-rough))*flat
    f.rock=lerp(a.toe,release,smooth(-.056+.056*flat,high,t))-(release+heel)*smooth(high,.807+.052*running,t)
    if(t>=1){

@@ -2601,7 +2601,10 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     trip.step(dt,rest?{}:{heading,amount:1})
     trip.frame(dt,48,false,i===0)
     assert.ok(trip.friend===friend&&!leader.leap&&!friend.leap)
-    if(stop!=null&&i>=stop&&i<=stop+30){
+    // Carry the check through the final gathering step. A check that
+    // ends at first contact misses the rise as the rear foot lifts.
+    const braking=stop!=null&&i>=stop&&i<=stop+44
+    if(braking){
        const height=friend.actor.link.hips.position.y
        if(hip!=null){
           const d=height-hip
@@ -2618,7 +2621,8 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
        if(lastKnee.has(joint)){
           const delta=angle-lastKnee.get(joint)
           assert.ok(Math.abs(delta)<14*Math.PI/180,'abrupt knee extension at '+i)
-          if(lastBend.has(joint))assert.ok(Math.abs(delta-lastBend.get(joint))<16*Math.PI/180,
+          const reversal=braking&&p===friend?10:16
+          if(lastBend.has(joint))assert.ok(Math.abs(delta-lastBend.get(joint))<reversal*Math.PI/180,
              'knee reversed too quickly at '+i)
           lastBend.set(joint,delta)
        }

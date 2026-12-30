@@ -774,6 +774,10 @@ export function balance(w,goal,dt){
  // the toe. Leave a small amount of flex before lifting it, then carry
  // that load over the first part of the swing rather than one tick.
  const levelWalk=(1-r)*(1-float)*(1-w.riser)*(1-slope)
+ // Follow the centre of the remaining stance before the last foot
+ // gathers. The planted ankle stays fixed as the hips start to rise.
+ const gathering=levelWalk*(1.-smooth(.10,.54,w.pace))*smooth(.016,.074,w.brake)
+ if(!jump&&!ride&&!w.rest)z+=gathering*.55*clamp(stagger-.013,0,.098)
  const strideLoad=levelWalk*k,braking=smooth(.18,.56,w.brake)
  // Ease the additional knee flex in with a longer level stride.
  const loading=braking+(1.-braking)*smooth(1.03,1.58,w.pace)
@@ -803,7 +807,12 @@ export function balance(w,goal,dt){
        // Ease a long reaching heel down sooner. Deferring the whole
        // release to the last few ticks yanks the pelvis down at contact.
        const early=f.air.gather?0:levelWalk*(1.-braking)*smooth(.174,.252,extent)
-       a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*(1.-smooth(.795-.057*early,.993,t))
+       const stop=f.air.gather?0:levelWalk*braking*smooth(.135,.218,extent)
+       // Arrive with the heel already accepting weight. This cubic
+       // starts level and still descends as the sole rolls onto the heel.
+       const u=clamp((1.-t)*4.16)
+       const drop=lerp(1.-smooth(.795-.057*early,.993,t),u*(1.+u*(1.-u)),stop)
+       a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*drop
     }
     // Settle the weight before the lead heel finishes unrolling. Keep
     // the planted ankle and its rocker unchanged through the hand-off.
@@ -814,7 +823,7 @@ export function balance(w,goal,dt){
           // The last centimetre of heel travel already loads the knee
           // slightly on a long stride. Accept more load when stopping.
           const reachLoad=(1.-braking)*smooth(.136,.235,extent)
-          settle=max(settle,(.015+.011*reachLoad)*loading*lead*smooth(.59,.87-.052*reachLoad,phase)*(1.-smooth(.92-.05*braking,.994,phase)))
+          settle=max(settle,(.015+.011*reachLoad)*loading*lead*smooth(.59,.87-.052*reachLoad,phase)*(1.-smooth(.92,.994+.006*braking,phase)))
        }else if(!f.air)rebound=max(rebound,braking*lead*(1.-smooth(.055,.129,f.age)))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
@@ -854,7 +863,7 @@ export function balance(w,goal,dt){
     // Carry the descending floor velocity as a feed-forward term. A
     // pure spring would sit behind a runner by most of the next riser.
     const down=w.riser*smooth(.123,.436,-w.ramp)*smooth(.62,2.17,w.speed)*(1.-float)
-    const gain=world>prior?39-25*rebound:39
+    const gain=world>prior?39-15*rebound:39
     const desired=clamp((world-prior)*gain+down*min(0,w.levelSpeed)*10,-2.373-1.05*down,2.276)
     const velocity=blend(oldSpeed,desired,41,dt)
     world=softMin(prior+velocity*dt,floor+ceiling,.005)
