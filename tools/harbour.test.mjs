@@ -92,6 +92,34 @@ function standing(w,kind,minY,maxY){
    assert.ok(!w.nav.contact(x,y,z,.025),'inside an obstacle at '+where)
 }
 
+test('Summoning above the boarding queue clears heads and returns to the original hover',async()=>{
+   const {cruiser}=await import('../v2/航行/巡航.js')
+   const deck=1.262
+   const air={dist:p=>p.y-deck,beam:(o,v,d)=>d,normal:()=>new T.Vector3(0,1,0)}
+   const box=ship.children.find(o=>o.userData.source==='figures').geometry.boundingBox
+   for(const x of [-6.53,-.139,0,6.53])for(const hz of [30,60,120]){
+      const w={at:new T.Vector3(x,deck,-32.574),nav:{berth:true}}
+      const pilot=cruiser(air,true)
+      assert.ok(pilot.summon(w,0))
+      for(let i=0;i<2*hz;i++){
+         // Include the lower rounded runner probes, even on the first frame.
+         assert.ok(pilot.plane.at.y-.119>box.max.y,'runner enters the queue at '+i+'/'+hz)
+         pilot.move(1/hz,0,0,0,0,0,false)
+      }
+      const {pos,speed}=pilot.status()
+      assert.ok(Math.abs(pos[1]-1.715)<.015&&speed<.01,'unexpected hover '+pos)
+      assert.ok(Math.abs(pos[0]-x)<1e-7&&Math.abs(pos[2]-w.at.z)<1e-7)
+   }
+   const pilot=cruiser(air,true)
+   const w={at:new T.Vector3(-.139,deck,-32.574),nav:{berth:false}}
+   assert.ok(pilot.summon(w,0))
+   assert.ok(Math.abs(pilot.status().pos[1]-deck-.151)<1e-6)
+   w.nav.berth=true
+   assert.ok(pilot.summon(w,0))
+   pilot.move(1/60,0,0,0,-1,0,false)
+   assert.ok(pilot.vel.y<0,'manual descent must interrupt lift')
+})
+
 test('independent street lots keep the index width, unused vertices and material order',()=>{
    function make(split){
       const B=colored('quarters','lane'),root=new T.Group()
