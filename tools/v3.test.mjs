@@ -142,6 +142,50 @@ test('Whole-mesh detail thresholds preserve overlapping owner and surface limits
  }
 })
 
+test('Fallen leaves keep their full wind envelope and disappear only outside the walk frustum',()=>{
+ const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(90,1,.01,120),light=eye.clone()
+ world.add(city)
+ const g=new BoxGeometry(80,.01,2)
+ g.clearGroups()
+ g.translate(0,13,-8)
+ g.computeBoundingBox();g.computeBoundingSphere()
+ const leaves=new Mesh(g)
+ leaves.userData={source:'alleyLeaves',surface:'fallen'}
+ city.add(leaves)
+ city.parcels=new WeakMap()
+ world.updateMatrixWorld()
+ const calls=[]
+ const gl={shadowMap:{needsUpdate:false},renderBufferDirect(c){calls.push(c)}}
+ const pick=partitions(gl,city,eye)
+ const draw=(c=eye)=>gl.renderBufferDirect(c,world,g,leaves.material,leaves,null)
+ const original=g.boundingBox.clone()
+ const testEye=()=>{
+    eye.updateMatrixWorld()
+    return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse))
+ }
+ // The sphere of the whole street reaches the quay. None of its leaves do.
+ assert.ok(testEye().intersectsSphere(g.boundingSphere))
+ assert.ok(!testEye().intersectsBox(original))
+ pick(eye,true,true);draw()
+ assert.equal(calls.length,0)
+ draw(light)
+ assert.deepEqual(calls,[light])
+ // A gust can carry a leaf just over a clip plane.
+ eye.position.y=3.98
+ assert.ok(!testEye().intersectsBox(original))
+ pick(eye,true,true);draw()
+ assert.deepEqual(calls,[light,eye])
+ // A translated mesh needs its own transform. Preserve its order,
+ // original bounds and any partial range prepared by another pass.
+ eye.position.y=0;leaves.position.y=-6;leaves.updateMatrixWorld()
+ g.setDrawRange(3,6)
+ pick(eye,true,true);draw()
+ assert.deepEqual(calls,[light,eye,eye])
+ assert.deepEqual(g.drawRange,{start:3,count:6})
+ assert.ok(g.boundingBox.equals(original))
+ assert.equal(leaves.matrixAutoUpdate,true)
+})
+
 test('Fixed exterior matrices stay valid while the escapement, lift and pond animate',()=>{
  const stage=new Scene(),city=new Group(),cam=new PerspectiveCamera()
  stage.add(city)

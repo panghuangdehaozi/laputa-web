@@ -197,7 +197,7 @@ export function partitions(gl,object,eye,mirror){
        part.maxRange=range(o)
        part.flow=falls.has(o.userData.surface)
        parcels.set(o,part)
-    }else if(o.geometry.boundingBox&&fixedMesh(o)){
+    }else if(o.geometry.boundingBox&&(fixedMesh(o)||o.userData.surface==='fallen')){
        // Single pieces need no index sorting or copies across the worker
        // boundary. Preserve their own draw ranges and leave shadows alone.
        small.set(o,o.geometry.boundingBox.clone().expandByScalar(o.userData.foliage?.61:.12))
@@ -295,8 +295,11 @@ export function partitions(gl,object,eye,mirror){
     const part=local?g.userData.sections:(c===camera||depth)&&!group?parcels.get(o):null
     if(!part){
        const b=c===camera&&!group&&small.get(o)
-       if(b&&o.matrixWorld.equals(identity)&&(!bounds.intersectsBox(b)||reflection&&b.max.y<32.06||
-           walls.behind(b)||inside&&lookout.hides(b))){
+       // Street litter spans a thin horizontal band. Its sphere reaches
+       // the quay, but even the peak gust (.031 along X) fits the .12
+       // padding. Keep the moving batch out of static occlusion tests.
+       if(b&&o.matrixWorld.equals(identity)&&(!bounds.intersectsBox(b)||
+           o.userData.surface!=='fallen'&&(reflection&&b.max.y<32.06||walls.behind(b)||inside&&lookout.hides(b)))){
           if(learning&&frozen.get(o)===g)empty.push(o)
           return
        }
