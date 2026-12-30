@@ -421,6 +421,7 @@ export function gardens(root){
        plant(x,y,z,h,kind,r,alpha,u(.06,1.035),bend,close?3:bed?i%4===0?2:1:0)
        if(i%4===0)nectar.push([x+h*bend*sin(alpha),y+h*(1-.456*bend*bend)+r*.36,z+h*bend*cos(alpha)])
     }
+    B.finishPiece()
  }
  nectar.length=0
  for(const [x,z,r,m] of corbeilles)field(x,z,r,m,Math.floor(57*r/.23),true)

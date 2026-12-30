@@ -449,7 +449,10 @@ function finials(f,a,w,d,h,peak){
 export function dwellings(root,lots){
  const plan={beds:[],trails:[],sides:[]}
  const batch=colored('quarters','城中街巷 · 石屋、木作、陶瓦和窗台')
- for(let lot of lots)if(lot.style==='gable'||lot.style==='terrace')kit(lot,batch,plan,lots)
+ for(let lot of lots)if(lot.style==='gable'||lot.style==='terrace'){
+    kit(lot,batch,plan,lots)
+    batch.finishPiece()
+ }
  batch.commit(root)
  return plan
 }

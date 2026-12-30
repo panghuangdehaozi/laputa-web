@@ -59,6 +59,15 @@ export function colored(owner,title){
     b.ps.length=b.ns.length=b.cs.length=b.uv.length=b.ii.length=0
     return {base,from,to:b.count}
  }
+ // At a house or flower-bed boundary no later face references these
+ // vertices. Start sealing only once a real triangle already needs
+ // Uint32 indices, so smaller batches keep Three's original index type.
+ function finishPiece(){
+    for(const [id,b] of batches){
+       if(b.ps.length<3*16384)continue
+       if(b.parts||b.ii[b.ii.length-1]>=65535)seal(id)
+    }
+ }
  function commit(root){
     for(const [id,b] of batches){
        const {parts}=b
@@ -88,5 +97,5 @@ export function colored(owner,title){
     batches.clear()
     current=previous=undefined
  }
- return {get,vert,tri,face,seal,commit}
+ return {get,vert,tri,face,seal,finishPiece,commit}
 }

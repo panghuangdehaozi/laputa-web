@@ -92,6 +92,39 @@ function standing(w,kind,minY,maxY){
    assert.ok(!w.nav.contact(x,y,z,.025),'inside an obstacle at '+where)
 }
 
+test('independent street lots keep the index width, unused vertices and material order',()=>{
+   function make(split){
+      const B=colored('quarters','lane'),root=new T.Group()
+      const n=new T.Vector3(0,0,1),p=n.clone()
+      for(let part=0;part<4;part++){
+         const size=[65535,6,16503,3][part]
+         for(let i=0;i<size;i++){
+            const j=B.vert('beam',p.set(i%3===1?1:0,i%3===2?1:0,part),n,[.2,.5,1],[i,part])
+            if(i%3===2)B.tri('beam',j-2,j-1,j)
+         }
+         if(!part)B.face('beam',[p,p,n],[0,0,0]) // kept vertices, rejected triangle
+         B.face('glass',[new T.Vector3(),n,p],[1,1,1])
+         if(split){
+            B.finishPiece()
+            if(part===0)assert.equal(B.get('beam').ps.length,3*(size+3))
+            if(part===1||part===2)assert.equal(B.get('beam').ps.length,0)
+         }
+      }
+      B.commit(root)
+      return root.children
+   }
+   const full=make(false),split=make(true)
+   assert.deepEqual(split.map(o=>o.name),['quarters_beam','quarters_glass'])
+   for(const [i,{geometry:g}] of split.entries()){
+      const plain=full[i].geometry
+      assert.deepEqual(g.index.array,plain.index.array)
+      assert.ok(g.index.array instanceof (i?Uint16Array:Uint32Array))
+      for(const key of ['position','normal','uv','color']){
+         assert.deepEqual(g.attributes[key].array,plain.attributes[key].array)
+      }
+   }
+})
+
 test('packing independent passengers keeps one mesh with the original vertices and triangle order',()=>{
    function build(split){
       const B=colored('figures','北港旅客'),root=new T.Group(),id='people'
