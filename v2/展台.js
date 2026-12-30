@@ -79,6 +79,9 @@ export async function run(){
  // never draw, and painter supplies a white map until the paintings arrive.
  const tex={field:fieldTexture()}
  const gl=renderer(canvas,hi)
+ // Three caches this driver query. Ask before queuing shader links,
+ // rather than forcing a fence when the first paint texture uploads.
+ if(online)gl.capabilities.getMaxAnisotropy()
  const stage=lighting(gl,tex,hi&&!playback)
  const ready=hi&&!playback?null:prepare(gl,tex,stage.env)
  if(online)await window.voyage.scenery

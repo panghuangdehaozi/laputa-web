@@ -51,14 +51,22 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
      if(parallel)assemble(progress,platform,false,harbour,water).then(resolve,reject)
      else sameThread(progress).then(resolve,reject)
    }
+   // The harbour usually arrives well before the city. Prepare its
+   // rig and contact atlas in that gap, before lighting and terrain
+   // compete for the first interactive frame on the UI thread.
+   function receivePort({port:pieces,rows}){
+     try{port=greet(pigment(recover(pieces),true),rows)}
+     catch(err){close();reject(err)}
+   }
    function helper(task){
      const worker=link.create('Laputa-'+task)
      crew.push(worker)
      worker.onerror=e=>{e.preventDefault();fallback(e)}
      worker.onmessageerror=fallback
      worker.onmessage=({data})=>{
+        if(ended)return
         if(data.water)water(data.water)
-        else if(data.port)port=data
+        else if(data.port)receivePort(data)
         else fallback(data.failure)
      }
      return worker
@@ -70,7 +78,7 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
         if(ended)return
         if(data.failure){fallback(data.failure);return}
         if(data.water){water(data.water);return}
-        if(data.port){port=data;return}
+        if(data.port){receivePort(data);return}
         if(data.progress){progress(...data.progress);return}
         try{
            close(data.saving?worker:null)
@@ -88,7 +96,7 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
            }
            if(data.walk)model.walkIndex=data.walk
            if(data.wash)model.wash=data.wash
-           if(port)model.harbour=greet(pigment(recover(port.port),true),port.rows)
+           if(port)model.harbour=port
            resolve(model)
         }catch(err){reject(err)}
      }
