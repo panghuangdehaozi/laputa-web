@@ -220,7 +220,14 @@ function readout(){
  const layer=hero.nav.room==='heart'?(hero.at.y>.91?'北港内城':hero.at.y>=-5.7?'半球一层':'半球二层'):hero.nav.room==='grove'?'上层圣域':
    hero.nav.berth||hero.at.y<10?'北港下城':hero.at.y<25?'中城街巷':'上层庭院'
  const location=(hiking?lastPlace:'小蜜蜂')+' · '+layer
- if($('location').textContent!==location)$('location').textContent=location
+ const service=model.arrival
+ // A rider can hold up a moving bridge. Describe the current state
+ // without a countdown, and keep swap and boarding messages independent.
+ const waiting=web&&hiking&&hero.nav.berth&&service?.started&&service.dz<0
+ const label=waiting?layer+(service.bridge.visible?' · 等待接桥':' · 等待靠泊'):location
+ const place=$('location')
+ if(place.textContent!==label)place.textContent=label
+ if(place.title!==location)place.title=location
 }
 const ears=listening()
 function hush(){
@@ -1346,6 +1353,10 @@ export async function reveal(studio){
        }
     })
     winds(true)
+    if(hiking){
+       const touch=matchMedia('(pointer:coarse)').matches
+       notice(touch?'摇杆行走　拖动环顾':'WASD 行走　拖动环顾　空格跳跃',4800,true)
+    }
     finder.restore()
     return
  }
