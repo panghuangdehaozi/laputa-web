@@ -567,8 +567,8 @@ function footing(cast){
       const yaw=Math.atan2(e[8],e[10])
       // Core in the footprint, then penumbra. The foot is about
       // .027 world units wide. Keep its dark core inside that width.
-      if(pressure>0)dab(world.x,y,world.z,.044,.061,yaw,-.962*pressure)
-      dab(world.x,y,world.z,.091-.011*pressure,.112-.018*pressure,yaw,.52*soft)
+      if(pressure>0)dab(world.x,y,world.z,.047,.063,yaw,-.962*pressure)
+      dab(world.x,y,world.z,.091-.011*pressure,.112-.018*pressure,yaw,.61*soft)
    }
    function shadow(p,n){
       const y=height(p)
@@ -607,9 +607,11 @@ function footing(cast){
          // Trace the flat part of the sole between the two pads. As
          // the boot rolls up its weight moves out to the actual pivot.
          const pitch=o.rotation.x
-         boot(o,-.064-.055*T.MathUtils.smoothstep(-pitch,0,.2))
-         boot(o,.092)
-         boot(o,.248+.074*T.MathUtils.smoothstep(pitch,0,.28))
+         // The cast toe pads are centred at .302, ahead of the instep.
+         // At full roll the pivots are .347 and -.136 in the foot frame.
+         boot(o,-.064-.072*T.MathUtils.smoothstep(-pitch,0,.2))
+         boot(o,.115)
+         boot(o,.302+.045*T.MathUtils.smoothstep(pitch,0,.28))
       }
    }
    spots.visible=true

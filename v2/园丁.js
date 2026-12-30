@@ -125,12 +125,18 @@ function head(b){
  b.ring([0,.013,-.015],.182,.182,.0048,dull,axis,34)
  // An off-axis double eyepiece. The two lenses differ in diameter, depth
  // and height, as on the supplied front and profile sheets.
- let mask=[[-.155,.193],[-.141,.204],[-.112,.215],[-.056,.227],[-.009,.241],[.044,.269],[.072,.274],
+ const mask=[[-.155,.193],[-.141,.204],[-.112,.215],[-.056,.227],[-.009,.241],[.044,.269],[.072,.274],
  [.105,.267],[.133,.253],[.153,.225],[.165,.19],[.166,.161],[.156,.13],[.141,.11],[.119,.092],[.09,.084],
  [.059,.086],[.039,.083],[.01,.066],[-.033,.063],[-.083,.068],[-.126,.081],[-.15,.102],[-.163,.136],[-.163,.169]]
  // Roll light around the sides of the pressed visor while leaving
  // the bevels and the flat optical front as separate machined faces.
- const plate=(...args)=>toCreasedNormals(b.plaque(mask,...args),.474)
+ // Cut each corner on the same contour for all three laminations.
+ // The outer bevel then has a continuous arc across the high eyebrow.
+ const outline=mask.flatMap(([x,y],i)=>{
+    const [a,b]=mask[(i+1)%mask.length]
+    return [[.75*x+.25*a,.75*y+.25*b],[.25*x+.75*a,.25*y+.75*b]]
+ })
+ const plate=(...args)=>toCreasedNormals(b.plaque(outline,...args),.61)
  plate(.077,.117,.011,dull)
  for(let s of sides){
    b.place([s*.133,.155,.083],[0,s*r90,0],()=>{
@@ -267,8 +273,8 @@ function forelimb(b,s){
       // A rounded copper seat picks up a different arc of sky as the
       // joint rolls. Only a thin line of the recessed seat stays dark.
       b.rod(pivot(.114),pivot(.151),.072,dull,.066,20)
-      b.ring(pivot(.149),.063,.063,.0054,copper(0xc49865),null,24,6)
-      b.rod(pivot(.151),pivot(.159),.055,ochre,.052,20)
+      b.ring(pivot(.149),.063,.063,.007,copper(0xd8ab6a),null,24,6)
+      b.rod(pivot(.151),pivot(.159),.055,copper(0xbd8e54),.052,20)
       b.rod(pivot(.159),pivot(.163),.035,shaft,.034,12)
       b.rod(pivot(.163),pivot(.166),.021,edge,.019,6)
    }else if(j===3){

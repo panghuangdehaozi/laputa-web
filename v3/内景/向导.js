@@ -300,13 +300,19 @@ function assemble(group,packet,asleep=false,weather=null){
             // Keep the central pupil, the enamel and dead lenses dark.
             vec3 socket=q.x<0.?vec3(-.097,.146,.045):vec3(.083,.187,.069);
             vec2 lens=(q.xy-socket.xy)/socket.z;
-            float r=length(lens),width=clamp(fwidth(r)*.57,.032,.119);
+            // When the fine rings share a pixel, keep a single warm
+            // iris and the cool window reflection clear of one another.
+            float r=length(lens),pixel=fwidth(r);
+            float width=clamp(pixel*.57,.032,.119);
+            float distant=smoothstep(.113,.336,pixel);
             float glass=clear*step(.236,q.z)*(1.-smoothstep(.53,.65,r));
             float arc=smoothstep(.037,.14,r)*(1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus))));
             float pool=smoothstep(.08,.37,-lens.y);
             float gleam=1.-smoothstep(.016,.123+width,length(lens-vec2(-.19,.236)));
-            outgoingLight+=glass*(vec3(.063,.211,.205)*pool+
-               vec3(.461,.222,.063)*arc*(.29+.71*opticFocus)+vec3(.64,.8,.81)*gleam);
+            float iris=smoothstep(.06,.21,r)*(1.-smoothstep(.34,.53,r));
+            arc=mix(arc,iris,distant);
+            outgoingLight+=glass*(vec3(.063,.211,.205)*pool*(1.-.61*distant)+
+               vec3(.461,.222,.063)*arc*(.29+.71*opticFocus)+vec3(.64,.8,.81)*gleam*(1.-.48*distant));
          #endif
       }else if(abs(ox.w-4.)<.09){
          #if HUSK == 0
