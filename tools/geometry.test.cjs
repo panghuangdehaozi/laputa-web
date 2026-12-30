@@ -57,6 +57,12 @@ async function city(parallel){
     assert.equal(parcels.length,pieces.length)
     assert.ok(walk.count&&walk.dock?.count&&walk.dock.berth&&flowers.length)
     assert.ok(walk.dock.shore?.byteLength>0)
+    // The resting keeper and its turn must fit the worn flags, not
+    // the nominal floor returned when the terrain is missing.
+    const rim=pieces.find(p=>p.data.source==='sentinel'&&p.data.surface==='keeper')?.data.rim
+    assert.equal(rim?.length,96)
+    assert.ok(rim.every(Number.isFinite)&&Math.max(...rim)>Math.min(...rim),
+       'the keeper did not sample its turning circle')
     const {recover}=await import('../v2/装箱.js')
     const signature=(group,routes=group.routes)=>digest(routes||[],...group.children.map(o=>
        digest(o.userData.surface,o.geometry.index.array,...Object.values(o.geometry.attributes).map(a=>a.array))))
@@ -102,7 +108,7 @@ async function city(parallel){
     // Compare all original buffers without retaining two cities in memory.
     return {
       light:digest(fields.plan,fields.wood,fields.canopy,fields.fans),
-      galleries,
+      galleries,keeper:digest(rim),
       pieces:pieces.map(({name,box,attributes,order,cast,receive})=>[name,digest(
         box,order,cast,receive,...attributes.map(([id,a,n,normalized,half])=>
           digest([id,a.constructor.name,a.length,n,normalized,half],a)))]),
