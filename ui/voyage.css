@@ -84,6 +84,22 @@ body.boot.leaving #hud{display:flex}
  #ride{left:auto;right:max(19px,env(safe-area-inset-right));bottom:calc(max(32px,env(safe-area-inset-bottom)) + 84px);height:44px;min-width:96px;justify-content:center;transform:none}
  #help{max-height:max(161px,calc(41dvh - var(--topHud) - 63px))}
 }
+/* Keep the status below the aircraft runners, clear of the two thumb
+   zones. A narrow portrait screen has more space above the controls. */
+#notice.action{bottom:max(18px,env(safe-area-inset-bottom));padding:8px 16px;background:#103c3ef5;border:1px solid #efda9d9e;color:#fff7de;line-height:1.5;box-shadow:0 3px 12px #0e27394d;transition:opacity .16s}
+@media(min-width:741px) and (min-height:561px) and (pointer:fine){
+ #notice.action{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 56px)}
+}
+@media(max-width:599px){
+ #notice.action{bottom:calc(max(32px,env(safe-area-inset-bottom)) + 123px)}
+}
+@media(max-width:599px) and (max-height:480px){
+ #notice.action{bottom:max(12px,env(safe-area-inset-bottom));left:calc(50% - 17px);max-width:calc(100vw - 319px);padding:5px 9px;font-size:12px;text-wrap:balance}
+}
+@media(max-width:436px) and (max-height:480px){
+ #notice.action{bottom:130px;left:50%;max-width:90vw}
+}
+@media(prefers-reduced-motion:reduce){#notice.action{transition:none}}
 @media(max-height:480px) and (orientation:landscape){
  #help{width:min(39vw,308px);max-height:calc(100dvh - var(--topHud) - 66px)}
 }

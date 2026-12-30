@@ -31,7 +31,7 @@ const lighting=['sun','dusk','plain']
 const icon=(button,key)=>button.querySelector('use').setAttribute('href','#i-'+key)
 const stage=$('model')
 let model,index=9,state,light='sun',ticket=0
-let free=false,softNotice=0,backup=false
+let free=false,softNotice=0,noticeFrame=0,backup=false
 let down,hasMoved=false,scalePreference=null
 const dockCameras=[12,18,19,27,28,29,45,60]
 const evening=Object.fromEntries(evenings.map(v=>[v.i,v.file]))
@@ -105,7 +105,10 @@ function takeControl(){
  $('hint').classList.remove('active')
  stage.focus({preventScroll:true})
  showMode();winds(true)
- if(!boarding)notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
+ if(!boarding){
+    const touch=web&&matchMedia('(pointer:coarse)').matches
+    notice(touch?'已接管鼓翼机　·　轻点「下机」返回':'已接管鼓翼机　·　按 G 或 P 下机漫游',web?2400:2200,!!web)
+ }
 }
 function moveInAir(e){
  if(!nav||hiking||headingOut||backup)return false
@@ -432,6 +435,7 @@ async function swap(){
     if(!hiking||id!==changeToken)return
     boy=!boy;model.travel.change(target)
     inform()
+    if(web)notice('已切换到'+identity(boy),1600,true)
     if(!running)request()
  }catch{notice('暂时无法换人，请稍后重试')}
  finally{if(id===changeToken)$('swap').disabled=false}
@@ -499,14 +503,24 @@ function help(){
  if(web)webGuide(undefined,true)
  else $('help').click()
 }
-function notice(label,delay=2200){
- if(web&&!guide.hidden)return
+function notice(label,delay=2200,action=false){
+ if(web&&(!guide.hidden||action&&isClean()))return
  const o=$('notice')
  o.textContent=label;o.hidden=false
  clearTimeout(softNotice)
  if(web){
+    cancelAnimationFrame(noticeFrame)
+    o.classList.toggle('action',action)
+    o.style.transition=action?'none':''
     o.style.opacity=1
-    softNotice=setTimeout(()=>o.style.opacity=0,delay)
+    const hold=()=>{softNotice=setTimeout(()=>{
+       o.style.transition=''
+       o.style.opacity=0
+    },delay)}
+    // A long first paint must not consume the instruction before the
+    // controls appear. Only the latest notice owns the dismissal timer.
+    if(action)noticeFrame=requestAnimationFrame(()=>{noticeFrame=requestAnimationFrame(hold)})
+    else hold()
  }else softNotice=setTimeout(()=>o.hidden=true,delay)
 }
 function layers(on){
@@ -554,8 +568,10 @@ function tick(now){
        if(step>0&&step<120)drs.update(step,quality.drs)
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
+       const opening=web&&hiking&&model.arrival?.dz<0&&model.travel.hero.nav.berth
        model.arrival?.advance(dt,model.camera.position,hiking?model.travel.hero:null,
          !hiking&&nav.mode==='pilot'?nav.plane.at:null,hiking?model.travel.friend:null)
+       if(opening&&model.arrival.dz===0)notice('北港栈桥已接通',1900,true)
        if(!hiking&&nav.mode==='pilot'&&model.arrival?.started)model.travel.preparePort()
        if(hiking)nav.cruiseOnly(dt)
        else shiftInAir(dt)
