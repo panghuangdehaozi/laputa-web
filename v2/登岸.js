@@ -358,7 +358,7 @@ function articulate(mesh,rows,ink){
    // the shoe keeps its shape, and move the shadow with the supporting sole.
    const pace=.032
    function shuffle(e,lo,hi,i,weight,sway,dip){
-      rigid(lo,hi,P.c,P.s,P.x,P.y,P.z)
+      if(!e.planted||e.shift)rigid(lo,hi,P.c,P.s,P.x,P.y,P.z)
       const [x,z,w,d,c,s,alpha]=e.stamps[i]
       let dx=0,dz=0,lift=0
       if(e.shuffle){
@@ -408,14 +408,20 @@ function articulate(mesh,rows,ink){
    const focus=new Sphere(undefined,.186)
    const index=mesh.geometry.index.setUsage(DynamicDrawUsage)
    const base=index.array.slice()
+   // Crew blocks begin in authored order. An arriving passenger often
+   // changes only the last few blocks. Keep an unchanged prefix in both
+   // the CPU and GPU buffers, including the near outlines that share it.
+   const order=rows.slice()
    const lines=contours(mesh)
    let clipped=false
    function schedule(){
-      let count=0
+      let count=0,slot=0,first=-1
       for(const close of [true,false]){
          for(const p of rows){
             if(!p.inView||p.drawEdges!==close)continue
-            index.array.set(base.subarray(p.from,p.to),count)
+            if(first<0&&order[slot]!==p)first=count
+            order[slot++]=p
+            if(first>=0)index.array.set(base.subarray(p.from,p.to),count)
             count+=p.to-p.from
          }
          if(close){
@@ -423,10 +429,15 @@ function articulate(mesh,rows,ink){
             lines.visible=count>0
          }
       }
+      order.length=slot
       mesh.geometry.setDrawRange(0,count)
-      if(!count)return
+      if(first<0)return
+      // Several simulation steps may precede the next actual draw.
+      // Include an outstanding earlier write in the shared dirty span.
+      const pending=index.updateRanges[0]
+      if(pending)first=min(first,pending.start)
       index.clearUpdateRanges()
-      index.addUpdateRange(0,count)
+      index.addUpdateRange(first,count-first)
       index.needsUpdate=true
    }
    const lead={},friend={}
@@ -505,16 +516,21 @@ function articulate(mesh,rows,ink){
          if(e.drawEdges!==edges){e.drawEdges=edges;crop=true}
          const weight=1-veil
          if(path){
-            leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
+            if(!e.planted||part||walking){
+               leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
+            }
             ink.drop(P.x+.006,P.z-.004,5.4,6.2,P.c,P.s,.346*weight)
             for(const q of [foot,next])ink.drop(q.wx,q.wz,1.82,3.1,q.wc,q.ws,(.768-.431*q.lift)*weight)
          }else if(active){
             const [u,v,w,depth,ca,sa,strength]=e.stamps[0]
             if(weight>0)ink.drop(u+P.x-x,v+P.z-z,w,depth,ca,sa,strength*weight)
             shuffle(e,a,b,1,weight,sway,rock);shuffle(e,c,d,2,weight,sway,rock)
-         }else{
+         }else if(!e.planted){
             rigid(a,b,P.c,P.s,P.x,y,P.z);rigid(c,d,P.c,P.s,P.x,y,P.z)
          }
+         // A change of stance must still redraw the soles once. Shadows,
+         // breathing, hands and faces continue on every visible tick.
+         e.planted=!part&&(!path||traffic===0)
          if(Math.abs(veil-(e.veil||0))>.0001){
             e.veil=veil
             const level=Math.round(veil*512)

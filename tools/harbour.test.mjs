@@ -118,6 +118,45 @@ test('each passenger owns its draw range and all its animation marks after packi
    assert.equal(index,g.index.count)
 })
 
+test('a crowd edit keeps unchanged triangles and pending updates across simulation steps',()=>{
+   const mesh=ship.children.find(o=>o.userData.source==='figures')
+   const {index}=mesh.geometry
+   const original=index.array.slice(0,rows[7].to)
+   const gpu=new Uint32Array(original.length)
+   let time=20
+   function pose(ids){
+      let i=0
+      ship.tide(time+=.02,null,null,{intersectsSphere:()=>ids.includes(i++)})
+      assert.equal(i,rows.length)
+      let offset=0
+      for(const id of ids){
+         const {from,to}=rows[id]
+         assert.deepEqual(index.array.subarray(offset,offset+to-from),original.subarray(from,to))
+         offset+=to-from
+      }
+      assert.equal(mesh.geometry.drawRange.count,offset)
+      assert.equal(mesh.children[0].geometry.drawRange.count,0)
+   }
+   function sync(){
+      for(const {start,count} of index.updateRanges)gpu.set(index.array.subarray(start,start+count),start)
+      const n=mesh.geometry.drawRange.count
+      assert.deepEqual(gpu.subarray(0,n),index.array.subarray(0,n))
+      index.clearUpdateRanges()
+   }
+   pose([1,2,3,7]);sync()
+   pose([1,2,4,7])
+   assert.equal(index.updateRanges[0].start,rows[2].to-rows[1].from)
+   pose([1,2,4,6]);sync()
+   const v=index.version
+   pose([1,2])
+   assert.equal(index.version,v,'a shorter draw range did not change the indices')
+   sync()
+   pose([])
+   pose([0,3,6]);sync()
+   // Restore the complete batch for the next visitor.
+   ship.tide(0)
+})
+
 test('an arriving vessel carries both travellers and planted feet when they land from above',async()=>{
    service.advance(5,null,null,{x:0,y:1.72,z:-38.4})
    await dismount([0,1.715,-38.4],true)
