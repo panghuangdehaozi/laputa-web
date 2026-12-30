@@ -72,6 +72,79 @@ for(const [progress] of fortress(W))if(progress===20)break
 const city=W.finish()
 for(const m of city.children)m.geometry.computeBoundingBox()
 
+test('The lower shell hides only boxes safely behind the solid keel during a live approach',async()=>{
+   const {partitions}=await import('../v2/分区.js')
+   const scene=new T.Scene(),root=new T.Group(),camera=new T.PerspectiveCamera(74,1,.028,210)
+   camera.position.set(0,-22,-66)
+   camera.lookAt(0,0,10)
+   camera.updateMatrixWorld()
+   const mirror=camera.clone()
+   scene.add(root)
+   root.parcels=new WeakMap()
+   const keel=city.children.find(o=>o.userData.source==='keel'&&o.userData.surface==='edge').clone()
+   keel.geometry=keel.geometry.clone()
+   root.add(keel)
+   function panel(name,x,y,z,split=false){
+      const g=new T.BoxGeometry(.5,.5,.5)
+      g.clearGroups()
+      g.translate(x,y,z)
+      g.computeBoundingBox()
+      const m=new T.Mesh(g)
+      m.name=name
+      m.userData={source:'dock',surface:'wall'}
+      if(split)root.parcels.set(g,[[0,g.index.count,x-.3,y-.3,z-.3,x+.3,y+.3,z+.3]])
+      root.add(m)
+      return m
+   }
+   const parts=[panel('near',0,-13,-42),panel('far',0,0,12),panel('block',0,0,14,true),panel('edge',42,0,14,true)]
+   const calls=[],gl={shadowMap:{needsUpdate:false},renderBufferDirect(c,s,g,m,o){calls.push(o.name)}}
+   const pick=partitions(gl,root,camera,mirror)
+   scene.updateMatrixWorld(true)
+   function pass(c=camera,live=true,fixed=true,light=false){
+      calls.length=0
+      pick(c,live,fixed)
+      for(const o of parts)if(o.visible)gl.renderBufferDirect(light?mirror:c,null,o.geometry,o.material,o,null)
+      pick(null)
+      assert.ok(parts.every(o=>o.visible))
+      return calls.slice()
+   }
+   const all=parts.map(o=>o.name)
+   // The authored shell itself must intercept every ray to the hidden boxes.
+   const ray=new T.Raycaster()
+   for(const [i,m] of parts.entries()){
+      const b=m.geometry.boundingBox
+      for(let k=0;k<8;k++){
+         const end=new T.Vector3(k&1?b.min.x:b.max.x,k&2?b.min.y:b.max.y,k&4?b.min.z:b.max.z)
+         const d=end.sub(camera.position)
+         ray.far=d.length()
+         ray.set(camera.position,d.normalize())
+         assert.equal(ray.intersectObject(keel,false).length>0,i===1||i===2)
+      }
+   }
+   for(let i=0;i<4;i++)assert.deepEqual(pass(),['near','edge'])
+   gl.shadowMap.needsUpdate=true
+   assert.deepEqual(pass(camera,true,true,true),all)
+   gl.shadowMap.needsUpdate=false
+   // The pool mirror already excludes everything below its own plane.
+   assert.deepEqual(pass(mirror),[])
+   assert.deepEqual(pass(camera.clone()),all)
+   assert.deepEqual(pass(camera,false),all)
+   assert.deepEqual(pass(camera,true,false),all)
+   keel.visible=false
+   assert.deepEqual(pass(),all)
+   keel.visible=true
+   assert.deepEqual(pass(),['near','edge'])
+   keel.geometry.setDrawRange(0,0)
+   assert.deepEqual(pass(),all)
+   keel.geometry.setDrawRange(0,Infinity)
+   keel.matrixWorld.makeTranslation(70,0,0)
+   assert.deepEqual(pass(),all)
+   keel.matrixWorld.identity()
+   assert.deepEqual(pass(),['near','edge'])
+   root.remove(keel)
+   assert.deepEqual(pass(),all)
+})
+
 const {body,rows}=buildPort(true)
 const ship=greet(body,rows)
 const wardrobe=companions(new T.Scene(),shadowKit(),{},new T.DirectionalLight(),false)

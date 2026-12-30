@@ -105,9 +105,9 @@ function range(o){
 // drum, or behind the unbroken underside of the garden. Cylinders and
 // planes here are inset from the actual stone. No frame history is used.
 function massing(){
- let x,y,z,r,nx,nz,enabled=false
- function update(cam,full){
-    enabled=full
+ let x,y,z,r,nx,nz,enabled=false,below=false
+ function update(cam,full,keel){
+    enabled=full;below=keel
     if(!full)return
     x=cam.position.x;y=cam.position.y;z=cam.position.z
     r=Math.sqrt(x*x+z*z);nx=x/(r||1);nz=z/(r||1)
@@ -115,6 +115,21 @@ function massing(){
  function behind(box){
     if(!enabled)return false
     const l=box.min,h=box.max
+    // The keel has an unbroken, double-sided lathed shell of radius
+    // 28.23 below the equator. Test a smaller, strictly interior cap.
+    // At ONE fraction of the ray, the complete projected box must be in
+    // that cap. A miss costs a draw, never a hole along the silhouette.
+    if(below){
+       const u=(l.x+h.x)*.5-x,v=(l.y+h.y)*.5-y,w=(l.z+h.z)*.5-z
+       const stop=h.y>-.25?(-.25-y)/(h.y-y):1
+       const t=min(stop,-(x*u+y*v+z*w)/(u*u+v*v+w*w))
+       if(t>0){
+          const a=abs(x+t*u)+t*(h.x-l.x)*.5
+          const b=abs(y+t*v)+t*(h.y-l.y)*.5
+          const c=abs(z+t*w)+t*(h.z-l.z)*.5
+          if(a*a+b*b+c*c<765)return true
+       }
+    }
     if((y>31.424&&h.y<31.284)||(y<31.284&&l.y>31.424)){
        // Extremal squared radius on this convex projection occurs at a
        // corner. The two horizontal faces are homothetic about the eye.
@@ -192,15 +207,17 @@ export function partitions(gl,object,eye,mirror){
  let camera=null,reflection=false,nearShadow=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
  const walls=massing(),lookout=lookoutView()
+ const keel=object.children.find(o=>o.userData.source==='keel'&&o.userData.surface==='edge')
  const outside=o=>o.name!=='heart'&&o.name!=='quay'
  const covered=[]
  // The gangway, passengers and actors keep moving while the eye rests.
  // Record empty draws only on a repeated live view. Never change a
  // caster list during a shadow refresh or carry it into a reflection.
  const empty=[],view=new T.Matrix4(),lens=new T.Matrix4(),at=new T.Vector3()
- let learning=false,recorded=false
- function stationary(c){
-    if(!view.equals(c.matrixWorldInverse)||!lens.equals(c.projectionMatrix)||!at.equals(c.position)){
+ let learning=false,recorded=false,lastBelow
+ function stationary(c,below){
+    if(below!==lastBelow||!view.equals(c.matrixWorldInverse)||!lens.equals(c.projectionMatrix)||!at.equals(c.position)){
+       lastBelow=below
        view.copy(c.matrixWorldInverse);lens.copy(c.projectionMatrix);at.copy(c.position)
        recorded=false
        empty.length=0
@@ -236,7 +253,12 @@ export function partitions(gl,object,eye,mirror){
     }
     reflection=c===mirror
     limits=lod
-    walls.update(c,fixed&&!reflection)
+    const below=lod&&fixed&&!reflection&&c===eye&&c.isPerspectiveCamera&&
+       c.position.y<-1&&c.position.lengthSq()>1600&&c.near<=.1&&
+       keel?.visible&&keel.parent===object&&keel.material.visible&&!keel.material.transparent&&
+       keel.layers.test(c.layers)&&keel.matrixWorld.equals(identity)&&
+       keel.geometry.drawRange.start===0&&keel.geometry.drawRange.count>=keel.geometry.index.count
+    walls.update(c,fixed&&!reflection,below)
     // Measure fine stems and individual leaves in the actual target
     // pixels. The off-axis crop must not magnify them. The woody branches
     // and complete sprays defining the skyline have infinite range.
@@ -246,7 +268,7 @@ export function partitions(gl,object,eye,mirror){
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
     inside=fixed&&!reflection&&lookout.update(c.position,frustum)
     if(exterior&&c===eye&&lod&&fixed&&!nave&&!reflection&&!c.userData.windowClip&&
-       gl.shadowMap&&object.matrix.equals(identity)&&object.matrixWorld.equals(identity))stationary(c)
+       gl.shadowMap&&object.matrix.equals(identity)&&object.matrixWorld.equals(identity))stationary(c,below)
  }
  const direct=gl.renderBufferDirect
  gl.renderBufferDirect=function(c,s,g,m,o,group){
