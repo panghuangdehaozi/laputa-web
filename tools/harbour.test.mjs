@@ -17,6 +17,25 @@ import {arrival} from '../v2/北港.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {interiorLight} from '../v3/内景/天光.js'
 globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/旅人/'+name+'.ao',import.meta.url))))
+test('A gangway finishes exactly at its stop on the clock boundary and in a photograph',()=>{
+   const eye={x:0,y:1,z:-31}
+   for(const dt of [.125,.0625,.25,15]){
+      const link=new T.Mesh()
+      link.userData.source='gangways'
+      const port=arrival({children:[link]})
+      for(let i=1;i<15/dt;i++)port.advance(dt,eye)
+      assert.ok(port.dz<0)
+      port.advance(dt,eye)
+      assert.equal(port.elapsed,15)
+      assert.ok(port.dz===0&&port.bridge.z===0&&link.position.z===0,'bridge stopped short by '+port.dz)
+      port.advance(2,eye)
+      assert.ok(port.dz===0&&port.traffic>0)
+      assert.ok(port.present(14.96).dz<0)
+      assert.ok(port.present(15).dz===0&&port.present(15.5).dz===0)
+      assert.ok(port.present().dz===0&&link.position.z===0)
+   }
+})
+
 test('Projection scratch stays local to a batch and leaves each finished mesh independent',()=>{
    function piece(n,i){
       const g=new T.PlaneGeometry(i+1,1,n,n)

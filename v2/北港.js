@@ -92,7 +92,9 @@ export function arrival(port,reduced=false){
  function pose(sample=state){
    const t=sample.elapsed
    sample.dy=-16*(1-ease(t/ascent))
-   sample.dz=-1.995*(1-ease((t-ascent)/extend))
+   // The simulation stops updating the bridge at ready. Subtracting
+   // 11.8 from 15 can round below 3.2 and leave it "moving" forever.
+   sample.dz=t>=ready?0:-1.995*(1-ease((t-ascent)/extend))
    if(sample===state){
       state.deck.y=state.bridge.y=sample.dy
       state.bridge.z=sample.dz
