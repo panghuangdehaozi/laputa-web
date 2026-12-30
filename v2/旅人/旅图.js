@@ -394,10 +394,13 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
  const density=clamp(min(W,H)/611,.751,1.086)
  const font=round(clamp(13.76*density*Math.pow(zoom,.133),11,17))
  const serif=' "Noto Serif SC",SimSun,"Songti SC",serif'
- const occupied=[[W-77*density,0,W,91*density],[0,H-47,W*.222,H],...areas]
+ const occupied=areas.slice()
  const markers=new Map()
  for(const [x,y,r,id] of placed){
-    occupied.push([x-r-3,y-r-3,x+r+3,y+r+3])
+    // A dotted discovery hint is 14px across, smaller than its
+    // placement cell. Keep the ink clear without losing a whole line.
+    const edge=!id&&r===9?8.5:r+3
+    occupied.push([x-edge,y-edge,x+edge,y+edge])
     if(id)markers.set(id,[x,y,r])
  }
  const canPlace=(x,y,l,h)=>{
@@ -406,13 +409,30 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
     occupied.push([x-l-4,y-h-4,x+l+4,y+h+4])
     return true
  }
+ // Keep a pointer from crossing a neighbouring star or the heading
+ // arrow. Work in CSS pixels, independent of the canvas pixel ratio.
+ function crosses(u,v,dx,dy){
+    const norm=dx*dx+dy*dy
+    if(!norm)return false
+    return placed.some(([a,b,r,id])=>{
+       if(!id||r<14||a===u&&b===v)return false
+       const t=clamp(((a-u)*dx+(b-v)*dy)/norm,0,1)
+       return (u+t*dx-a)**2+(v+t*dy-b)**2<(r-1)**2
+    })
+ }
  const places=port?[...harbour,...(below?[['飞行石中枢',0,0,1],['中枢石门',0,10.8,2]]:[['巨石机房',0,0,1],['引光廊',0,7.91,2]])]:principal
- // Give the active pin first claim on free space, including meadow
- // and other views that are absent from the printed overview.
- const selected=focus&&markers.has(focus)&&!port&&
-    (landmarks.find(p=>p.id===focus)||waypoints.find(p=>p.id===focus))
- const entries=selected?[[selected.name,selected.x,selected.z,1],...places.filter(([n])=>
-    n!==selected.name&&labels.get(n)!==focus&&vistaLabels.get(n)!==focus)]:places
+ // Label enabled stars before the printed sights. Keep the selected
+ // destination first. The vault instructions also refer to the treasury.
+ const stars=[...landmarks,...waypoints].filter(p=>markers.get(p.id)?.[2]>=17)
+ const titles=new Set(stars.map(p=>p.id))
+ const entries=stars.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus))
+    .map(p=>[p.name,p.x,p.z,1])
+ const rest=places.filter(([n])=>!titles.has(labels.get(n)||vistaLabels.get(n)))
+ if(port){
+    const route=n=>n==='王家宝库'?2:n==='巨石机房'?1:0
+    rest.sort(([a],[b])=>route(b)-route(a))
+ }
+ entries.push(...rest)
  for(let [name,x,z,p] of entries){
     const id=labels.get(name)
     if(id&&!book.seen.has(id)&&!markers.has(id))continue
@@ -425,19 +445,38 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
     const ax=l+r+6,ay=h+r+6,sgn=u<.5*W?-1:1
     // Read the two star names outwards. Leave the central axis for
     // the stairs and keep their captions clear of the landmark halos.
-    const offs=port&&mark?[[sgn*(ax+3),0]]:name==='大树'?[[0,0]]:[]
+    const offs=port&&mark?[[sgn*(ax+3),0],[sgn*(ax+3),ay*.59],[sgn*(ax+3),-ay*.59]]:[]
+    if(port&&name==='王家宝库'&&min(W,H)<330){
+       for(const dy of [ay+5,ay,ay+12])offs.push([-ax-13,dy],[ax+13,dy])
+    }
     if(port&&!mark&&abs(x)<.01)offs.push([0,ay+6],[ax+8,ay])
     offs.push([0,-ay],[0,ay],[sgn*ax,0],[-sgn*ax,0])
     for(let side of [sgn,-sgn])for(let t of [-1,1]){
        offs.push([side*(ax-6),t*ay],[side*(ax+3),t*ay*.59])
     }
-    if(name===selected?.name){
+    const compact=min(W,H)<330
+    const priority=!!mark&&r>=17||port&&(name==='王家宝库'||name==='巨石机房')
+    if(priority){
        for(let side of [sgn,-sgn])for(let t of [-1,1]){
           offs.push([side*(ax+8),t*ay*1.5],[side*(ax+22),t*ay*.9],[0,t*(ay+18)])
        }
     }
+    // On a pocket chart, reach the clear water beside the engraved
+    // ring. A fine pointer keeps distant text attached to its star.
+    if(compact&&priority){
+       for(let d of [0,7,14,28,42,56])for(let side of [sgn,-sgn]){
+          for(let y of [0,-10,10,-18,18,-26,26,-36,36,-48,48])offs.push([side*(ax+d),y])
+          offs.push([side*11,-ay-d],[side*11,ay+d])
+       }
+    }
     for(let [dx,dy] of offs){
-       if(!canPlace(u+dx,v+dy,l,h))continue
+       if(priority&&crosses(u,v,dx,dy)||!canPlace(u+dx,v+dy,l,h))continue
+       if(priority&&(abs(dx)>ax+6||abs(dy)>ay+6||abs(dx)>1&&abs(dy)>ay*.55)){
+          const k=1-min(l/max(abs(dx),.01),h/max(abs(dy),.01))
+          c.beginPath();c.moveTo(u,v);c.lineTo(u+dx*k,v+dy*k)
+          c.strokeStyle='#fff6d7';c.lineWidth=2.6;c.stroke()
+          c.strokeStyle='#694e32';c.lineWidth=1.1;c.stroke()
+       }
        if(!mark&&(dx||dy)){
           circle(u,v,3.418,cream,chestnut,1.076)
           circle(u,v,1.789,ochre)

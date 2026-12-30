@@ -558,6 +558,10 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
  /* Keep a 44px touch disc without enlarging the printed star. */
  #mapMarks .windMark::before{content:"";position:absolute;inset:-7px;border-radius:50%}
 }
+@media(pointer:coarse) and (max-height:600px){
+ #mapMarks .windMark{width:30px;height:30px;font-size:21px}
+ #mapMarks .windMark::before{inset:-9px}
+}
 @media(hover:hover){#mapMarks button:hover{z-index:1;scale:1.12}}
 #mapMarks .windMark[aria-expanded=true]{z-index:1;background:#ffe6a1;color:#153e3e;border-color:#155456;box-shadow:0 0 0 2px #fff4cd,0 2px 7px #3d2d18a6}
 #atlas :is(.windMark,#travelTo,#closeTrip,#mapLayer,#closeMap):focus-visible{outline:2px solid #135e5a;outline-offset:3px;box-shadow:0 0 0 3px #fff6d8}
