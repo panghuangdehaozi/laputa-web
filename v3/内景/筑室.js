@@ -80,7 +80,7 @@ function doorReturn(group){
  return q.put(group)
 }
 
-function sanctuary(packet){
+function sanctuary(packet,progress){
  const scene=new T.Scene(),hall=new T.Group()
  scene.add(hall)
  const aperture=doorReturn(hall)
@@ -88,7 +88,9 @@ function sanctuary(packet){
  const arch=hallDoor(hall,garden.arch)
  const {wall,glass,ribs}=shell(hall,packet?.roof.map(revive))
  if(!packet){
+   progress?.(1)
    grove(hall,garden)
+   progress?.(2)
    garden.trunk=wood(hall)
    underRoots(garden)
    garden.tablet=stele(hall,garden)
@@ -101,20 +103,24 @@ function sanctuary(packet){
    [aperture,'stone'],[arch,'paver'],[wall,'stone'],[glass,'skypane'],[grass,'lawn'],
    [garden.stems,'stem'],[trunk,'bark'],[tablet,'stone'],[resting,'stone']
  ],packet?.nav)
+ progress?.(3)
  const heaven=sky(scene)
  const guide=gardener(hall,nav,packet?.guide)
  return {scene,nav,hall,aperture,arch,wall,glass,ribs,heaven,guide,...garden,...sleepUnderTree(hall,guide,packet,garden.overgrowth)}
 }
 
-function chamber(packet){
+function chamber(packet,progress){
  const scene=new T.Scene(),base=new T.Group(),hall=new T.Group()
  scene.add(base,hall)
  const source=packet?gemstone(base,mesh(base,revive(packet.root),new T.MeshStandardMaterial())):heart(base)
  if(packet)source.roots.name='主根 · 绕过机房与中枢相接，垂入半球底部'
+ progress?.(1)
  const sanctuary=rootHall(hall,source,packet)
  sanctuary.show(true)
  const {path,edges,buttons,wall,secondary,branches}=sanctuary
+ progress?.(2)
  const below=lowerCity(scene,packet,sanctuary.kit.stone.uniforms.soles)
+ progress?.(3)
  const y=(crystal.y+groundM+sanctum.deck)/unitM
  const nav=surveyRoom({name:'heart',box:[-21,21,-31.6,20.51],minY:y-1.6,maxY:7},[
    [path,'paver'],[edges,'stone'],[wall,'stone'],[source.roots,'bark'],
@@ -123,13 +129,13 @@ function chamber(packet){
  return {scene,nav,base,source,hall,...sanctuary,...below}
 }
 
-export function assembleRoom(name,packet){
- if(name==='grove')return sanctuary(packet)
- if(name==='heart')return chamber(packet)
+export function assembleRoom(name,packet,progress){
+ if(name==='grove')return sanctuary(packet,progress)
+ if(name==='heart')return chamber(packet,progress)
  throw Error('未知的内景')
 }
-export function prebuild(name){
- return transport(assembleRoom(name),true)
+export function prebuild(name,progress){
+ return transport(assembleRoom(name,undefined,progress),true)
 }
 
 export function interiors(){
@@ -148,10 +154,18 @@ export function interiors(){
       // even with a completed worker reply waiting on the message queue.
       // Allow for a late event loop, then give the message a turn before
       // rebuilding. A genuinely stalled worker still has a hard timeout.
-      const deadline=performance.now()+16000
-      let timer=setTimeout(()=>{
-         timer=setTimeout(()=>finish(null),Math.min(6000,180+Math.max(0,performance.now()-deadline)))
-      },16000)
+      // On a busy device a room can take longer than the silence
+      // interval. Renew only for completed construction stages. Bound
+      // the total wait as well as the time without a new stage.
+      const limit=performance.now()+32000
+      let timer,stage=0
+      function watch(){
+         const now=performance.now(),deadline=Math.min(limit,now+16000)
+         timer=setTimeout(()=>{
+            timer=setTimeout(()=>finish(null),Math.min(6000,180+Math.max(0,performance.now()-deadline)))
+         },Math.max(0,deadline-now))
+      }
+      watch()
       function finish(packet){
          if(done)return
          done=true
@@ -173,8 +187,14 @@ export function interiors(){
          worker=script.create('Interior:'+id)
          worker.onerror=e=>{e.preventDefault();finish(null)}
          worker.onmessageerror=()=>finish(null)
-         worker.onmessage=e=>finish(e.data)
-         worker.postMessage({task:'interior',room:id})
+         worker.onmessage=({data})=>{
+            if(data?.roomStep==null)return finish(data)
+            if(done||data.roomStep!==stage+1||stage>=3||performance.now()>=limit)return
+            stage++
+            clearTimeout(timer)
+            watch()
+         }
+         worker.postMessage({task:'interior',room:id,checkpoints:true})
       }catch{finish(null)}
    })
  }

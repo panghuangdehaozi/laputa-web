@@ -1111,7 +1111,9 @@ test('Turning the view by hand leaves full control in the forest',async()=>{
 
 for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the same collision, materials and animation',async()=>{
  const {prebuild,assembleRoom}=await import('../v3/内景/筑室.js')
- const [data,transfer]=prebuild(id)
+ const stages=[]
+ const [data,transfer]=prebuild(id,step=>stages.push(step))
+ assert.deepEqual(stages,[1,2,3])
  const packet=structuredClone(data,{transfer})
  assert.ok(transfer.length>7&&transfer.every(b=>b.byteLength===0),'geometry was copied instead of transferred')
  const room=assembleRoom(id,packet),before=travel.rooms.get(id)
@@ -1789,6 +1791,63 @@ test('The same two children arrive on the bridge and cross the sill without a po
    assert.equal(crossings,2)
    await travel.teleportTo(doorway.destinations[1],boy)
    assert.ok(travel.friend&&travel.friend.nav.room==='heart'&&travel.friend.boy!==boy)
+ }
+})
+
+test('Slow rooms renew the watchdog only for completed stages, with a hard limit',async t=>{
+ const {interiors}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const [packet]=transport(travel.rooms.get('heart'))
+ const cache=interiors(),jobs=new Map()
+ let worker,closed=0,seq=0,now=0
+ const saved=[globalThis.Worker,globalThis.WORKSHOP]
+ try{
+    globalThis.WORKSHOP=''
+    let request
+    globalThis.Worker=class {
+       postMessage(data){request=data;worker=this}
+       terminate(){closed++}
+    }
+    t.mock.method(performance,'now',()=>now)
+    t.mock.method(globalThis,'setTimeout',(fn,delay)=>{
+       jobs.set(++seq,{fn,due:now+delay})
+       return seq
+    })
+    t.mock.method(globalThis,'clearTimeout',id=>jobs.delete(id))
+    const work=cache.prepare('heart')
+    assert.equal(request.checkpoints,true)
+    assert.equal(cache.prepare('heart'),work)
+    function due(){
+       assert.equal(jobs.size,1)
+       return jobs.values().next().value.due
+    }
+    function report(at,roomStep){
+       now=at
+       worker.onmessage({data:{roomStep}})
+       assert.equal(closed,0)
+       return due()
+    }
+    assert.equal(due(),16000)
+    assert.equal(report(6000,2),16000)
+    assert.equal(report(9000,1),25000)
+    assert.equal(report(11000,1),25000)
+    assert.equal(report(19300,2),32000)
+    assert.equal(report(24700,3),32000)
+    assert.equal(report(28100,4),32000)
+    now=29500
+    worker.onmessage({data:packet})
+    const room=await work
+    assert.equal(closed,1)
+    assert.equal(jobs.size,0)
+    assert.equal(room.source.roots.geometry.attributes.position.array,
+       packet.root.attributes.find(([k])=>k==='position')[1])
+    worker.onmessage({data:{roomStep:3}})
+    assert.equal(jobs.size,0)
+ }finally{
+    for(const [i,k] of ['Worker','WORKSHOP'].entries()){
+       if(saved[i]===undefined)delete globalThis[k]
+       else globalThis[k]=saved[i]
+    }
  }
 })
 

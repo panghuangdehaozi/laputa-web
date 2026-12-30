@@ -83,7 +83,8 @@ async function distribute(root,ports,baker){
 onmessage=async({data})=>{
  try{
    if(data.task==='interior'){
-      postMessage(...prebuild(data.room))
+      const report=data.checkpoints?roomStep=>postMessage({roomStep}):null
+      postMessage(...prebuild(data.room,report))
       close()
       return
    }
