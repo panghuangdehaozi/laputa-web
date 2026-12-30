@@ -147,6 +147,73 @@ test('Fixed exterior matrices stay valid while the escapement, lift and pond ani
  assert.equal(stone.matrixWorld.elements[13],4)
 })
 
+test('A stationary eye can skip empty exterior draws without suppressing a shadow, mirror or change of lens',()=>{
+ const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(48,1,.01,90),mirror=eye.clone()
+ world.add(city)
+ city.parcels=new WeakMap()
+ function stone(name,x,split=false){
+    const g=new BoxGeometry()
+    g.clearGroups()
+    g.translate(x,0,-8)
+    g.computeBoundingBox()
+    const mesh=new Mesh(g)
+    mesh.name=name
+    mesh.userData={source:'citadel',surface:'wall'}
+    if(split)city.parcels.set(g,[[0,g.index.count,x-.6,-.6,-8.6,x+.6,.6,-7.4]])
+    city.add(mesh)
+    return mesh
+ }
+ const far=stone('arch',6),panel=stone('tiles',6,true),near=stone('step',0),off=stone('off',6)
+ off.visible=false
+ const calls=[],gl={shadowMap:{needsUpdate:false,autoUpdate:false},
+    renderBufferDirect(c,s,g,m,o){calls.push(o.name)}}
+ const pick=partitions(gl,city,eye,mirror)
+ world.updateMatrixWorld(true)
+ function pass(c=eye,live=true,fixed=true,draw=true){
+    calls.length=0
+    pick(c,live,fixed)
+    const list=city.children.filter(o=>o.visible)
+    if(draw)for(const o of list)gl.renderBufferDirect(c,null,o.geometry,o.material,o,null)
+    pick(null)
+    assert.deepEqual(city.children.map(o=>o.visible),[true,true,true,false])
+    return list.map(o=>o.name)
+ }
+ const all=['arch','tiles','step']
+ for(let i=0;i<2;i++){
+    assert.deepEqual(pass(),all)
+    assert.deepEqual(calls,['step'])
+ }
+ assert.deepEqual(pass(),['step'])
+ assert.deepEqual(calls,['step'])
+ gl.shadowMap.needsUpdate=true
+ assert.deepEqual(pass(),all)
+ gl.shadowMap.needsUpdate=false
+ gl.shadowMap.autoUpdate=true
+ assert.deepEqual(pass(),all)
+ gl.shadowMap.autoUpdate=false
+ assert.deepEqual(pass(mirror),all)
+ assert.deepEqual(pass(eye,false),all)
+ assert.deepEqual(pass(eye,true,false),all)
+ eye.userData.windowClip={}
+ assert.deepEqual(pass(eye,true,true,false),all)
+ delete eye.userData.windowClip
+ eye.fov=92;eye.updateProjectionMatrix()
+ assert.deepEqual(pass(),all)
+ assert.deepEqual(calls,all)
+ eye.fov=48;eye.updateProjectionMatrix()
+ pass();pass()
+ assert.deepEqual(pass(),['step'])
+ // Objects acquiring local contents cannot be skipped with their children.
+ panel.add(new Group())
+ far.matrix.makeTranslation(-6,0,0);far.matrixWorldNeedsUpdate=true
+ world.updateMatrixWorld()
+ assert.deepEqual(pass(),all)
+ assert.deepEqual(calls,['arch','step'])
+ eye.position.x=6
+ assert.deepEqual(pass(),all)
+ assert.ok(calls.includes('tiles'))
+})
+
 test('Sheltered views release the exterior before shadow updates and never reveal a hidden mesh',()=>{
  const city=new Group(),cam=new PerspectiveCamera()
  for(const name of ['heart','quay','leaf','outside']){

@@ -154,7 +154,7 @@ export function districtsOf(object){
 }
 export function partitions(gl,object,eye,mirror){
  const frustum=new T.Frustum(),vp=new T.Matrix4()
- const parcels=new Map(),small=new Map()
+ const parcels=new Map(),small=new Map(),frozen=new WeakMap()
  // The exterior scene and its city group have fixed transforms. A
  // freshly composed parent otherwise forces a full world-matrix pass
  // for every light, reflection and camera, even for invisible stonework.
@@ -172,6 +172,7 @@ export function partitions(gl,object,eye,mirror){
        o.userData.source&&!o.userData.source.startsWith('windBalance')&&fixedMesh(o)){
        o.updateMatrix()
        o.matrixAutoUpdate=false
+       frozen.set(o,o.geometry)
     }
     const part=regions?regions.get(o.geometry)?.map(([begin,end,x,y,z,X,Y,Z])=>({
        begin,end,b:new T.Box3(new T.Vector3(x,y,z),new T.Vector3(X,Y,Z))
@@ -193,11 +194,36 @@ export function partitions(gl,object,eye,mirror){
  const walls=massing(),lookout=lookoutView()
  const outside=o=>o.name!=='heart'&&o.name!=='quay'
  const covered=[]
+ // The gangway, passengers and actors keep moving while the eye rests.
+ // Record empty draws only on a repeated live view. Never change a
+ // caster list during a shadow refresh or carry it into a reflection.
+ const empty=[],view=new T.Matrix4(),lens=new T.Matrix4(),at=new T.Vector3()
+ let learning=false,recorded=false
+ function stationary(c){
+    if(!view.equals(c.matrixWorldInverse)||!lens.equals(c.projectionMatrix)||!at.equals(c.position)){
+       view.copy(c.matrixWorldInverse);lens.copy(c.projectionMatrix);at.copy(c.position)
+       recorded=false
+       empty.length=0
+       return
+    }
+    if(!recorded){
+       learning=recorded=true
+       return
+    }
+    if(gl.shadowMap.needsUpdate||gl.shadowMap.autoUpdate)return
+    for(const o of empty){
+       if(!o.visible||o.parent!==object||o.children.length||o.matrixAutoUpdate||
+          frozen.get(o)!==o.geometry||o.geometry.userData.sections||
+          !o.matrix.equals(identity)||!o.matrixWorld.equals(identity))continue
+       o.visible=false
+       covered.push(o)
+    }
+ }
  let limits=false,angular=1,inside=false,nave=false
  function prepare(c,lod=false,fixed=false,scale=1,treasury=false){
     for(const o of covered)o.visible=true
     covered.length=0
-    camera=c;fresh=true
+    camera=c;fresh=true;learning=false
     nave=treasury
     if(!c)return
     // Between sunlight refreshes the exterior need not even enter
@@ -219,6 +245,8 @@ export function partitions(gl,object,eye,mirror){
     c.updateMatrixWorld()
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
     inside=fixed&&!reflection&&lookout.update(c.position,frustum)
+    if(exterior&&c===eye&&lod&&fixed&&!nave&&!reflection&&!c.userData.windowClip&&
+       gl.shadowMap&&object.matrix.equals(identity)&&object.matrixWorld.equals(identity))stationary(c)
  }
  const direct=gl.renderBufferDirect
  gl.renderBufferDirect=function(c,s,g,m,o,group){
@@ -246,7 +274,10 @@ export function partitions(gl,object,eye,mirror){
     if(!part){
        const b=c===camera&&!group&&small.get(o)
        if(b&&o.matrixWorld.equals(identity)&&(!bounds.intersectsBox(b)||reflection&&b.max.y<32.06||
-           walls.behind(b)||inside&&lookout.hides(b)))return
+           walls.behind(b)||inside&&lookout.hides(b))){
+          if(learning&&frozen.get(o)===g)empty.push(o)
+          return
+       }
        return direct.call(gl,c,s,g,m,o,group)
     }
     const old=g.drawRange,first=old.start,count=old.count
@@ -271,7 +302,7 @@ export function partitions(gl,object,eye,mirror){
        if(begin!==-1){
           g.setDrawRange(begin,last-begin)
           direct.call(gl,c,s,g,m,o,group)
-       }
+       }else if(learning&&c===camera&&exterior&&frozen.get(o)===g)empty.push(o)
     }finally{
        if(begin!==-1)g.setDrawRange(first,count)
     }
