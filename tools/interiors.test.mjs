@@ -2518,3 +2518,20 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  assert.ok(stop>0&&nod>.8&&wave>40&&high-low>.035,'lost torso follow-through during the reply')
  assert.ok(friend.settle<.1&&leader.keeperNod<.1,'the reply never returned to rest')
 })
+
+test('The gallery herbs stay on or above the flaring paving',async()=>{
+ const {inPortal}=await import('../v3/中轴.js')
+ const {width}=await import('../v3/内景/门厅.js')
+ const {position}=travel.rooms.get('grove').ivy.geometry.attributes
+ const counts=[0,0]
+ for(let i=0;i<position.count;i++){
+   const y=position.getY(i)
+   if(y>.86)continue
+   const [across,d]=inPortal(position.getX(i),position.getZ(i))
+   if(d<37||d>44||Math.abs(across)<3||Math.abs(across)>width(d)+.07)continue
+   counts[Number(across>0)]++
+   // The top of every floor block is at -.146+.28/2.
+   assert.ok(y>=-.00601,'leaf below the flags at '+[across,d,y])
+ }
+ assert.ok(Math.min(...counts)>300,'missing gallery plants on one side')
+})

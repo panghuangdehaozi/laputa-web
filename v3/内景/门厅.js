@@ -69,7 +69,12 @@ function entry(arch){
    }
    for(const y of [.32,.72,6.31]){
      for(let d=15;d<45;d+=3){
-       flag((width(d)-.022)*s,y,d-1.5,.121,y<1?.154:.067,3.01,y<1?0xbaae84:0x989c82)
+       // Follow both ends of the tapered gallery. Parallel strips
+       // otherwise disappear into the wall or hang clear of it.
+       const a=width(d-3),b=width(d),delta=s*(b-a)
+       const centre=portal(s*((a+b)*.5-.022),y,d-1.5)
+       arch.box(centre,[.121,y<1?.154:.067,Math.hypot(3,delta)+.014],
+          y<1?0xbaae84:0x989c82,gate.angle-Math.atan(delta/3))
      }
    }
  }

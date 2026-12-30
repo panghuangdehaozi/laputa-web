@@ -7,7 +7,7 @@ import {batch,tau,sin,cos,PI,min,max} from './造型.js'
 import {basalLeaf,offering} from './碑前.js'
 
 // Place each small frond around its stalk, not on camera-facing cards.
-function spray(plant,origin,R,scale,shade=false,near=false){
+function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false){
  const count=4+Math.floor(R(0,4))
  const [x,y,z]=origin
  const green=shade?[0x237054,0x337346,0x4a8339,0x4c914b]:[0x428540,0x91ac42,0x73a840,0x3b8c4b,0x60993b]
@@ -21,6 +21,28 @@ function spray(plant,origin,R,scale,shade=false,near=false){
       continue
    }
    const n=4
+   if(onFlags){
+      // A heavy leaf loses height near its tip, but cannot grow through
+      // the stone. Curl it back towards the floor over the same four
+      // spans. No extra vertices or random draws.
+      const tip=max(.025,rise-fall)
+      const curl=sin(3.57*a+.73*i)
+      for(let j=0;j<=n;j++){
+         const t=j/n,h=a+t*da,u=l*t,arc=sin(PI*t)
+         const r=w*(.001+arc**.791)*(.837+.23*t)
+         const px=x+u*sin(h),pz=z+u*cos(h)
+         const height=l*(tip*t+(.082+.253*rise)*arc)
+         for(const s of [-1,0,1]){
+            const wing=s*r*(1.+.103*s*curl*arc)
+            const fold=s?(.119*s*curl-.055)*r:.157*r
+            const lift=j===0?0:max(.004,height+fold)
+            const tone=(.329+.518*arc+.348*t)*(s?(.947+s*.161+.097*curl):1.465)
+            plant.point([px+cos(h)*wing,y+lift,pz-sin(h)*wing],k,tone)
+         }
+         if(j)plant.strip(3,false,true)
+      }
+      continue
+   }
    for(let j=0;j<=n;j++){
       const t=j/n,h=a+t*da,u=l*t,r=w*(.001+sin(t*PI)**.76)*(j%2===0?.67:1)
       const px=x+u*sin(h),py=y+u*(rise-t*fall),pz=z+u*cos(h)
@@ -139,7 +161,7 @@ function galleryPlants(p){
        if(d<36&&R(0,1)<.68)continue
        const t=(d-20)/(facade-20)
        const u=width(d)-R(.03,.61)*(.63+t)
-       spray(p,portal(s*u,-.003,d),R,R(.23,.87)*(.32+t),i%4===0)
+       spray(p,portal(s*u,-.006,d),R,R(.23,.87)*(.32+t),i%4===0,false,true)
     }
     for(const [d,x,y] of [[38,3.98,7.47],[46,4.4,7.3],[facade-.42,6.1,10.82]]){
        if(d<42&&s===1)continue
