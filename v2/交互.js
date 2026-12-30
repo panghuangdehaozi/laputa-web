@@ -1077,7 +1077,11 @@ function setupHud(){
  $('map').querySelector('span').textContent='全图'
  $('return').querySelector('span').textContent='全景'
  $('return').title='回到全景'
- bar.append($('helm'),$('swap'),$('map'),$('return'),$('walk'))
+ // Use the same name as the guide, including after a map trip or landing.
+ const operator=$('playerName')
+ operator.title='当前操控'
+ for(const [id,key] of [['helm','G'],['swap','C'],['map','M']])$(id).setAttribute('aria-keyshortcuts',key)
+ bar.append(operator,$('helm'),$('swap'),$('map'),$('return'),$('walk'))
  speaker()
 }
 function keys(){

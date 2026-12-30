@@ -617,6 +617,7 @@ async function keyboard(p,mode){
   await up('w');await up('Shift');await wait(645)
   await key('c')
   await p.waitForFunction(()=>document.getElementById('playerName').textContent==='巴鲁')
+  assert.ok(await p.locator('#returnBar #playerName').isVisible())
   await key('Space');await wait(504);assert.equal(await playing(),'true')
   await key('g');await mode('pilot');await wait(491);await disembark('p')
   await key('p');await mode('pilot')
@@ -697,6 +698,11 @@ async function keyboard(p,mode){
 async function gameHUD(p,phone=false){
   for(const id of ['guide','audio','quality','weather','photo','map','helm','minimap']){
     assert.ok(await p.locator('#'+id).isVisible(),id)
+  }
+  const walking=await p.evaluate(()=>document.body.classList.contains('walking'))
+  assert.equal(await p.locator('#returnBar #playerName').isVisible(),walking)
+  for(const [id,key] of [['map','M'],['helm','G'],['swap','C']]){
+    assert.equal(await p.locator('#'+id).getAttribute('aria-keyshortcuts'),key)
   }
   const size=await p.locator('#minimap').boundingBox()
   assert.equal(size.width,phone?110:164)

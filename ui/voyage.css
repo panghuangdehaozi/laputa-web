@@ -74,6 +74,28 @@ body.boot.leaving #hud{display:flex}
  #returnBar button{padding-inline:6px;font-size:12px}
  #returnBar kbd{display:none}
 }
+/* Keep the current walker on the control strip, even after a flight. */
+#returnBar>#playerName{display:none;align-items:center;gap:7px;padding:0 12px 0 11px;margin-right:3px;border-right:1px solid #f4deaa66;color:var(--gold);font:600 14px/1.4 var(--serif);letter-spacing:.06em;white-space:nowrap}
+.walking #returnBar>#playerName{display:flex}
+#returnBar>#playerName:before{content:"";width:5px;height:5px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 0 2px #f4deaa20}
+@media(max-width:740px),(max-height:560px),(pointer:coarse){
+ #returnBar>#playerName{font-size:12px;gap:6px;padding:0 8px;margin-right:1px}
+}
+@media(max-width:389px){
+ #returnBar>#playerName{position:absolute;left:0;top:calc(100% + 4px);background:var(--glass);border:var(--edge);border-radius:16px;padding:4px 10px}
+}
+/* Narrow desktop windows also have keyboard shortcuts. On touch the
+   full area of each action remains available without the keycaps. */
+@media(pointer:fine) and (min-width:500px){
+ #returnBar button kbd{display:inline-block;min-width:17px;padding:0 3px;line-height:16px;border-radius:4px;color:#ffe1aa}
+ #returnBar #helm kbd{order:1}
+}
+@media(pointer:fine) and (max-width:740px),(pointer:fine) and (max-height:560px){
+ #returnBar #helmLabel{display:none}
+}
+@media(pointer:fine) and (hover:hover){
+ #stick:not(.steer):not(:hover){opacity:.42;backdrop-filter:none}
+}
 @media(max-width:740px),(pointer:coarse){
  #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}
  #help{width:min(331px,calc(100vw - 22px));padding:12px 15px 13px;background:#0c3144f5;overscroll-behavior:contain}
