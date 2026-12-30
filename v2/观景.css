@@ -554,6 +554,12 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
 #mapMarks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #mapMarks .windMark{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #ffdf89;background:#155456;color:#ffeb95;box-shadow:0 1px 6px #452b1380;border-radius:50%;width:25px;height:25px;padding:0;display:grid;place-items:center;font:20px/1 Georgia}
 #mapMarks button:hover{z-index:1;scale:1.12}
+#mapMarks .windMark[aria-expanded=true]{z-index:1;background:#ffe6a1;color:#153e3e;border-color:#155456;box-shadow:0 0 0 2px #fff4cd,0 2px 7px #3d2d18a6}
+#atlas :is(.windMark,#travelTo,#closeTrip,#mapLayer,#closeMap):focus-visible{outline:2px solid #135e5a;outline-offset:3px;box-shadow:0 0 0 3px #fff6d8}
+#atlas #trip{background:linear-gradient(123deg,#143c3ef7,#254d4ef2);border:1px solid #e0be7e;box-shadow:0 4px 13px #112b2d30,inset 0 0 0 2px #ffe9ad12;color:#fff9e8}
+#trip #travelTo{background:linear-gradient(#fff1ca,#ffda91);color:#113e3e;border:1px solid #ffeac1;box-shadow:0 2px 4px #0d282d59;font-weight:600}
+#trip #travelTo:hover{background:#fff4d7}
+#trip #travelTo:active{translate:0 1px}
 #trip{position:absolute;z-index:3;left:14px;top:14px;width:min(280px,92%);padding:15px 19px;border-radius:17px;text-align:center;overflow:auto;max-height:calc(100% - 12px)}
 #tripName{font:600 20px var(--serif);color:var(--gold)}
 #closeTrip{position:absolute;right:7px;top:5px;width:32px;height:32px;font-size:22px}
@@ -570,7 +576,7 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
 }
 @media(max-height:470px) and (orientation:landscape){
  #trip{width:min(247px,41%)}
- #trip p{font-size:11px}
+ #trip p{font-size:12px;line-height:1.52;text-wrap:pretty}
  #trip{column-gap:2px}
 }
 #mapLayer{margin-left:auto}

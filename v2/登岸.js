@@ -1,4 +1,4 @@
-import {DynamicDrawUsage,Sphere,BufferGeometry,ShaderMaterial,BackSide,Mesh} from 'three'
+import {Box3,DynamicDrawUsage,Sphere,BufferGeometry,ShaderMaterial,BackSide,Mesh} from 'three'
 import {rng,TAU,sin,cos} from './造型.js'
 
 // A unit of model length is ten metres. Join the two side hatches to
@@ -599,9 +599,10 @@ export function embark(root,rows,ink){
    mesh.castShadow=false
    root.tide=articulate(mesh,rows,ink)
    root.tide(0)
-   mesh.geometry.computeBoundingBox()
-   const box=mesh.geometry.boundingBox
+   // The authored box covers every passenger over the whole crossing.
+   // A scan of the first pose cannot improve either of these limits.
+   const box=mesh.geometry.boundingBox??=new Box3()
    box.min.set(-7.56,1.241,-35.32)
    box.max.set(7.56,1.457,-31.094)
-   box.getBoundingSphere(mesh.geometry.boundingSphere)
+   box.getBoundingSphere(mesh.geometry.boundingSphere??=new Sphere())
 }

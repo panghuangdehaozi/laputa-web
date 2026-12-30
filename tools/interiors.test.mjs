@@ -768,6 +768,36 @@ test('The keeper patrols both ways, yields to either child, waits with planted f
  assert.ok(home&&highest>86&&lowest>3&&lowest<13,'missed return journey '+[highest,lowest])
 })
 
+test('A moving culling sphere follows the whole keeper, its bird, and the greeting at rest',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const {rig,bones,duty}=g
+ assert.ok(rig.frustumCulled&&rig.boundingSphere)
+ // Each plate is rigid, so a sphere for every joint is sufficient to
+ // enclose every transformed vertex, including the tips of the wings.
+ const {position,skinIndex}=rig.geometry.attributes
+ const v=new Vector3(),radii=rig.skeleton.bones.map(()=>0)
+ for(let j=0;j<position.count;j++){
+    const slot=skinIndex.getX(j)
+    radii[slot]=Math.max(radii[slot],v.fromBufferAttribute(position,j).length())
+ }
+ const guest={at:new Vector3()}
+ let focus=0,lit=0
+ for(let i=0;i<630;i++){
+    guest.at.copy(bones.root.position).divideScalar(unitM);guest.at.y+=groundM/unitM;guest.at.z-=.38
+    g.update(i>=123&&i<446?guest:null,1/60)
+    assert.ok(Math.abs(duty.focus-focus)<.06,'abrupt lens adjustment')
+    focus=duty.focus;lit=Math.max(lit,focus)
+    rig.updateMatrixWorld(true)
+    const {center,radius}=rig.boundingSphere
+    for(const [j,joint] of rig.skeleton.bones.entries()){
+       const reach=v.setFromMatrixPosition(joint.matrixWorld).distanceTo(center)+radii[j]
+       assert.ok(reach+.04<radius,'keeper envelope misses '+joint.name+' at '+i)
+    }
+ }
+ assert.ok(lit>.96&&focus<.01)
+})
+
 test('A heavy patrol transfers weight, counter-rotates the shoulders and lets the distal cuffs follow',async()=>{
  const {gardener}=await import('../v3/内景/向导.js')
  const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
@@ -2063,7 +2093,7 @@ test('A stationary pair answers a moving keeper once with different gestures and
     const w=await travel.teleportTo({room:'grove',spawn:[x,z-.35,0,32.06,7,.456]},boy,0)
     const pair=[w,travel.friend]
     const waved=new Set(),nodded=new Set()
-    let firstWave=0,firstNod=0,turn=0
+    let firstWave=0,firstNod=0,turn=0,engaged=0
     for(let j=0;j<210;j++){
        if(j===95)travel.change(pair[1].actor)
        travel.step(1/60)
@@ -2071,8 +2101,11 @@ test('A stationary pair answers a moving keeper once with different gestures and
           if(q.wave&&q.settle>.67){waved.add(q.boy);firstWave||=q.clock}
           if(q.keeperNod>.63){nodded.add(q.boy);firstNod||=q.clock}
           turn=Math.max(turn,Math.abs(q.keeperTurn||0))
+          engaged=Math.max(engaged,q.recognition||0)
+          assert.ok(q.actor.look.toArray().every(Number.isFinite))
        }
     }
+    assert.ok(engaged>.7,'the visitors never acquired the keeper')
     assert.equal(waved.size,1,'one visitor should wave')
     assert.equal(nodded.size,1,'the second visitor should nod')
     assert.ok(!nodded.has([...waved][0])&&firstNod>firstWave+.21&&turn>.04)

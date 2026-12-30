@@ -1,3 +1,4 @@
+import {measureBounds} from './包围.js'
 import {windward,skirts} from './树梢.js'
 import {headland} from './看云台.js'
 import {wayside} from './小径.js'
@@ -352,7 +353,7 @@ function bed(root){
      geo.setAttribute('position',B.p.attr());geo.setAttribute('normal',B.n.attr())
      geo.setAttribute('uv',B.uv.attr())
      geo.setAttribute('color',B.c.attr(Uint8Array,3,true))
-     geo.setIndex(B.ii.attr(B.p.length/3<=65535?Uint16Array:Uint32Array,1));geo.computeBoundingBox();geo.computeBoundingSphere()
+     geo.setIndex(B.ii.attr(B.p.length/3<=65535?Uint16Array:Uint32Array,1));measureBounds(geo)
      const o=new T.Mesh(geo)
      o.name=key;o.userData={title:'枝叶 · '+key,source:B.owner,surface:B.id,foliage:true}
      o.castShadow=true;o.receiveShadow=true
@@ -1212,7 +1213,7 @@ function bendTree(root){
        pos.setXYZ(i,moved.x,moved.y,moved.z)
     }
     const geo=mesh.geometry
-    geo.computeBoundingBox();geo.computeBoundingSphere()
+    measureBounds(geo)
     if(!limb)geo.computeVertexNormals()
     else{
        // Maintain the soft normals shared by the bark's UV seam.
@@ -1249,7 +1250,7 @@ function fitCrown(root){
        n.set(N.getX(i)/lerp(1,X,q),N.getY(i)/lerp(1,Y,q),N.getZ(i)/lerp(1,Z,q)).normalize()
        N.setXYZ(i,n.x,n.y,n.z)
     }
-    o.geometry.computeBoundingBox();o.geometry.computeBoundingSphere()
+    measureBounds(o.geometry)
  }
 }
 

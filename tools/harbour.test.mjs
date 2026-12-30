@@ -1,3 +1,4 @@
+import {measureBounds} from '../v2/包围.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -15,6 +16,19 @@ import {arrival} from '../v2/北港.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {interiorLight} from '../v3/内景/天光.js'
 globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/旅人/'+name+'.ao',import.meta.url))))
+test('Finished positions retain the same exact box and radius as Three, including after edits',()=>{
+ for(const a of [[],[0,0,0],[.1,-21,5,11,14,3,5,33,-8,-6,5,7],[-5,-3,-2,-2,-1,-8]]){
+    const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(a,3))
+    for(let k=0;k<2;k++){
+       if(k&&a.length)g.attributes.position.setX(0,13.3)
+       const ref=g.clone()
+       ref.computeBoundingBox();ref.computeBoundingSphere()
+       measureBounds(g)
+       assert.deepEqual(g.boundingBox,ref.boundingBox)
+       assert.deepEqual(g.boundingSphere,ref.boundingSphere)
+    }
+ }
+})
 const W=workshop()
 port(W)
 wharf(W)

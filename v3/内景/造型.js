@@ -47,7 +47,8 @@ export function batch({bark=false}={}){
  const shells=new Map()
  function point(p,color,f=1,u=0,t=0){
    const i=positions.length/3
-   if(Array.isArray(p))positions.push(p[0],p[1],p[2])
+   if(p.isVector3)positions.push(p.x,p.y,p.z)
+   else if(Array.isArray(p))positions.push(p[0],p[1],p[2])
    else positions.push(...p)
    if(fibre)fibre.push(u,t)
    if(typeof color!=='number'||color!==lastDye){

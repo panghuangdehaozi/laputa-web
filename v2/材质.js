@@ -1,3 +1,4 @@
+import {measureBounds} from './包围.js'
 import * as T from 'three'
 import {v} from './造型.js'
 
@@ -239,7 +240,7 @@ function project(mesh){
  out.setAttribute('color',new T.BufferAttribute(color.slice(0,count*3),3,true))
  out.setAttribute('uv',new T.BufferAttribute(uv.slice(0,count*2),2))
  out.setIndex(new T.BufferAttribute(count<65535?new Uint16Array(idx):idx,1))
- out.computeBoundingBox();out.computeBoundingSphere()
+ measureBounds(out)
  mesh.geometry=out
  G.dispose()
 }

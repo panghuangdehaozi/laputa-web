@@ -538,22 +538,30 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        const b=document.createElement('button')
        b.className='windMark';b.dataset.landmark=p.id
        b.title=p.name;b.setAttribute('aria-label',p.name+' · 乘风传送')
+       b.setAttribute('aria-controls','trip')
+       b.setAttribute('aria-expanded','false')
        b.textContent='✧'
-       b.onclick=()=>{
+       b.onclick=e=>{
           preview?.(p)
+          for(const pin of marks.children)pin.setAttribute('aria-expanded',String(pin===b))
           $('tripName').textContent=p.name
           $('tripNote').textContent=p.subtitle
           card.hidden=false
           card.dataset.stop=p.id
           request()
           $('travelTo').onclick=()=>{dialog.close();onTeleport(p)}
+          // A keyboard selection should lead directly to the action,
+          // without traversing every other map landmark first.
+          if(e.detail===0)$('travelTo').focus({preventScroll:true})
        }
        b.point=p;marks.append(b)
     }
  }
  $('closeTrip').onclick=()=>{
     card.hidden=true
-    marks.querySelector('[data-landmark="'+card.dataset.stop+'"]')?.focus({preventScroll:true})
+    const pin=marks.querySelector('[data-landmark="'+card.dataset.stop+'"]')
+    pin?.setAttribute('aria-expanded','false')
+    pin?.focus({preventScroll:true})
     request()
  }
  const below=()=>hero?.nav.room==='heart'&&underBridge(hero.at)

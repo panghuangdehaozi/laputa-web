@@ -1,3 +1,4 @@
+import {measureBounds} from './包围.js'
 import * as T from 'three'
 import {v} from './造型.js'
 // Statically coloured small objects. GLB and WebGL share the exact same
@@ -64,7 +65,7 @@ export function colored(owner,title){
        g.setAttribute('uv',new T.Float32BufferAttribute(data('uv'),2))
        g.setAttribute('color',new T.Uint8BufferAttribute(data('cs'),3,true))
        g.setIndex(parts?new T.Uint32BufferAttribute(data('ii'),1):b.ii)
-       g.computeBoundingSphere();g.computeBoundingBox()
+       measureBounds(g)
        const o=new T.Mesh(g)
        o.name=owner+'_'+id;o.userData={title,source:owner,surface:id,painted:true}
        o.castShadow=true;o.receiveShadow=true

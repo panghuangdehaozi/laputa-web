@@ -83,6 +83,7 @@ function assemble(group,packet,asleep=false,weather=null){
  mat.onBeforeCompile=s=>{
     s.uniforms.plumeNight={get value(){return weather?.night||0}}
     if(!asleep){
+       s.uniforms.opticFocus={get value(){return weather.focus}}
        s.uniforms.claws={value:weather.claws}
        s.uniforms.paws={value:weather.paws}
        s.uniforms.toes={value:weather.toes}
@@ -108,6 +109,7 @@ function assemble(group,packet,asleep=false,weather=null){
       uniform float plumeNight;
       #if HUSK == 0
          uniform vec3 claws,paws,toes[2];
+         uniform float opticFocus;
       #endif
       varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;
       float crust(vec2 p){
@@ -268,6 +270,13 @@ function assemble(group,packet,asleep=false,weather=null){
             outgoingLight+=bronze*sheen*(vec3(.186,.106,.04)*ridge+vec3(.052,.082,.102)*band);
             outgoingLight+=bronze*vec3(.023,.041,.017)*max(0.,-upward.y);
             outgoingLight+=bronze*vec3(.078,.105,.092)*rim*(.25+.68*sky);
+            // Catch the rolled edges of the segmented sleeves without
+            // painting over the verdigris between ribs.
+            float glint=smoothstep(.82,.996,key+.039*(chips-.5));
+            float brass=step(1.14,ox.w)*(1.-smoothstep(.39,.68,wear));
+            outgoingLight+=bronze*(vec3(.17,.133,.071)*glint+
+               brass*vec3(.158,.112,.056)*(.25+.75*sky)*(.61+.39*grain));
+            outgoingLight+=vec3(.028,.039,.049)*rim*bronze*(1.-sky);
          #endif
       }else if(abs(ox.w-3.)<.09){
          #if HUSK == 0
@@ -281,6 +290,18 @@ function assemble(group,packet,asleep=false,weather=null){
             float clear=1.-smoothstep(.014,.063,diffuseColor.r);
             outgoingLight+=clear*(vec3(.011,.061,.064)*vault+vec3(.19,.449,.52)*opening);
             outgoingLight+=vec3(.129,.071,.033)*low*(.29+.67*clear);
+            // Both objectives are machined in head space. A narrow
+            // amber diaphragm contracts when the visitor holds still.
+            // Keep the central pupil, the enamel and dead lenses dark.
+            vec3 socket=q.x<0.?vec3(-.097,.146,.045):vec3(.083,.187,.069);
+            vec2 lens=(q.xy-socket.xy)/socket.z;
+            float r=length(lens),width=max(.032,fwidth(r)*.72);
+            float glass=clear*step(.236,q.z)*(1.-smoothstep(.53,.65,r));
+            float arc=1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus)));
+            float pool=smoothstep(.08,.37,-lens.y);
+            float gleam=1.-smoothstep(.016,.123+width,length(lens-vec2(-.19,.236)));
+            outgoingLight+=glass*(vec3(.063,.211,.205)*pool+
+               vec3(.57,.279,.073)*arc*(.27+.73*opticFocus)+vec3(.64,.8,.81)*gleam);
          #endif
       }else if(ox.w>5.9){
          float furrow=smoothstep(.292,.756,.63*wear+.37*grain);
@@ -341,6 +362,10 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  const assent=smoothstep(idle,1.68,2.295)*(1.-smoothstep(idle,2.38,3.239))
  const nod=drive[12]=chase(drive[12],assent,8.3,dt)
  const grip=drive[11]=chase(drive[11],hold,5.72,dt)
+ // Two independent dampers. The optical head holds the visitor in
+ // sight through heel contact. Finger weight settles after the palm.
+ const finger=drive[15]=chase(drive[15],grip,10.8,dt)
+ const focus=drive[16]=chase(drive[16],look,8.6,dt)
  // The long shell rides the waist bearing. Its weight follows the heel,
  // then rolls over the planted leg while the optical housing stays level.
  const press=drive[13]=chase(drive[13],load,17.85,dt)
@@ -350,7 +375,8 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  trunk.rotation.set(.057+lift*.007+tilt*.216+.042*pace+compress,
     .263*look+.224*shift+.081*turn,-step*.054+.012*sin(t*.81)-.031*turn,'YXZ')
  head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.627*compress+.174*nod,
-    .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84)+.037*nod,'YXZ')
+    .81*look+.24*(look-focus)-.076*shift+.078*turn+.017*sin(.396*t),
+    .044*look+.041*step+.019*cos(t*.84)+.037*nod+.046*grip,'YXZ')
  // Damped motion propagates down the seven linked cuffs. Integrating
  // the absolute angles avoids amplifying a small twitch at the shoulder.
  // Integrate the midpoint of the upstream cuff over a frame. This
@@ -383,13 +409,14 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
     const drag=drive[8]-drive[4],rest=1.-invite
     const offer=s===1?grip:0,recoil=s===1?nod:0
     bones['hand'+s].rotation.set(-.141+(s*(.139*drive[8]+.084*drag)+.18*(press-heave))*rest-.346*offer+.141*recoil,
-       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil,
+       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil+(s===1?.17*(grip-finger):0),
        -.1*s-.135*s*offer+.086*drag*rest+.107*recoil,'ZXY')
     for(let j=0;j<4;j++){
-       const flex=.035*drive[7+j]+(.097+.014*j)*(drive[4]-drive[10])
+       const flex=.051*drive[7+j]+(.124+.018*j)*(drive[4]-drive[10])
        const curl=-.129-.044*j+rest*(flex*s-.033*load)
-       const extend=smoothstep(offer,.06+.047*j,.799+.051*j)
-       const settle=(.113+.055*j)*recoil
+       const extension=s===1?lerp(offer,finger,.32+.17*j):0
+       const extend=smoothstep(extension,.06+.047*j,.799+.051*j)
+       const settle=(.124+.058*j)*recoil
        bones['digit'+s+'_'+j].rotation.set(curl+.439*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
     }
     bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
@@ -427,13 +454,18 @@ function tend(b,task,t){
 }
 
 export function gardener(group,nav,packet){
- const duty={reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0,
+ const duty={focus:0,reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0,
    claws:v(),paws:v(0,-100,0),toes:[v(),v()]}
  const {bones,rig,joints}=assemble(group,packet,false,duty)
  const {root,hip}=bones
- const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(15)
+ const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(17)
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
+ // The active keeper walks in hall metres. Do not reuse the bind-pose
+ // sphere of a sleeping copy. Allow the outstretched palm, flying bird
+ // and the full bow to move inside the same conservative envelope.
+ rig.boundingSphere=new T.Sphere(v(),4.9)
+ rig.frustumCulled=true
  const bird=companionBird(bones)
  const api={bones,rig,joints,duty,update,bird,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
  let s=4.8,goal=bank,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
@@ -522,6 +554,7 @@ export function gardener(group,nav,packet){
    // Only time spent at rest with a visitor counts towards this beat.
    idle=greet&&speed<.11?idle+dt:0
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
+   duty.focus=chase(duty.focus,greet?.48+.52*attend:0,greet?6.2:3.7,dt)
    const sight=aloft&&visitor?3.09-(visitor.at.y*unitM-groundM)-.94:1.7
    tilt=chase(tilt,greet?clamp(atan2(sight,max(1.2,distance)),-.671,.923):end*.27,2.7,dt)
    // Eye contact starts at once. Wait for enough clearance before
@@ -602,6 +635,7 @@ export function gardener(group,nav,packet){
       }
    }
    root.position.copy(p)
+   rig.boundingSphere.center.copy(p).y+=1.65
    root.rotation.y=yaw
    for(const f of feet){
       f.local??=v()

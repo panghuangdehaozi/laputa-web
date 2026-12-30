@@ -22,25 +22,30 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  float a=abs(p.x);
  float aa=clamp(.58*length(fwidth(p)),.23,4.8);
  vec2 cheek=(vec2(a,p.y)-vec2(24.,32.))/vec2(10.,7.);
- c=mix(c,vec3(1.,.487,.382),(.14+breathLife.z)*exp(-dot(cheek,cheek)));
+ c=mix(c,vec3(1.,.487,.382),(.194+breathLife.z)*exp(-dot(cheek,cheek)));
  vec3 pen=vec3(.166,.096,.091),lip=vec3(.33,.147,.121);
  // Painted lids on the actual facial surface. The outer corner ends in a brush point.
  vec2 e=vec2(a-mix(18.9,18.78,boy),p.y-mix(43.36,45.87,boy));
  float t=e.x/(7.97-.481*boy);
  float opened=(1.-look.z)*(1.-.218*smoothstep(.51,2.419,-look.y));
  float arch=1.-clamp(t*t,0.,1.);
- float lo=-4.46*sqrt(arch)-.364*t-1.237,hi=(7.14-.38*boy)*pow(arch,.558)+.41*t-.29;
+ // The lower lid rises with the smile. The catchlight stays inside
+ // the opening as the upper lid descends.
+ float joy=smoothstep(.63,1.24,look.w);
+ float lo=(-4.46+.79*joy)*sqrt(arch)-.364*t-1.237,hi=(7.14-.38*boy)*pow(arch,.558)+.41*t-.29;
  hi=mix(lo,hi,opened);
  vec2 g=e-vec2(sg*look.x-.42,look.y+.462);
  float scl=max(max(lo-e.y,e.y-hi),(abs(t)-1.)*9.);
  vec3 eyeCol=mix(vec3(.844,.793,.743),vec3(1.,.976,.914),smoothstep(.1,4.32,hi-e.y));
  float iris=ovalAt(g,vec2(4.222-.346*boy,6.02-.744*boy));
- vec3 chestnut=mix(vec3(.155,.098,.081),vec3(.554,.392,.293),smoothstep(-1.36,5.117,-g.y));
+ vec3 chestnut=mix(vec3(.155,.098,.081),vec3(.651,.428,.238),smoothstep(-1.36,5.117,-g.y));
  chestnut=mix(chestnut,vec3(.101,.069,.059),cover(ovalAt(g-vec2(0.,.78),vec2(2.48,3.949)),aa));
  chestnut=mix(chestnut,vec3(.129,.084,.073),smoothstep(-1.127,-.473,iris));
+ float crescent=cover(abs(iris+1.22)-.48,aa)*smoothstep(1.,4.,-g.y);
+ chestnut+=vec3(.16,.105,.043)*crescent;
  chestnut+=vec3(.29,.204,.147)*cover(ovalAt(g-vec2(sg*1.88,-4.17),vec2(.86,.43)),aa);
- chestnut=mix(chestnut,vec3(1.,.996,.962),cover(ovalAt(g-vec2(-sg*1.55,2.12),vec2(.736,1.084)),aa));
- chestnut=mix(chestnut,vec3(.99,.862,.723),cover(length(g-vec2(2.25*sg,-1.14))-.316,aa)*.431);
+ chestnut=mix(chestnut,vec3(1.,.996,.962),cover(ovalAt(g-vec2(-sg*1.55,2.12),vec2(1.035,1.223)),aa));
+ chestnut=mix(chestnut,vec3(.99,.862,.723),cover(length(g-vec2(2.25*sg,-1.14))-.462,aa)*.596);
  eyeCol=mix(eyeCol,c,.532*(1.-smoothstep(.15,3.96,e.y-lo)));
  float reflection=smoothstep(.295,1.267,breathLife.w);
  chestnut+=reflection*vec3(.133,.41,.496)*cover(ovalAt(g-vec2(-.694,-2.402),vec2(1.49,.783)),aa);
@@ -51,8 +56,10 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  c=mix(c,pen,cover(max(eyelid,(abs(t)-1.)*9.),aa));
  float flick=dash(e,vec2(6.22,mix(-5.,4.82,opened)),vec2(9.62,mix(-2.1,3.44,opened)))-.617+.393*smoothstep(6.11,9.62,e.x);
  c=mix(c,pen,cover(flick,aa)*(1.-.79*boy));
- float under=max((abs(t)-.38)*7.,abs(e.y-lo)-.13);
- c=mix(c,lip,cover(under,aa)*.186);
+ float under=max((abs(t)-.54)*7.,abs(e.y-lo)-.226);
+ c=mix(c,lip,cover(under,aa)*.245);
+ float lowerLight=cover(abs(e.y-lo+.68)-.21,aa)*cover(abs(t+.06)*7.-2.7,aa);
+ c+=vec3(.062,.048,.036)*lowerLight*opened;
  float fold=max((abs(t+.03)-.69)*8.,abs(e.y-hi-2.15)-.32);
  c=mix(c,lip,cover(fold,aa)*.24*opened);
  // Tapering eyebrows: heavier, straighter at the bridge for the pilot.
@@ -227,15 +234,19 @@ void main(){
  float key=dot(n,light);
  vec3 receiver=p+light*.055;
  float k=clamp(castShadow(receiver),0.,1.);
+ // Feather the cast from the fringe and visor on the face and neck.
+ // Filter in the receiver plane, leaving the hand and the fabric intact.
+ float porcelain=(m>10.5||(m==1.5&&!palmInk))?1.:0.;
+ float closeSkin=porcelain*(1.-smoothstep(2.56,6.2,distance(p,eye)));
  float closeFabric=fabric*(1.-smoothstep(2.77,8.83,distance(p,eye)));
- if(closeFabric>.002){
+ if(closeFabric+closeSkin>.002){
     // A wider penumbra on muslin and wool. The sampling basis is
     // anchored to the sunlight, so the shadow holds during a pan.
-    vec3 a=normalize(cross(light,vec3(0.,1.,0.)))*.0228;
+    vec3 a=normalize(cross(light,vec3(0.,1.,0.)))*mix(.0228,.0145,closeSkin);
     vec3 b=cross(light,a);
     float filtered=.26*k+.185*(castShadow(receiver+a)+castShadow(receiver-a)+
                          castShadow(receiver+b)+castShadow(receiver-b));
-    k=mix(k,filtered,closeFabric);
+    k=mix(k,filtered,max(closeFabric,closeSkin));
  }
  float sky=1.-clamp(shelterAt(p),0.,1.);
  float shade=.49*smoothstep(-.23,.36,key)+.31*smoothstep(.013,.133,key)+.2*max(0.,key);
@@ -256,8 +267,13 @@ void main(){
  float occ=smoothstep(.026,.865,patina);
  vec3 c=a*mix(vec3(.784,.74,.776)+.092*n.y,vec3(1.057,1.032,.986),lit);
  if(m==1.||m==1.5||m>10.5){
+   // Keep a broad cheek plane in shadow. Let the value turn round
+   // the nose before the ink edge, even under the brim of the cap.
+   float wrap=smoothstep(-.64,.72,key);
+   lit=mix(lit,wrap*(.56+.44*k),.83*closeSkin);
    c=mix(a*vec3(.935,.777,.73),a*vec3(1.04,1.039,1.018),.65*lit+.35*smoothstep(-.96,.56,key));
    c+=vec3(.054,.031,.019)*max(0.,n.y)+.015*(paper-.5);
+   c+=closeSkin*(vec3(.048,.056,.062)*(1.-wrap)+vec3(.066,.043,.023)*edge*edge);
    c*=mix(vec3(1.),vec3(.75,.542,.496),occ*(m==1.5?.429:.83));
    if((m==1.||palmInk)&&jewel.w>.54){
      // Blue light reaches the edges of the hand as it wraps around
@@ -363,6 +379,10 @@ void main(){
  }else if(m==4.){
    float accent=smoothstep(.72,.978,gleam)*(.69+.31*k);
    float glint=smoothstep(.948,.974,gleam);
+   // Broken ribbons of reflected sky run across the locks. Suppress
+   // the fine strokes as the camera recedes.
+   float silk=1.-smoothstep(.15,.44,abs(reflected.y-.414+.15*reflected.x));
+   c+=vec3(.069,.046,.024)*silk*(.26+.74*k)*(1.-.65*occ)*(.68+.32*paper);
    c+=vec3(.087,.064,.053)*accent+vec3(.095,.068,.052)*glint*(.68+.71*(paper-.5))+.035*(paper-.5);
    c*=1.-.293*occ;
  }else if(m==5.){

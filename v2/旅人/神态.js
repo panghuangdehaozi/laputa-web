@@ -153,7 +153,7 @@ export function attention(w,dt){
    }
    const [landmark,nod]=onTheWay(w,dt,best)
    const stable=move*(1-.817*w.running)
-   let answer=0,shoulders=0
+   let answer=0,shoulders=0,recognition=0
    side+=landmark
    up+=nod-.104*max(w.grade,w.riser)*stable
    // The second gaze answers a beat later. Keep the actor's independent
@@ -176,6 +176,7 @@ export function attention(w,dt){
          const turn=(1-smooth(.43,.93,d))*(1-smooth(.89,1.95,abs(theta)))*(1-.76*w.running)
          const wait=arc((u+gap)%13.5,.06,.71,4.6,6.22)
          const notice=turn*(.58+.42*wait)
+         recognition=notice
          side=lerp(side,clamp(.82*theta,-.71,.71),notice)
          shoulders=clamp(theta*.532,-.534,.534)*notice*smooth(.06,.623,u)
          side-=shoulders*.357
@@ -240,6 +241,9 @@ export function attention(w,dt){
    }
    w.study=blend(w.study||0,study,4.63,dt)
    w.huddle=blend(w.huddle||0,w.leap||w.ferry?.ride||w.rest||w.swim>.13?0:drops,5.8,dt)
+   // The eyes acquire the visitor before the slower shoulder turn.
+   // Release attention gradually if either traveller walks away.
+   w.recognition=blend(w.recognition||0,recognition,recognition?7.8:3.9,dt)
    w.keeperTurn=blend(w.keeperTurn||0,shoulders,3.67,dt)
    // A quiet reply after the other traveller starts to wave. The
    // nod can decay on the very next stride, without holding the feet.
@@ -414,10 +418,13 @@ function waveHello(p,t,gain,w){
    const beat=arc(t,.883,1.263,2.292,2.626)
    const body=ori(n.waist)
    const phase=(t-1.146)*(p.m.boy?8.826:8.119)+.157*sin(4.528*t)
-   const swing=beat*sin(phase)
-   const trail=beat*sin(phase-.591)
-   const moving=beat*cos(phase)
-   a.position.y+=.015*raise
+   // A wider first wave and a softer return. The fingers settle
+   // after the elbow on the last sweep.
+   const envelope=1.13-.41*smooth(1.24,2.47,t)
+   const swing=beat*envelope*sin(phase)
+   const trail=beat*envelope*sin(phase-.591)
+   const moving=beat*envelope*cos(phase)
+   a.position.y+=.015*raise+.007*beat*gain*sin(phase+.4)
    const target=loc(a).add(V(s*(.206-.034*swing),.139+.011*moving,.197+.024*trail).applyQuaternion(body))
    const rest=[a,e,h].map(b=>b.quaternion.clone())
    const up=V(.296*trail-.123,1,.143+.073*moving).normalize()
@@ -442,7 +449,7 @@ function waveHello(p,t,gain,w){
       n[key].rotation.z*=1.-.946*raise
       n[key].rotation.x+=.093*(j-1.5)*raise
       n[key+'b'].rotation.z*=1.-.719*raise
-      n[key+'b'].rotation.z-=s*.112*beat*gain*sin(9.24*t-2.1-j*.23)
+      n[key+'b'].rotation.z-=s*.129*beat*envelope*gain*sin(phase-.74-j*.23)
       n[key+'c'].rotation.z*=1.-.736*raise
    }
 }
@@ -488,15 +495,19 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const breathing=.0024*cos(clock*2.57+s*.431)+.0051*s*k*(.718*stride+.284*lag)
     n['arm'+s].position.y+=.012*(w.huddle||0)*(1-.64*k)
     n['arm'+s].position.y+=.017*gather+breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
-    n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm
+    // Carry the clavicle forward with the opposite step before the
+    // wrist catches up. Keep the bag side close to the ribs.
+    const carry=walk*(1.-(w.leap?.pose||0))*(1.-w.riser)*(bag?.58:1)
+    n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm-.013*near*carry
+    n['arm'+s].position.y+=.006*carry*(front-.43*back)
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
     const open=slack+(bag?.132+.093*back:.019)+k*.012+.061*stairs*r+abs(w.twist)*.063+.227*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
-    const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
+    const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm+.066*carry*near-.112*folded
     const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.342*folded+.122*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
     n['arm'+s].rotation.set(position+.066*gather+.625*pull,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow+.136*pull-(boy?.273:.458)*gather,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
-    n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
+    n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail+.187*carry*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
     const ease=s*w.repose,soft=bag?.71:1
     n['arm'+s].position.y-=.009*ease
     n['arm'+s].rotation.x-=ease*.107*soft
@@ -860,7 +871,8 @@ export function perform(w){
        n.head.rotation.z+=g*(.154*w.twist+.032*sway-.098*peek+.493*angle)
     }
  }
- const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
+ const attention=w.recognition||0
+ const saccade=(.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t))*(1-.81*attention)
  p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.wave?.039:w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
     .214*sin(1.377*pace)+1.87*headTilt+.17*r-(boy?1.143*study:1.137+.217*admire)*reach,0,.732+.122*breath-.27*r+.244*gesture+.209*reach)
  p.life.set(.039+.13*gesture+.16*reach+.059*tug+.074*breath+.45*w.fatigue+.128*r,.162+.633*gesture+.556*reach+.49*admire*keepsake-.31*r-.332*tug+.073*sin(1.317*pace),.018+.07*w.fatigue,.116+.052*sin(2.973*t))
@@ -913,7 +925,16 @@ export function perform(w){
  }
  const eyeTime=(pace+.829*sin(t*.168))%13.447
  p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+dab(eyeTime,5.626,.118)+dab(eyeTime,10.464,.177))
- p.look.y-=1.184*trace
+ // A nod closes the lids briefly. Stagger the brow lift and smile
+ // across the two replies, with no change to the gesture's trigger.
+ const reply=w.wave?arc(w.hat,.12,.84,2.49,3.63)*w.settle:0
+ const nod=w.keeperNod||0
+ p.look.z=max(p.look.z,.81*smooth(.58,.97,nod))
+ p.look.w+=.19*attention+.224*reply+.114*nod
+ p.life.y+=.371*attention+.36*reply-.234*nod
+ p.life.x+=.21*reply
+ p.life.z+=.037*attention
+ p.look.y-=1.184*trace+.54*nod
  p.life.y+=.31*answer
  // Lift the gaze before the knee comes up, then find the landing stone.
  // Breath, brow and lids follow the impact instead of a fixed smile.
