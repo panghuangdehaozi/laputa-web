@@ -771,7 +771,9 @@ export function balance(w,goal,dt){
  // the toe. Leave a small amount of flex before lifting it, then carry
  // that load over the first part of the swing rather than one tick.
  const levelWalk=(1-r)*(1-float)*(1-w.riser)*(1-slope)
- const braking=levelWalk*k*smooth(.18,.56,w.brake)
+ const strideLoad=levelWalk*k,braking=smooth(.18,.56,w.brake)
+ // Ease the additional knee flex in with a longer level stride.
+ const loading=braking+(1.-braking)*smooth(1.03,1.58,w.pace)
  let ceiling=y+.12,rebound=0,settle=0
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
@@ -781,7 +783,7 @@ export function balance(w,goal,dt){
     // and the trailing leg pushes off. Fade by reach, not by frame,
     // so touchdown itself cannot switch the allowance on or off.
     const extent=a.z-z-offset.z
-    const reserve=levelWalk*k*(.006*smooth(.12,.259,extent)+
+    const reserve=strideLoad*((.006+.004*(loading-braking))*smooth(.12,.259,extent)+
        .007*smooth(.158,.326,-extent))
     const reach=length-race*(.004+.011*behind)-reserve
     const h=sqrt(max(0,reach*reach-l2))
@@ -799,12 +801,14 @@ export function balance(w,goal,dt){
     }
     // Settle the weight before the lead heel finishes unrolling. Keep
     // the planted ankle and its rocker unchanged through the hand-off.
-    if(braking>0&&extent>.105){
-       const lead=braking*smooth(.105,.218,extent)
+    if(strideLoad>0&&extent>.105){
+       const lead=strideLoad*smooth(.105,.218,extent)
        if(f.air&&!f.air.gather){
           const phase=f.air.progress
-          settle=max(settle,.015*lead*smooth(.59,.87,phase)*(1.-smooth(.87,.992,phase)))
-       }else if(!f.air)rebound=max(rebound,lead*(1.-smooth(.055,.129,f.age)))
+          // The last centimetre of heel travel already loads the knee
+          // slightly on a long stride. Accept more load when stopping.
+          settle=max(settle,.015*loading*lead*smooth(.59,.87,phase)*(1.-smooth(.92-.05*braking,.994,phase)))
+       }else if(!f.air)rebound=max(rebound,braking*lead*(1.-smooth(.055,.129,f.age)))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
  }
