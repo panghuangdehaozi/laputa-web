@@ -436,7 +436,8 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
  for(let [name,x,z,p] of entries){
     const id=labels.get(name)
     if(id&&!book.seen.has(id)&&!markers.has(id))continue
-    const mark=markers.get(id||vistaLabels.get(name))
+    const pin=id||vistaLabels.get(name)
+    const mark=markers.get(pin)
     const [u,v,r=4]=mark||points(x,z)
     if(p===2&&zoom<1.692||u<0||u>W||v<0||v>H)continue
     const size=p===2?font-1:font
@@ -446,7 +447,21 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
     // Read the two star names outwards. Leave the central axis for
     // the stairs and keep their captions clear of the landmark halos.
     const offs=port&&mark?[[sgn*(ax+3),0],[sgn*(ax+3),ay*.59],[sgn*(ax+3),-ay*.59]]:[]
-    if(port&&name==='王家宝库'&&min(W,H)<330){
+    const compact=min(W,H)<330
+    // Read outwards from each end of the stepped axis. On the upper
+    // chart alternate crowded stars across the route instead of
+    // lining up three captions above the southern tower.
+    if(compact&&zoom<1.4){
+       if(port){
+          if(name==='巨石机房')offs.push([-ax-10,10],[ax+12,4],[-ax-8,0])
+          if(name==='回旋石阶')offs.push([ax+11,-3],[-ax-7,-5],[ax+7,-11])
+          if(name==='临云长廊')offs.push([-ax-6,-1],[ax+8,2])
+       }else if(mark){
+          if(pin==='cistern')offs.push([ax+6,ay*.55],[ax+19,10],[0,ay+8])
+          if(pin==='outpost'||pin==='grove')offs.push([-ax-2,0],[-ax-7,-11])
+       }
+    }
+    if(port&&name==='王家宝库'&&compact){
        for(const dy of [ay+5,ay,ay+12])offs.push([-ax-13,dy],[ax+13,dy])
     }
     if(port&&!mark&&abs(x)<.01)offs.push([0,ay+6],[ax+8,ay])
@@ -454,8 +469,7 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
     for(let side of [sgn,-sgn])for(let t of [-1,1]){
        offs.push([side*(ax-6),t*ay],[side*(ax+3),t*ay*.59])
     }
-    const compact=min(W,H)<330
-    const priority=!!mark&&r>=17||port&&(name==='王家宝库'||name==='巨石机房')
+    const priority=!!mark&&r>=17||port&&['王家宝库','巨石机房','回旋石阶','临云长廊'].includes(name)
     if(priority){
        for(let side of [sgn,-sgn])for(let t of [-1,1]){
           offs.push([side*(ax+8),t*ay*1.5],[side*(ax+22),t*ay*.9],[0,t*(ay+18)])
@@ -471,11 +485,11 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
     }
     for(let [dx,dy] of offs){
        if(priority&&crosses(u,v,dx,dy)||!canPlace(u+dx,v+dy,l,h))continue
-       if(priority&&(abs(dx)>ax+6||abs(dy)>ay+6||abs(dx)>1&&abs(dy)>ay*.55)){
+       if(priority&&(abs(dx)>ax+1||abs(dy)>ay+5||abs(dx)>1&&abs(dy)>ay*.55)){
           const k=1-min(l/max(abs(dx),.01),h/max(abs(dy),.01))
           c.beginPath();c.moveTo(u,v);c.lineTo(u+dx*k,v+dy*k)
-          c.strokeStyle='#fff6d7';c.lineWidth=2.6;c.stroke()
-          c.strokeStyle='#694e32';c.lineWidth=1.1;c.stroke()
+          c.strokeStyle='#fff6d7';c.lineWidth=3.4;c.stroke()
+          c.strokeStyle='#35594f';c.lineWidth=1.3;c.stroke()
        }
        if(!mark&&(dx||dy)){
           circle(u,v,3.418,cream,chestnut,1.076)

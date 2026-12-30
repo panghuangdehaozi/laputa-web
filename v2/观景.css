@@ -605,7 +605,7 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
  #trip{width:clamp(158px,29%,202px);padding:10px 11px}
  #trip:not([hidden]){display:block}
  #trip .tripActions{margin:8px 0 0;flex-direction:row;gap:9px}
- #trip p{line-height:1.45;margin:4px 0 0}
+ #trip p{line-height:1.45;min-height:3lh;margin:4px 0 0}
  #trip :is(#closeTrip,#travelTo){flex:auto;padding:6px}
 }
 /* A portrait phone has no side margin. Give the destination a real
@@ -624,7 +624,7 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
  #trip:not([hidden]){position:relative;grid-area:2/1;inset:auto!important;width:min(520px,94%);max-height:none;justify-self:center;margin-block:10px;
     display:grid;grid-template-columns:1fr auto;column-gap:16px;text-align:left;padding:12px 17px}
  #trip .tripActions{grid-area:1/2/3/3;flex-direction:row;align-items:center;gap:10px}
- #trip p{margin:4px 0 0;align-self:start}
+ #trip p{margin:4px 0 0;min-height:2lh;align-self:start}
  #tripName{align-self:end}
 }
 #mapLayer{margin-left:auto}
