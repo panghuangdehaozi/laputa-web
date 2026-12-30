@@ -46,7 +46,7 @@ export function navigation(outside,rooms){
     else air.move(eye,delta)
  }
  let looking=false,lookA=0,lookB=0,aside=0,arm=.82,distance=.82,wanted=.82
- let accumulator=0,rush=0,flatten=0,corridor=0
+ let accumulator=0,rush=0,flatten=0,corridor=0,quayView=0
  // The automatic route is tangent to the city. After flying along that
  // tangent, let the eye come to rest looking back across the island. Keep
  // the exact pilot eye point and cede control on the first manual input.
@@ -150,6 +150,7 @@ export function navigation(outside,rooms){
     mode='pilot';yaw=craft.bearing;pitch=clamp(craft.climb,-.41,.41)
     // Lead in with the island and both seats visible. The first control
     // input settles behind the pilot, without steering the plane sideways.
+    quayView=cabin?.queue&&!reduced?1:0
     looking=!reduced
     lookA=looking?.978:0;lookB=looking?-.052:0;aside=looking?1:0
     arm=distance=wanted
@@ -294,7 +295,11 @@ export function navigation(outside,rooms){
        if(u===1)recenter=null
     }
     if(!recenter)aside=blend(aside,looking?1:0,7.8,dt)
-    const a=yaw+lookA,b=clamp(pitch+lookB,-1.502,1.488)
+    // Look across both seats while hovering above the queue. Use the
+    // normal boom sweep so piers still shorten the arm. A manual look
+    // or the first thrust hands it back to the pilot without a yaw step.
+    if(looking||!cabin?.pickup||quayView<1)quayView=max(0,quayView-dt*1.85)
+    const a=yaw+lookA-.30*smoothstep(quayView,0,1),b=clamp(pitch+lookB,-1.502,1.488)
     let pull=clamp(b-.302+.162*aside,-1.543,1.449)
     const {at,rotation}=craft.plane
     // Lower the tail boom towards the gallery axis on a level pass.

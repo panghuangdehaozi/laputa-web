@@ -106,8 +106,11 @@ function takeControl(){
  stage.focus({preventScroll:true})
  showMode();winds(true)
  if(!boarding){
-    const touch=web&&matchMedia('(pointer:coarse)').matches
-    notice(touch?'已接管鼓翼机　·　轻点「下机」返回':'已接管鼓翼机　·　按 G 或 P 下机漫游',web?2400:2200,!!web)
+    if(web){
+       const touch=matchMedia('(pointer:coarse)').matches
+       const tip=touch?'摇杆移动　拖动转向　点「下机」返回':'WASD 移动　Q 降 E 升　G / P 下机'
+       notice('双人同乘　·　'+tip,3600,true)
+    }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }
 }
 function moveInAir(e){
@@ -1081,7 +1084,11 @@ function setupHud(){
  const operator=$('playerName')
  operator.title='当前操控'
  for(const [id,key] of [['helm','G'],['swap','C'],['map','M']])$(id).setAttribute('aria-keyshortcuts',key)
- bar.append(operator,$('helm'),$('swap'),$('map'),$('return'),$('walk'))
+ const crew=document.createElement('span')
+ crew.id='flightPair'
+ crew.textContent='巴鲁 · 希达'
+ crew.title='巴鲁驾驶，希达同乘'
+ bar.append(operator,crew,$('helm'),$('swap'),$('map'),$('return'),$('walk'))
  speaker()
 }
 function keys(){

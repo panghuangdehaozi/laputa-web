@@ -96,22 +96,25 @@ test('A queue pickup keeps the horizon clear and hands the boom back without ste
    const {navigation}=await import('../v2/航行/领航.js')
    const deck=1.262
    const air={dist:p=>p.y-deck,beam:(o,v,d)=>d,normal:()=>new T.Vector3(0,1,0)}
-   function start(x){
+   function start(x,reduced=false){
       const camera=new T.PerspectiveCamera()
       const w={at:new T.Vector3(x,deck,-32.574),nav:{berth:true},heading:0}
       const pilot=navigation(air)
-      assert.notEqual(pilot.take(false,false,camera,w),false)
+      assert.notEqual(pilot.take(reduced,false,camera,w),false)
       return pilot
    }
    for(const hz of [30,60,120]){
       const pilot=start(-.139)
       const state=pilot.status()
       assert.ok(Math.abs(state.viewB)<.08,'too steep over the waiting passengers')
+      assert.ok(state.viewA<-.24&&state.viewA>-.36,'frame the two seats separately')
+      assert.equal(start(-.139,true).status().viewA,0,'no lateral reveal with reduced motion')
       assert.ok(state.eye[1]>state.pos[1]&&state.eye[1]-state.pos[1]<.10)
       for(let i=0;i<hz;i++)pilot.advance(1/hz)
       const hover=pilot.status()
       assert.equal(hover.yaw,0)
       assert.equal(hover.pitch,0)
+      assert.equal(hover.viewA,state.viewA)
       assert.ok(hover.arm>.68&&Math.abs(hover.viewB)<.08)
       assert.ok(Math.abs(hover.pos[1]-1.715)<.015)
       pilot.key({code:'KeyW'})
@@ -120,11 +123,13 @@ test('A queue pickup keeps the horizon clear and hands the boom back without ste
          pilot.advance(1/hz)
          const frame=pilot.status()
          assert.ok(Math.abs(frame.viewB-last.viewB)<.64/hz)
+         assert.ok(Math.abs(frame.viewA-last.viewA)<1/hz)
          assert.equal(frame.yaw,0)
          assert.equal(frame.pitch,0)
          last=frame
       }
       assert.equal(last.pickup,null)
+      assert.equal(last.viewA,0)
       assert.ok(last.viewB<-.105)
       assert.ok(last.pos[2]<hover.pos[2]-.1)
       assert.ok(start(9).status().viewB<-.15,'ordinary handover must keep its view')

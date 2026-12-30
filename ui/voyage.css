@@ -75,14 +75,14 @@ body.boot.leaving #hud{display:flex}
  #returnBar kbd{display:none}
 }
 /* Keep the current walker on the control strip, even after a flight. */
-#returnBar>#playerName{display:none;align-items:center;gap:7px;padding:0 12px 0 11px;margin-right:3px;border-right:1px solid #f4deaa66;color:var(--gold);font:600 14px/1.4 var(--serif);letter-spacing:.06em;white-space:nowrap}
-.walking #returnBar>#playerName{display:flex}
-#returnBar>#playerName:before{content:"";width:5px;height:5px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 0 2px #f4deaa20}
+#returnBar>:is(#playerName,#flightPair){display:none;align-items:center;gap:7px;padding:0 12px 0 11px;margin-right:3px;border-right:1px solid #f4deaa66;color:var(--gold);font:600 14px/1.4 var(--serif);letter-spacing:.06em;white-space:nowrap}
+.walking #returnBar>#playerName,[data-camera=pilot] #returnBar>#flightPair{display:flex}
+#returnBar>:is(#playerName,#flightPair):before{content:"";width:5px;height:5px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 0 2px #f4deaa20}
 @media(max-width:740px),(max-height:560px),(pointer:coarse){
- #returnBar>#playerName{font-size:12px;gap:6px;padding:0 8px;margin-right:1px}
+ #returnBar>:is(#playerName,#flightPair){font-size:12px;gap:6px;padding:0 8px;margin-right:1px}
 }
 @media(max-width:389px){
- #returnBar>#playerName{position:absolute;left:0;top:calc(100% + 4px);background:var(--glass);border:var(--edge);border-radius:16px;padding:4px 10px}
+ #returnBar>:is(#playerName,#flightPair){position:absolute;left:0;top:calc(100% + 4px);background:var(--glass);border:var(--edge);border-radius:16px;padding:4px 10px}
 }
 /* Narrow desktop windows also have keyboard shortcuts. On touch the
    full area of each action remains available without the keycaps. */
@@ -94,8 +94,10 @@ body.boot.leaving #hud{display:flex}
  #returnBar #helmLabel{display:none}
 }
 @media(pointer:fine) and (hover:hover){
- #stick:not(.steer):not(:hover){opacity:.68;backdrop-filter:none;background:#163e4480;border-color:#fff2ccbf}
- #stick:not(.steer):not(:hover):before{border-color:#fff2ccc9}
+ /* Only shrink the painted face. Keep the full mouse and pen target. */
+ #stick:not(.steer):not(:hover){backdrop-filter:none;background:none;border-color:transparent;box-shadow:none}
+ #stick:not(.steer):not(:hover):before{inset:14px;border:1px solid #ffe8bccc;background:#12394180;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
+ #stick:not(.steer):not(:hover) #thumb{position:relative;width:36px;height:36px;background:#fff1c8ec;box-shadow:0 0 0 2px #113741e6,0 0 0 3px #fff3d58c}
 }
 @media(max-width:740px),(pointer:coarse){
  #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}
@@ -113,6 +115,9 @@ body.boot.leaving #hud{display:flex}
 #notice.action{bottom:max(18px,env(safe-area-inset-bottom));padding:8px 16px;background:#103c3ef5;border:1px solid #efda9d9e;color:#fff7de;line-height:1.5;box-shadow:0 3px 12px #0e27394d;transition:opacity .16s}
 @media(min-width:741px) and (min-height:561px) and (pointer:fine){
  #notice.action{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 56px)}
+}
+@media(min-width:600px) and (max-width:700px){
+ #notice.action{left:calc(50% - 15px);width:max-content;max-width:calc(100vw - 319px);padding:6px 10px;font-size:12px;text-wrap:balance}
 }
 @media(max-width:599px){
  #notice.action{bottom:calc(max(32px,env(safe-area-inset-bottom)) + 123px)}
