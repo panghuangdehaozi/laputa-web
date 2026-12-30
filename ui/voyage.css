@@ -94,7 +94,8 @@ body.boot.leaving #hud{display:flex}
  #returnBar #helmLabel{display:none}
 }
 @media(pointer:fine) and (hover:hover){
- #stick:not(.steer):not(:hover){opacity:.42;backdrop-filter:none}
+ #stick:not(.steer):not(:hover){opacity:.68;backdrop-filter:none;background:#163e4480;border-color:#fff2ccbf}
+ #stick:not(.steer):not(:hover):before{border-color:#fff2ccc9}
 }
 @media(max-width:740px),(pointer:coarse){
  #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}
