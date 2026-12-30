@@ -405,6 +405,11 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       float pool=mix(smoothstep(.4,.95,leaves.g),sun,inside);
       pigment+=vec3(.296,.241,.124)*(.46+pool)*(.38*key+.88*key*edge+.132*edge*edge);
       pigment+=vec3(.024,.057,.038)*(.27+max(0.,-N.y));
+      // Warm grazing light through the gallery windows falls off on
+      // the sheltered side of a face. Keep the blue sky in the fill.
+      float amberLight=dayEnd*inside;
+      vec3 bounce=mix(vec3(.917,.963,1.047),vec3(1.124,1.018,.864),pool);
+      pigment+=amberLight*(pigment*(bounce-1.)+vec3(.126,.056,.012)*pool*key*(.32+edge));
       vec3 hot=max(pigment-.741,vec3(0.));
       pigment-=hot*hot/(.286+hot);
       paper=pow(max(pigment,vec3(0.)),vec3(2.22));

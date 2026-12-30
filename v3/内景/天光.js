@@ -58,7 +58,8 @@ export function doorwayLight(ray,dark,fraction){
 // This keeps a very short contact shadow even under the translucent roof.
 function shade(env,mate=false){
  const floor=new T.Mesh(new T.PlaneGeometry(.46,.46).rotateX(-Math.PI/2),new T.ShaderMaterial({
-    uniforms:{depthMap:env.uStrideInk,transform:mate?env.uMateMatrix:env.uStepMatrix,tile:{value:+mate},
+    uniforms:{leftAxis:{value:new T.Vector4()},rightAxis:{value:new T.Vector4()},
+        depthMap:env.uStrideInk,transform:mate?env.uMateMatrix:env.uStepMatrix,tile:{value:+mate},
         hero:mate?env.uCompanion:env.uWalker,left:mate?env.uCompanionL:env.uLSole,right:mate?env.uCompanionR:env.uRSole},
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
     vertexShader:`varying vec3 ground;
@@ -72,7 +73,13 @@ function shade(env,mate=false){
       uniform float tile;
       uniform mat4 transform;
       uniform vec3 left,right;
-      uniform vec4 hero;
+      uniform vec4 hero,leftAxis,rightAxis;
+      // A soft penumbra follows the ankle, while the contact core
+      // rolls from heel to toe. Both leave the floor with the shoe.
+      float boot(vec3 q,vec4 axis){
+         vec3 d=q-axis.xyz*clamp(dot(q,axis.xyz),-axis.w,axis.w);
+         return .272*exp(-dot(q,q)*2870.)+.562*exp(-dot(d,d)*16800.);
+      }
       void main(){
         vec3 s=(transform*vec4(ground,1.)).xyz;
         float shadow=0.;
@@ -84,9 +91,9 @@ function shade(env,mate=false){
               shadow+=smoothstep(.001,.013,s.z-z);
            }
         }
-        float feet=min(length(ground-left),length(ground-right));
+        float feet=max(boot(ground-left,leftAxis),boot(ground-right,rightAxis));
         float d=length(ground.xz-hero.xz);
-        float opacity=(shadow*.053+.519*exp(-feet*feet*2870.)+.182*exp(-d*d*212.))*(1.-smoothstep(.168,.227,d));
+        float opacity=(shadow*.053+feet+.182*exp(-d*d*212.))*(1.-smoothstep(.168,.227,d));
         opacity=min(.913,opacity);
         gl_FragColor=vec4(.006,.017,.023,opacity);
       }`
@@ -105,12 +112,22 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
  const shadows=footing(cast)
  cast.add(sole,mate)
  sole.visible=mate.visible=false
+ const axis=new T.Vector3()
+ function shoeAxis(walker,side,out){
+    const {link,root}=walker.actor
+    axis.setFromMatrixColumn(link['shoe'+side].matrixWorld,2).transformDirection(root.matrixWorld)
+    out.set(axis.x,axis.y,axis.z,walker.boy?.0062:.0046)
+ }
  function stepShadow(screen,walker,nav){
     if(!walker)return
     const at=walker.poseAt||walker.at
     const floor=nav.probe(at.x,at.z,at.y,.019,.083)
     screen.visible=Number.isFinite(floor)
-    if(screen.visible)screen.position.set(at.x,floor+.0008,at.z)
+    if(screen.visible){
+       screen.position.set(at.x,floor+.0008,at.z)
+       shoeAxis(walker,-1,screen.material.uniforms.leftAxis.value)
+       shoeAxis(walker,1,screen.material.uniforms.rightAxis.value)
+    }
  }
  const post=new T.Scene()
  const sun=new T.Vector3()
@@ -504,7 +521,7 @@ function footing(cast){
      varying float alpha;
      void main(){
        float r=dot(st,st);
-       float a=alpha>0.?alpha*exp(-18.*r):-alpha*(1.-smoothstep(.02,.231,r));
+       float a=alpha>0.?alpha*exp(-18.*r):-alpha*(1.-smoothstep(.067,.182,r));
        gl_FragColor=vec4(.004,.012,.024,a);
      }`
  }),48)
@@ -550,8 +567,8 @@ function footing(cast){
       const yaw=Math.atan2(e[8],e[10])
       // Core in the footprint, then penumbra. The foot is about
       // .027 world units wide. Keep its dark core inside that width.
-      if(pressure>0)dab(world.x,y,world.z,.041,.058,yaw,-.95*pressure)
-      dab(world.x,y,world.z,.091,.112,yaw,.56*soft)
+      if(pressure>0)dab(world.x,y,world.z,.044,.061,yaw,-.962*pressure)
+      dab(world.x,y,world.z,.091-.011*pressure,.112-.018*pressure,yaw,.52*soft)
    }
    function shadow(p,n){
       const y=height(p)

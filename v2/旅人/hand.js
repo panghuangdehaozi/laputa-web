@@ -79,8 +79,8 @@ export function hand(b,{boy,armX,wrist:w},s){
  let prev=[p[19],p[0],q[0],r[0],r[19],r[18],q[18],p[18]]
  for(const [j,[x,d,z,rad]] of [
    [-7.74,12.56,11.34,3.834],[-8.71,15.63,11.53,4.024],[-8.93,18.06,11.98,3.75],
-   [-9.08,19.52,12.61,3.49],[-9.51,21.61,13.09,3.56],[-9.82,24.8,13.31,3.45],
-   [-9.87,27.46,13.42,3.21],[-9.85,29.18,13.45,2.47],[-9.83,30.07,13.46,1.18]
+   [-9.08,19.52,12.61,3.29],[-9.51,21.61,13.09,3.38],[-9.68,24.8,13.45,3.12],
+   [-9.58,27.46,13.64,2.941],[-9.47,29.18,13.71,2.217],[-9.37,30.07,13.73,1.096]
  ].entries()){
    let ang=.749-.482*smooth(0,5,j)
    const along=V(-.472+.472*smooth(0,5,j),-1,.62-.62*smooth(0,5,j)).normalize()
@@ -170,11 +170,11 @@ export function hand(b,{boy,armX,wrist:w},s){
    if(th<.01&&d>2.031){
       let across=bell(u,1.784)
       let head=bell(y+2.37,2.657)*across
-      x+=head*(boy?.958:.716)*smooth(1.609,3.964,x)
+      x+=head*(boy?1.158:1.037)*smooth(1.609,3.964,x)
       const ray=u+(f-1.5)*.097*(d-21.)
       const shell=smooth(3.56,6.25,x)*bell(d-11.14,6.23)
-      x+=(boy?.529:.294)*shell*bell(ray,1.761)
-      tendon=shell*((boy?.035:.021)*bell(ray,1.391)-.029*bell(ray+.977,.824))
+      x+=(boy?.681:.488)*shell*bell(ray,1.621)
+      tendon=shell*((boy?.053:.042)*bell(ray,1.301)-.046*bell(ray+1.228,.918))
       const hollow=bell(y+1.375,1.68)*bell(abs(u)-2.63,1.116)
       crease+=.154*shell*hollow+.074*hollow*smooth(1.31,3.01,x)
       const jointCap=bell(y+1.92,2.648)*bell(u,1.513)*smooth(2.191,3.96,x)

@@ -2650,6 +2650,9 @@ test('Relaxed fingers cup across the palm without flaring the little finger or s
          bend=angle
          if(j)assert.ok(tips[j].distanceTo(tips[j-1])>.014,'overlapping distal pads')
       }
+      // Allow a full fingertip of vertical relief at the short edge
+      // of a loose hand, even on the side carrying less weight.
+      assert.ok(tips[3].y-tips[2].y>.011,'little finger level with the ring finger')
       const spread=Math.abs(tips[0].z-tips[3].z)
       assert.ok(spread>.048&&spread<(actor.boy?.069:.063),'hand fanned at rest '+spread)
    }

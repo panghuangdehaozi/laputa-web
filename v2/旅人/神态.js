@@ -481,17 +481,21 @@ function hands(n,w,s,front,back,t){
       const f='finger'+s+'_'+i
       // A resting hand cups across the palm. The distal arcs differ
       // before a reach, but release together as the grip takes over.
-      const fan=[-.011,-.004,.009,.019][i]
+      const fan=[.027,.017,-.007,-.041][i]
       n[f].rotation.x=n[f].rotation.x*(.397+.504*loose)+fan*loose
-      n[f+'b'].rotation.z+=s*[.095,.017,-.052,-.087][i]*loose
+      // Leave the index leading. Fold the ring finger into the palm
+      // before the shorter little finger, without splaying the tips.
+      n[f].rotation.z+=s*[.044,-.026,-.016,-.076][i]*loose
+      n[f+'b'].rotation.z+=s*[.123,.002,-.045,-.15][i]*loose
       n[f+'c'].rotation.z+=s*[.057,.036,.016,-.031][i]*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
    }
    n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl-.064*loose)
-   n['thumb'+s].rotation.x+=.067*loose
-   n['thumbTip'+s].rotation.x-=.11*loose
+   n['thumb'+s].rotation.x+=.018*loose
+   n['thumb'+s].rotation.y+=s*.119*loose
+   n['thumbTip'+s].rotation.x-=.182*loose
 }
 function upperBody(w,n,k,r,stride,follow,clock,rock){
  const {boy}=w
@@ -548,7 +552,7 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     n['hand'+s].rotation.y+=.119*w.repose-.241*s*(1-k)*(1-abs(w.repose)*.48)
     // A loose hand hangs obliquely. Turn the forearm with the palm
     // instead of rotating just the cuff. Release before reaching or running.
-    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*((boy?.367:.442)+(s<0 ? .194 : .082))
+    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*((boy?.508:.542)+(s<0 ? .194 : .082))
     n['elbow'+s].rotateY(-s*.58*uncurl)
     n['hand'+s].rotation.y-=s*.42*uncurl
     const trailArm=s*(w.replyLean||0)*(1-k)

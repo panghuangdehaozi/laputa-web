@@ -227,6 +227,35 @@ function forelimb(b,s){
    b.rod([0,.004,0],[0,-len-.031,0],r*.709,groove,r*.737)
    b.rod([0,-len+.04,0],[0,-len-.015,0],r*.788,shaft,r*.741)
    segment(b,j===0?-.111:-.009,-len+.014,r,.84*r,j%3===1?ochre:old)
+   // A burnished edge on the upper arm, a recessed service plate on
+   // the forearm. Keep both on their own casting as the sleeve bends.
+   if(j===1||j===4||j===5){
+      const worn=j===1
+      const centre=(worn?.78:.43)*s
+      const trim=(shift,start,finish,radius,depth,ink)=>{
+         b.patch(6,6,(u,t)=>{
+            const a=centre+shift+(2*u-1)*radius*(.79+.21*sin(PI*t))
+            const y=start+(finish-start)*t
+            // Follow the flared sleeve. The ends tuck into the casting.
+            const lip=depth+.003*sin(PI*t)-.012*abs(t-.5)**2
+            const round=x=>Math.sign(x)*abs(x)**.832
+            return [(r+lip)*round(sin(a)),y,(r*.84+lip)*round(cos(a))]
+         },ink,false)
+      }
+      if(worn){
+         trim(.07*s,-.18,-.035,.051,.0008,iron(0xc49963))
+      }else{
+         const width=j===4?.257:.185
+         trim(0,-len+.035,-.031,width,.002,groove)
+         trim(0,-len+.044,-.039,width*.78,.005,j===4?copper(0xb1845b):iron(0x86704b))
+         const x=Math.sign(centre)*abs(sin(centre))**.832,z=cos(centre)**.832
+         for(const y of [-len+.067,-.064]){
+            const stud=d=>[x*(r+d),y,z*(r*.84+d)]
+            b.rod(stud(.003),stud(.012),.012,shaft,.011,8)
+            b.rod(stud(.012),stud(.015),.0087,edge,.008,6)
+         }
+      }
+   }
    // A flanged bearing at the elbow and a narrow ferrule at the
    // wrist. They rotate with the existing joint, in the same mesh.
    if(j===0){
@@ -404,8 +433,8 @@ function mossGarden(b){
        const a=f*tau
        // A shallow notch above the forward bearing keeps its lip clear
        // when the gardener raises a shoulder to offer the bird.
-       const clear=T.MathUtils.smoothstep(cos(a),.61,.98)
-       const r=(.144+.004*sin(11*a)+.003*sin(21*a)-.022*clear)*(1-t)
+       const clear=T.MathUtils.smoothstep(cos(a),.41,.964)
+       const r=(.144+.004*sin(11*a)+.003*sin(21*a)-.039*clear)*(1-t)
        const x=.574*s+r*sin(a),z=r*cos(a)
        const k=.009*sin(7*a+2*t)+.006*cos(13*a-t)
        return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15*(1-clear),z]
@@ -414,14 +443,17 @@ function mossGarden(b){
     for(let i=0;i<31;i++){
        const f=creep(),a=f*tau
        const p=edge(f,creep(.031,.206))
-       const lip=1-.46*T.MathUtils.smoothstep(cos(a),.65,.94)
+       const lip=1-.64*T.MathUtils.smoothstep(cos(a),.51,.93)
        for(const j of sides)sorrel(p,a+j*creep(0,1.418),lip*creep(.017,.048),floor(creep(0,4.28)))
     }
     for(let j=0;j<23;j++){
        const p=edge(u(),u(.04,.69)),r=u(.012,.039)
        b.ball(...p,r*.82,r*.371,r*.72,moss(colors[floor(u(0,4))]),null,6,4)
-       if(j%4===1)bracken(p,frond(-1.29,1.59),frond(.047,.113),frond(.61,1.41))
-       for(let k=0;k<6;k++)tuft(p,frond(.012,.049),frond(0,tau),colors[k%5])
+       // Keep the leading edge of the socket open from below. Sprigs
+       // behind the lip still grow to their full length.
+       const trim=1-.54*T.MathUtils.smoothstep(p[2],.044,.106)
+       if(j%4===1)bracken(p,frond(-1.29,1.59),trim*frond(.047,.113),frond(.61,1.41))
+       for(let k=0;k<6;k++)tuft(p,trim*frond(.012,.049),frond(0,tau),colors[k%5])
     }
     b.ball(.445*s,.849,0,.115,.056,.125,moss(0x47633a),[0,0,s*.16],17,8)
     for(let k=0;k<5;k++){

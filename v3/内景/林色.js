@@ -320,6 +320,9 @@ const stone=`
        light*=.34+.66*smoothstep(.32,.73,.63*paper.r+.36*speck.g);
        vec3 sun=mix(vec3(1.,.91,.551),vec3(1.27,.58,.19),evening);
        c*=mix(vec3(.68,.85,1.),vec3(1.51,1.66,1.38),wash);
+       // At dusk keep the window spill warm and the stone farther
+       // from an opening in the cool fill of the vault.
+       c*=mix(vec3(1.),mix(vec3(.88,.941,1.076),vec3(1.19,1.011,.786),wash),evening);
        c+=sun*(.066+c)*light*3.92;
        c=mix(base,c,blend);
        if(glass)c=mix(vec3(.27,.82,.61),sun*1.72,smoothstep(1.2,4.5,p.y+1.89*speck.g-1.21*paper.r));
