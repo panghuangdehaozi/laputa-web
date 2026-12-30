@@ -5,6 +5,7 @@ import * as T from 'three'
 import {readFileSync} from 'node:fs'
 import {workshop} from '../v2/造型.js'
 import {colored} from '../v2/彩绘.js'
+import {pigment} from '../v2/材质.js'
 import {fortress} from '../v2/城体.js'
 import {wharf} from '../v2/泊台.js'
 import {port} from '../v2/下城.js'
@@ -16,6 +17,37 @@ import {arrival} from '../v2/北港.js'
 import {survey} from '../v2/旅人/踏勘.js'
 import {interiorLight} from '../v3/内景/天光.js'
 globalThis.LOOMS=['A','B'].map(name=>new Uint8Array(readFileSync(new URL('../v2/旅人/'+name+'.ao',import.meta.url))))
+test('Projection scratch stays local to a batch and leaves each finished mesh independent',()=>{
+   function piece(n,i){
+      const g=new T.PlaneGeometry(i+1,1,n,n)
+      if(i%2)g.setAttribute('grainMap',g.attributes.uv.clone())
+      const o=new T.Mesh(g)
+      o.userData={source:'wall'+i,surface:'limeFlag'}
+      return o
+   }
+   // Include a 32-bit bound that compacts to 16 bits, one that stays
+   // 32-bit, then shrink and reuse the bank on mixed small pieces.
+   const sizes=[2,149,256,1,13,4]
+   const group=new T.Group()
+   sizes.forEach((n,i)=>group.add(piece(n,i)))
+   pigment(group)
+   const seen=new Set()
+   for(const [i,o] of group.children.entries()){
+      const single=new T.Group()
+      single.add(piece(sizes[i],i))
+      const g=o.geometry,ref=pigment(single).children[0].geometry
+      assert.equal(g.index.array.constructor,sizes[i]===256?Uint32Array:Uint16Array)
+      for(const k of ['position','normal','color','uv','index']){
+         const a=k==='index'?g.index:g.attributes[k]
+         const b=k==='index'?ref.index:ref.attributes[k]
+         assert.deepEqual(a.array,b.array,k)
+         assert.equal(a.array.byteLength,a.array.buffer.byteLength)
+         assert.ok(!seen.has(a.array.buffer))
+         seen.add(a.array.buffer)
+      }
+   }
+})
+
 test('Finished positions retain the same exact box and radius as Three, including after edits',()=>{
  for(const a of [[],[0,0,0],[.1,-21,5,11,14,3,5,33,-8,-6,5,7],[-5,-3,-2,-2,-1,-8]]){
     const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(a,3))

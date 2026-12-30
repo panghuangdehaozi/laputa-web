@@ -124,14 +124,30 @@ export const library={
 const sat=x=>Math.min(1,Math.max(x,0))
 // Split only along the edge between two texture projections. Flat joint faces
 // retain their own normals. There is no polar seam on the circular ramparts.
-function project(mesh){
+// The material pass visits one mesh at a time. Reuse its temporary
+// projection space within this group only. Each geometry takes an exact
+// copy of its finished attributes before the next mesh may overwrite them.
+function project(mesh,scratch){
  const surface=mesh.userData.surface,[map,hex,scale,kind]=library[surface]
  const G=mesh.geometry,vert=G.attributes.position,normal=G.attributes.normal,I=G.index.array
  const pitch=1/scale,grain=G.attributes.grainMap
  // At most one new vertex per index, and at most three per source vertex.
  const N=vert.count,n=Math.min(I.length,3*N)
- const indexMap=new Uint32Array(3*N),pos=new Float32Array(n*3),nor=new Float32Array(n*3)
- const uv=new Float32Array(n*2),color=new Uint8Array(n*3),idx=new Uint32Array(I.length)
+ // The workers tend to start with the largest roofs and tree roots.
+ // Release an oversized bank when the remaining pieces get small.
+ // Keep modest banks through changes of scale to avoid repeated growth.
+ const shrink=scratch.pos&&scratch.pos.length>3*Math.max(65536,4*n)
+ if(shrink||!scratch.indexMap||scratch.indexMap.length<3*N)scratch.indexMap=new Uint32Array(3*N)
+ else scratch.indexMap.fill(0,0,3*N)
+ if(shrink||!scratch.pos||scratch.pos.length<n*3){
+    scratch.pos=new Float32Array(n*3)
+    scratch.nor=new Float32Array(n*3)
+    scratch.uv=new Float32Array(n*2)
+    scratch.color=new Uint8Array(n*3)
+ }
+ const {indexMap,pos,nor,uv,color}=scratch
+ // n is an upper bound, so small meshes never need a 32-bit staging index.
+ const idx=n<65535?new Uint16Array(I.length):new Uint32Array(I.length)
  const a=v(),b=v(),c=v(),d=v(),e=v()
  const base=new T.Color(hex),col=new T.Color(),ledgeGreen=new T.Color(.183,.311,.146)
  const radial=kind===1||kind===6,weathered=kind>=1&&kind<=8||surface==='path'
@@ -239,18 +255,18 @@ function project(mesh){
  out.setAttribute('normal',new T.BufferAttribute(nor.slice(0,count*3),3))
  out.setAttribute('color',new T.BufferAttribute(color.slice(0,count*3),3,true))
  out.setAttribute('uv',new T.BufferAttribute(uv.slice(0,count*2),2))
- out.setIndex(new T.BufferAttribute(count<65535?new Uint16Array(idx):idx,1))
+ out.setIndex(new T.BufferAttribute(count<65535&&n>=65535?new Uint16Array(idx):idx,1))
  measureBounds(out)
  mesh.geometry=out
  G.dispose()
 }
 export function pigment(object,prepared=false){
- const materials=new Map()
+ const materials=new Map(),scratch={}
  for(const o of object.children){
    if(!o.isMesh)continue
    const surface=o.userData.surface
    if(!surface)throw Error('Missing surface '+o.name)
-   if(!prepared&&!o.userData.foliage&&!o.userData.painted)project(o)
+   if(!prepared&&!o.userData.foliage&&!o.userData.painted)project(o,scratch)
    const [map,hex,scale,kind]=library[surface]??[surface,0xffffff,1,11]
    if(o.userData.foliage&&kind!==11&&!['tuft','twigs','frond','pollen'].includes(surface))throw Error('Foliage material collision '+surface)
    if(!materials.has(surface)){
