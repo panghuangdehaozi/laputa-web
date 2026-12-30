@@ -2467,3 +2467,54 @@ test('interior batches preserve numeric and mutable dyes and independent egg tra
  assert.deepEqual(g.attributes.color.array.slice(0,15),Float32Array.from(expected))
  assert.deepEqual(g.attributes.position.array.slice(15),Float32Array.from(points))
 })
+
+test('Approaching, answering and passing the keeper keeps the hands clear of the walking gear',async()=>{
+ const {Box3,Matrix4}=await import('three')
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[a,,b]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(a-x,b-z),dt=1/60
+ const leader=await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ const friend=trip.friend,{bones,rig}=trip.rooms.get('grove').guide
+ const {position,skinIndex}=rig.geometry.attributes
+ // Each plate is rigid with an identity bind. Compare the mesh extents
+ // in both joint frames, including the thumb on the returning hand.
+ const bounds=new Map(rig.skeleton.bones.map(j=>[j,new Box3()]))
+ const v=new Vector3(),matrix=new Matrix4(),to=new Box3()
+ for(let i=0;i<position.count;i++){
+    const j=rig.skeleton.bones[skinIndex.getX(i)]
+    bounds.get(j).expandByPoint(v.fromBufferAttribute(position,i))
+ }
+ function apart(a,b){
+    matrix.copy(a.matrixWorld).invert().multiply(b.matrixWorld)
+    to.copy(bounds.get(b)).applyMatrix4(matrix)
+    return !bounds.get(a).intersectsBox(to)
+ }
+ const hands=[],legs=[]
+ for(const s of [-1,1]){
+    hands.push(bones['hand'+s],bones['thumb'+s])
+    for(let j=0;j<4;j++)hands.push(bones['digit'+s+'_'+j])
+    legs.push(bones['shin'+s],bones['foot'+s])
+ }
+ for(const bone of [...hands,...legs])assert.ok(!bounds.get(bone).isEmpty())
+ let stop,nod=0,wave=0,low=Infinity,high=-Infinity
+ for(let i=0;i<780;i++){
+    const p=bones.root.position
+    if(stop==null&&Math.hypot(p.x/unitM-leader.at.x,p.z/unitM-leader.at.z)<.434)stop=i
+    const rest=i<15||stop!=null&&i<stop+256||i>734
+    trip.step(dt,rest?{}:{heading,amount:1})
+    trip.frame(dt,48,false,i===0)
+    assert.ok(trip.friend===friend&&!leader.leap&&!friend.leap)
+    bones.root.updateMatrixWorld(true)
+    for(const hand of hands)for(const leg of legs){
+       assert.ok(apart(hand,leg)||apart(leg,hand),hand.name+' and '+leg.name+' at '+i)
+    }
+    nod=Math.max(nod,leader.keeperNod||0)
+    if(friend.wave&&friend.settle>.8&&friend.hat>1.1&&friend.hat<2.4){
+       wave++
+       const turn=friend.actor.link.waist.rotation.y
+       high=Math.max(high,turn);low=Math.min(low,turn)
+    }
+ }
+ assert.ok(stop>0&&nod>.8&&wave>40&&high-low>.035,'lost torso follow-through during the reply')
+ assert.ok(friend.settle<.1&&leader.keeperNod<.1,'the reply never returned to rest')
+})
