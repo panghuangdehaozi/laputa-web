@@ -481,13 +481,13 @@ function hands(n,w,s,front,back,t){
       const f='finger'+s+'_'+i
       // A resting hand cups across the palm. The distal arcs differ
       // before a reach, but release together as the grip takes over.
-      const fan=[.027,.017,-.007,-.041][i]
+      const fan=[.045,.024,-.019,-.071][i]
       n[f].rotation.x=n[f].rotation.x*(.397+.504*loose)+fan*loose
       // Leave the index leading. Fold the ring finger into the palm
       // before the shorter little finger, without splaying the tips.
-      n[f].rotation.z+=s*[.044,-.026,-.016,-.076][i]*loose
-      n[f+'b'].rotation.z+=s*[.123,.002,-.045,-.15][i]*loose
-      n[f+'c'].rotation.z+=s*[.057,.036,.016,-.031][i]*loose
+      n[f].rotation.z+=s*[.026,-.019,-.016,-.067][i]*loose
+      n[f+'b'].rotation.z+=s*[.068,.031,-.062,-.083][i]*loose
+      n[f+'c'].rotation.z+=s*[.064,.038,.017,-.019][i]*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
