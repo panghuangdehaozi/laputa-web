@@ -771,7 +771,8 @@ export function balance(w,goal,dt){
  // the toe. Leave a small amount of flex before lifting it, then carry
  // that load over the first part of the swing rather than one tick.
  const levelWalk=(1-r)*(1-float)*(1-w.riser)*(1-slope)
- let ceiling=y+.12
+ const braking=levelWalk*k*smooth(.18,.56,w.brake)
+ let ceiling=y+.12,rebound=0,settle=0
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
     const l2=(a.x-x-offset.x)**2+(a.z-z-offset.z)**2
@@ -796,8 +797,18 @@ export function balance(w,goal,dt){
        const stepUp=f.air.curve?stairs*smooth(.069,.292,(f.air.curve.mark.y-f.air.from.y)*10):0
        a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*(1.-smooth(.795,.993,t))
     }
+    // Settle the weight before the lead heel finishes unrolling. Keep
+    // the planted ankle and its rocker unchanged through the hand-off.
+    if(braking>0&&extent>.105){
+       const lead=braking*smooth(.105,.218,extent)
+       if(f.air&&!f.air.gather){
+          const phase=f.air.progress
+          settle=max(settle,.015*lead*smooth(.59,.87,phase)*(1.-smooth(.87,.992,phase)))
+       }else if(!f.air)rebound=max(rebound,lead*(1.-smooth(.055,.129,f.age)))
+    }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
  }
+ y-=settle
  // Follow a lower landing before the heel reaches it. The other leg
  // bends to take the load instead of dropping the body at impact.
  for(const f of w.feet){
@@ -832,7 +843,8 @@ export function balance(w,goal,dt){
     // Carry the descending floor velocity as a feed-forward term. A
     // pure spring would sit behind a runner by most of the next riser.
     const down=w.riser*smooth(.123,.436,-w.ramp)*smooth(.62,2.17,w.speed)*(1.-float)
-    const desired=clamp((world-prior)*39+down*min(0,w.levelSpeed)*10,-2.373-1.05*down,2.276)
+    const gain=world>prior?39-25*rebound:39
+    const desired=clamp((world-prior)*gain+down*min(0,w.levelSpeed)*10,-2.373-1.05*down,2.276)
     const velocity=blend(oldSpeed,desired,41,dt)
     world=softMin(prior+velocity*dt,floor+ceiling,.005)
  }

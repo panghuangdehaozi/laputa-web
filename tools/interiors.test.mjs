@@ -2563,7 +2563,8 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  let stop,nod=0,wave=0,low=Infinity,high=-Infinity
  const restShift=[0,0],knee=[[],[]]
  const lastKnee=new Map(),lastBend=new Map()
- let closest=Infinity,home=0
+ let closest=Infinity,home=0,hip,lastDelta,screenGap=Infinity
+ const sideLens=new PerspectiveCamera(39,16/9,.25,60)
  for(let i=0;i<780;i++){
     const p=bones.root.position
     if(stop==null&&Math.hypot(p.x/unitM-leader.at.x,p.z/unitM-leader.at.z)<.434)stop=i
@@ -2571,6 +2572,16 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     trip.step(dt,rest?{}:{heading,amount:1})
     trip.frame(dt,48,false,i===0)
     assert.ok(trip.friend===friend&&!leader.leap&&!friend.leap)
+    if(stop!=null&&i>=stop&&i<=stop+30){
+       const height=friend.actor.link.hips.position.y
+       if(hip!=null){
+          const d=height-hip
+          assert.ok(Math.abs(d)<.008,'a sudden drop on the last heel strike at '+i)
+          if(lastDelta!=null)assert.ok(Math.abs(d-lastDelta)<.005,'rebound at '+i)
+          lastDelta=d
+       }
+       hip=height
+    }
     // A stable footprint alone won't reveal an almost straight knee
     // snapping back between two frames when the rear foot lets go.
     for(const p of [leader,friend])for(const s of [-1,1]){
@@ -2603,6 +2614,19 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     if(trip.rooms.get('grove').guide.bird.state==='back'){
        const eye=bones.head.localToWorld(v.set(.083,.187,.236))
        closest=Math.min(closest,eye.distanceTo(bones.birdhead.getWorldPosition(new Vector3())))
+       // A side view of the returning wing can cover either lens long
+       // before there is physical contact. Compare projected centres.
+       const focus=p.clone()
+       focus.y+=1.84
+       const heading=bones.root.rotation.y-57*Math.PI/180
+       sideLens.position.set(7.6*Math.sin(heading),7.6*.134,7.6*Math.cos(heading)).add(focus)
+       sideLens.lookAt(focus)
+       sideLens.updateMatrixWorld()
+       const pixels=v=>v.project(sideLens).multiply(new Vector3(256,144,0))
+       const small=bones.head.localToWorld(new Vector3(-.097,.146,.236))
+       for(const lamp of [pixels(eye),pixels(small)])for(const part of [bones.finch,bones.birdhead]){
+          screenGap=Math.min(screenGap,lamp.distanceTo(pixels(part.getWorldPosition(new Vector3()))))
+       }
        home++
     }
     nod=Math.max(nod,leader.keeperNod||0)
@@ -2614,6 +2638,7 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  }
  assert.ok(stop>0&&nod>.8&&wave>40&&high-low>.035,'lost torso follow-through during the reply')
  assert.ok(home>30&&closest>.44,'return flight too close to the lens')
+ assert.ok(screenGap>6,'the returning bird crosses a lens in the side view')
  assert.ok(restShift.every(a=>a>.8)&&knee.every(a=>Math.max(...a)-Math.min(...a)>.025),
     'lost the change of support after the salute')
  assert.ok(Math.abs(leader.replyLean)<.01&&Math.abs(friend.replyLean)<.01)

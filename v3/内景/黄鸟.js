@@ -69,11 +69,14 @@ export function companionBird(b){
     // The visitor remains the main focus. As the finch comes back
     // over the shoulder, follow the banking wing just long enough
     // for it to clear the rim of the large lens, then ease back.
-    const glanceUp=back&&!divert?ramp(u,.13,.83):rest&&again>0&&!divert?1-ramp(age,.136,.673):0
+    // Hold through the first turn on the moss, then follow the return hop.
+    const glanceUp=back&&!divert?ramp(u,.13,.72):rest&&again>0&&!divert?1-ramp(age,.29,.827):0
     watchHome=chase(watchHome,glanceUp*(1-duty.reach),11.6)
-    b.head.rotation.x-=.206*watchHome
-    b.head.rotation.y+=.297*watchHome
-    b.head.rotation.z+=.124*watchHome
+    // Lift on the neck bearing and keep the side tilt modest. Turn
+    // the lens clear of the braking wing as the claws find the moss.
+    b.head.rotation.x-=.421*watchHome
+    b.head.rotation.y+=.237*watchHome
+    b.head.rotation.z+=.045*watchHome
     const landed=rest&&again>0||hand
     const touch=landed?ramp(age,0,.066)*(1-ramp(age,.066,.204)):0
     const recover=landed?ramp(age,.138,.232)*(1-ramp(age,.232,.349)):0
