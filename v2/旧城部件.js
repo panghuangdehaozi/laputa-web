@@ -95,7 +95,7 @@ export class Workshop{
  plaque(outline,z,depth,bevel,ink,segments=3){
    const shape=new T.Shape(outline.map(a=>new T.Vector2(...a)))
    const g=new T.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:segments})
-   this.piece(g,ink,matrix([0,0,z]))
+   return this.piece(g,ink,matrix([0,0,z]))
  }
  finish(){
    const build=clear=>{

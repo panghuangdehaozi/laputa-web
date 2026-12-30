@@ -1,3 +1,4 @@
+import {toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {colored} from './彩绘.js'
 import {songbird} from './黄雀.js'
 import * as T from 'three'
@@ -125,7 +126,10 @@ function head(b){
  let mask=[[-.155,.193],[-.141,.204],[-.112,.215],[-.056,.227],[-.009,.241],[.044,.269],[.072,.274],
  [.105,.267],[.133,.253],[.153,.225],[.165,.19],[.166,.161],[.156,.13],[.141,.11],[.119,.092],[.09,.084],
  [.059,.086],[.039,.083],[.01,.066],[-.033,.063],[-.083,.068],[-.126,.081],[-.15,.102],[-.163,.136],[-.163,.169]]
- b.plaque(mask,.077,.117,.011,dull)
+ // Roll light around the sides of the pressed visor while leaving
+ // the bevels and the flat optical front as separate machined faces.
+ const plate=(...args)=>toCreasedNormals(b.plaque(mask,...args),.474)
+ plate(.077,.117,.011,dull)
  for(let s of sides){
    b.place([s*.133,.155,.083],[0,s*r90,0],()=>{
      b.ball(.023*s,.002,0,.093,.064,.047,old)
@@ -133,8 +137,8 @@ function head(b){
      b.bead([.047*s,0,.049],.012,ochre)
    })
  }
- b.plaque(mask,.19,.018,.011,groove)
- b.plaque(mask,.206,.018,.0056,maskAlloy)
+ plate(.19,.018,.011,groove)
+ plate(.206,.018,.0056,maskAlloy)
  for(let [x,y,r] of [[-.097,.146,.045],[.083,.187,.069]]){
    b.place([x,y,.226],null,()=>{
      b.rod([0,0,-.005],[0,0,.013],r*1.08,groove,r*1.06,26)
@@ -224,6 +228,14 @@ function forelimb(b,s){
    // A flanged bearing at the elbow and a narrow ferrule at the
    // wrist. They rotate with the existing joint, in the same mesh.
    if(j===3){
+      // A split collar ties the outboard pin to a forward-facing
+      // keeper. Its dark inlay remains legible from the visitor side.
+      b.ring([0,-.113,0],r*1.011,r*.856,.022,groove,axis,24,5)
+      b.ring([0,-.113,0],r*1.078,r*.926,.013,copper(0xc79854),axis,24,6)
+      const pin=z=>[0,-.113,z]
+      b.rod(pin(.115),pin(.153),.046,groove,.043,12)
+      b.rod(pin(.153),pin(.162),.034,ochre,.031,12)
+      b.rod(pin(.162),pin(.166),.018,shaft,.016,6)
       const cap=(d)=>[s*d,-.103,.012]
       b.rod(cap(r*.77),cap(r+.009),.074,groove,.069,14)
       b.rod(cap(r+.009),cap(r+.018),.061,ochre,.057,14)

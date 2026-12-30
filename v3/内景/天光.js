@@ -546,8 +546,8 @@ function footing(cast){
       const yaw=Math.atan2(e[8],e[10])
       // Core in the footprint, then penumbra. The foot is about
       // .027 world units wide. Keep its dark core inside that width.
-      dab(world.x,y,world.z,.036,.052,yaw,-.96*pressure)
-      dab(world.x,y,world.z,.086,.109,yaw,.81*pressure)
+      dab(world.x,y,world.z,.039,.057,yaw,-.96*pressure)
+      dab(world.x,y,world.z,.091,.112,yaw,.83*pressure)
    }
    function shadow(p,n){
       const y=height(p)
@@ -581,7 +581,14 @@ function footing(cast){
       const body=o===robot.root
       stamp(world,body?.34:.081,body?.32:.145,robot.root.rotation.y)
       if(body)shadow(world,robot)
-      else{boot(o,-.064);boot(o,.248)}
+      else{
+         // Trace the flat part of the sole between the two pads. As
+         // the boot rolls up its weight moves out to the actual pivot.
+         const pitch=o.rotation.x
+         boot(o,-.064-.055*T.MathUtils.smoothstep(-pitch,0,.2))
+         boot(o,.092)
+         boot(o,.248+.074*T.MathUtils.smoothstep(pitch,0,.28))
+      }
    }
    spots.visible=true
    spots.instanceMatrix.needsUpdate=ink.needsUpdate=true
