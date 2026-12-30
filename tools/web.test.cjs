@@ -716,6 +716,43 @@ test('Keyboard taps, held jumps and a standard gamepad take a single stride inpu
   assert.equal(swaps,2)
   assert(!poll(true).jump&&!sample.run&&sample.y===0)
 })
+test('Touch flight holds a vertical axis and clears it on capture loss, blur and exit',()=>{
+  const source=buildSync({entryPoints:[join(root,'v2/旅人/行走.js')],
+    bundle:true,write:false,format:'iife',globalName:'controls',platform:'browser'}).outputFiles[0].text
+  const widgets={},keys={}
+  const env={navigator:{},document:{addEventListener(){},getElementById:id=>widgets[id]??={
+     style:{},classList:{add(){},remove(){}},setAttribute(){},setPointerCapture(){}}},
+    window:{addEventListener:(event,fn)=>keys[event]=fn}}
+  runInNewContext(source,env)
+  const input=env.controls.motionInput({resume(){}})
+  const {jump,descend}=widgets
+  const finger=pointerId=>({pointerId})
+  input.activate(true)
+  // A hidden flight control must not turn a walking press into a jump.
+  descend.onpointerdown(finger(7))
+  assert.equal(input.flight.climb,0)
+  input.activate(true,true)
+  descend.onpointerdown(finger(7))
+  assert.equal(input.flight.climb,-1)
+  descend.onpointerup(finger(8))
+  assert.equal(input.flight.climb,-1)
+  jump.onpointerdown(finger(8))
+  assert.equal(input.flight.climb,0)
+  descend.onlostpointercapture(finger(7))
+  assert.equal(input.flight.climb,1)
+  jump.onpointercancel(finger(8))
+  assert.equal(input.flight.climb,0)
+  descend.onpointerdown(finger(9))
+  keys.blur()
+  assert.equal(input.flight.climb,0)
+  descend.onpointerdown(finger(10))
+  input.activate(true)
+  assert.equal(input.flight.climb,0)
+  input.poll({step:(_,s)=>assert.ok(!s.jump&&!s.jumpTap)},1/60)
+  input.activate(false)
+  descend.onpointerdown(finger(11))
+  assert.equal(input.flight.climb,0)
+})
 test('Pages contains V2 navigation, both original light maps, and the launch screen',async()=>{
   assert.match(html,/id="go"/)
   const classic=readFileSync(join(root,'ui/index.html'),'utf8')
@@ -723,7 +760,7 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
      .replace(/(?:src="[^"]+"|@@PENDANT@@|<svg[\s\S]*?<\/svg>)/g,'').replace(/\s+/g,' ')
   assert.equal(cover(html),cover(classic))
   assert.doesNotMatch(html,/<div hidden inert><div class="hud">/)
-  for(const id of ['minimap','north','qualityPanel','drs','fpsToggle','weather','stick','jump','dash','progressText','travelTo'])
+  for(const id of ['minimap','north','qualityPanel','drs','fpsToggle','weather','stick','jump','descend','dash','progressText','travelTo'])
      assert.ok(html.includes('id="'+id+'"'),id)
   assert.equal((html.match(/data-preset=/g)||[]).length,4)
   assert.doesNotMatch(html,/(?:href|src)="https?:/)

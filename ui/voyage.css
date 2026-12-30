@@ -5,7 +5,7 @@
 #notice{z-index:3;bottom:13%;max-width:90vw;white-space:normal;text-align:center;font-size:13px}
 .hud>:is(header,footer,#rail,#panel,#hint),#statusBar,body:not(.walking) #swap,body.walking #walk,body[data-camera=orbit] #return,.boot #hud,body:is(.boot,.hidden) :is(.hud,#hud),body:not(.walking) #ride{display:none}
 .icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-#hud,#returnBar,#ride,#stick,#jump,#dash{border:var(--edge);box-shadow:0 3px 16px #142f3730;backdrop-filter:blur(14px);background:var(--glass);color:#fff8df;transition:opacity .55s}
+#hud,#returnBar,#ride,#stick,#jump,#dash,#descend{border:var(--edge);box-shadow:0 3px 16px #142f3730;backdrop-filter:blur(14px);background:var(--glass);color:#fff8df;transition:opacity .55s}
 #hud,#returnBar{display:flex;align-items:center;gap:2px;padding:4px;border-radius:28px;z-index:3}
 #hud{top:var(--topHud);animation:none}
 /* Fully transparent layers are skipped by the compositor. Start the HUD's
@@ -29,9 +29,9 @@ body.boot.leaving #hud{display:flex}
 #returnBar button{padding-inline:13px}
 #returnBar kbd,#hud kbd{font:11px system-ui;color:#f9dda7;border-color:#edda9a70}
 #returnBar #helm{color:#ffdfa1}
-#ride,#jump,#dash,#stick{position:fixed;z-index:2}
+#ride,#jump,#dash,#descend,#stick{position:fixed;z-index:2}
 #ride{bottom:10%;left:50%;transform:translateX(-50%);height:43px;border-radius:25px;display:flex;align-items:center;gap:9px;padding:0 19px;background:#fff6dfeb;color:#183c3c;white-space:nowrap}
-#ride .icon,#ride:disabled kbd,#stick,#dash,#jump{display:none}
+#ride .icon,#ride:disabled kbd,#stick,#dash,#jump,#descend{display:none}
 #ride kbd{order:-1;border-color:#956e33;color:#775326}
 #atlas{max-width:calc(100vw - 24px);border-radius:22px;overscroll-behavior:contain}
 #atlas::backdrop{background:#0b2d4185}
@@ -60,10 +60,22 @@ body.boot.leaving #hud{display:flex}
  #jump,#dash{font-size:12px;align-content:center;gap:2px;right:max(19px,env(safe-area-inset-right));width:72px;height:72px}
  #jump .icon,#dash .icon{width:24px;height:24px}
  #dash{width:56px;height:56px;right:calc(max(19px,env(safe-area-inset-right)) + 84px)}
- #dash[aria-pressed=true],#jump.pressed{color:#124041;background:#ffedbe}
+ /* Stack the flight controls in the same thumb zone. The walk button
+    keeps its full circular target outside the cockpit. */
+ [data-camera=pilot] #jump,[data-camera=pilot] #descend:not([hidden]){
+   display:flex;align-items:center;justify-content:center;gap:3px;pointer-events:auto;touch-action:none;
+   width:72px;height:52px;border-radius:28px;right:max(19px,env(safe-area-inset-right));padding:0;
+   font-size:12px;bottom:max(32px,env(safe-area-inset-bottom))
+ }
+ [data-camera=pilot] #jump{transform:translateY(-59px)}
+ [data-camera=pilot] :is(#jump,#descend) .icon{width:19px;height:19px}
+ #dash[aria-pressed=true],#jump.pressed,#descend.pressed{color:#124041;background:#ffedbe}
 }
 @media(max-width:355px){#hud #mixButton{min-width:16px}#hud>button{padding:0 3px;min-width:29px}#returnBar button{padding:0 4px}#returnBar{max-width:none}}
-@media(max-height:480px){#ride{bottom:14px}#jump,#dash,#stick{bottom:14px}#notice{bottom:19%}}
+@media(max-height:480px){
+ #ride,#jump,#dash,#stick,[data-camera=pilot] #jump,[data-camera=pilot] #descend:not([hidden]){bottom:14px}
+ #notice{bottom:19%}
+}
 @media(min-width:741px) and (max-width:1280px) and (min-height:561px) and (pointer:fine){
  #returnBar{bottom:14px;right:14px}
  #returnBar button{padding-inline:8px;gap:5px}
@@ -92,12 +104,14 @@ body.boot.leaving #hud{display:flex}
 }
 @media(pointer:fine) and (max-width:740px),(pointer:fine) and (max-height:560px){
  #returnBar #helmLabel{display:none}
+ #returnBar button{padding-inline:4px}
+ #returnBar>:is(#playerName,#flightPair){padding-inline:6px}
 }
 @media(pointer:fine) and (hover:hover){
  /* Only shrink the painted face. Keep the full mouse and pen target. */
  #stick:not(.steer):not(:hover){backdrop-filter:none;background:none;border-color:transparent;box-shadow:none}
- #stick:not(.steer):not(:hover):before{inset:14px;border:1px solid #ffe8bccc;background:#12394180;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
- #stick:not(.steer):not(:hover) #thumb{position:relative;width:36px;height:36px;background:#fff1c8ec;box-shadow:0 0 0 2px #113741e6,0 0 0 3px #fff3d58c}
+ #stick:not(.steer):not(:hover):before{inset:20px;border:1px solid #ffe8bccc;background:#12394180;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
+ #stick:not(.steer):not(:hover) #thumb{position:relative;width:32px;height:32px;background:#fff1c8ec;box-shadow:0 0 0 2px #113741e6,0 0 0 3px #fff3d58c}
 }
 @media(max-width:740px),(pointer:coarse){
  #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}

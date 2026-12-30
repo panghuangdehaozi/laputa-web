@@ -59,7 +59,7 @@ function showMode(){
     $('walk').hidden=hiking||pilot
     if(!hiking){
        $('wandering').hidden=!pilot
-       controls.activate(pilot)
+       controls.activate(pilot,pilot)
     }
     $('jump').querySelector('span').textContent=pilot?'上升':'跳跃'
     $('dash').querySelector('span').textContent=pilot?'加速':'跑步'
@@ -108,7 +108,7 @@ function takeControl(){
  if(!boarding){
     if(web){
        const touch=matchMedia('(pointer:coarse)').matches
-       const tip=touch?'摇杆移动　拖动转向　点「下机」返回':'WASD 移动　Q 降 E 升　G / P 下机'
+       const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升　G / P 下机'
        notice('双人同乘　·　'+tip,3600,true)
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }
@@ -408,6 +408,7 @@ async function join(destination=null,departing=false){
     }else{
        winds(true)
        if(fromCraft&&actor.leap?.sailing)ears.cue('glide')
+       if(web&&fromCraft&&model.travel.friend)notice('双人已下机　·　'+identity(boy)+'带路',1900,true)
        explore()
     }
     if(!ready&&!web)arrive(run)
