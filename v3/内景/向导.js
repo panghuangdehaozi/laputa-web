@@ -312,6 +312,13 @@ function assemble(group,packet,asleep=false,weather=null){
          float furrow=smoothstep(.292,.756,.63*wear+.37*grain);
          outgoingLight=mix(outgoingLight,diffuseColor.rgb*.724,.413)*(.763+.424*furrow);
          outgoingLight+=vec3(.054,.071,.024)*rim*(.192+wear);
+         // Folded sorrel leaves have a cool underside. Keep the roots
+         // in the shade of the cushion, with warmer ochre at the tips.
+         float leaf=smoothstep(6.07,6.14,ox.w)*(1.-step(6.4,ox.w));
+         float tone=smoothstep(6.14,6.39,ox.w);
+         outgoingLight=mix(outgoingLight,outgoingLight*mix(vec3(.59,.86,.93),
+            vec3(1.39,1.16,.78),tone),leaf);
+         outgoingLight*=1.-.213*step(6.4,ox.w);
          #if HUSK == 0
             // Sky rim on upward leaf tips separates the cushion from
             // the shaded masonry without lifting its dark underside.
@@ -333,6 +340,13 @@ function assemble(group,packet,asleep=false,weather=null){
       #if HUSK == 0
          // Follow both passengers on the deformed surface. The same
          // little occlusion follows the bird to the outstretched hand.
+         // Shade the upper cap just underneath the mat of moss.
+         // Both caps are authored in the local frame of the trunk.
+         if(ox.w<2.9&&q.y>.742){
+            vec3 socket=vec3(abs(q.x)-.586,q.y-.747,q.z);
+            float crown=1.-smoothstep(.023,.038,dot(socket,socket));
+            outgoingLight*=1.-.48*crown*smoothstep(.002,.093,socket.y);
+         }
          if(ox.w<5.18||ox.w>5.4){
             vec3 d=(keeperPoint-claws)*vec3(7.7,11.,7.7);
             vec3 e=(keeperPoint-paws)*vec3(5.3,7.8,5.3);

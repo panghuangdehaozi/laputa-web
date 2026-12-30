@@ -460,6 +460,20 @@ void main(){
  if(m<5.||m>6.)c+=vec3(.147,.12,.077)*crest*k;
  c*=mix(vec3(.747,.804,.895),vec3(1.),.47*k+.53*sky);
  c*=wash;
+ // Retain the warm halftone below the nose and the raised stitching
+ // in direct sun. Roll the whole colour off together before adding
+ // the pendant light, leaving shadow tones and eye glints untouched.
+ if(m==1.5||m>10.5||m==2.){
+    float lightness=dot(c,vec3(.299,.587,.114));
+    float peak=max(0.,lightness-.679);
+    c*=1.-.388*peak*peak/(peak+.139);
+    if(palmInk){
+       // A softer turning edge on each digit. The printed outline
+       // is too thin to survive the long shot on its own.
+       float curve=smoothstep(.36,.968,edge);
+       c*=1.-vec3(.154,.207,.238)*curve;
+    }
+ }
  if(rising.w>.001){
    vec3 delta=p-jewel.xyz;
    float d2=dot(delta,delta);

@@ -2497,6 +2497,8 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  }
  for(const bone of [...hands,...legs])assert.ok(!bounds.get(bone).isEmpty())
  let stop,nod=0,wave=0,low=Infinity,high=-Infinity
+ const restShift=[0,0],knee=[[],[]]
+ let closest=Infinity,home=0
  for(let i=0;i<780;i++){
     const p=bones.root.position
     if(stop==null&&Math.hypot(p.x/unitM-leader.at.x,p.z/unitM-leader.at.z)<.434)stop=i
@@ -2508,6 +2510,19 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     for(const hand of hands)for(const leg of legs){
        assert.ok(apart(hand,leg)||apart(leg,hand),hand.name+' and '+leg.name+' at '+i)
     }
+    if(i>=488&&i<=553){
+       for(const [j,q] of [leader,friend].entries()){
+          restShift[j]=Math.max(restShift[j],Math.abs(q.replyLean||0))
+          const links=q.actor.link
+          knee[j].push(links['knee1'].rotation.x-links['knee-1'].rotation.x)
+          assert.ok(q.feet.every(f=>!f.air),'a load change moved a planted foot')
+       }
+    }
+    if(trip.rooms.get('grove').guide.bird.state==='back'){
+       const eye=bones.head.localToWorld(v.set(.083,.187,.236))
+       closest=Math.min(closest,eye.distanceTo(bones.birdhead.getWorldPosition(new Vector3())))
+       home++
+    }
     nod=Math.max(nod,leader.keeperNod||0)
     if(friend.wave&&friend.settle>.8&&friend.hat>1.1&&friend.hat<2.4){
        wave++
@@ -2516,6 +2531,10 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     }
  }
  assert.ok(stop>0&&nod>.8&&wave>40&&high-low>.035,'lost torso follow-through during the reply')
+ assert.ok(home>30&&closest>.44,'return flight too close to the lens')
+ assert.ok(restShift.every(a=>a>.8)&&knee.every(a=>Math.max(...a)-Math.min(...a)>.025),
+    'lost the change of support after the salute')
+ assert.ok(Math.abs(leader.replyLean)<.01&&Math.abs(friend.replyLean)<.01)
  assert.ok(friend.settle<.1&&leader.keeperNod<.1,'the reply never returned to rest')
 })
 

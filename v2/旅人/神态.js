@@ -250,6 +250,13 @@ export function attention(w,dt){
    if(answer<0&&t-(w.nodded??-20)>11)w.nodded=t
    const thanks=t-(w.nodded??-20)
    w.keeperNod=blend(w.keeperNod||0,answer<0||thanks<1.803&&w.nav.keeperOffer!=null&&w.speed<2.1?arc(thanks,.692,1.127,1.257,1.803):0,12.74,dt)
+   // Shift onto the other hip as the nod resolves. The answering
+   // traveller starts first, the waving partner settles a beat later.
+   // Unload both as soon as either foot is called back into a stride.
+   const quiet=!(w.active||w.leap||w.ferry?.ride||w.rest||w.visit||w.swim>.02)&&w.speed<1.15
+   const turn=quiet&&w.wave?-(w.waveSide||-1)*w.settle*arc(w.hat,2.179,3.029,3.137,3.801):0
+   const weight=quiet&&!w.wave?arc(thanks,1.68,2.612,2.835,3.574):0
+   w.replyLean=blend(w.replyLean||0,turn+weight,quiet?9.32:16,dt)
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)
@@ -531,7 +538,13 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     n['arm'+s].position.y-=.009*ease
     n['arm'+s].rotation.x-=ease*.107*soft
     n['elbow'+s].rotation.x-=ease*.128*soft
-    n['hand'+s].rotation.y+=.119*w.repose
+    // Let the thumb turn in a little as the forearm relaxes. Keep
+    // the hand loose and the inner fingers clear of the trousers.
+    n['hand'+s].rotation.y+=.119*w.repose-.241*s*(1-k)*(1-abs(w.repose)*.48)
+    const trailArm=s*(w.replyLean||0)*(1-k)
+    n['arm'+s].position.y-=.012*trailArm
+    n['arm'+s].rotation.x-=.097*trailArm*soft
+    n['elbow'+s].rotation.x-=.063*trailArm*soft
     n['hand'+s].rotation.z-=.052*w.repose
     // Leave space between a relaxed wrist and the wide trousers. Carry
     // the outside arm farther from the ribs during a banked turn.
@@ -647,7 +660,8 @@ export function balance(w,goal,dt){
  const target=rest?(1-k)*(1-w.settle)*(1-w.interlude)*(1-.74*w.recover)*
     clamp(.81*bias+.39*w.look+.177*w.bias,-1,1):0
  const repose=w.repose=dt?blend(w.repose??target,target,rest?5.38:14.37,dt):target
- const rock=left+.149*stride+shift*(boy?.303:-.313)+.438*repose
+ const transfer=(1-k)*(1.-float)*(w.replyLean||0)
+ const rock=left+.149*stride+shift*(boy?.303:-.313)+.438*repose+.626*transfer
  const jump=w.leap
  const coil=jump?jump.duck*jump.takeSide*(1.-.692*r):0
  const lift=jump?jump.bank*jump.reach:0
@@ -659,10 +673,10 @@ export function balance(w,goal,dt){
  const rollTarget=onBank?.136*Math.tanh(12.6*delta):0
  const bank=w.bankRest=dt?blend(w.bankRest||0,rollTarget,13.2,dt):rollTarget
  const rotation=euler(.013*k+.044*r+.109*w.peer+.048*(jump?.tuck||0),
-    -.137*stride+.023*w.twist-.086*coil-.146*lift,.073*rock-.038*w.twist+.074*coil+.29*lift+bank)
+    -.137*stride+.023*w.twist-.086*coil-.146*lift+.042*transfer,.073*rock-.038*w.twist+.074*coil+.29*lift+bank)
  const shiftUp=w.riser*smooth(.086,.346,w.ramp)
  const swingSpeed=(.013+.011*(1.-r)+.0097*r*shiftUp)*k
- let x=.026*repose-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
+ let x=.032*transfer+.026*repose-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
  const stagger=(foot[0].mark.z+foot[1].mark.z)*.5
  const support=(1-smooth(.068,.209,abs(foot[0].mark.y-foot[1].mark.y)))*
     smooth(.061,.391,w.idle)*w.riser
@@ -689,7 +703,7 @@ export function balance(w,goal,dt){
  // A fast ground contact needs some knee flex left at toe-off. Ease
  // into the bend while the heel is rising, then extend in the air.
  const race=r*smooth(3.73,6.44,w.pace)*(1.-stairs)*(1.-.76*float)
- let y=landing+.069*abs(bank)-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
+ let y=landing-.008*abs(transfer)+.069*abs(bank)-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
     k*lerp(walkerWave,runWave,r)*(1-.486*stairs)-.009*load-.01*abs(w.twist)-.028*slope*k+
     uphill*(.045+.018*r)+smooth(.077,.418,-w.ramp)*k*.019-.077*w.peer-.019*w.recover
  if(ride){
@@ -807,7 +821,7 @@ export function balance(w,goal,dt){
        target.y=lerp(target.y,softMin(limit,target.y,.059),v)
     }
  }
- w.balance={foot,world,velocity,load,rock,stride,swing,pace,beat,breath,ground,rotation,x,y,z}
+ w.balance={foot,world,velocity,load,transfer,rock,stride,swing,pace,beat,breath,ground,rotation,x,y,z}
 }
 export function perform(w){
  const p=w.actor,n=reset(p),{m}=p
@@ -818,6 +832,7 @@ export function perform(w){
  const answer=arc(chord,.206,.59,.755,1.554)
  const trace=arc(chord,.068,.401,.63,1.22)*(1-.82*k)*(1-(w.leap?.pose||0))
  const {foot,load,rock,stride,swing,pace,beat,breath,rotation,x,y,z}=seatedFrame(w)
+ const {transfer}=w.balance
  const pelvis=n.hips
  pelvis.quaternion.copy(rotation)
  pelvis.position.set(x,y,z)
@@ -831,7 +846,8 @@ export function perform(w){
  const roll=-(.093+.081*pumping)*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
  n.waist.rotation.set(tilt+.041*pumping*cos(beat-.32),.129*stride+.136*brace*w.twist+(.097+.069*pumping)*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
  n.waist.rotation.y+=.104*w.repose
- n.waist.rotation.z-=.041*w.repose
+ n.waist.rotation.z-=.041*w.repose+.057*transfer
+ n.waist.rotation.y-=.079*transfer
  const {keepsake,reach,tug,study,admire,gesture,headTilt}=w.expression
  if(w.keepsake){
     n.waist.rotation.x+=(boy?.065*reach-.067*tug:.114*reach-.043*tug)

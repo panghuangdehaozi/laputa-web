@@ -230,7 +230,10 @@ function forelimb(b,s){
       b.rod(cap(r+.018),cap(r+.024),.036,shaft,.033,10)
       b.rod(cap(r+.024),cap(r+.028),.021,edge,.019,6)
    }else if(j===6){
-      b.ring([0,-len+.058,0],r*.947,r*.821,.0075,ochre,axis,18,5)
+      // Recessed gasket against a rolled brass lip. Both sit just
+      // outside the sleeve, so the seam reads from the palm side.
+      b.ring([0,-len+.069,0],r*.994,r*.852,.011,groove,axis,20,5)
+      b.ring([0,-len+.046,0],r*.991,r*.838,.014,copper(0xc99959),axis,20,6)
    }
    if(j===2+(s>0?1:0))b.fine(()=>{
      b.ball(.041*s,-.177,.094,.054,.023,.009,iron(0x83904b),[0,s*.306,0],9,5)
@@ -279,7 +282,7 @@ function mossGarden(b){
        const w=(2*s-1)*sin(PI*t)**.53,d=l*(t+.139*w*w)
        const y=l*(.34*sin(t*PI)-.201*abs(w)+tilt*t+k*w*.32)
        return [p[0]+d*x+.479*l*w*z,p[1]+y,p[2]+d*z-.479*l*w*x]
-    },moss(colors[shade]),false)
+    },[colors[shade],6.14+.063*shade],false)
  }
  function bracken(p,a,size,drop){
     const x=sin(a),z=cos(a),slant=frond(.44,1.28),arc=frond(.65,1.23)

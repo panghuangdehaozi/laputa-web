@@ -270,7 +270,7 @@ function scalp(b,boy,h){
        let center=1.117+j*.168+.038*s
        let k=sin(4.679*j+s*.646)
        let y=85.9+3.211*k
-       paint((f,d)=>arc(center+.124*(.5-f)+.016*cos(4*f+j),y+(f-.5)*(6.37+3.167*k),d),.497+.817*(k*.5+.5),j===3?0x936f55:0x83614b,18)
+       paint((f,d)=>arc(center+.083*(.5-f)+.012*cos(4*f+j),y+(f-.5)*(9.42+2.54*k),d),.491+.683*(k*.5+.5),j===3?0x79523b:0x63402d,18)
      }
      for(let j=0;j<6;j++){
        let m=.249+.103*j+.0195*s,drift=sin(j*.861+2.21*s)

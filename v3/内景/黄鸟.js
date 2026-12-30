@@ -18,6 +18,7 @@ export function companionBird(b){
  const tilt=new Quaternion(),base=new Quaternion(),from=new Quaternion()
  const api={state:'rest',beat:0,open:0,voice:0,reply:0,palm,draw}
  let age=0,again=0,armed=true,arc=.64,divert=false,reach=1,blink=0,look=0,neck=0
+ let watchHome=0
  let wing=0,lift=0,twist=0,body=0,tail=0,sleep=0,voice=0,flutter=0,roll=0,preen=0
  function start(id){api.state=id;age=0}
  function leave(){
@@ -65,6 +66,14 @@ export function companionBird(b){
     const out=state==='out',back=state==='back',flying=out||back
     const u=clamp(age/(back?arc:.645),0,1)
     const transit=flying?sin(PI*u):0
+    // The visitor remains the main focus. As the finch comes back
+    // over the shoulder, follow the banking wing just long enough
+    // for it to clear the rim of the large lens, then ease back.
+    const glanceUp=back&&!divert?ramp(u,.13,.83):rest&&again>0&&!divert?1-ramp(age,.136,.673):0
+    watchHome=chase(watchHome,glanceUp*(1-duty.reach),11.6)
+    b.head.rotation.x-=.206*watchHome
+    b.head.rotation.y+=.297*watchHome
+    b.head.rotation.z+=.124*watchHome
     const landed=rest&&again>0||hand
     const touch=landed?ramp(age,0,.066)*(1-ramp(age,.066,.204)):0
     const recover=landed?ramp(age,.138,.232)*(1-ramp(age,.232,.349)):0
@@ -141,7 +150,13 @@ export function companionBird(b){
        const swing=back&&divert?coast*(.36+.64*reach)*ramp(u,0,.32):coast
        if(back&&divert)foot.addScaledVector(carry,age*(1-ramp(u,0,.47)))
        foot.y+=swing*(back?.331:.255)
-       foot.x+=swing*(back?(divert?.267:-.154):.229)
+       // Return around the outside of the lens housing. A shallow
+       // bank late in the glide keeps the braking wings outboard
+       // until the feet reach the moss. Preserve the interrupted arc.
+       const bankHome=back&&!divert?swing*ramp(u,.12,.61):0
+       foot.x+=swing*(back?(divert?.267:-.154):.229)+.241*bankHome
+       foot.z+=.102*bankHome
+       foot.y-=.079*bankHome
        foot.z+=swing*(back&&divert?.082:-.049)
        // Shed the landing angle before flapping. The toes spread to
        // match the next surface only in the last quarter of the arc.
