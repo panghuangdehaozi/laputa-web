@@ -60,7 +60,7 @@ export function partyLens(cam,view,width,other){
     if(view.keeperSide&&view.traveller.nav?.room==='grove'&&width>0){
        const wide=1-blend(cam.aspect,1.71,1.14)
        const amount=wide*(1-blend(view.distance,.404,.219))
-       const shift=Math.max(-.079,Math.min(.079,.68*view.keeperSide/width))*amount
+       const shift=Math.max(-.079,Math.min(.079,.918*view.keeperSide/width))*amount
        if(Math.abs(shift)>1e-6)cam.setViewOffset(cam.aspect,1,shift*cam.aspect,-.55*Math.abs(shift),cam.aspect,1)
     }
     return

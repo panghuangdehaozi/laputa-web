@@ -17,7 +17,7 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
  // Different plants share the same three cross-sections. The narrow
  // grasses stand above the spreading leaves. Spoon-shaped blades
  // broaden towards the tip, heart-shaped ones near the stem.
- const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+.51*key) : 0
+ const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+1.64*key) : 0
  const grass=habit>.72,spoon=habit<.29
  for(let i=0;i<count;i++){
    const a=key+i*2.38+(onFlags?.42*sin(2.77*i+key):0),da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
@@ -33,13 +33,15 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
       // the stone. Curl it back towards the floor over the same four
       // spans. No extra vertices or random draws.
       const curl=sin(3.57*a+.73*i)
-      const erect=habit*habit*(.74+.26*cos(a-key))
+      const erect=habit*habit*(.64+.36*cos(a-key))
+      // Fan each cluster toward its own patch of daylight.
+      const lean=.33*sin(1.61*z+.79*x+key)
       const tip=max(.017+.082*(.5+.5*curl),rise-fall)+(grass?.714:.353)*erect
       const bend=.074+.205*rise+.061*cos(2.83*a)+.042*erect
       const span=l*(1.-.36*erect),breadth=w*(grass?.335:spoon?1.11:1.019)
       const tint=light*(.778+.134*habit+.092*sin(3.71*key+1.41*i))
       for(let j=0;j<=n;j++){
-         const t=j/n,h=a+t*da,u=span*t,arc=sin(PI*t)
+         const t=j/n,h=a+t*(da+lean),u=span*t,arc=sin(PI*t)
          const width=grass?1.26-.58*t:spoon?.217+1.47*t:1.58-1.17*t
          const r=breadth*(.001+arc**(grass?.79:.433))*width
          const px=x+u*sin(h),pz=z+u*cos(h)
@@ -181,7 +183,7 @@ function galleryPlants(p){
        const u=width(z)-gap
        const reveal=wells.reduce((v,w)=>max(v,1-Math.abs(z-w.d)/(w.r+2.8)),0)
        const light=.493+.204*min(1,gap*1.4)+.225*reveal+.104*t*t
-       const patch=.854+.156*cos(1.479*z-.641*s)+.074*sin(.587*z)
+       const patch=.826+.254*cos(1.479*z-.641*s)+.138*sin(.587*z+1.38*i)
        spray(p,portal(s*u,-.006,z),R,R(.23,.87)*(.32+t)*patch,i%4===0||reveal<.13,false,true,light)
     }
     for(const [d,x,y] of [[38,3.98,7.47],[46,4.4,7.3],[facade-.42,6.1,10.82]]){

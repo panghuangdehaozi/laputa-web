@@ -297,13 +297,15 @@ const stone=`
           // A slow, independent colour wash per flag and broken flecks
           // of lichen by the wall. Tie both to the flaring masonry grid.
           vec2 cell=floor(vec2(along.x/width+.5,row));
-          float lot=fract(dot(cell,vec2(.618034,.381966))+.147*cell.x*cell.y);
+          // Change quarry beds across each row. Bound the irregular
+          // offset so a whole row cannot fall on one colour.
+          float lot=fract(dot(cell,vec2(.618034,.381966))+.227*fract(.147*cell.x*cell.y));
           float tint=lot-.5+.38*(rake.g-.5);
           vec3 wash=mix(vec3(.84,.958,1.077),vec3(1.141,1.014,.847),clamp(.5+tint,0.,1.));
-          c*=mix(vec3(1.),wash,.75*grit)*(1.+.164*tint);
+          c*=mix(vec3(1.),wash,.84*grit)*(1.+.214*tint);
           // Abrasion follows the grain of each flag, with rubbed warm
           // patches on the high points and cool pits along its edges.
-          float track=(1.-smoothstep(.78,2.08,u))*grit;
+          float track=(1.-smoothstep(.78,2.08,u))*grit*(.54+.87*lot);
           float rub=smoothstep(.365,.662,.92*vein+.173*rake.r+.102*lot);
           float cut=1.-smoothstep(.026,.097,abs(tile.y+(.32-.63*lot)*tile.x-.238-.45*lot-.093*rake.r));
           float veinlet=cut*smoothstep(.372,.643,flint.g+.35*rake.b)*grit;
@@ -333,7 +335,13 @@ const stone=`
        c*=mix(vec3(1.),mix(vec3(.88,.941,1.076),vec3(1.19,1.011,.786),wash),evening);
        c+=sun*(.066+c)*light*3.92;
        c=mix(base,c,blend);
-       if(glass)c=mix(vec3(.27,.82,.61),sun*1.72,smoothstep(1.2,4.5,p.y+1.89*speck.g-1.21*paper.r));
+       if(glass){
+          // The warm crown keeps the drifting colour of the glass even
+          // above the crossbar. Use the existing washes in pane space.
+          float cloud=smoothstep(.32,.69,.49*speck.b+.35*paper.g+.16*block.r);
+          vec3 crown=mix(vec3(.78,1.13,1.18),sun*1.64,.26+.74*cloud);
+          c=mix(vec3(.27,.82,.61),crown,smoothstep(1.2,4.8,p.y+1.89*speck.g-1.21*paper.r));
+       }
     }
     // Lime blooms and damp seams on the sheltered courses. Reuse
     // the local tile and paper samples so the stains stay registered

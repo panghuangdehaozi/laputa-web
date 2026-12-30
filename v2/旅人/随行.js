@@ -927,7 +927,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
        // keeper moves to the far side of the frame, leave more of the
        // camera on the visitor's side of the window mullion.
        const inset=smooth(.154,.347,abs(across))
-       share=clamp(across*(.345-.117*inset),-.137,.137)*room
+       share=clamp(across*(.345-.159*inset),-.137,.137)*room
     }
     // On the first step out of a greeting idle resets immediately.
     // Ease the shoulder target as well as the boom, so its return starts
