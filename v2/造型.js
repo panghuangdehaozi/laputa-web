@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {measureBox} from './包围.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 // All coordinates are relative. Y up, front on +Z. Angles from +Z toward +X.
@@ -109,7 +110,7 @@ export function workshop(){
      geometry.setAttribute('normal',new T.BufferAttribute(trim(n2,vi*3),3))
      geometry.setIndex(new T.BufferAttribute(vi<65535?new Uint16Array(idx.subarray(0,ii)):trim(idx,ii),1))
      if(wood)geometry.setAttribute('grainMap',new T.BufferAttribute(trim(wood,vi*2),2))
-     geometry.computeBoundingBox()
+     measureBox(geometry)
      const mesh=new T.Mesh(geometry,mat)
      mesh.userData.surface=block.pigment
      mesh.userData.source=block.owner

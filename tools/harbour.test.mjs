@@ -1,4 +1,4 @@
-import {measureBounds} from '../v2/包围.js'
+import {measureBounds,measureBox} from '../v2/包围.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
@@ -23,6 +23,10 @@ test('Finished positions retain the same exact box and radius as Three, includin
        if(k&&a.length)g.attributes.position.setX(0,13.3)
        const ref=g.clone()
        ref.computeBoundingBox();ref.computeBoundingSphere()
+       const previous=g.boundingSphere
+       measureBox(g)
+       assert.deepEqual(g.boundingBox,ref.boundingBox)
+       assert.equal(g.boundingSphere,previous)
        measureBounds(g)
        assert.deepEqual(g.boundingBox,ref.boundingBox)
        assert.deepEqual(g.boundingSphere,ref.boundingSphere)

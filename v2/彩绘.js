@@ -5,7 +5,7 @@ import {v} from './造型.js'
 // vertices. In particular no window, piece of garden equipment or flower
 // depends on a custom fragment shader to have a silhouette.
 export function colored(owner,title){
- const batches=new Map(),n=v()
+ const batches=new Map(),n=v(),origin=[0,0]
  let current,previous
  function get(id){
    if(current&&previous===id)return current
@@ -17,13 +17,14 @@ export function colored(owner,title){
    }
    return current
  }
- function vert(id,P,N,c,uv=[0,0]){
+ const byte=x=>Math.min(255,Math.max(0,Math.round(x*255)))
+ function vert(id,P,N,c,uv=origin){
    const batch=get(id),i=batch.ps.length/3
    batch.ps.push(P.x,P.y,P.z)
    n.copy(N).normalize()
    if(n.lengthSq()<.5)n.set(0,1,0)
    batch.ns.push(n.x,n.y,n.z);batch.uv.push(uv[0],uv[1])
-   for(let k=0;k<3;k++)batch.cs.push(Math.min(255,Math.max(0,Math.round(c[k]*255))))
+   batch.cs.push(byte(c[0]),byte(c[1]),byte(c[2]))
    return i
  }
  function tri(id,a,b,c){

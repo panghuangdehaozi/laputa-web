@@ -1,3 +1,4 @@
+import {measureBounds} from './包围.js'
 import {nectar} from './花境.js'
 import {gardenWing,meadowWing} from './植被.js'
 import {pigment} from './材质.js'
@@ -17,7 +18,7 @@ import {subchannels} from '../v3/支渠.js'
 function sendWater(){
    const buffers=[]
    const water=[drownedStreet(),...subchannels().halls].map(group=>{
-      for(const o of group.children)o.geometry.computeBoundingSphere()
+      for(const o of group.children)measureBounds(o.geometry)
       const [body,handles]=pack(group)
       buffers.push(...handles)
       body.routes=group.routes
