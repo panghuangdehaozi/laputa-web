@@ -584,6 +584,31 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
  #trip p{font-size:12px;line-height:1.52;text-wrap:pretty}
  #trip{column-gap:2px}
 }
+#trip p{text-wrap:balance}
+#tripNote span{white-space:nowrap}
+#closeTrip{border-radius:21px}
+@media(pointer:coarse){
+ #trip .tripActions{gap:10px}
+ #trip :is(#closeTrip,#travelTo){min-height:44px}
+}
+/* In a shallow landscape the chart has room beside the city.
+   Keep the heading, directions and two actions in reading order. */
+@media(min-width:480px) and (max-height:560px) and (orientation:landscape){
+ #trip{width:clamp(158px,29%,202px);padding:10px 11px}
+ #trip:not([hidden]){display:block}
+ #trip .tripActions{margin:8px 0 0;flex-direction:row;gap:9px}
+ #trip p{line-height:1.45;margin:4px 0 0}
+ #trip :is(#closeTrip,#travelTo){flex:auto;padding:6px}
+}
+/* A portrait phone has no side margin. Give the destination a real
+   row, retaining all the city, compass and distance scale above it. */
+@media(max-width:540px) and (min-height:500px) and (orientation:portrait){
+ #sheet{display:grid;grid-template: minmax(0,1fr) auto / minmax(0,1fr)}
+ #chart,#mapMarks,#mapTools{grid-area:1/1/2/2}
+ #trip:not([hidden]){position:relative;grid-area:2/1;inset:auto!important;width:calc(100% - 16px);max-height:none;justify-self:center;margin:8px 0}
+ #trip p{align-self:start}
+ #tripName{align-self:end}
+}
 #mapLayer{margin-left:auto}
 #closeMap{margin-left:0}
 #progressText{color:#165a54;font-weight:600}

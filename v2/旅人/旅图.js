@@ -361,6 +361,8 @@ function mariner(c,W,H,X,Y,unit){
  line([[l/2,0],[l/2,-3]],'#6d6243',1.07)
  c.textAlign='left';c.textBaseline='alphabetic';c.font='italic 13px Georgia';c.fillStyle='#625636';c.fillText(size*10+' m',0,-9)
  c.restore()
+ // Occupied ink, including the north letter and distance caption.
+ return [[W-88*d,3*d,W-20*d,86*d],[26*d-3,H-24*d-26,26*d+max(39,l+3),H-24*d+3]]
 }
 const westGate=['西门云梯',...radial(lift.r,lift.angle),1]
 export const principal=[westGate,
@@ -473,14 +475,14 @@ function compassNeedle(c,hero,points,density){
 }
 // Put the travel card in the margin with the most room. It can
 // share the chart with a long recorded path on widescreen or portrait.
-function positionTrip(card,W,H,tools,placed,focus,route,points){
-   if(card.hidden)return null
+function positionTrip(card,W,H,tools,placed,focus,route,points,key){
+   if(card.hidden||card.offsetTop>=H&&card.offsetParent?.clientHeight>H)return null
    const w=card.offsetWidth,h=card.offsetHeight
    const edge=min(17,max(4,(W-w)*.5),max(4,(H-h)*.5))
    const farX=W-w-edge,farY=H-h-edge
    // A narrow phone has a horizontal zoom bar at the foot. Allow
    // the card to sit just above that bar, clear of the northern pair.
-   const rows=[edge,farY,(H-h)*.5]
+   const rows=[edge,farY,(H-h)*.5,min(edge,7)]
    if(tools[1]-h-5>=edge)rows.push(tools[1]-h-5)
    let best=Infinity,box
    for(let x of [edge,farX,(W-w)*.5])for(let y of rows){
@@ -488,8 +490,12 @@ function positionTrip(card,W,H,tools,placed,focus,route,points){
       const at=(u,v,r)=>u>x-r&&v>y-r&&u<x+w+r&&v<y+h+r
       const [l,t,r,b]=tools
       let score=x+w>l&&x<r&&y+h>t&&y<b?1e6:0
-      if(at(W-44,46,39))score+=350
-      if(at(36,H-26,34))score+=80
+      for(const [u,v,U,V] of key){
+         if(x+w>u&&x<U&&y+h>v&&y<V)score+=34000
+      }
+      // Prefer the blank sea to the central stairs and the port axis.
+      const dx=max(0,x-W*.5,W*.5-x-w),dy=max(0,y-H*.5,H*.5-y-h)
+      score+=max(0,min(W,H)*.433-Math.hypot(dx,dy))*3
       for(const q of placed){
          if(at(q[0],q[1],q[2]+3))score+=q[3]===focus||q[3]==='here'?1e5:q[3]?1100:55
       }
@@ -534,7 +540,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        route.push([w.at.x,w.at.z,start])
     }
  }
- let book
+ let book,segmenter
  const card=$('trip'),marks=$('mapMarks')
  function pins(){
     marks.replaceChildren()
@@ -552,7 +558,18 @@ export function atlas(getBook,onTeleport,canTravel,preview){
           preview?.(p)
           for(const pin of marks.children)pin.setAttribute('aria-expanded',String(pin===b))
           $('tripName').textContent=p.name
-          $('tripNote').textContent=p.subtitle
+          const note=$('tripNote')
+          // Allow the browser to balance CJK lines without splitting
+          // two-character place names. Preserve the exact spoken text.
+          if(typeof Intl.Segmenter==='function'){
+             segmenter??=new Intl.Segmenter('zh',{granularity:'word'})
+             note.replaceChildren(...Array.from(segmenter.segment(p.subtitle),({segment})=>{
+                if(segment.length<2)return segment
+                const word=document.createElement('span')
+                word.textContent=segment
+                return word
+             }))
+          }else note.textContent=p.subtitle
           $('travelTo').setAttribute('aria-label','乘风前往'+p.name)
           card.hidden=false
           card.dataset.stop=p.id
@@ -595,7 +612,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     if(zoom===1){du=0;dv=0}
     dx=W/2-du*space;dz=H/2-dv*space
     const points=(x,z)=>[dx+x*space,dz+z*space]
-    mariner(c,W,H,dx,dz,space)
+    const key=mariner(c,W,H,dx,dz,space)
     c.imageSmoothingEnabled=true
     c.imageSmoothingQuality='high'
     c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
@@ -620,7 +637,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        const [l,t,right,bottom]=tools
        const inside=(u,v)=>u>=r&&u<=W-r&&v>=r&&v<=H-r&&
           (u+r<l||u-r>right||v+r<t||v-r>bottom)&&
-          !placed.some(([a,b,s])=>(u-a)**2+(v-b)**2<(r+s+1)**2)
+          !key.some(([a,b,x,y])=>u+r+2>a&&u-r-2<x&&v+r+2>b&&v-r-2<y)&&
+          !placed.some(([a,b,s])=>(u-a)**2+(v-b)**2<(r+s+(r===pinRadius&&s===pinRadius?5:1))**2)
        const keep=(u,v)=>{placed.push([u,v,r,id]);return [u,v]}
        const px=clamp(x,r,W-r),py=clamp(y,r,H-r)
        if(inside(px,py))return keep(px,py)
@@ -679,8 +697,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        c.fillStyle=lit?'#ffc650':'#63f3ff';c.strokeStyle='#126562';c.lineWidth=2
        c.fillRect(-4,-4,8,8);c.strokeRect(-4,-4,8,8);c.restore()
     }
-    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[trackIndex(hero)]:null,points)
-    annotate(c,W,H,points,port,zoom,book,placed,note?[tools,note]:[tools],below())
+    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[trackIndex(hero)]:null,points,key)
+    annotate(c,W,H,points,port,zoom,book,placed,note?[...key,tools,note]:[...key,tools],below())
     if(here)compassNeedle(c,hero,points,density)
     $('chartPlus').disabled=zoom>5.99
     $('chartMinus').disabled=zoom<1.01
