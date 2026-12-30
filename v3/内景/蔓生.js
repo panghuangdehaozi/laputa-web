@@ -20,7 +20,7 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
  const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+.51*key) : 0
  const grass=habit>.72,spoon=habit<.29
  for(let i=0;i<count;i++){
-   const a=key+i*2.38,da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
+   const a=key+i*2.38+(onFlags?.42*sin(2.77*i+key):0),da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
    const l=scale*R(.44,1.09),w=l*R(.125,.29)
    const k=green[Math.floor(R(0,green.length))]
    if(near&&l>.218){
@@ -37,7 +37,7 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
       const tip=max(.017+.082*(.5+.5*curl),rise-fall)+(grass?.714:.353)*erect
       const bend=.074+.205*rise+.061*cos(2.83*a)+.042*erect
       const span=l*(1.-.36*erect),breadth=w*(grass?.335:spoon?1.11:1.019)
-      const tint=light*(.842+.165*habit+.124*sin(3.71*key+1.41*i))
+      const tint=light*(.778+.134*habit+.092*sin(3.71*key+1.41*i))
       for(let j=0;j<=n;j++){
          const t=j/n,h=a+t*da,u=span*t,arc=sin(PI*t)
          const width=grass?1.26-.58*t:spoon?.217+1.47*t:1.58-1.17*t
@@ -176,12 +176,13 @@ function galleryPlants(p){
        const t=(d-20)/(facade-20)
        // Leave pockets of bare stone between clumps. Deeply recessed
        // leaves catch less skylight than the ones beside a window.
-       const z=d+.326*sin(2.81*d+.93*s)
+       const z=d+.499*sin(2.81*d+.93*s)+.109*sin(4.13*d)
        const gap=R(.03,.61)*(.63+t)
        const u=width(z)-gap
        const reveal=wells.reduce((v,w)=>max(v,1-Math.abs(z-w.d)/(w.r+2.8)),0)
-       const light=.563+.181*min(1,gap*1.4)+.164*reveal+.135*t*t
-       spray(p,portal(s*u,-.006,z),R,R(.23,.87)*(.32+t),i%4===0,false,true,light)
+       const light=.493+.204*min(1,gap*1.4)+.225*reveal+.104*t*t
+       const patch=.854+.156*cos(1.479*z-.641*s)+.074*sin(.587*z)
+       spray(p,portal(s*u,-.006,z),R,R(.23,.87)*(.32+t)*patch,i%4===0||reveal<.13,false,true,light)
     }
     for(const [d,x,y] of [[38,3.98,7.47],[46,4.4,7.3],[facade-.42,6.1,10.82]]){
        if(d<42&&s===1)continue

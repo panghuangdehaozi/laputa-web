@@ -301,6 +301,14 @@ const stone=`
           float tint=lot-.5+.38*(rake.g-.5);
           vec3 wash=mix(vec3(.84,.958,1.077),vec3(1.141,1.014,.847),clamp(.5+tint,0.,1.));
           c*=mix(vec3(1.),wash,.75*grit)*(1.+.164*tint);
+          // Abrasion follows the grain of each flag, with rubbed warm
+          // patches on the high points and cool pits along its edges.
+          float track=(1.-smoothstep(.78,2.08,u))*grit;
+          float rub=smoothstep(.365,.662,.92*vein+.173*rake.r+.102*lot);
+          float cut=1.-smoothstep(.026,.097,abs(tile.y+(.32-.63*lot)*tile.x-.238-.45*lot-.093*rake.r));
+          float veinlet=cut*smoothstep(.372,.643,flint.g+.35*rake.b)*grit;
+          c*=1.-.135*veinlet+.118*track*(rub-.39);
+          c+=vec3(.031,.021,.009)*track*rub*(.48+.52*salt);
           float wet=smoothstep(.371,.725,.47*paper.g+.36*speck.r+.28*rake.b);
           float edgeFern=smoothstep(1.62,4.36,u)*grit*wet*(.64*rim+.53*(1.-smoothstep(.03,.24,dist)));
           c=mix(c,vec3(.047,.092,.033)+vec3(.099,.121,.033)*salt,.73*edgeFern);

@@ -410,6 +410,17 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       float amberLight=dayEnd*inside;
       vec3 bounce=mix(vec3(.917,.963,1.047),vec3(1.124,1.018,.864),pool);
       pigment+=amberLight*(pigment*(bounce-1.)+vec3(.126,.056,.012)*pool*key*(.32+edge));
+      // The last clear sky grazes hats and hair above the shoulder
+      // line. Fade out on front-facing skin and on the warm lit side.
+      float twilight=smoothstep(.49,.94,dayEnd)*inside;
+      float crown=smoothstep(.79,1.25,m.y)*smoothstep(-.34,.71,N.y);
+      float softEdge=smoothstep(.14,.82,edge)*(.43+.57*crown);
+      float dark=1.-smoothstep(.26,.74,dot(pigment,vec3(.23,.66,.11)));
+      pigment+=vec3(.258,.149,.071)*twilight*dark*(.24*crown+softEdge)*(.82+.18*pool);
+      // Retain the modelling in cheeks and fingers in a shaft of
+      // daylight. Attenuate the bright fill before channel roll-off.
+      float sunlit=inside*smoothstep(.42,.91,pool)*smoothstep(.53,.96,dot(pigment,vec3(.25,.63,.12)));
+      pigment*=1.-vec3(.085,.116,.103)*sunlit;
       vec3 hot=max(pigment-.741,vec3(0.));
       pigment-=hot*hot/(.286+hot);
       paper=pow(max(pigment,vec3(0.)),vec3(2.22));

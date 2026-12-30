@@ -300,13 +300,30 @@ function assemble(group,packet,asleep=false,weather=null){
             // Keep the central pupil, the enamel and dead lenses dark.
             vec3 socket=q.x<0.?vec3(-.097,.146,.045):vec3(.083,.187,.069);
             vec2 lens=(q.xy-socket.xy)/socket.z;
-            float r=length(lens),width=max(.032,fwidth(r)*.72);
+            float r=length(lens),width=clamp(fwidth(r)*.57,.032,.119);
             float glass=clear*step(.236,q.z)*(1.-smoothstep(.53,.65,r));
-            float arc=1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus)));
+            float arc=smoothstep(.037,.14,r)*(1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus))));
             float pool=smoothstep(.08,.37,-lens.y);
             float gleam=1.-smoothstep(.016,.123+width,length(lens-vec2(-.19,.236)));
             outgoingLight+=glass*(vec3(.063,.211,.205)*pool+
-               vec3(.57,.279,.073)*arc*(.27+.73*opticFocus)+vec3(.64,.8,.81)*gleam);
+               vec3(.461,.222,.063)*arc*(.29+.71*opticFocus)+vec3(.64,.8,.81)*gleam);
+         #endif
+      }else if(abs(ox.w-4.)<.09){
+         #if HUSK == 0
+            // Coordinates on the inset chest plaque and the two small
+            // pips above the speaker. Preserve the clear lens catches.
+            bool chest=q.y>.6;
+            float signalY=q.y<.1465?.119:.174;
+            vec2 lens=chest?vec2(q.x,dot(q.yz-vec2(.702,.403),vec2(.97633,-.21628)))/.032
+                            :vec2(q.x+.021,q.y-signalY)/.01;
+            float lip=chest?min(.89-lens.y,.57+.59*lens.y-.81*abs(lens.x)):1.-length(lens);
+            float red=smoothstep(.118,.29,diffuseColor.r-diffuseColor.g);
+            float shade=(1.-smoothstep(-.057,.281,lip))*red;
+            float roll=1.-smoothstep(.039,.161,abs(lip-.158));
+            float pane=1.-smoothstep(.02,.179,abs(lens.y-.403+.29*lens.x+.19*lens.x*lens.x));
+            outgoingLight*=1.-.51*shade;
+            outgoingLight+=red*(vec3(.267,.08,.021)*roll*(.44+.56*max(0.,-lens.y))+
+               vec3(.201,.13,.093)*pane*smoothstep(.126,.34,lip)*(.49+.51*vault));
          #endif
       }else if(ox.w>5.9){
          float furrow=smoothstep(.292,.756,.63*wear+.37*grain);
