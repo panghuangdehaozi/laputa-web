@@ -66,7 +66,9 @@ export function hand(b,{boy,armX,wrist:w},s){
    for(const [v,t,flat] of [[.108,1.019,.981],[.198,.986,1],[.338,.954,1],[.43,.968,1],[.482,.944,1],[.615,.909,1],[.723,.851,1],[.775,.853,1],[.835,.801,1],[.933,.806,.982],[1.,.781,.951],[1.061,.561,.92],[1.098,.256,.91]]){
       const ring=loop(8,i=>{
          const u=tau*i/8,w0=rad*t*1.111
-         const dz=min(2.697,rad*.919*t)*1.103*flat
+         // The sockets are 5.66 apart. Leave a little clearance on
+         // both sides of each finger before the hand curls.
+         const dz=min(2.54,rad*1.014*t)*flat
          return push(.32/k+w0*spow(sin(u),.956),base[f]+v*l,mid(f)+dz*cos(u))
       })
       join(prev,ring);prev=ring
@@ -87,7 +89,10 @@ export function hand(b,{boy,armX,wrist:w},s){
    const ring=loop(8,i=>{
       const l=tau*i/8,u=sin(l)*rad*1.112,h=cos(l)*rad*1.097
       let web=smooth(.11,-1.,cos(l))*(1.-smooth(.0,3.,j))
-      return push(x+v.x*u+up.x*h-.51*web,d-v.y*u-up.y*h+.867*web,z+v.z*u+up.z*h+1.13*web,1)
+      // Let the web project beyond the hole in the palm. Otherwise
+      // the first ring folds back on itself next to the index finger.
+      const reach=boy?3.16:2.7
+      return push(x+v.x*u+up.x*h-.51*web,d-v.y*u-up.y*h+.867*web,z+v.z*u+up.z*h+reach*web,1)
    })
    join(prev,ring);prev=ring
  }

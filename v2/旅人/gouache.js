@@ -64,7 +64,7 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  c=mix(c,lip,cover(fold,aa)*.24*opened);
  // Tapering eyebrows: heavier, straighter at the bridge for the pilot.
  float b=(e.x-.36)/10.;
- float by=mix(12.73,10.82,boy)+breathLife.y-2.65*b*b+b*mix(-.63,.77,boy);
+ float by=mix(13.02,10.91,boy)+breathLife.y-mix(2.87,2.03,boy)*b*b+b*mix(-.76,1.22,boy);
  float w=(.819+boy*.673)*sqrt(max(0.,1.-b*b))*(1.-b*.36);
  c=mix(c,pen,cover(max(abs(e.y-by)-w,(abs(b)-1.)*9.),aa));
  if(boy>.5){
@@ -95,7 +95,9 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  float sideOn=abs(dot(normalize(eye-place),normalize(portraitAxis)));
  float tip=smoothstep(.844,1.,sideOn);
  float u=a/(9.49+boy*3.53+tip*5.17);
- float arc=17.34+boy*1.164+(.046+(1.65+.61*boy)*look.w)*u*u+.343*sg*u*boy;
+ // A quiet curved smile, and the pilot's slightly one-sided grin.
+ float arc=17.34+boy*1.164+(.046+(1.53+1.17*boy)*look.w)*u*u;
+ arc+=boy*sg*u*(.40+.72*look.w*u);
  float open=breathLife.x*max(0.,1.-u*u);
  float stroke=.49+.094*(1.-u*u)+.047*tip;
  stroke*=mix(.691,1.,smoothstep(.013,.442,u)+boy*(1.-smoothstep(.013,.442,u)));

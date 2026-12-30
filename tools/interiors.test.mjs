@@ -2556,6 +2556,25 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  assert.ok(friend.settle<.1&&leader.keeperNod<.1,'the reply never returned to rest')
 })
 
+test('The palm web and all four finger sockets have outward faces on both sides',async()=>{
+ const {hand}=await import('../v2/旅人/hand.js')
+ for(const boy of [false,true])for(const side of [-1,1]){
+   const kit={parts:[],bone(){},at(){return this},piece(g){this.parts.push({g})}}
+   hand(kit,{boy,armX:0,wrist:0},side)
+   const {g}=kit.parts[0],{position,normal}=g.attributes,ix=g.index.array
+   const a=new Vector3(),b=new Vector3(),c=new Vector3(),n=new Vector3()
+   let worst=1
+   for(let i=0;i<ix.length;i+=3){
+      a.fromBufferAttribute(position,ix[i])
+      b.fromBufferAttribute(position,ix[i+1]).sub(a)
+      c.fromBufferAttribute(position,ix[i+2]).sub(a)
+      b.cross(c).normalize()
+      for(let j=i;j<i+3;j++)worst=Math.min(worst,b.dot(n.fromBufferAttribute(normal,ix[j])))
+   }
+   assert.ok(worst>0,'folded palm at '+[boy,side,worst])
+ }
+})
+
 test('The gallery herbs stay on or above the flaring paving',async()=>{
  const {inPortal}=await import('../v3/中轴.js')
  const {width}=await import('../v3/内景/门厅.js')

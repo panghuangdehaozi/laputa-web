@@ -479,14 +479,16 @@ function hands(n,w,s,front,back,t){
    grasp(n,s,tuck,rest)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
-      n[f].rotation.x*=.397+.826*loose
-      n[f+'b'].rotation.z+=s*(.089-.036*i)*loose
+      n[f].rotation.x=n[f].rotation.x*(.397+.826*loose)+.038*(i-1.5)*loose
+      n[f+'b'].rotation.z+=s*(.112-.049*i)*loose
       n[f+'c'].rotation.z+=s*(.064-.012*i)*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
    }
    n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl-.064*loose)
+   n['thumb'+s].rotation.x+=.067*loose
+   n['thumbTip'+s].rotation.x-=.11*loose
 }
 function upperBody(w,n,k,r,stride,follow,clock,rock){
  const {boy}=w
@@ -543,7 +545,7 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     n['hand'+s].rotation.y+=.119*w.repose-.241*s*(1-k)*(1-abs(w.repose)*.48)
     // A loose hand hangs obliquely. Turn the forearm with the palm
     // instead of rotating just the cuff. Release before reaching or running.
-    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*(boy?.367:.442)
+    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*((boy?.367:.442)+(s<0 ? .194 : .082))
     n['elbow'+s].rotateY(-s*.58*uncurl)
     n['hand'+s].rotation.y-=s*.42*uncurl
     const trailArm=s*(w.replyLean||0)*(1-k)
