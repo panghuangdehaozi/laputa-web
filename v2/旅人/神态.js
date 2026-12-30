@@ -411,6 +411,14 @@ function catchDrops(p,t,gain){
       n[name+'c'].rotation.z*=1-.723*wrist
    }
 }
+// A shoulder counterturn is strongest as the palm changes direction.
+// Use the same clock through interruption and fade with the gesture.
+function counterturn(w,lag=0){
+   if(!w.wave)return 0
+   const t=w.hat-lag
+   const pulse=bell(t-1.306,.183)-.676*bell(t-1.677,.182)+.48*bell(t-2.047,.178)-.284*bell(t-2.37,.176)
+   return w.settle*pulse
+}
 function waveHello(p,t,gain,w){
    const n=p.link,s=w.waveSide||-1,a=n['arm'+s],e=n['elbow'+s],h=n['hand'+s]
    const raise=arc(t,.083,1.024,2.448,3.526)*gain
@@ -456,17 +464,22 @@ function waveHello(p,t,gain,w){
 function hands(n,w,s,front,back,t){
    const k=w.strength,r=w.running
    const curl=w.repose*s
-   const rest=.061*curl+(w.boy?.283:.263)+.037*sin(2.227*t+s*1.842)+.032*front+.083*back+.259*r
+   // The two relaxed hands shouldn't read like matching fists. Open
+   // the index and middle finger a little before the other two.
+   const loose=(1.-r)*(1.-.84*k)
+   const rest=.061*curl+(w.boy?.283:.263)-loose*(w.boy?.037:.091)+.037*sin(2.227*t+s*1.842)+.032*front+.083*back+.259*r
    const tuck=r*(.604+.194*front-.167*back)+.027*k
    grasp(n,s,tuck,rest)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
-      n[f].rotation.x*=.397
+      n[f].rotation.x*=.397+.714*loose
+      n[f+'b'].rotation.z+=s*(.091-.024*i)*loose
+      n[f+'c'].rotation.z+=s*(.064-.012*i)*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
    }
-   n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl)
+   n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl-.064*loose)
 }
 function upperBody(w,n,k,r,stride,follow,clock,rock){
  const {boy}=w
@@ -508,6 +521,12 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     n['arm'+s].rotation.set(position+.066*gather+.625*pull,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow+.136*pull-(boy?.273:.458)*gather,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
     n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail+.187*carry*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
+    if(w.wave&&s!==w.waveSide){
+       const follow=counterturn(w,.127)*(bag?.68:1)
+       n['arm'+s].rotation.x+=.134*follow
+       n['elbow'+s].rotation.x-=.092*follow
+       n['arm'+s].position.z-=.017*follow
+    }
     const ease=s*w.repose,soft=bag?.71:1
     n['arm'+s].position.y-=.009*ease
     n['arm'+s].rotation.x-=ease*.107*soft
@@ -653,7 +672,7 @@ export function balance(w,goal,dt){
  // move a foot to support the wave, including when it is interrupted.
  const saluteWeight=w.wave?arc(w.hat,.046,.817,2.264,3.694)*w.settle:0
  const planted=(1.-k)*(1.-float)
- x+=planted*(.028*(w.waveSide||-1)*saluteWeight-.021*(w.keeperNod||0))
+ x+=planted*((w.waveSide||-1)*(.028*saluteWeight+.012*counterturn(w,.132))-.021*(w.keeperNod||0))
  z+=planted*(.012*saluteWeight+.027*(w.keeperNod||0))
  const airborne=w.leap?.stage==='air'
  const ground=airborne?0:(w.level-w.at.y)*10
@@ -825,8 +844,8 @@ export function perform(w){
  if(w.wave){
     const weight=arc(w.hat,.063,.752,2.411,3.542)*w.settle
     const side=w.waveSide||-1
-    n.waist.rotation.y-=side*.092*weight
-    n.waist.rotation.z+=side*.054*weight
+    n.waist.rotation.y-=side*(.092*weight+.056*counterturn(w))
+    n.waist.rotation.z+=side*(.054*weight+.034*counterturn(w,.073))
     n.waist.rotation.x+=(.046*bell(w.hat-1.393,.279)+.022*bell(w.hat-2.132,.234))*w.settle
  }
  n.waist.rotation.x+=.034*w.appeal+.115*(w.keeperNod||0)

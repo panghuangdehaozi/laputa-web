@@ -360,6 +360,14 @@ void main(){
  }else if(m==3.){
    c+=vec3(.154,.129,.094)*smoothstep(.874,.986,gleam)*k+(.083*(paper-.5)+.028*pore);
    c*=1.-.398*occ;
+   // The flats have a narrow rolled top and a waxed sole. The
+   // lighter catch on the turned lip stays attached as the shoe rolls.
+   if(clothFlow.w<.5 && rest.y<24.){
+      float lip=smoothstep(12.,19.,rest.y)*smoothstep(.21,.83,n.y+.27);
+      c+=vec3(.122,.083,.049)*lip*(.52+.48*k);
+      c*=.77+.23*smoothstep(2.,5.,rest.y);
+      c+=vec3(.065,.044,.026)*(1.-smoothstep(.41,1.37,abs(rest.y-5.31)));
+   }
    if(rest.y<68. && rest.z>21.){
      // A worn polish on the rounded vamp, registered to the last. The
      // broad rubbed patch stays put as the smaller reflection travels.
@@ -377,15 +385,19 @@ void main(){
      c=mix(c,c*vec3(1.02,1.039,1.048),worn);
    }
  }else if(m==4.){
-   float accent=smoothstep(.62,.972,gleam)*(.69+.31*k);
+   float accent=smoothstep(.53,.979,gleam)*(.69+.31*k);
    float glint=smoothstep(.874,.992,gleam);
    float strands=noise(vec2(rest.x*.67+rest.z*.32,rest.y*.091));
-   glint*=.34+.66*strands;
+   // Taper the sheen into broken strands, with the broad reflection
+   // doing most of the work once strands are smaller than a pixel.
+   float lock=1.-smoothstep(.28,1.64,aaFold);
+   float fibre=mix(.48,strands,lock);
+   glint*=.25+.55*fibre;
    // Broken ribbons of reflected sky run across the locks. Suppress
    // the fine strokes as the camera recedes.
    float silk=1.-smoothstep(.15,.44,abs(reflected.y-.414+.15*reflected.x));
-   c+=vec3(.064,.044,.026)*silk*(.71+.39*strands)*(.26+.74*k)*(1.-.65*occ)*(.68+.32*paper);
-   c+=vec3(.087,.064,.053)*accent+vec3(.095,.068,.052)*glint*(.68+.71*(paper-.5))+.035*(paper-.5);
+   c+=vec3(.064,.044,.026)*silk*(.62+.67*fibre)*(.26+.74*k)*(1.-.65*occ)*(.68+.32*paper);
+   c+=vec3(.065,.051,.046)*accent+vec3(.061,.043,.038)*glint*(.68+.71*(paper-.5))+.035*(paper-.5);
    c*=1.-.293*occ;
  }else if(m==5.){
    c=a*(.923+.093*shade);
@@ -400,7 +412,8 @@ void main(){
    vec3 tint=mix(vec3(.335,.257,.163),vec3(.678,.823,.903),smoothstep(-.09,.049,reflected.y));
    tint=mix(tint,vec3(.298,.459,.685),smoothstep(.12,.98,reflected.y));
    float streak=smoothstep(.15,.23,abs(reflected.x))*(1.-smoothstep(.33,.38,abs(reflected.x)));
-   float sheen=.33*streak+.14*smoothstep(.948,.963,gleam)+.34*pow(gleam,65.);
+   float metalAA=smoothstep(.093,1.47,aaFold);
+   float sheen=mix(.33,.251,metalAA)*streak+.14*smoothstep(.917,.985,gleam)+.31*pow(gleam,59.);
    if(m==9.){
       // A long pale reflection over smoke glass. The underside of the
       // rim shades the lens while a second, narrow reflection catches it.

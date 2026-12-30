@@ -269,7 +269,12 @@ function assemble(group,packet,asleep=false,weather=null){
             outgoingLight*=bank*(.832+.218*max(vault,rim));
             outgoingLight+=bronze*sheen*(vec3(.186,.106,.04)*ridge+vec3(.052,.082,.102)*band);
             outgoingLight+=bronze*vec3(.023,.041,.017)*max(0.,-upward.y);
-            outgoingLight+=bronze*vec3(.078,.105,.092)*rim*(.25+.68*sky);
+            // Cool light from the arcade outlines the dark flanks and
+            // reads across the shell as the shoulder swings past a pier.
+            outgoingLight+=bronze*vec3(.088,.117,.102)*rim*(.34+.66*sky);
+            float flank=abs(upward.x)*(.58+.42*wear);
+            outgoingLight+=vec3(.059,.088,.103)*flank*rim*(.57+.43*sheen);
+            outgoingLight+=diffuseColor.rgb*(.085+.17*rim)*(1.-bronze)*(.46+.54*vault);
             // Catch the rolled edges of the segmented sleeves without
             // painting over the verdigris between ribs.
             float glint=smoothstep(.82,.996,key+.039*(chips-.5));
@@ -311,7 +316,7 @@ function assemble(group,packet,asleep=false,weather=null){
             // Sky rim on upward leaf tips separates the cushion from
             // the shaded masonry without lifting its dark underside.
             float tips=smoothstep(-.09,.71,inverseTransformDirection(normal,viewMatrix).y);
-            outgoingLight+=vec3(.094,.128,.044)*tips*(.36+.64*grain)*(.37+.63*rim);
+            outgoingLight+=vec3(.103,.137,.051)*tips*(.36+.64*grain)*(.37+.63*rim);
          #endif
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
@@ -408,7 +413,7 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
        // distal plates sweep up under the palm.
        const aim=-.036-.304*k+swing-reach*(.691+1.009*smoothstep(k,.134,.877))
        // Give the fingertips clearance from the advancing boot.
-       const away=.048*pace*(1.-reach)*(.36+.64*k)
+       const away=(.059*pace+.021*Math.abs(drive[4]-drive[10])+.042*hold*(s<0?1:0))*(1.-reach)*(.36+.64*k)
        const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s+away
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
        if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.204*reach)

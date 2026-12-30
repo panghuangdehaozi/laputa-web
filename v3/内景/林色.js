@@ -216,6 +216,15 @@ const leaf=`
     c*=mix(vec3(.29,.68,.81),vec3(1.24,1.53,.91),bud);
     c*=mix(vec3(.32,.64,.83),vec3(1.),smoothstep(-.02,.88,vPlane.y));
     c*=.74+.62*t.b;
+    // Scattered light from the arch catches the turned leaf faces.
+    // Mask to the little plants on the paving, leaving the canopy alone.
+    if(p.y>0.&&p.y<1.24){
+       float leaf=smoothstep(.011,.24,p.y)*(1.-smoothstep(.71,1.24,p.y));
+       float fold=smoothstep(-.43,.66,dot(vPlane,vec3(-.72,.48,.42)));
+       float face=smoothstep(-.074,.156,p.y);
+       c*=mix(vec3(1.),mix(vec3(.43,.589,.61),vec3(1.43,1.314,.893),fold)*(.67+.33*face),leaf);
+       c+=vec3(.046,.052,.011)*leaf*fold*smoothstep(.24,.73,t.g);
+    }
     float detail=min(smoothstep(.72,1.24,p.y),smoothstep(8.,21.,distance(p,cameraPosition)));
     if(detail<1.){
        vec2 q=p.xz+p.y*vec2(1.04,-.23);
@@ -285,6 +294,16 @@ const stone=`
           float dist=min(edge.x,edge.y);
           float rim=1.-smoothstep(.0,.037+salt*.036,dist);
           float bevel=1.-smoothstep(.003,.021,abs(dist-.037-.023*salt));
+          // A slow, independent colour wash per flag and broken flecks
+          // of lichen by the wall. Tie both to the flaring masonry grid.
+          vec2 cell=floor(vec2(along.x/width+.5,row));
+          float lot=fract(dot(cell,vec2(.618034,.381966))+.147*cell.x*cell.y);
+          float tint=lot-.5+.38*(rake.g-.5);
+          vec3 wash=mix(vec3(.84,.958,1.077),vec3(1.141,1.014,.847),clamp(.5+tint,0.,1.));
+          c*=mix(vec3(1.),wash,.75*grit)*(1.+.164*tint);
+          float wet=smoothstep(.371,.725,.47*paper.g+.36*speck.r+.28*rake.b);
+          float edgeFern=smoothstep(1.62,4.36,u)*grit*wet*(.64*rim+.53*(1.-smoothstep(.03,.24,dist)));
+          c=mix(c,vec3(.047,.092,.033)+vec3(.099,.121,.033)*salt,.73*edgeFern);
           c*=1.-rim*.407-.064*(1.-smoothstep(.025,.157,dist));
           c+=vec3(.129,.121,.071)*bevel*(.28+.6*salt);
        }

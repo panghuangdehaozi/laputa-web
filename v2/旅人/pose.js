@@ -126,7 +126,7 @@ export function flutter(p,t,wind=0,bank=0,step=0,lean=0){
            (.076+.231*f)*eddy*across+.176*gust*(.47+.53*f)+.282*curl*f+
            .177*eddy*sin(7.114*x-3.83*f+1.282*s+.381*sin(4.*t))+
            .094*eddy*f*cos(5.813*x-4.47*f-.879*s)+.108*step*(.77+sin(6.64*x+s*.641))+.023*sin(3.4*x+s)-lean*.29
-       const roll=-.476*lash+.153*loading*sin(1.492*PI*f)*sin(5.718*delay+.718*s)+s*(.008+.278*v)+bank*.26+.217*f*gust+.149*f*curl+.031*sin(3.17*x+.31*s)+.066*step*cos(5.39*x)+
+       const roll=-.476*lash+.153*loading*sin(1.492*PI*f)*sin(5.718*delay+.718*s)+s*(.008+.278*v+.081*f*(1.-Math.min(1,wind)))+bank*.26+.217*f*gust+.149*f*curl+.031*sin(3.17*x+.31*s)+.066*step*cos(5.39*x)+
            eddy*(.068*sin(5.21*x-.99*s)+.159*tip*cos(13.22*x+2.01*s)+.106*f*sin(8.14*x-2.39*f+1.32*s))
        const spin=(.042+.169*f+.586*tip)*wind*(.82*sin(7.741*x+1.114*s)+.38*cos(14.77*x-1.23*s)+.11*s)+
            bank*.214*f+step*(.019+.088*tip)*cos(5.48*x+1.296*s)

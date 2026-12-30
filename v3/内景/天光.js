@@ -193,7 +193,7 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
          // A one-pixel catchlight is an extremum, not a stair.
          float da=dot(a,luma)-value,db=dot(b,luma)-value;
          float preserve=1.-smoothstep(.001,.019,da*db);
-         float weight=.64*smoothstep(.0025,.044,contrast)*preserve;
+         float weight=.73*smoothstep(.0025,.037,contrast)*preserve;
          return mix(c,.5*(a+b),weight);
       }
       void main(){
@@ -543,7 +543,11 @@ function footing(cast){
       const pressure=1.-T.MathUtils.smoothstep(world.y-y,.001,.013)
       if(pressure<=0)return
       const e=joint.matrixWorld.elements
-      dab(world.x,y,world.z,.061,.083,Math.atan2(e[8],e[10]),.773*pressure)
+      const yaw=Math.atan2(e[8],e[10])
+      // Core in the footprint, then penumbra. The foot is about
+      // .027 world units wide. Keep its dark core inside that width.
+      dab(world.x,y,world.z,.036,.052,yaw,-.96*pressure)
+      dab(world.x,y,world.z,.086,.109,yaw,.81*pressure)
    }
    function shadow(p,n){
       const y=height(p)
