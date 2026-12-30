@@ -1321,6 +1321,17 @@ test('Survey compression preserves unsigned triangle IDs after the worker transf
     structuredClone(a,{transfer:[a.buffer]})
     assert.deepEqual([...await expandGrid(await pending)],ids)
   }
+  // The live view can start after a prefix and end in a partial chunk.
+  // Include unsigned wraps at both boundaries, then detach immediately.
+  const n=512*1024/4,store=new Uint32Array(2*n+17)
+  store.fill(0xabcdef00)
+  const view=store.subarray(4,2*n+9)
+  for(let i=0;i<view.length;i++)view[i]=(i*1337)^(i%5?0x80000000:0)
+  view.set([0xffffffff,0,0,1],n-1)
+  view.set([1,0xffffffff,0x80000000,7],2*n-1)
+  const expected=view.slice(),pending=compressGrid(view)
+  structuredClone(store,{transfer:[store.buffer]})
+  assert.deepEqual(await expandGrid(await pending),expected)
   await assert.rejects(expandGrid(new Uint8Array([1,2,3])))
   assert.equal(await loadSurvey('no-indexeddb'),undefined)
 })

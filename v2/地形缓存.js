@@ -23,14 +23,28 @@ function record(value){
 // Unsigned adjacent differences compress well, including the high wall bit.
 // Snapshot before transferring the live buffers to the renderer.
 export function compressGrid(array){
- const delta=new Uint32Array(array.length)
- let prev=0
- for(let i=0;i<array.length;i++){
-    const value=array[i]
-    delta[i]=value-prev
-    prev=value
- }
- const stream=new Blob([delta]).stream().pipeThrough(new CompressionStream('gzip'))
+ // Blob snapshots the live view synchronously, before the city worker
+ // transfers its buffer. Leave differencing to the cache stream so that
+ // handing over the city never waits for a second full-size grid.
+ const gzip=new CompressionStream('gzip'),copy=new Blob([array])
+ let offset=0,prev=0
+ const stream=new ReadableStream({
+    async pull(controller){
+       if(offset===copy.size){controller.close();return}
+       // Slice on word boundaries. Browser stream chunks need not be
+       // aligned, and the first word still depends on the preceding slice.
+       const end=Math.min(offset+512*1024,copy.size)
+       const chunk=await copy.slice(offset,end).arrayBuffer()
+       const words=new Uint32Array(chunk)
+       for(let i=0;i<words.length;i++){
+          const value=words[i]
+          words[i]=value-prev
+          prev=value
+       }
+       offset=end
+       controller.enqueue(new Uint8Array(chunk))
+    }
+ }).pipeThrough(gzip)
  return new Response(stream).arrayBuffer()
 }
 export async function expandGrid(buffer){
