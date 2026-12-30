@@ -221,6 +221,17 @@ function forelimb(b,s){
    b.rod([0,.004,0],[0,-len-.031,0],r*.709,groove,r*.737)
    b.rod([0,-len+.04,0],[0,-len-.015,0],r*.788,shaft,r*.741)
    segment(b,j===0?-.111:-.009,-len+.014,r,.84*r,j%3===1?ochre:old)
+   // A flanged bearing at the elbow and a narrow ferrule at the
+   // wrist. They rotate with the existing joint, in the same mesh.
+   if(j===3){
+      const cap=(d)=>[s*d,-.103,.012]
+      b.rod(cap(r*.77),cap(r+.009),.074,groove,.069,14)
+      b.rod(cap(r+.009),cap(r+.018),.061,ochre,.057,14)
+      b.rod(cap(r+.018),cap(r+.024),.036,shaft,.033,10)
+      b.rod(cap(r+.024),cap(r+.028),.021,edge,.019,6)
+   }else if(j===6){
+      b.ring([0,-len+.058,0],r*.947,r*.821,.0075,ochre,axis,18,5)
+   }
    if(j===2+(s>0?1:0))b.fine(()=>{
      b.ball(.041*s,-.177,.094,.054,.023,.009,iron(0x83904b),[0,s*.306,0],9,5)
      b.ball(.029*s,-.146,.096,.033,.026,.006,iron(0x9b945b),[0,s*.304,0],8,5)

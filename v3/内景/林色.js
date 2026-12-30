@@ -305,6 +305,20 @@ const stone=`
        c=mix(base,c,blend);
        if(glass)c=mix(vec3(.27,.82,.61),sun*1.72,smoothstep(1.2,4.5,p.y+1.89*speck.g-1.21*paper.r));
     }
+    // Lime blooms and damp seams on the sheltered courses. Reuse
+    // the local tile and paper samples so the stains stay registered
+    // in every view. Leave glass and horizontal paving alone.
+    if(!glass&&n.y<.48&&p.y<3.9&&u>2.9){
+       float damp=1.-smoothstep(.08,1.39,p.y+.58*(speck.r-.47)+.41*(paper.g-.55));
+       float lime=smoothstep(.17,.47,block.g+.084*speck.b);
+       float joints=1.-smoothstep(.062,.189,grain(block));
+       float growth=smoothstep(.466,.698,.48*speck.r+.321*speck.g+.28*paper.b+.24*joints);
+       float edge=(1.-smoothstep(1.31,3.9,p.y))*(1.-face);
+       vec3 patina=mix(vec3(.031,.073,.044),vec3(.169,.231,.076),speck.g);
+       c*=1.+edge*(.226*(lime-.45)-.181*joints-.16*damp);
+       c=mix(c,patina,edge*growth*(.72*damp+.22*joints));
+       c+=vec3(.065,.059,.033)*edge*lime*smoothstep(.48,.76,speck.g)*(1.-damp);
+    }
     if(d>39.&&d<76.){
        vec3 exitTint=mix(vec3(.51,.72,.83),dappling(p),smoothstep(46.,57.,d));
        c*=mix(vec3(1.),exitTint,smoothstep(39.,46.,d)*(1.-smoothstep(68.,76.,d)));

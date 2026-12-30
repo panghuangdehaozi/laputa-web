@@ -307,6 +307,12 @@ function assemble(group,packet,asleep=false,weather=null){
          float furrow=smoothstep(.292,.756,.63*wear+.37*grain);
          outgoingLight=mix(outgoingLight,diffuseColor.rgb*.724,.413)*(.763+.424*furrow);
          outgoingLight+=vec3(.054,.071,.024)*rim*(.192+wear);
+         #if HUSK == 0
+            // Sky rim on upward leaf tips separates the cushion from
+            // the shaded masonry without lifting its dark underside.
+            float tips=smoothstep(-.09,.71,inverseTransformDirection(normal,viewMatrix).y);
+            outgoingLight+=vec3(.094,.128,.044)*tips*(.36+.64*grain)*(.37+.63*rim);
+         #endif
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
          float down=scaleOx(q*vec3(268.,231.,245.));
@@ -364,7 +370,7 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  const grip=drive[11]=chase(drive[11],hold,5.72,dt)
  // Two independent dampers. The optical head holds the visitor in
  // sight through heel contact. Finger weight settles after the palm.
- const finger=drive[15]=chase(drive[15],grip,10.8,dt)
+ const finger=drive[15]=chase(drive[15],grip,5.28,dt)
  const focus=drive[16]=chase(drive[16],look,8.6,dt)
  // The long shell rides the waist bearing. Its weight follows the heel,
  // then rolls over the planted leg while the optical housing stays level.
@@ -401,23 +407,28 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
        // The short inner links point down until the three heavier
        // distal plates sweep up under the palm.
        const aim=-.036-.304*k+swing-reach*(.691+1.009*smoothstep(k,.134,.877))
-       const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s
+       // Give the fingertips clearance from the advancing boot.
+       const away=.048*pace*(1.-reach)*(.36+.64*k)
+       const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s+away
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
        if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.204*reach)
        a=aim;b=lift
     }
     const drag=drive[8]-drive[4],rest=1.-invite
     const offer=s===1?grip:0,recoil=s===1?nod:0
-    bones['hand'+s].rotation.set(-.141+(s*(.139*drive[8]+.084*drag)+.18*(press-heave))*rest-.346*offer+.141*recoil,
-       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil+(s===1?.17*(grip-finger):0),
+    // Separate the rotation of the palm from the settling of the
+    // fingertips. Grip lags the shoulder, finger lags grip.
+    const roll=s===1?.47*(grip-finger):0
+    bones['hand'+s].rotation.set(-.141+roll+(s*(.139*drive[8]+.084*drag)+.18*(press-heave))*rest-.346*offer+.141*recoil,
+       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil+(s===1?.43*(grip-finger):0),
        -.1*s-.135*s*offer+.086*drag*rest+.107*recoil,'ZXY')
     for(let j=0;j<4;j++){
        const flex=.051*drive[7+j]+(.124+.018*j)*(drive[4]-drive[10])
        const curl=-.129-.044*j+rest*(flex*s-.033*load)
-       const extension=s===1?lerp(offer,finger,.32+.17*j):0
-       const extend=smoothstep(extension,.06+.047*j,.799+.051*j)
+       const extension=s===1?lerp(offer,finger,.46+.18*j):0
+       const extend=smoothstep(extension,.112+.076*j,.843+.046*j)
        const settle=(.124+.058*j)*recoil
-       bones['digit'+s+'_'+j].rotation.set(curl+.439*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
+       bones['digit'+s+'_'+j].rotation.set(curl+.49*extend-settle-.68*roll,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
     }
     bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
  }

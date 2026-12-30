@@ -176,10 +176,30 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
          vec3 swatch=mix(vec3(.227,.29,.191),vec3(.371,.23,.091),hour);
          return c+swatch*(1.-exp(-k))*(1.-min(c,vec3(1.)));
       }
+      // Limit the final ink filter to high-contrast steps in the grove.
+      // Average along the edge, preserving thin strokes across it. No
+      // extra framebuffer, history or resampling on the quiet stone.
+      vec3 softenInk(vec3 c){
+         const vec3 luma=vec3(.246,.65,.104);
+         float value=dot(c,luma);
+         vec2 slope=vec2(dFdx(value),dFdy(value));
+         float contrast=dot(slope,slope);
+         if(contrast<.0025)return c;
+         vec2 pixel=1./vec2(textureSize(sceneColor,0));
+         vec2 tangent=vec2(-slope.y,slope.x)*inversesqrt(contrast);
+         vec2 delta=pixel*tangent*.77;
+         vec3 a=textureLod(sceneColor,tex+delta,0.).rgb;
+         vec3 b=textureLod(sceneColor,tex-delta,0.).rgb;
+         // A one-pixel catchlight is an extremum, not a stair.
+         float da=dot(a,luma)-value,db=dot(b,luma)-value;
+         float preserve=1.-smoothstep(.001,.019,da*db);
+         float weight=.64*smoothstep(.0025,.044,contrast)*preserve;
+         return mix(c,.5*(a+b),weight);
+      }
       void main(){
         vec3 c=texture2D(sceneColor,tex).rgb;
         if(level<1.5){
-           c=sRGBTransferOETF(vec4(c,1.)).rgb;
+           c=sRGBTransferOETF(vec4(softenInk(c),1.)).rgb;
            if(density>.0&&uSeason.x<.99)c=mix(c,shafts(c),1.-max(uSeason.x,uSeason.y));
            c=mix(c,c*vec3(1.021,.912,.82),hour*.61);
            c=mix(c,c*vec3(.782,.856,.915)+vec3(.016,.036,.064),uSeason.y);
@@ -512,6 +532,19 @@ function footing(cast){
       p.y+=groundM;p.divideScalar(unitM)
       return p
    }
+   // Roll the footprint between the two physical contact points.
+   // These use the foot's own orientation, including toe-out during
+   // pivots. Lift either dab independently as its sole leaves the flags.
+   function boot(joint,offset){
+      world.set(0,.004,offset).applyMatrix4(joint.matrixWorld)
+      world.y+=groundM;world.divideScalar(unitM)
+      const y=height(world)
+      if(!Number.isFinite(y))return
+      const pressure=1.-T.MathUtils.smoothstep(world.y-y,.001,.013)
+      if(pressure<=0)return
+      const e=joint.matrixWorld.elements
+      dab(world.x,y,world.z,.061,.083,Math.atan2(e[8],e[10]),.773*pressure)
+   }
    function shadow(p,n){
       const y=height(p)
       if(!Number.isFinite(y)||Math.abs(y-p.y)>.09)return
@@ -544,6 +577,7 @@ function footing(cast){
       const body=o===robot.root
       stamp(world,body?.34:.081,body?.32:.145,robot.root.rotation.y)
       if(body)shadow(world,robot)
+      else{boot(o,-.064);boot(o,.248)}
    }
    spots.visible=true
    spots.instanceMatrix.needsUpdate=ink.needsUpdate=true

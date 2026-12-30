@@ -249,7 +249,7 @@ export function attention(w,dt){
    // nod can decay on the very next stride, without holding the feet.
    if(answer<0&&t-(w.nodded??-20)>11)w.nodded=t
    const thanks=t-(w.nodded??-20)
-   w.keeperNod=blend(w.keeperNod||0,answer<0||thanks<1.317&&w.nav.keeperOffer!=null&&w.speed<2.1?arc(thanks,.395,.746,.883,1.317):0,12.74,dt)
+   w.keeperNod=blend(w.keeperNod||0,answer<0||thanks<1.803&&w.nav.keeperOffer!=null&&w.speed<2.1?arc(thanks,.692,1.127,1.257,1.803):0,12.74,dt)
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)
@@ -413,19 +413,19 @@ function catchDrops(p,t,gain){
 }
 function waveHello(p,t,gain,w){
    const n=p.link,s=w.waveSide||-1,a=n['arm'+s],e=n['elbow'+s],h=n['hand'+s]
-   const raise=arc(t,.167,1.193,2.496,3.796)*gain
-   const bend=arc(t,.116,.997,2.796,3.771)*gain
+   const raise=arc(t,.083,1.024,2.448,3.526)*gain
+   const bend=arc(t,.194,1.121,2.622,3.724)*gain
    const beat=arc(t,.883,1.263,2.292,2.626)
    const body=ori(n.waist)
    const phase=(t-1.146)*(p.m.boy?8.826:8.119)+.157*sin(4.528*t)
    // A wider first wave and a softer return. The fingers settle
    // after the elbow on the last sweep.
-   const envelope=1.13-.41*smooth(1.24,2.47,t)
+   const envelope=1.16-.571*smooth(1.33,2.105,t)
    const swing=beat*envelope*sin(phase)
    const trail=beat*envelope*sin(phase-.591)
    const moving=beat*envelope*cos(phase)
-   a.position.y+=.015*raise+.007*beat*gain*sin(phase+.4)
-   const target=loc(a).add(V(s*(.206-.034*swing),.139+.011*moving,.197+.024*trail).applyQuaternion(body))
+   a.position.y+=.027*raise+.012*beat*gain*sin(phase+.53)
+   const target=loc(a).add(V(s*(.206-.051*swing),.139+.024*moving,.197+.033*trail).applyQuaternion(body))
    const rest=[a,e,h].map(b=>b.quaternion.clone())
    const up=V(.296*trail-.123,1,.143+.073*moving).normalize()
    const y=up.clone().negate()
@@ -442,7 +442,7 @@ function waveHello(p,t,gain,w){
    h.quaternion.premultiply(roll.invert())
    a.quaternion.slerp(rest[0],1.-raise)
    e.quaternion.slerp(rest[1],1.-bend)
-   h.quaternion.slerp(rest[2],1.-arc(t,.348,1.012,2.705,3.555)*gain)
+   h.quaternion.slerp(rest[2],1.-arc(t,.331,1.205,2.783,3.799)*gain)
    hands(n,w,s,0,0,w.clock)
    for(let j=0;j<4;j++){
       const key='finger'+s+'_'+j
@@ -649,6 +649,12 @@ export function balance(w,goal,dt){
     smooth(.061,.391,w.idle)*w.riser
  let z=-.039*(jump?.duck||0)*(1.-.519*r)+.008*w.lean-.015*w.brake+.013*r-.031*w.slope*k-.053*w.peer-.018*w.recover+
     support*clamp(stagger,-.116,.141)+(boy?.013:.024)*shiftUp*k*r*(1.-float)
+ // Shift over the planted leg *before* testing knee reach. Never
+ // move a foot to support the wave, including when it is interrupted.
+ const saluteWeight=w.wave?arc(w.hat,.046,.817,2.264,3.694)*w.settle:0
+ const planted=(1.-k)*(1.-float)
+ x+=planted*(.028*(w.waveSide||-1)*saluteWeight-.021*(w.keeperNod||0))
+ z+=planted*(.012*saluteWeight+.027*(w.keeperNod||0))
  const airborne=w.leap?.stage==='air'
  const ground=airborne?0:(w.level-w.at.y)*10
  // At a stop, let the feet report the level of their own stone. The
@@ -816,10 +822,16 @@ export function perform(w){
  const peek=w.study||0,huddle=w.huddle||0
  n.waist.rotation.x+=peek*.123+.049*huddle
  n.waist.rotation.z+=peek*.027*sin(t*1.817)
- if(w.wave)n.waist.rotation.x+=.031*bell(w.hat-1.647,.261)*w.settle
- n.waist.rotation.x+=.034*w.appeal+.074*(w.keeperNod||0)
+ if(w.wave){
+    const weight=arc(w.hat,.063,.752,2.411,3.542)*w.settle
+    const side=w.waveSide||-1
+    n.waist.rotation.y-=side*.092*weight
+    n.waist.rotation.z+=side*.054*weight
+    n.waist.rotation.x+=(.046*bell(w.hat-1.393,.279)+.022*bell(w.hat-2.132,.234))*w.settle
+ }
+ n.waist.rotation.x+=.034*w.appeal+.115*(w.keeperNod||0)
  n.waist.rotation.y+=w.keeperTurn||0
- n.waist.rotation.z+=.058*w.sidle-.894*w.bankRest
+ n.waist.rotation.z+=.051*(w.keeperNod||0)+.058*w.sidle-.894*w.bankRest
  n.head.rotation.set(-.704*tilt+.168*(w.keeperNod||0)+.016*cos(1.889*pace)+.022*k*sin(beat-.6)-headTilt,
     look*(1-.886*reach)+reach*(boy?.369*study-.194*tug:-.114+.056*tug)+.004*stride-.058*w.drive-.034*w.sweep+.019*sin(1.581*pace)-(w.wave?.013:w.horizon?.011:boy?.062:.243)*gesture,
     .043*rock+.012*w.repose+.014*sin(1.346*pace)+.037*w.bias+.036*w.twist,'YXZ')

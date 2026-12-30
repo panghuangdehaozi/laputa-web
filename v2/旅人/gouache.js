@@ -377,16 +377,23 @@ void main(){
      c=mix(c,c*vec3(1.02,1.039,1.048),worn);
    }
  }else if(m==4.){
-   float accent=smoothstep(.72,.978,gleam)*(.69+.31*k);
-   float glint=smoothstep(.948,.974,gleam);
+   float accent=smoothstep(.62,.972,gleam)*(.69+.31*k);
+   float glint=smoothstep(.874,.992,gleam);
+   float strands=noise(vec2(rest.x*.67+rest.z*.32,rest.y*.091));
+   glint*=.34+.66*strands;
    // Broken ribbons of reflected sky run across the locks. Suppress
    // the fine strokes as the camera recedes.
    float silk=1.-smoothstep(.15,.44,abs(reflected.y-.414+.15*reflected.x));
-   c+=vec3(.069,.046,.024)*silk*(.26+.74*k)*(1.-.65*occ)*(.68+.32*paper);
+   c+=vec3(.064,.044,.026)*silk*(.71+.39*strands)*(.26+.74*k)*(1.-.65*occ)*(.68+.32*paper);
    c+=vec3(.087,.064,.053)*accent+vec3(.095,.068,.052)*glint*(.68+.71*(paper-.5))+.035*(paper-.5);
    c*=1.-.293*occ;
  }else if(m==5.){
    c=a*(.923+.093*shade);
+   // Soften only the brown seam ink along the rolled linen, keeping
+   // the face lines, leather edges and collar buttons distinct.
+   float sleeve=smoothstep(39.,56.,abs(rest.x))*(1.-smoothstep(376.,417.,rest.y))
+                 *smoothstep(271.,306.,rest.y)*clothFlow.w;
+   c=mix(c,vec3(.821,.701,.553),.28*sleeve*(1.-smoothstep(.71,.891,c.r)));
  }else if(m==6.){
    c=a*(.967+.058*shade);
  }else if(m==7.5||m==9.){
