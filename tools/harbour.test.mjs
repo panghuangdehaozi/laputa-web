@@ -36,6 +36,22 @@ test('A gangway finishes exactly at its stop on the clock boundary and in a phot
    }
 })
 
+test('Only the last step of an extending bridge triggers a connection notice',()=>{
+   const eye={x:0,y:1,z:-31}
+   for(const hz of [8,16,24,30,45,60,90,120,144,240]){
+      const port=arrival({children:[]})
+      let notices=0
+      while(port.elapsed<16){
+         const opening=port.dz<0
+         port.advance(1/hz,eye)
+         if(opening&&port.dz===0)notices++
+         if(port.elapsed<15)assert.ok(port.dz<0,'premature stop at '+[hz,port.elapsed,port.dz])
+         else assert.ok(port.dz===0)
+      }
+      assert.equal(notices,1,'connection count at '+hz+' Hz')
+   }
+})
+
 test('Projection scratch stays local to a batch and leaves each finished mesh independent',()=>{
    function piece(n,i){
       const g=new T.PlaneGeometry(i+1,1,n,n)
