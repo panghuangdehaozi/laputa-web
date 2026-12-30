@@ -1820,6 +1820,7 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float patina=smoothstep(.431,.661,.53*fleck.b+.47*fleck2.g);
       float shade=.67+.23*smoothstep(.279,.768,big.g);
       float reflected=.18+.46*smoothstep(.388,.671,detail.r);
+      float traffic=.0;
       if(uKind<43.5){
          vec3 stone=mix(c,vec3(.251,.313,.32),.32);
          stone=mix(stone,vec3(.213,.246,.218),oxide*.63);
@@ -1835,6 +1836,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float aa=max(.0011,.53*fwidth(u)+.23*fwidth(z));
             float bound=(1.-smoothstep(.719,.811,u))*smoothstep(-.851,-.746,z)
                *(1.-smoothstep(1.04+.61*abs(lane),1.13+.61*abs(lane),z));
+            // Cart wheels polish the centre of each fan. Keep the joints,
+            // brass and green border crisp against the quieter walking stone.
+            traffic=bound*(1.-smoothstep(.468,.596,u));
             float wear=smoothstep(.27,.687,.41*fleck.g+.28*fleck2.g+.31*detail.b);
             float stria=washes(vec2(14.2*u,.317*p.z)+.054*fleck2.rg).g;
             float rut=exp(-287.*pow(abs(u-.326),2.))*(.27+.68*stria);
@@ -1848,12 +1852,14 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float punch=1.-smoothstep(.0,.013+aa,abs(u-.613)+.682*abs(mod(z+.021,.042)-.021));
             punch*=1.-smoothstep(.029+.021*lane,.047+.021*lane,abs(z));
             float clean=1.-smoothstep(.01,.051,aa);
-            final=mix(final,final*(1.-.17*rut)+vec3(.048,.043,.036)*wear,bound);
+            vec3 worn=mix(final,c*vec3(.687,.718,.731)*shade+vec3(.086,.078,.065),.32*traffic);
+            final=mix(final,worn*(1.-.17*rut)+vec3(.048,.043,.036)*wear,bound);
             vec3 trim=mix(faded,gilt,clamp((line+.52*key+punch)*clean,0.,1.));
             final=mix(final,trim*(.819+.333*stria),bound*depth*(.53+.404*wear));
             // Reflected sky breaks up on the damp stones between rails.
             float flash=pow(clamp(dot(reflect(normalize(p-cameraPosition),N),normalize(vec3(-.17,.337,-.91))),.0,1.),11.);
-            final+=bound*vec3(.079,.137,.181)*(.17+.83*flash)*smoothstep(.379,.644,patina+.11*stria);
+            float pool=smoothstep(.379,.644,patina+.11*stria);
+            final+=bound*vec3(.079,.137,.181)*(.17+.83*flash)*mix(pool,.31+.36*pool,traffic);
          }
       }else{
          vec3 bronze=mix(c*.788+vec3(.132,.094,.097),vec3(.161,.371,.33),.88*patina);
@@ -1862,8 +1868,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 chip=washes(vec2(14.714,12.222)*p.xz+p.y*.23);
       vec3 dust=washes(37.86*p.xz+1.488*fleck2.rg);
       float dry=smoothstep(.561,.698,.51*chip.g+.273*fleck.g+.217*dust.b);
-      final*=.982+.13*(dust.r-.481)+.171*(chip.b-.462);
-      final+=vec3(.099,.084,.043)*dry;
+      final*=.982+(1.-.41*traffic)*(.13*(dust.r-.481)+.171*(chip.b-.462));
+      final+=vec3(.099,.084,.043)*dry*(1.-.54*traffic);
       float damp=smoothstep(.574,.721,.354*chip.b+.294*fleck2.g+.352*dust.r);
       final=mix(final,vec3(.18,.266,.211),.387*damp*patina);
       final*=vec3(1.,1.-.18*uHour,1.-.26*uHour);
@@ -2325,7 +2331,13 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
 #if defined(PAINT_GARDEN)
    if(uKind>13.5&&uKind<14.5){
       float daylight=smoothstep(-35.186,-34.976,p.z);
-      final=mix(final*vec3(.233,.284,.351),final,daylight);
+      // Paint the hatch light on upward-facing folds. Leave the shoes
+      // in contact shade and keep the doorway cooler than the apron.
+      float shoulder=smoothstep(1.304,1.394,p.y);
+      float bounce=shoulder*(.36+.64*up);
+      vec3 cabin=final*vec3(.372,.433,.513);
+      cabin+=vec3(.043,.057,.079)*bounce+vec3(.067,.053,.039)*bounce*edge;
+      final=mix(cabin,final,daylight);
    }
 #endif
    if(p.y>=32.034&&p.y<=32.108&&uNoPaint<.5&&abs(uKind-7.)>.5&&(uKind<23.5||abs(uKind-43.)<.5)&&abs(uKind-20.)>.5){
