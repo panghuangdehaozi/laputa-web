@@ -797,7 +797,10 @@ export function balance(w,goal,dt){
        // leaves the tread, instead of snapping to full extension.
        const release=levelWalk*(f.air.gather?.212:.048)
        const stepUp=f.air.curve?stairs*smooth(.069,.292,(f.air.curve.mark.y-f.air.from.y)*10):0
-       a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*(1.-smooth(.795,.993,t))
+       // Ease a long reaching heel down sooner. Deferring the whole
+       // release to the last few ticks yanks the pelvis down at contact.
+       const early=f.air.gather?0:levelWalk*(1.-braking)*smooth(.174,.252,extent)
+       a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*(1.-smooth(.795-.057*early,.993,t))
     }
     // Settle the weight before the lead heel finishes unrolling. Keep
     // the planted ankle and its rocker unchanged through the hand-off.
@@ -807,7 +810,8 @@ export function balance(w,goal,dt){
           const phase=f.air.progress
           // The last centimetre of heel travel already loads the knee
           // slightly on a long stride. Accept more load when stopping.
-          settle=max(settle,.015*loading*lead*smooth(.59,.87,phase)*(1.-smooth(.92-.05*braking,.994,phase)))
+          const reachLoad=(1.-braking)*smooth(.136,.235,extent)
+          settle=max(settle,(.015+.011*reachLoad)*loading*lead*smooth(.59,.87-.052*reachLoad,phase)*(1.-smooth(.92-.05*braking,.994,phase)))
        }else if(!f.air)rebound=max(rebound,braking*lead*(1.-smooth(.055,.129,f.age)))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
