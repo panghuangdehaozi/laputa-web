@@ -1113,7 +1113,7 @@ for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the s
  const {prebuild,assembleRoom}=await import('../v3/内景/筑室.js')
  const stages=[]
  const [data,transfer]=prebuild(id,step=>stages.push(step))
- assert.deepEqual(stages,[1,2,3])
+ assert.deepEqual(stages,id==='heart'?[1,2,3,4]:[1,2,3])
  const packet=structuredClone(data,{transfer})
  assert.ok(transfer.length>7&&transfer.every(b=>b.byteLength===0),'geometry was copied instead of transferred')
  const room=assembleRoom(id,packet),before=travel.rooms.get(id)
@@ -1828,12 +1828,17 @@ test('Slow rooms renew the watchdog only for completed stages, with a hard limit
        return due()
     }
     assert.equal(due(),16000)
-    assert.equal(report(6000,2),16000)
-    assert.equal(report(9000,1),25000)
-    assert.equal(report(11000,1),25000)
-    assert.equal(report(19300,2),32000)
-    assert.equal(report(24700,3),32000)
-    assert.equal(report(28100,4),32000)
+    assert.equal(report(600,2),16000)
+    assert.equal(report(900,1),16900)
+    assert.equal(report(1100,1),16900)
+    assert.equal(report(3200,2),19200)
+    // The first two stages can be quick. A complete gallery renews
+    // the deadline while the other floors are still being built.
+    assert.equal(report(12000,4),19200)
+    assert.equal(report(12700,3),28700)
+    assert.equal(report(20200,3),28700)
+    assert.equal(report(24700,4),32000)
+    assert.equal(report(28100,5),32000)
     now=29500
     worker.onmessage({data:packet})
     const room=await work

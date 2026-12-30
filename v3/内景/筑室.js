@@ -119,8 +119,8 @@ function chamber(packet,progress){
  sanctuary.show(true)
  const {path,edges,buttons,wall,secondary,branches}=sanctuary
  progress?.(2)
- const below=lowerCity(scene,packet,sanctuary.kit.stone.uniforms.soles)
- progress?.(3)
+ const below=lowerCity(scene,packet,sanctuary.kit.stone.uniforms.soles,progress&&(()=>progress(3)))
+ progress?.(4)
  const y=(crystal.y+groundM+sanctum.deck)/unitM
  const nav=surveyRoom({name:'heart',box:[-21,21,-31.6,20.51],minY:y-1.6,maxY:7},[
    [path,'paver'],[edges,'stone'],[wall,'stone'],[source.roots,'bark'],
@@ -157,7 +157,7 @@ export function interiors(){
       // On a busy device a room can take longer than the silence
       // interval. Renew only for completed construction stages. Bound
       // the total wait as well as the time without a new stage.
-      const limit=performance.now()+32000
+      const limit=performance.now()+32000,stages=id==='heart'?4:3
       let timer,stage=0
       function watch(){
          const now=performance.now(),deadline=Math.min(limit,now+16000)
@@ -189,7 +189,7 @@ export function interiors(){
          worker.onmessageerror=()=>finish(null)
          worker.onmessage=({data})=>{
             if(data?.roomStep==null)return finish(data)
-            if(done||data.roomStep!==stage+1||stage>=3||performance.now()>=limit)return
+            if(done||data.roomStep!==stage+1||stage>=stages||performance.now()>=limit)return
             stage++
             clearTimeout(timer)
             watch()

@@ -277,7 +277,7 @@ function relief(palace,bank,material,purses,struck,veils){
  }
  return {impressions,scatter,coinPass}
 }
-export function lowerCity(scene,packet,soles){
+export function lowerCity(scene,packet,soles,onGallery){
  const palace=new T.Group()
  palace.position.y=crystal.y
  scene.add(palace)
@@ -329,6 +329,9 @@ export function lowerCity(scene,packet,soles){
        if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:k==='coins'?1:0)
        key++
     }
+    // The treasury, its miniature and all its materials are complete.
+    // A slow staircase or engine build can now be timed independently.
+    if(finish===treasury)onGallery?.()
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
  const blueDust=sparks(palace,kit.uniforms.hour,engine)
