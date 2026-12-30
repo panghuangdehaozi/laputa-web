@@ -84,6 +84,35 @@ test('Wing pressure follows both folded spars and clears on parking, cuts and re
  }
 })
 
+test('Opaque districts preserve index type and triangle order across alternating mesh sizes',()=>{
+ // A visible walk triangle is addressed by its post-sort slot. Repeated
+ // visits to the same two cells must keep the original order within each.
+ const city=new Group(),expected=[]
+ for(const [n,Type] of [[9771,Uint32Array],[8513,Uint16Array],[12438,Uint16Array],[8460,Uint32Array]]){
+    const g=new BoxGeometry(),p=g.getAttribute('position')
+    const vertices=[]
+    for(const x of [-32,32])vertices.push(x,0,0,x+.5,1,0,x,0,.5)
+    const ids=[],left=[],right=[]
+    for(let j=0;j<n;j++){
+       const side=(j%17)<9?3:0,turn=j%3
+       const tri=[turn+side,(turn+1)%3+side,(turn+2)%3+side]
+       ids.push(...tri);(side?right:left).push(...tri)
+    }
+    g.setAttribute('position',new p.constructor(vertices,3))
+    g.setIndex(new BufferAttribute(new Type(ids),1))
+    g.clearGroups();g.computeBoundingBox()
+    const o=new Mesh(g)
+    o.userData.source='quay';o.userData.surface='wall'
+    city.add(o)
+    expected.push({array:g.index.array,out:new Type(left.concat(right)),cut:left.length})
+ }
+ const plans=districtsOf(city)
+ for(const [i,{array,out,cut}]of expected.entries()){
+    assert.equal(city.children[i].geometry.index.array,array)
+    assert.deepEqual(array,out)
+    assert.deepEqual(plans[i].map(q=>q.slice(0,2)),[[0,cut],[cut,array.length]])
+ }
+})
 test('Transparent spill crests and the scaled gallery retain their face order and full shared draw range',()=>{
  const g=new BoxGeometry(),o=new Mesh(g),city=new Group(),calls=[]
  const a=g.getAttribute('position')

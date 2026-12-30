@@ -15,7 +15,7 @@ function fixedMesh(o){
     source!=='sentinel'&&source!=='millWheel'&&source!=='calendar'&&!source?.startsWith('vane')&&
     !source?.startsWith('windRose')&&!o.geometry.groups.length&&o.matrixWorld.equals(identity)
 }
-function parcel(o){
+function parcel(o,scratch){
  const g=o.geometry,p=g.attributes.position.array,indices=g.index.array
  // The waterfall is blended back to front. Keep every face in its
  // authored order and leave room for gusts, crests and wheel spray.
@@ -37,25 +37,32 @@ function parcel(o){
     n=(n|n<<16)&0x30000ff;n=(n|n<<8)&0x300f00f;n=(n|n<<4)&0x30c30c3
     return (n|n<<2)&0x9249249
  }
- const inv=1/(size*3),blocks=new Map(),ix=new Uint16Array(n)
- let num=0
+ // The worker sorts one mesh at a time. Only the ordered indices and
+ // bounds survive this call. Reuse the temporary cell IDs and reorder
+ // buffer for subsequent meshes, never for a different batch.
+ scratch??={}
+ if(!scratch.cells||scratch.cells.length<n)scratch.cells=new Uint16Array(n)
+ const inv=1/(size*3),blocks=new Map(),ix=scratch.cells
+ let num=0,previous,cell
  for(let j=0,i=0;j<indices.length;j+=3,i++){
     const a=indices[j]*3,b=indices[j+1]*3,c=indices[j+2]*3
     const x=floor((p[a]+p[b]+p[c])*inv+127.5),y=floor((p[a+1]+p[b+1]+p[c+1])*inv+127.5),z=floor((p[a+2]+p[b+2]+p[c+2])*inv+127.5)
     const id=(x<<18)|(z<<9)|y
-    let l=blocks.get(id)
+    let l=id===previous?cell:blocks.get(id)
     if(!l){
        const key=split(x)|(split(z)<<1)|(split(y)<<2)
        l={key,k:num++,count:0,start:0,end:0,x:Infinity,y:Infinity,z:Infinity,X:-Infinity,Y:-Infinity,Z:-Infinity}
        blocks.set(id,l)
     }
+    previous=id;cell=l
     ix[i]=l.k;l.count+=3
     l.x=min(l.x,p[a],p[b],p[c]);l.y=min(l.y,p[a+1],p[b+1],p[c+1]);l.z=min(l.z,p[a+2],p[b+2],p[c+2])
     l.X=max(l.X,p[a],p[b],p[c]);l.Y=max(l.Y,p[a+1],p[b+1],p[c+1]);l.Z=max(l.Z,p[a+2],p[b+2],p[c+2])
  }
  if(num===1||num>65534)return [base]
  const plan=Array.from(blocks.values()).sort((a,b)=>a.key-b.key)
- const start=new Uint32Array(num),copy=new indices.constructor(indices.length)
+ if(!scratch.order||scratch.order.byteLength<indices.byteLength)scratch.order=new ArrayBuffer(indices.byteLength)
+ const start=new Uint32Array(num),copy=new indices.constructor(scratch.order,0,indices.length)
  let end=0
  for(let q of plan){
     start[q.k]=q.begin=end
@@ -164,7 +171,8 @@ const identity=new T.Matrix4()
 // first. Keep the draw intervals in the same order on both sides of the
 // worker boundary. Only plain numbers need to accompany the geometry.
 export function districtsOf(object){
- return object.children.map(o=>parcel(o)?.map(({begin,end,b})=>
+ const scratch={}
+ return object.children.map(o=>parcel(o,scratch)?.map(({begin,end,b})=>
     [begin,end,b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z])||null)
 }
 export function partitions(gl,object,eye,mirror){
