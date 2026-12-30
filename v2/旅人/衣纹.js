@@ -293,6 +293,22 @@ float townLight(vec3 p){
    }
    return mix(mix(ok.x,ok.y,f.x),mix(ok.z,ok.w,f.x),f.y);
 }
+// Both actors share a depth atlas. Clamp the footprint to the active
+// tile before fetching, including the off-screen and seated cases.
+float softCast(vec3 p){
+   vec3 uv=(ownShade*vec4(p,1.)).xyz;
+   vec2 tile=vec2(textureSize(castInk,0))*vec2(.5,1.);
+   vec2 xy=clamp(uv.xy*tile-.5,vec2(0.),tile-1.);
+   vec2 f=fract(xy);
+   ivec2 a=ivec2(floor(xy)),b=min(a+1,ivec2(tile)-1);
+   int origin=int(tile.x*shadowTile);
+   a.x+=origin;
+   b.x+=origin;
+   vec4 z=vec4(texelFetch(castInk,a,0).r,texelFetch(castInk,ivec2(b.x,a.y),0).r,
+               texelFetch(castInk,ivec2(a.x,b.y),0).r,texelFetch(castInk,b,0).r);
+   vec4 occ=smoothstep(vec4(0.),vec4(.00189),uv.z-z);
+   return 1.-.86*mix(mix(occ.x,occ.y,f.x),mix(occ.z,occ.w,f.x),f.y);
+}
 float castShadow(vec3 p){
    vec3 uv=(ownShade*vec4(p,1.)).xyz;
    uv.x=.5*(clamp(uv.x,.002,.998)+shadowTile);

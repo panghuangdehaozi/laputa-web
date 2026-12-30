@@ -479,9 +479,12 @@ function hands(n,w,s,front,back,t){
    grasp(n,s,tuck,rest)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
-      n[f].rotation.x=n[f].rotation.x*(.397+.826*loose)+.038*(i-1.5)*loose
-      n[f+'b'].rotation.z+=s*(.112-.049*i)*loose
-      n[f+'c'].rotation.z+=s*(.064-.012*i)*loose
+      // A resting hand cups across the palm. The distal arcs differ
+      // before a reach, but release together as the grip takes over.
+      const fan=[-.011,-.004,.009,.019][i]
+      n[f].rotation.x=n[f].rotation.x*(.397+.504*loose)+fan*loose
+      n[f+'b'].rotation.z+=s*[.095,.017,-.052,-.087][i]*loose
+      n[f+'c'].rotation.z+=s*[.057,.036,.016,-.031][i]*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)

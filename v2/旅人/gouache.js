@@ -235,20 +235,25 @@ void main(){
  bool palmInk=m==1.5&&rest.y<337.;
  float key=dot(n,light);
  vec3 receiver=p+light*.055;
- float k=clamp(castShadow(receiver),0.,1.);
- // Feather the cast from the fringe and visor on the face and neck.
- // Filter in the receiver plane, leaving the hand and the fabric intact.
- float porcelain=(m>10.5||(m==1.5&&!palmInk))?1.:0.;
- float closeSkin=porcelain*(1.-smoothstep(2.56,6.2,distance(p,eye)));
- float closeFabric=fabric*(1.-smoothstep(2.77,8.83,distance(p,eye)));
- if(closeFabric+closeSkin>.002){
-    // A wider penumbra on muslin and wool. The sampling basis is
-    // anchored to the sunlight, so the shadow holds during a pan.
-    vec3 a=normalize(cross(light,vec3(0.,1.,0.)))*mix(.0228,.0145,closeSkin);
+ // A local depth texel can span several pixels in a close view. Filter
+ // the four depth tests at each tap, never the depths of unrelated parts.
+ float range=distance(p,eye);
+ float portrait=1.-smoothstep(2.56,6.2,range);
+ float closeSkin=(m>10.5||(m==1.5&&!palmInk))?portrait:0.;
+ float closeFabric=fabric*(1.-smoothstep(2.77,8.83,range));
+ float closeHand=(palmInk||m==1.)?portrait:0.;
+ float softness=max(closeFabric,max(closeSkin,closeHand));
+ float k=castShadow(receiver);
+ if(softness>.002){
+    // Orthonormal sun plane. Slightly rotate the footprint to break
+    // up the straight bands cast by a sleeve onto the lower garment.
+    vec3 a=normalize(cross(light,abs(light.y)<.99?vec3(0.,1.,0.):vec3(0.,0.,1.)));
     vec3 b=cross(light,a);
-    float filtered=.26*k+.185*(castShadow(receiver+a)+castShadow(receiver-a)+
-                         castShadow(receiver+b)+castShadow(receiver-b));
-    k=mix(k,filtered,max(closeFabric,closeSkin));
+    float radius=mix(.0138,.0089,max(closeSkin,closeHand));
+    vec3 u=(a+.43*b)*radius, v=(b-.43*a)*radius;
+    float penumbra=.25*(softCast(receiver+u)+softCast(receiver-u)+
+                    softCast(receiver+v)+softCast(receiver-v));
+    k=mix(k,(.32+.68*townLight(receiver))*penumbra,softness);
  }
  float sky=1.-clamp(shelterAt(p),0.,1.);
  float shade=.49*smoothstep(-.23,.36,key)+.31*smoothstep(.013,.133,key)+.2*max(0.,key);
@@ -272,7 +277,7 @@ void main(){
    // Keep a broad cheek plane in shadow. Let the value turn round
    // the nose before the ink edge, even under the brim of the cap.
    float wrap=smoothstep(-.64,.72,key);
-   lit=mix(lit,wrap*(.56+.44*k),.83*closeSkin);
+   lit=mix(lit,wrap*(.56+.44*k),.83*closeSkin+.67*closeHand);
    c=mix(a*vec3(.935,.777,.73),a*vec3(1.04,1.039,1.018),.65*lit+.35*smoothstep(-.96,.56,key));
    c+=vec3(.054,.031,.019)*max(0.,n.y)+.015*(paper-.5);
    c+=closeSkin*(vec3(.048,.056,.062)*(1.-wrap)+vec3(.066,.043,.023)*edge*edge);

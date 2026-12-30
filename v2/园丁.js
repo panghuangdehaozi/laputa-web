@@ -235,8 +235,11 @@ function forelimb(b,s){
       b.ring([0,-.127,0],.131,.112,.013,groove,axis,22,5)
       b.ring([0,-.142,0],.134,.113,.008,ochre,axis,22,5)
       const pivot=z=>[0,0,z]
-      b.rod(pivot(.114),pivot(.151),.072,groove,.066,18)
-      b.rod(pivot(.151),pivot(.159),.055,ochre,.052,18)
+      // A rounded copper seat picks up a different arc of sky as the
+      // joint rolls. Only a thin line of the recessed seat stays dark.
+      b.rod(pivot(.114),pivot(.151),.072,dull,.066,20)
+      b.ring(pivot(.149),.063,.063,.0054,copper(0xc49865),null,24,6)
+      b.rod(pivot(.151),pivot(.159),.055,ochre,.052,20)
       b.rod(pivot(.159),pivot(.163),.035,shaft,.034,12)
       b.rod(pivot(.163),pivot(.166),.021,edge,.019,6)
    }else if(j===3){
@@ -297,7 +300,18 @@ function mossGarden(b){
  const colors=[0x354d2a,0x536b32,0x708540,0x899f4f,0xabc15e,0xc7d674]
  // Unfurl the pinnae in decreasing pairs around a curved rachis. The
  // outer fronds fall over the seam, short sprouts grow towards the light.
- const frond=seeded(499247),creep=seeded(871749),carpet=[0x4b632f,6.48]
+ const frond=seeded(499247),creep=seeded(871749),carpet=[0x394e22,6.48]
+ // Ground each little fan in shadow. The two folded sides catch
+ // different light, baked into the existing vertex swatches.
+ function fanInk(color,rows,lean,finish=1){
+    const ink=[]
+    for(let j=0;j<=rows;j++)for(let side=-1;side<=1;side++){
+       const t=j/rows,k=(.536+.52*t**.64)*(1.+.126*side*lean*t)*finish
+       const channel=i=>min(255,Math.round((color>>i&255)*k))
+       ink.push(channel(16)<<16|channel(8)<<8|channel(0))
+    }
+    return ink
+ }
  // Tiny lobed leaves grow out of the lip of the cushion. The folded
  // centre, uneven shoulders and turned-down tips catch different light.
  function sorrel(p,a,l,shade){
@@ -306,7 +320,7 @@ function mossGarden(b){
        const w=(2*s-1)*sin(PI*t)**.53,d=l*(t+.139*w*w)
        const y=l*(.34*sin(t*PI)-.201*abs(w)+tilt*t+k*w*.32)
        return [p[0]+d*x+.479*l*w*z,p[1]+y,p[2]+d*z-.479*l*w*x]
-    },[colors[shade],6.14+.063*shade],false)
+    },[fanInk(colors[shade],4,k),6.14+.063*shade],false)
  }
  function bracken(p,a,size,drop){
     const x=sin(a),z=cos(a),slant=frond(.44,1.28),arc=frond(.65,1.23)
@@ -325,11 +339,12 @@ function mossGarden(b){
  }
  function tuft(p,len,angle,color){
     let x=sin(angle),z=cos(angle),w=len*u(.073,.176),bend=u(.127,.952)
+    const lean=sin(3.173*angle+56*p[1]+9*p[0]),reach=.89+.317*lean
     b.patch(3,2,(f,t)=>{
-      let o=t*t*bend*len,dy=t*len*(1.-t*.26)
+      let o=t*t*bend*len*reach,dy=t*len*(1.-t*(.26+.134*lean))
       let s=w*(2*f-1)*(.03+sin(PI*(.153+.842*t)))
       return [p[0]+s*z+o*x,p[1]+dy+abs(s)*.33,p[2]-s*x+o*z]
-    },moss(color),false)
+    },moss(fanInk(color,3,lean,.93+.14*lean)),false)
  }
  b.at('trunk')
  for(let sign of sides){
@@ -386,16 +401,21 @@ function mossGarden(b){
  // softer clumps, joins the steep shell to the joint at arm's length.
  for(const s of sides){
     const edge=(f,t)=>{
-       const a=f*tau,r=(.144+.004*sin(11*a)+.003*sin(21*a))*(1-t)
+       const a=f*tau
+       // A shallow notch above the forward bearing keeps its lip clear
+       // when the gardener raises a shoulder to offer the bird.
+       const clear=T.MathUtils.smoothstep(cos(a),.61,.98)
+       const r=(.144+.004*sin(11*a)+.003*sin(21*a)-.022*clear)*(1-t)
        const x=.574*s+r*sin(a),z=r*cos(a)
        const k=.009*sin(7*a+2*t)+.006*cos(13*a-t)
-       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15,z]
+       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15*(1-clear),z]
     }
     b.patch(8,83,edge,carpet)
     for(let i=0;i<31;i++){
        const f=creep(),a=f*tau
        const p=edge(f,creep(.031,.206))
-       for(const j of sides)sorrel(p,a+j*creep(0,1.418),creep(.017,.048),floor(creep(0,4.28)))
+       const lip=1-.46*T.MathUtils.smoothstep(cos(a),.65,.94)
+       for(const j of sides)sorrel(p,a+j*creep(0,1.418),lip*creep(.017,.048),floor(creep(0,4.28)))
     }
     for(let j=0;j<23;j++){
        const p=edge(u(),u(.04,.69)),r=u(.012,.039)

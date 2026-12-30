@@ -2569,6 +2569,34 @@ test('A toe spanning the groove between flags stays level on the slow approach',
  }
 })
 
+test('Relaxed fingers cup across the palm without flaring the little finger or stacking the tips',async()=>{
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31))
+ const leader=await trip.teleportTo({room:'grove',spawn:[x,z,0,y,2.5,.621]},false,2.5)
+ for(let i=0;i<18;i++){
+   trip.step(1/60,{})
+   trip.frame(1/60,48,false,i===0)
+   for(const actor of [leader,trip.friend])for(const side of [-1,1]){
+      const n=actor.actor.link,palm=n['hand'+side],tips=[]
+      palm.updateWorldMatrix(true,true)
+      // Compare distal pad centres in wrist space, independent of
+      // world orientation, individual arm swing and the cuff.
+      let bend=0
+      for(let j=0;j<4;j++){
+         const key='finger'+side+'_'+j,tip=n[key+'c']
+         const pad=new Vector3(0,-.728*tip.position.length(),0)
+         tips.push(palm.worldToLocal(tip.localToWorld(pad)))
+         const angle=-side*(n[key].rotation.z+n[key+'b'].rotation.z+tip.rotation.z)
+         assert.ok(angle>bend+.085&&angle<1.75,'implausible resting curl')
+         bend=angle
+         if(j)assert.ok(tips[j].distanceTo(tips[j-1])>.014,'overlapping distal pads')
+      }
+      const spread=Math.abs(tips[0].z-tips[3].z)
+      assert.ok(spread>.048&&spread<(actor.boy?.069:.063),'hand fanned at rest '+spread)
+   }
+ }
+})
+
 test('The palm web and all four finger sockets have outward faces on both sides',async()=>{
  const {hand}=await import('../v2/旅人/hand.js')
  for(const boy of [false,true])for(const side of [-1,1]){
