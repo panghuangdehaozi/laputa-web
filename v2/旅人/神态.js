@@ -254,9 +254,9 @@ export function attention(w,dt){
    // traveller starts first, the waving partner settles a beat later.
    // Unload both as soon as either foot is called back into a stride.
    const quiet=!(w.active||w.leap||w.ferry?.ride||w.rest||w.visit||w.swim>.02)&&w.speed<1.15
-   const turn=quiet&&w.wave?-(w.waveSide||-1)*w.settle*arc(w.hat,2.179,3.029,3.137,3.801):0
+   const turn=quiet&&w.wave?-(w.waveSide||-1)*w.settle*arc(w.hat,2.151,2.956,3.013,3.628):0
    const weight=quiet&&!w.wave?arc(thanks,1.68,2.612,2.835,3.574):0
-   w.replyLean=blend(w.replyLean||0,turn+weight,quiet?9.32:16,dt)
+   w.replyLean=blend(w.replyLean||0,turn+weight,quiet?9.32:8.+8.*smooth(.18,1.3,w.speed),dt)
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)
@@ -676,7 +676,10 @@ export function balance(w,goal,dt){
  const bias=Math.tanh(1.65*sin(phaseAtRest))
  const target=rest?(1-k)*(1-w.settle)*(1-w.interlude)*(1-.74*w.recover)*
     clamp(.81*bias+.39*w.look+.177*w.bias,-1,1):0
- const repose=w.repose=dt?blend(w.repose??target,target,rest?5.38:14.37,dt):target
+ // Take up the weight of a resting hip gradually with the first steps.
+ const leaving=w.active&&!w.leap&&!ride&&!w.rest&&!w.visit&&w.swim<=.02
+ const releaseRate=leaving?3.9+11.1*smooth(.05,1.04,w.pace):14.37
+ const repose=w.repose=dt?blend(w.repose??target,target,rest?5.38:releaseRate,dt):target
  const transfer=(1-k)*(1.-float)*(w.replyLean||0)
  const rock=left+.149*stride+shift*(boy?.303:-.313)+.438*repose+.626*transfer
  const jump=w.leap
@@ -791,7 +794,7 @@ export function balance(w,goal,dt){
     // so touchdown itself cannot switch the allowance on or off.
     const extent=a.z-z-offset.z
     const reserve=strideLoad*((.006+.004*(loading-braking))*smooth(.12,.259,extent)+
-       .007*smooth(.158,.326,-extent))
+       (.007+.003*loading)*smooth(.158,.326,-extent))
     const reach=length-race*(.004+.011*behind)-reserve
     const h=sqrt(max(0,reach*reach-l2))
     const short=y+offset.y-a.y-h
@@ -810,9 +813,17 @@ export function balance(w,goal,dt){
        const stop=f.air.gather?0:levelWalk*braking*smooth(.135,.218,extent)
        // Arrive with the heel already accepting weight. This cubic
        // starts level and still descends as the sole rolls onto the heel.
+       // The first step has little forward momentum. Lower the pelvis
+       // earlier, while both soles are still close to the floor.
+       const leave=f.air.first?levelWalk*smooth(.084,.184,extent):0
+       const travel=f.air.first||f.air.gather?0:levelWalk*(1.-braking)*smooth(.14,.208,extent)*smooth(.004,.016,short)
        const u=clamp((1.-t)*4.16)
-       const drop=lerp(1.-smooth(.795-.057*early,.993,t),u*(1.+u*(1.-u)),stop)
-       a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*drop
+       const base=1.-smooth(.795-.057*early-.154*leave,.993,t)
+       // On subsequent strides keep the last part of the heel arc
+       // curved up to contact. Cap the extra reach at 14 millimetres.
+       const roll=over*lerp(base,u*(1.+u*(1.-u)),stop)+travel*smooth(.87,.982,t)*(u*(2.-u)-base)*min(.014,over)
+       if(leave>0)settle=max(settle,.029*leave*smooth(.33,.715,t)*(1.-smooth(.825,1.,t)))
+       a.y+=smooth(.003,.137+.142*stepUp+release,t)*roll
     }
     // Settle the weight before the lead heel finishes unrolling. Keep
     // the planted ankle and its rocker unchanged through the hand-off.
@@ -823,7 +834,7 @@ export function balance(w,goal,dt){
           // The last centimetre of heel travel already loads the knee
           // slightly on a long stride. Accept more load when stopping.
           const reachLoad=(1.-braking)*smooth(.136,.235,extent)
-          settle=max(settle,(.015+.011*reachLoad)*loading*lead*smooth(.59,.87-.052*reachLoad,phase)*(1.-smooth(.92,.994+.006*braking,phase)))
+          settle=max(settle,(.015+.011*reachLoad)*loading*lead*smooth(.59,.87-.052*reachLoad,phase)*(1.-smooth(.92+.016*reachLoad,.994+.006*braking,phase)))
        }else if(!f.air)rebound=max(rebound,braking*lead*(1.-smooth(.055,.129,f.age)))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)

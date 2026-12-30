@@ -848,8 +848,9 @@ function swing(w,f,motion,dt){
    // The rear boot can leave a landing almost flat. A fast pop onto
    // its toe would throw the knee forward in one frame. Allow time
    // to roll before the heel reaches the top of its arc.
-   const flat=a.gather?1.-rough:smooth(.123,.686,release-a.toe)*(1.-sprint)
-   const high=lerp(.194,.269,running)+(.071+.044*(1-running)*(1-rough))*flat
+   const level=smooth(.398,.602,release)*(1.-smooth(.035,.183,a.toe))*(1.-rough)*(1.-running)*(1.-smooth(.40,.65,t))
+   const flat=a.gather?1.-rough:max(level,smooth(.123,.686,release-a.toe)*(1.-sprint))
+   const high=lerp(.194,.269,running)+(.071+.044*(1-running)*(1-rough))*flat+(a.gather?0:.052*level)
    f.rock=lerp(a.toe,release,smooth(-.056+.056*flat,high,t))-(release+heel)*smooth(high,.807+.052*running,t)
    if(t>=1){
       f.air=null;f.rock=-heel;f.strike=-heel;f.age=0;f.lift=0
@@ -907,7 +908,10 @@ function ground(w,f,dt){
    const extend=smooth(.175-.079*incline-.103*w.running-.064*fast+.035*carrying,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline-.183*carrying)
    // Let a long, level stride finish rolling over the toe as the pelvis
    // passes the planted mark. Keep the sole tangent to the same stone.
-   const roll=.218*smooth(.329,.437,dist)*w.strength*(1-w.running)*(1-w.riser)*
+   // At walking speed a short first stance ends before the usual
+   // toe roll has started. Raise the heel gradually with acceleration.
+   const push=w.order===1 ? .18*smooth(.073,.193,dist)*(1.-smooth(.68,1.05,w.pace))*(1.-smooth(.04,.28,w.brake)) : 0
+   const roll=(.218*smooth(.329,.437,dist)+push)*w.strength*(1-w.running)*(1-w.riser)*
       (1-smooth(.041,.269,abs(w.slope)))
    const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+(extend*(.897+.103*load)+roll)*
       (1.-.419*smooth(.119,.472,-w.ramp))*

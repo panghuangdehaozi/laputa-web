@@ -2590,7 +2590,7 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  for(const bone of [...hands,...legs])assert.ok(!bounds.get(bone).isEmpty())
  let stop,nod=0,wave=0,low=Infinity,high=-Infinity
  const restShift=[0,0],knee=[[],[]]
- const lastKnee=new Map(),lastBend=new Map()
+ const lastKnee=new Map(),lastBend=new Map(),previousHip=new Map()
  let closed=false,closures=0,lids=0
  let closest=Infinity,home=0,hip,lastDelta,screenGap=Infinity
  const sideLens=new PerspectiveCamera(39,16/9,.25,60)
@@ -2613,6 +2613,20 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
           lastDelta=d
        }
        hip=height
+    }
+    // Start walking out of both replies without dropping a full step
+    // in one frame. Cancel changes of the rig origin on paving seams.
+    if(stop!=null&&i>=stop+246&&i<=stop+281){
+       for(const actor of [leader,friend]){
+          const {x,y}=actor.actor.link.hips.position
+          const height=y+actor.at.y*unitM
+          const prev=previousHip.get(actor)
+          if(prev){
+             assert.ok(Math.abs(x-prev.x)<.0038,'hip snapped sideways on restart at '+i)
+             assert.ok(Math.abs(height-prev.height)<.009,'hip dropped on restart at '+i)
+          }
+          previousHip.set(actor,{x,height})
+       }
     }
     // A stable footprint alone won't reveal an almost straight knee
     // snapping back between two frames when the rear foot lets go.
