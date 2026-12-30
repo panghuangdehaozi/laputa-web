@@ -923,7 +923,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
        const across=x*cos(yaw)-z*sin(yaw)
        const room=smooth(.051,.86,w.idle)*smooth(.30,.426,distance)*
           (1-smooth(.474,.772,hypot(x,z)))*smooth(-.082,.147,-x*sin(yaw)-z*cos(yaw))
-       share=clamp(across*.345,-.137,.137)*room
+       // Frame the offered hand and its visitor as a group. As the
+       // keeper moves to the far side of the frame, leave more of the
+       // camera on the visitor's side of the window mullion.
+       const inset=smooth(.154,.347,abs(across))
+       share=clamp(across*(.345-.117*inset),-.137,.137)*room
     }
     beside=adjust?share:follow(beside,share,manual?8.35:4.71,dt)
     const guardSide=stairShoulder(w,yaw,ideal)
