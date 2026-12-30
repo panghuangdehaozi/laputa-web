@@ -64,7 +64,9 @@ function chestShell(b){
  b.shell([[.923,.093],[.948,.15],[.957,.145],[.962,.121],[1.006,.107],[1.078,.093],[1.113,.11]],shaft,25)
  for(let j=0;j<6;j++){
     let y=.961+j*.021
-    b.ring([0,y,0],.12-.004*j,.12-.004*j,.0044,groove,axis)
+    // Two retaining hoops bracket the flexible rings of the neck.
+    const hoop=j===1||j===4
+    b.ring([0,y,0],.12-.004*j,.12-.004*j,hoop ? .0061 : .0044,hoop?ochre:groove,axis)
  }
  for(let s of sides){
    // Raised oval plates, each following the transverse curve of the chest.
@@ -227,7 +229,17 @@ function forelimb(b,s){
    segment(b,j===0?-.111:-.009,-len+.014,r,.84*r,j%3===1?ochre:old)
    // A flanged bearing at the elbow and a narrow ferrule at the
    // wrist. They rotate with the existing joint, in the same mesh.
-   if(j===3){
+   if(j===0){
+      // A vertical yoke turns with the arm under its moss-covered cap.
+      // Keep the bearing concentric with the actual shoulder pivot.
+      b.ring([0,-.127,0],.131,.112,.013,groove,axis,22,5)
+      b.ring([0,-.142,0],.134,.113,.008,ochre,axis,22,5)
+      const pivot=z=>[0,0,z]
+      b.rod(pivot(.114),pivot(.151),.072,groove,.066,18)
+      b.rod(pivot(.151),pivot(.159),.055,ochre,.052,18)
+      b.rod(pivot(.159),pivot(.163),.035,shaft,.034,12)
+      b.rod(pivot(.163),pivot(.166),.021,edge,.019,6)
+   }else if(j===3){
       // A split collar ties the outboard pin to a forward-facing
       // keeper. Its dark inlay remains legible from the visitor side.
       b.ring([0,-.113,0],r*1.011,r*.856,.022,groove,axis,24,5)

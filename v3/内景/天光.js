@@ -532,7 +532,7 @@ function footing(cast){
       p.y+=groundM;p.divideScalar(unitM)
       return p
    }
-   // Roll the footprint between the two physical contact points.
+   // Track the heel, instep and toe independently.
    // These use the foot's own orientation, including toe-out during
    // pivots. Lift either dab independently as its sole leaves the flags.
    function boot(joint,offset){
@@ -540,14 +540,18 @@ function footing(cast){
       world.y+=groundM;world.divideScalar(unitM)
       const y=height(world)
       if(!Number.isFinite(y))return
-      const pressure=1.-T.MathUtils.smoothstep(world.y-y,.001,.013)
-      if(pressure<=0)return
+      // An airborne toe still casts a soft shadow. The sharp edge of
+      // contact disappears much earlier, within 45 mm of the stone.
+      const gap=world.y-y
+      const pressure=1.-T.MathUtils.smoothstep(gap,.0006,.0045)
+      const soft=1.-T.MathUtils.smoothstep(gap,.001,.013)
+      if(soft<=0)return
       const e=joint.matrixWorld.elements
       const yaw=Math.atan2(e[8],e[10])
       // Core in the footprint, then penumbra. The foot is about
       // .027 world units wide. Keep its dark core inside that width.
-      dab(world.x,y,world.z,.039,.057,yaw,-.96*pressure)
-      dab(world.x,y,world.z,.091,.112,yaw,.83*pressure)
+      if(pressure>0)dab(world.x,y,world.z,.041,.058,yaw,-.95*pressure)
+      dab(world.x,y,world.z,.091,.112,yaw,.56*soft)
    }
    function shadow(p,n){
       const y=height(p)
@@ -579,7 +583,8 @@ function footing(cast){
    for(const o of [robot.root,robot['foot-1'],robot.foot1]){
       local(world,o)
       const body=o===robot.root
-      stamp(world,body?.34:.081,body?.32:.145,robot.root.rotation.y)
+      const e=o.matrixWorld.elements
+      stamp(world,body?.34:.081,body?.32:.145,Math.atan2(e[8],e[10]))
       if(body)shadow(world,robot)
       else{
          // Trace the flat part of the sole between the two pads. As

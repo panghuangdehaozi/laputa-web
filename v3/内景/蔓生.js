@@ -12,6 +12,9 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
  const [x,y,z]=origin
  const green=shade?[0x237054,0x337346,0x4a8339,0x4c914b]:[0x428540,0x91ac42,0x73a840,0x3b8c4b,0x60993b]
  const key=R(0,tau)
+ // Patch-scale variation without changing the seeded sequence. A tight
+ // upright tuft and a spreading rosette have different blade proportions.
+ const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+.51*key) : 0
  for(let i=0;i<count;i++){
    const a=key+i*2.38,da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
    const l=scale*R(.44,1.09),w=l*R(.125,.29)
@@ -26,18 +29,21 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
       // the stone. Curl it back towards the floor over the same four
       // spans. No extra vertices or random draws.
       const curl=sin(3.57*a+.73*i)
-      const tip=max(.017+.082*(.5+.5*curl),rise-fall)
-      const bend=.083+.218*rise+.061*cos(2.83*a)
+      const erect=habit*habit*(.64+.36*cos(a-key))
+      const tip=max(.017+.082*(.5+.5*curl),rise-fall)+.38*erect
+      const bend=.074+.205*rise+.061*cos(2.83*a)+.042*erect
+      const span=l*(1.-.29*erect),breadth=w*(1.13-.49*habit)
+      const tint=light*(.806+.187*habit+.101*sin(3.71*key+1.41*i))
       for(let j=0;j<=n;j++){
-         const t=j/n,h=a+t*da,u=l*t,arc=sin(PI*t)
-         const r=w*(.001+arc**.791)*(.837+.23*t)
+         const t=j/n,h=a+t*da,u=span*t,arc=sin(PI*t)
+         const r=breadth*(.001+arc**.791)*(.837+.23*t)
          const px=x+u*sin(h),pz=z+u*cos(h)
          const height=l*(tip*t+bend*arc)
          for(const s of [-1,0,1]){
             const wing=s*r*(1.+.103*s*curl*arc)
             const fold=s?(.119*s*curl-.055)*r:.157*r
             const lift=j===0?0:max(.004,height+fold)
-            const tone=light*(.301+.505*arc+.352*t)*(s?(.976+s*.152+.104*curl):1.389)
+            const tone=tint*(.301+.505*arc+.352*t)*(s?(.976+s*.152+.104*curl):1.389)
             plant.point([px+cos(h)*wing,y+lift,pz-sin(h)*wing],k,tone)
          }
          if(j)plant.strip(3,false,true)
