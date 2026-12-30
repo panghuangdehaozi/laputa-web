@@ -46,6 +46,16 @@ function foothold(w,point,yaw,rough){
       const l=height(nav,x+.0037*dz,z-.0037*dx,y)
       const r=height(nav,x-.0037*dz,z+.0037*dx,y)
       roll=abs(l-r)<.0035?clamp(atan2(l-r,.0074),-.261,.261):0
+      // A narrow grout line can catch just one outside sample while
+      // the rest of the sole is planted on level flags. Check support
+      // 18 mm ahead and behind that edge before banking the whole boot.
+      if(roll&&peak-low<.0004&&abs(max(l,r)-y)<.00035&&min(l,r)<y-.0009){
+         const side=l<r ? .0037 : -.0037
+         const u=x+side*dz,v=z-side*dx
+         const fore=nav.land(u+.0018*dx,v+.0018*dz,y,.004,.004)
+         const aft=nav.land(u-.0018*dx,v-.0018*dz,y,.004,.004)
+         if(abs(fore-y)<.00035&&abs(aft-y)<.00035)roll=0
+      }
       const slope=max(y,middle+.0031*sin(pitch),front+length*sin(pitch),back-.00655*sin(pitch))
       mark.set(x,slope,z)
       if(loss<.0031)break

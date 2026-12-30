@@ -2524,6 +2524,10 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     for(const hand of hands)for(const leg of legs){
        assert.ok(apart(hand,leg)||apart(leg,hand),hand.name+' and '+leg.name+' at '+i)
     }
+    // At the last half-step a grout joint runs beneath the outside
+    // of the right boot, with level support before and after it.
+    if(i>=312&&i<=330)assert.ok(Math.abs(friend.feet[1].roll)<.04,
+       'companion standing on the edge of a flag at '+i)
     if(i>=488&&i<=553){
        for(const [j,q] of [leader,friend].entries()){
           restShift[j]=Math.max(restShift[j],Math.abs(q.replyLean||0))
