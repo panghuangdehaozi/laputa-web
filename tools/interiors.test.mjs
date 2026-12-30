@@ -1011,6 +1011,34 @@ test('Portrait framing keeps both runners in view while passing the keeper and r
  await runToStone(trip,true)
 })
 
+test('A wide greeting shares the frame, preserves the camera boom and releases its crop',()=>{
+ const camera=new PerspectiveCamera(48,16/9,.01,200)
+ const actor={at:new Vector3(0,32,12),nav:{room:'grove'}}
+ const view={traveller:actor,distance:.62,az:0,el:6,focus:[0,32,12],keeperSide:-.08}
+ const eye=camera.position.clone(),mate={at:new Vector3(.07,32,12)}
+ function centre(){
+    partyLens(camera,view,.93,mate)
+    camera.updateProjectionMatrix()
+    assert.deepEqual(camera.position,eye)
+    return new Vector3(0,0,-1).project(camera)
+ }
+ const left=centre()
+ assert.ok(left.x>.09&&left.x<.16&&left.y<-.04&&left.y>-.09)
+ view.keeperSide=.08
+ const right=centre()
+ assert.ok(Math.abs(left.x+right.x)<1e-8&&right.y===left.y)
+ view.keeperSide=0
+ assert.equal(centre().x,0)
+ assert.equal(centre().y,0)
+ view.keeperSide=-.08
+ camera.aspect=1
+ assert.equal(centre().x,0)
+ camera.aspect=16/9
+ actor.nav.room='heart'
+ assert.equal(centre().y,0)
+ assert.equal(centre().x,0)
+})
+
 test('Only a portrait walk inside the grove shifts the vertical crop and it clears on exit',()=>{
  const cam=new PerspectiveCamera(72,390/844,.01,200),point=new Vector3(0,0,-1)
  const traveller={at:new Vector3(0,32,gate.z/unitM-2),nav:{room:'grove'}}

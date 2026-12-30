@@ -52,7 +52,19 @@ export function reframe(state,w,h){
 export function partyLens(cam,view,width,other){
  cam.filmOffset=0
  if(cam.view)cam.view.enabled=false
- if(!other||!view.traveller||cam.aspect>=.94||view.distance<.15)return
+ if(!other||!view.traveller||view.distance<.15)return
+ if(cam.aspect>=.94){
+    // Finish centring the greeting in the film plane, without sliding
+    // the eye past the mullion behind the outstretched hand. Follow the
+    // same damped shoulder movement as the collision-tested boom.
+    if(view.keeperSide&&view.traveller.nav?.room==='grove'&&width>0){
+       const wide=1-blend(cam.aspect,1.71,1.14)
+       const amount=wide*(1-blend(view.distance,.404,.219))
+       const shift=Math.max(-.079,Math.min(.079,.68*view.keeperSide/width))*amount
+       if(Math.abs(shift)>1e-6)cam.setViewOffset(cam.aspect,1,shift*cam.aspect,-.55*Math.abs(shift),cam.aspect,1)
+    }
+    return
+ }
  // Shift the vertical crop in portrait so the paving ends just under
  // the heels. Keep the same eye, steering and reflection planes.
  const actor=view.traveller

@@ -80,7 +80,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
  const company=pair(wardrobe)
  let attempt=0,nav=null,w=null,offset=0,time=0,look=0,tilt=0,distance=.392,current=.392
  let fov=51,manual=0,attitude=0,slope=0,level=0,drift=0,slide=0,side=0
- let heading=0,framing=0,beside=0,lane=0,climb=0,crest=0,reverse=0,aligned=false,gazeOffset=0,skyAngle=0
+ let heading=0,framing=0,beside=0,shoulder=0,lane=0,climb=0,crest=0,reverse=0,aligned=false,gazeOffset=0,skyAngle=0
  const target=V(),focus=V(),eye=V()
  const cache={}
  const packed=root.walkIndex
@@ -233,7 +233,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     look=az;tilt=attitude=pitch*D
     gazeOffset=0
     distance=current=r;level=p.y;fov=51;drift=0
-    slide=side=slope=manual=framing=beside=lane=climb=crest=reverse=0;aligned=false
+    slide=side=slope=manual=framing=shoulder=beside=lane=climb=crest=reverse=0;aligned=false
     focus.copy(p);focus.y+=.105
     return w
  }
@@ -346,7 +346,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     Object.assign(wallView,{turn:0,rate:0,lift:0,x:0,z:0,side:0})
     tilt=attitude=12*D
     heading=look+PI
-    drift=slope=slide=side=framing=beside=lane=climb=crest=reverse=gazeOffset=0
+    drift=slope=slide=side=framing=shoulder=beside=lane=climb=crest=reverse=gazeOffset=0
     current=distance
     aligned=false
     manual=.34
@@ -929,7 +929,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
        const inset=smooth(.154,.347,abs(across))
        share=clamp(across*(.345-.117*inset),-.137,.137)*room
     }
-    beside=adjust?share:follow(beside,share,manual?8.35:4.71,dt)
+    // On the first step out of a greeting idle resets immediately.
+    // Ease the shoulder target as well as the boom, so its return starts
+    // gently. A manual look still releases the assist straight away.
+    shoulder=adjust||manual?share:follow(shoulder,share,7.28,dt)
+    beside=adjust?share:follow(beside,shoulder,manual?8.35:7.28,dt)
     const guardSide=stairShoulder(w,yaw,ideal)
     lane=adjust?guardSide:follow(lane,guardSide,10.32,dt)
     focus.x+=cos(yaw)*(beside+lane);focus.z-=sin(yaw)*(beside+lane)
@@ -1239,7 +1243,7 @@ export function routesIn(root,wardrobe,mooredShip=null){
     }
     return {
        i:-1,az:heading/D,el:lensPitch/D,distance:free,shelter:part,span:free*2*tan(field/2),focus:focus.toArray(),
-       moveX:0,moveY:0,live:true,time,dt,plain:false,hero:false,traveller:w,
+       moveX:0,moveY:0,live:true,time,dt,plain:false,hero:false,traveller:w,keeperSide:beside,
        scaleStudy:w.dockScale,sun,dusk,shafts:.937
     }
  }
