@@ -14,7 +14,11 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
  const key=R(0,tau)
  // Patch-scale variation without changing the seeded sequence. A tight
  // upright tuft and a spreading rosette have different blade proportions.
+ // Different plants share the same three cross-sections. The narrow
+ // grasses stand above the spreading leaves. Spoon-shaped blades
+ // broaden towards the tip, heart-shaped ones near the stem.
  const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+.51*key) : 0
+ const grass=habit>.72,spoon=habit<.29
  for(let i=0;i<count;i++){
    const a=key+i*2.38,da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
    const l=scale*R(.44,1.09),w=l*R(.125,.29)
@@ -29,20 +33,23 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
       // the stone. Curl it back towards the floor over the same four
       // spans. No extra vertices or random draws.
       const curl=sin(3.57*a+.73*i)
-      const erect=habit*habit*(.64+.36*cos(a-key))
-      const tip=max(.017+.082*(.5+.5*curl),rise-fall)+.38*erect
+      const erect=habit*habit*(.74+.26*cos(a-key))
+      const tip=max(.017+.082*(.5+.5*curl),rise-fall)+(grass?.714:.353)*erect
       const bend=.074+.205*rise+.061*cos(2.83*a)+.042*erect
-      const span=l*(1.-.29*erect),breadth=w*(1.13-.49*habit)
-      const tint=light*(.806+.187*habit+.101*sin(3.71*key+1.41*i))
+      const span=l*(1.-.36*erect),breadth=w*(grass?.335:spoon?1.11:1.019)
+      const tint=light*(.842+.165*habit+.124*sin(3.71*key+1.41*i))
       for(let j=0;j<=n;j++){
          const t=j/n,h=a+t*da,u=span*t,arc=sin(PI*t)
-         const r=breadth*(.001+arc**.791)*(.837+.23*t)
+         const width=grass?1.26-.58*t:spoon?.217+1.47*t:1.58-1.17*t
+         const r=breadth*(.001+arc**(grass?.79:.433))*width
          const px=x+u*sin(h),pz=z+u*cos(h)
          const height=l*(tip*t+bend*arc)
          for(const s of [-1,0,1]){
             const wing=s*r*(1.+.103*s*curl*arc)
             const fold=s?(.119*s*curl-.055)*r:.157*r
-            const lift=j===0?0:max(.004,height+fold)
+            // Tuck the cut end just inside the flag. Keep each
+            // following rib clear of the paving, including its low edge.
+            const lift=j===0?0:max(.009,height+fold)
             const tone=tint*(.301+.505*arc+.352*t)*(s?(.976+s*.152+.104*curl):1.389)
             plant.point([px+cos(h)*wing,y+lift,pz-sin(h)*wing],k,tone)
          }
