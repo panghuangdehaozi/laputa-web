@@ -1,5 +1,5 @@
 import {Vector3,MathUtils} from 'three'
-import {cruiser,angle,blend} from './巡航.js'
+import {cruiser,angle,blend,boardingLane} from './巡航.js'
 import {approachGrove,inPortal,groundM,unitM} from '../../v3/中轴.js'
 import {threshold} from '../../v3/内景/门径.js'
 import {occupiesPad} from '../停机坪.js'
@@ -140,7 +140,8 @@ export function navigation(outside,rooms){
        // Keep a way back to the same flagstone while merely hovering
        // beside a balcony. Flying away or entering a portal releases it.
        const pickup=walker.leap?.stage==='air'||walker.ferry?.ride?null:walker.at.toArray()
-       cabin={at:ship.plane.at,nav:walker.nav,pickup}
+       const queue=!!pickup&&boardingLane(walker)&&ship.plane.at.y-walker.at.y>.30
+       cabin={at:ship.plane.at,nav:walker.nav,pickup,queue}
     }else craft.takeOver(boarding)
     if(mount){
        entry={boy:walker.boy,phase:5.833,rate:1}
@@ -305,6 +306,12 @@ export function navigation(outside,rooms){
        hall=(1-smoothstep(Math.abs(u),3.52,6.4))*smoothstep(d,-22,3)*(1-smoothstep(d,45,72))*
           smoothstep(at.y*unitM-groundM,2.6,4.48)*(1-smoothstep(at.y*unitM-groundM,7.74,9.88))*
           (1-smoothstep(Math.abs(b),.096,.42))
+    }
+    // A level boom separates the waiting passengers from the skids
+    // during the assisted rise. The first thrust releases pickup and
+    // eases the view back through the same blend as a gallery exit.
+    if(!looking&&cabin?.queue&&cabin.pickup){
+       hall=max(hall,.92*(1-smoothstep(Math.abs(b),.096,.42)))
     }
     corridor=dt===0?hall:blend(corridor,hall,5.49,dt)
     pull=min(1.449,pull+.263*corridor)

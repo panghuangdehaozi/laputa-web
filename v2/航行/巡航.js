@@ -7,6 +7,10 @@ const {clamp,lerp,smoothstep}=MathUtils
 export const blend=(a,b,r,dt)=>lerp(a,b,1-Math.exp(-r*dt))
 export const angle=(a,b)=>atan2(sin(b-a),cos(b-a))
 
+export function boardingLane(w,p=w.at){
+ return w.nav.berth&&!w.leap&&abs(p.y-1.262)<.004&&abs(p.x)<7.8&&p.z> -35.56&&p.z< -30.85
+}
+
 // Keep the V1 steering convention. The cockpit faces local +Z and the
 // chase camera looks down -Z. Shell, feet, headrests and skids are separate
 // contact probes. Never derive a collision from the wing phase on one frame.
@@ -206,8 +210,7 @@ export function cruiser(air,local=false){
     // At the boarding lanes, try a hover above the passenger envelope
     // first. The lowest runner probe sits .119 below the cabin centre.
     // Keep the usual clearance search for low arches and moving decks.
-    const queue=w.nav.berth&&!w.leap&&abs(p.y-1.262)<.004&&
-       abs(p.x)<7.8&&p.z> -35.56&&p.z< -30.85
+    const queue=boardingLane(w,p)
     const height=queue?[.318,.151,.19,.244,.42,.136,.125,.167]:[.151,.19,.244,.318,.42,.136,.125,.167]
     // A brief vertical clearance over a nearby moving guardian is
     // preferable to boarding on the opposite side of its path.
