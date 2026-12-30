@@ -462,10 +462,13 @@ function waveHello(p,t,gain,w){
    for(let j=0;j<4;j++){
       const key='finger'+s+'_'+j
       n[key].rotation.z*=1.-.946*raise
-      n[key].rotation.x+=.093*(j-1.5)*raise
+      // The index leads the fan. Let the two shorter fingers lag and
+      // retain some curl as the palm turns back towards the shoulder.
+      n[key].rotation.x+=(-.173+.085*j+.014*j*j)*raise
       n[key+'b'].rotation.z*=1.-.719*raise
-      n[key+'b'].rotation.z-=s*.129*beat*envelope*gain*sin(phase-.74-j*.23)
-      n[key+'c'].rotation.z*=1.-.736*raise
+      const cup=.024*j*j*raise
+      n[key+'b'].rotation.z-=s*(.68*cup+.108*beat*envelope*gain*sin(phase-.74-j*.28))
+      n[key+'c'].rotation.z=n[key+'c'].rotation.z*(1.-.736*raise)-s*.32*cup
    }
 }
 function hands(n,w,s,front,back,t){
@@ -1021,7 +1024,10 @@ export function perform(w){
  // across the two replies, with no change to the gesture's trigger.
  const reply=w.wave?arc(w.hat,.12,.84,2.49,3.63)*w.settle:0
  const nod=w.keeperNod||0
- p.look.z=max(p.look.z,.81*smooth(.58,.97,nod))
+ // Find the visitor before the chin finishes rising. One closure
+ // serves for both the nod and any blink that falls within it.
+ const reopen=smooth(1.237,1.458,t-(w.nodded??-20))
+ p.look.z=max(p.look.z*(1.-smooth(.11,.53,nod)),.81*smooth(.58,.97,nod)*(1.-reopen))
  p.look.w+=.19*attention+.224*reply+.114*nod
  p.life.y+=.371*attention+.36*reply-.234*nod
  p.life.x+=.21*reply

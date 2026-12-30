@@ -75,8 +75,11 @@ function entry(arch){
        const z=cuts[j-1],d=cuts[j],span=d-z
        const a=width(z),b=width(d),delta=s*(b-a)
        const centre=portal(s*((a+b)*.5-.022),y,(z+d)*.5)
+       // Lichen mutes the low courses. Break up the bright line at
+       // each pier without opening a seam through the wall.
+       const limestone=j%3===0?0x999774:j%3===1?0xa8a17d:0xa29c7a
        arch.box(centre,[.121,y<1?.154:.067,Math.hypot(span,delta)+.014],
-          y<1?0xbaae84:0x989c82,gate.angle-Math.atan(delta/span))
+          y<1?limestone:0x989c82,gate.angle-Math.atan(delta/span))
      }
    }
  }

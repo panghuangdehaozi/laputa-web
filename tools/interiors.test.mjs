@@ -2591,6 +2591,7 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  let stop,nod=0,wave=0,low=Infinity,high=-Infinity
  const restShift=[0,0],knee=[[],[]]
  const lastKnee=new Map(),lastBend=new Map()
+ let closed=false,closures=0,lids=0
  let closest=Infinity,home=0,hip,lastDelta,screenGap=Infinity
  const sideLens=new PerspectiveCamera(39,16/9,.25,60)
  for(let i=0;i<780;i++){
@@ -2658,6 +2659,12 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
        home++
     }
     nod=Math.max(nod,leader.keeperNod||0)
+    if(leader.keeperNod>.53){
+       const down=leader.actor.look.z>.5
+       if(down&&!closed)closures++
+       if(down)lids++
+       closed=down
+    }
     if(friend.wave&&friend.settle>.8&&friend.hat>1.1&&friend.hat<2.4){
        wave++
        const turn=friend.actor.link.waist.rotation.y
@@ -2665,6 +2672,7 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     }
  }
  assert.ok(stop>0&&nod>.8&&wave>40&&high-low>.035,'lost torso follow-through during the reply')
+ assert.ok(closures===1&&lids>=8&&lids<=21,'the nod should include one brief eye closure')
  assert.ok(home>30&&closest>.44,'return flight too close to the lens')
  assert.ok(screenGap>6,'the returning bird crosses a lens in the side view')
  assert.ok(restShift.every(a=>a>.8)&&knee.every(a=>Math.max(...a)-Math.min(...a)>.025),
