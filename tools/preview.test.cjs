@@ -430,8 +430,8 @@ async function checkTrip(p,name){
        if(this.textAlign==='center'&&this.textBaseline==='middle'&&/[\u3400-\u9fff]/.test(text)){
           const l=this.measureText(text).width*.5,h=parseFloat(this.font.match(/([0-9.]+)px/)[1])*.5
           const base=chart.getBoundingClientRect()
-          x+=base.left;y+=base.top
-          labels.push({text,left:x-l,right:x+l,top:y-h,bottom:y+h})
+          const u=x+base.left,v=y+base.top
+          labels.push({text,left:u-l,right:u+l,top:v-h,bottom:v+h})
        }
        return draw.call(this,text,x,y,...args)
     }
@@ -443,6 +443,11 @@ async function checkTrip(p,name){
     const overlap=(a,b)=>a.right>b.left&&a.left<b.right&&a.top<b.bottom&&a.bottom>b.top
     const pins=[...document.querySelectorAll('#mapMarks button:not([hidden]),#mapTools')]
     if(!box.height||!labels.length)fail.push('missing stop or label')
+    const open=pins.filter(el=>el.getAttribute('aria-expanded')==='true')
+    if(open.length!==1||open[0].dataset.landmark!==name||open[0].getAttribute('aria-controls')!=='trip')fail.push('map selection')
+    if(document.activeElement.id!=='travelTo')fail.push('no keyboard focus')
+    const title=document.getElementById('tripName').textContent
+    if(!document.activeElement.getAttribute('aria-label')?.includes(title))fail.push('unnamed action')
     for(const el of pins){
        const rect=el.getBoundingClientRect()
        if(overlap(box,rect)&&(el.dataset.landmark===name||el.id==='mapTools'))fail.push('card covers '+name)
@@ -513,6 +518,7 @@ async function keyboard(p,mode){
   assert.match(await p.textContent('#progressText'),/已寻访 [12] \/ 20.*共鸣 0 \/ 10/)
   await checkTrip(p,'meadow')
   await p.locator('#closeTrip').click()
+  assert.ok(await p.locator('[data-landmark=meadow]:focus[aria-expanded=false]').count())
   await p.locator('[data-landmark=meadow]').click()
   await p.locator('#travelTo').click()
   await p.waitForFunction(()=>!document.getElementById('atlas').open&&document.body.dataset.camera==='walk')
@@ -701,6 +707,7 @@ async function phone(p,mode){
   await p.locator('#map').tap()
   await checkTrip(p,'keeper')
   await p.locator('#closeTrip').tap()
+  assert.ok(await p.locator('[data-landmark=keeper]:focus[aria-expanded=false]').count())
   assert.equal(await p.textContent('#progressText b'),'✦ 旅记圆满')
   assert.ok(await p.locator('#progressText b').isVisible())
   await p.locator('#closeMap').tap()

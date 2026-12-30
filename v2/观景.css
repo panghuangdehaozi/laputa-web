@@ -552,7 +552,8 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
 #discovery span:empty{display:none}
 #discovery span{display:block;border-top:1px solid #ffda9887;font-size:13px;letter-spacing:.08em;margin-top:6px;padding-top:5px}
 #mapMarks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
-#mapMarks .windMark{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #ffdf89;background:#155456;color:#ffeb95;box-shadow:0 1px 6px #452b1380;border-radius:50%;width:25px;height:25px;padding:0;display:grid;place-items:center;font:20px/1 Georgia}
+#mapMarks .windMark{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #ffdf89;background:#155456;color:#ffeb95;box-shadow:0 1px 6px #452b1380;border-radius:50%;width:29px;height:29px;padding:0;display:grid;place-items:center;font:21px/1 Georgia}
+@media(pointer:coarse){#mapMarks .windMark{width:34px;height:34px;font-size:23px}}
 #mapMarks button:hover{z-index:1;scale:1.12}
 #mapMarks .windMark[aria-expanded=true]{z-index:1;background:#ffe6a1;color:#153e3e;border-color:#155456;box-shadow:0 0 0 2px #fff4cd,0 2px 7px #3d2d18a6}
 #atlas :is(.windMark,#travelTo,#closeTrip,#mapLayer,#closeMap):focus-visible{outline:2px solid #135e5a;outline-offset:3px;box-shadow:0 0 0 3px #fff6d8}
@@ -562,17 +563,21 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
 #trip #travelTo:active{translate:0 1px}
 #trip{position:absolute;z-index:3;left:14px;top:14px;width:min(280px,92%);padding:15px 19px;border-radius:17px;text-align:center;overflow:auto;max-height:calc(100% - 12px)}
 #tripName{font:600 20px var(--serif);color:var(--gold)}
-#closeTrip{position:absolute;right:7px;top:5px;width:32px;height:32px;font-size:22px}
+.tripActions{display:flex;gap:9px;justify-content:center;align-items:center}
+#closeTrip{padding:5px 12px;border:1px solid #e5d8a970;min-height:34px;font-size:13px;color:#fff6dc}
+#closeTrip:hover{background:#e9e2c51c}
+#atlas #trip :is(#closeTrip,#travelTo):focus-visible{outline:2px solid #fff6d8;outline-offset:2px;box-shadow:none}
 #trip p{font-size:13px;margin:8px 0 14px}
 #mapLayer,#travelTo{font-size:13px;padding:7px 15px;white-space:nowrap}
 #travelTo{background:#fce6b5;color:#114044}
 @media(max-height:560px),(max-width:740px){
- #trip{width:min(330px,95%);padding:9px 34px 9px 14px;border-radius:14px;text-align:left}
+ #trip{width:min(330px,95%);padding:10px 12px 10px 14px;border-radius:14px;text-align:left}
  #trip:not([hidden]){display:grid;grid-template-columns:1fr auto;column-gap:6px;align-items:center}
  #trip p{margin:3px 0 0;font-size:12px}
  #tripName{font-size:16px}
- #closeTrip{right:0;top:0}
- #travelTo{padding:7px 10px;grid-area:1/2/3/3;font-size:12px}
+ .tripActions{grid-area:1/2/3/3;flex-direction:column;gap:5px;align-items:stretch;margin-left:6px}
+ #closeTrip{padding:4px 9px;font-size:12px;min-height:30px}
+ #travelTo{padding:7px 10px;font-size:12px}
 }
 @media(max-height:470px) and (orientation:landscape){
  #trip{width:min(247px,41%)}

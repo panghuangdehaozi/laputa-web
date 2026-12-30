@@ -407,7 +407,7 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
  const places=port?[...harbour,...(below?[['飞行石中枢',0,0,1],['中枢石门',0,10.8,2]]:[['巨石机房',0,0,1],['引光廊',0,7.91,2]])]:principal
  for(let [name,x,z,p] of places){
     const id=labels.get(name)
-    if(id&&!book.seen.has(id))continue
+    if(id&&!book.seen.has(id)&&!markers.has(id))continue
     const mark=markers.get(id||vistaLabels.get(name))
     const [u,v,r=4]=mark||points(x,z)
     if(p===2&&zoom<1.692||u<0||u>W||v<0||v>H)continue
@@ -415,7 +415,10 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
     c.font='600 '+size+'px'+serif
     const l=c.measureText(name).width*.5+3,h=size*.619
     const ax=l+r+6,ay=h+r+6,sgn=u<.5*W?-1:1
-    const offs=name==='大树'||name==='北港泊岸'?[[0,0]]:[]
+    // Read the two star names outwards. Leave the central axis for
+    // the stairs and keep their captions clear of the landmark halos.
+    const offs=port&&mark?[[sgn*(ax+3),0]]:name==='大树'?[[0,0]]:[]
+    if(port&&!mark&&abs(x)<.01)offs.push([0,ay+6],[ax+8,ay])
     offs.push([0,-ay],[0,ay],[sgn*ax,0],[-sgn*ax,0])
     for(let side of [sgn,-sgn])for(let t of [-1,1]){
        offs.push([side*(ax-6),t*ay],[side*(ax+3),t*ay*.59])
@@ -475,8 +478,12 @@ function positionTrip(card,W,H,tools,placed,focus,route,points){
    const w=card.offsetWidth,h=card.offsetHeight
    const edge=min(17,max(4,(W-w)*.5),max(4,(H-h)*.5))
    const farX=W-w-edge,farY=H-h-edge
+   // A narrow phone has a horizontal zoom bar at the foot. Allow
+   // the card to sit just above that bar, clear of the northern pair.
+   const rows=[edge,farY,(H-h)*.5]
+   if(tools[1]-h-5>=edge)rows.push(tools[1]-h-5)
    let best=Infinity,box
-   for(let x of [edge,farX,(W-w)*.5])for(let y of [edge,farY,(H-h)*.5]){
+   for(let x of [edge,farX,(W-w)*.5])for(let y of rows){
       if(x===(W-w)*.5&&y===(H-h)*.5)continue
       const at=(u,v,r)=>u>x-r&&v>y-r&&u<x+w+r&&v<y+h+r
       const [l,t,r,b]=tools
@@ -546,6 +553,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
           for(const pin of marks.children)pin.setAttribute('aria-expanded',String(pin===b))
           $('tripName').textContent=p.name
           $('tripNote').textContent=p.subtitle
+          $('travelTo').setAttribute('aria-label','乘风前往'+p.name)
           card.hidden=false
           card.dataset.stop=p.id
           request()
@@ -603,6 +611,11 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     // Try the exact site first, then small radial steps. Two travel
     // buttons can be at the same screen pixel as a newly teleported
     // traveller. Reserve the compass and the full hit area of each star.
+    const pinRadius=matchMedia('(pointer:coarse)').matches?20:17
+    // The quay and vault are nearly collinear in the overview. Spread
+    // them symmetrically, tapering to exact anchors as the user zooms.
+    const gap=port?abs(landmarks.find(p=>p.id==='dock').z-berthEntry.z)*space:0
+    const spread=port?Math.sqrt(max(0,(2*pinRadius+10)**2-gap*gap))*.5:0
     function place(x,y,r,id=null){
        const [l,t,right,bottom]=tools
        const inside=(u,v)=>u>=r&&u<=W-r&&v>=r&&v<=H-r&&
@@ -623,7 +636,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        const [x,y]=points(b.point.x,b.point.z)
        b.hidden=x<0||x>W||y<0||y>H
        if(b.hidden)continue
-       const [u,v]=place(x,y,14,b.point.id)
+       const side=b.point.id==='dock'?-1:b.point.id==='vault'?1:0
+       const [u,v]=place(x+side*spread,y,pinRadius,b.point.id)
        if(u!==x||v!==y){
           c.beginPath();c.moveTo(x,y);c.lineTo(u,v)
           c.strokeStyle='#166751';c.lineWidth=1.6;c.stroke()

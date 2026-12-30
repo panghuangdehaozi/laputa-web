@@ -175,7 +175,10 @@
  <div id="sheet">
    <canvas id="chart" role="img" width="1" height="1"></canvas>
    <div id="mapMarks"></div>
-   <section id="trip" hidden><button id="closeTrip" aria-label="关闭地点">×</button><strong id="tripName"></strong><p id="tripNote"></p><button id="travelTo">乘风前往</button></section>
+   <section id="trip" aria-labelledby="tripName" hidden>
+     <strong id="tripName"></strong><p id="tripNote"></p>
+     <div class="tripActions"><button id="travelTo" type="button" aria-describedby="tripNote">乘风前往</button><button id="closeTrip" type="button" aria-label="取消选点，返回地图">取消</button></div>
+   </section>
    <div id="mapTools">
     <button id="chartPlus" type="button" title="放大地图  +" aria-label="放大地图  +"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button id="chartMinus" type="button" title="缩小地图  −" aria-label="缩小地图  −"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
     <button id="chartLocate" type="button" title="回到我的位置  R" aria-label="回到我的位置  R"><svg class="icon" aria-hidden="true"><use href="#i-here"/></svg></button><button id="chartHome" type="button" title="整张地图  0" aria-label="整张地图  0"><svg class="icon" aria-hidden="true"><use href="#i-view"/></svg></button>
