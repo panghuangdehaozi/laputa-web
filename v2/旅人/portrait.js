@@ -265,12 +265,14 @@ function scalp(b,boy,h){
          return arc(x,y,d)
        },[.434,.327,.204][j],0x31201b,52)
      }
-     // Broken reflected band continues behind the temple.
+     // The highlights follow the sweep into the plait. Layer broader
+     // strokes in pairs so a turned temple keeps its continuous contour.
      for(let j=0;j<6;j++){
-       let center=1.117+j*.168+.038*s
-       let k=sin(4.679*j+s*.646)
-       let y=85.9+3.211*k
-       paint((f,d)=>arc(center+.083*(.5-f)+.012*cos(4*f+j),y+(f-.5)*(9.42+2.54*k),d),.491+.683*(k*.5+.5),j===3?0x79523b:0x63402d,18)
+       const center=1.063+.313*Math.floor(j/2)+.105*(j%2)+.038*s
+       const k=sin(4.679*j+s*.646),y=83.7+.99*k+2.47*(j%2)
+       paint((f,d)=>arc(center+.418*(.5-f)+.019*sin(4*f+j),
+          y-(f-.5)*(10.1+1.73*k)+1.76*sin(PI*f),d),.683+.371*(k*.5+.5),
+          j%2?0x593b2e:0x5e3e2d,18)
      }
      for(let j=0;j<6;j++){
        let m=.249+.103*j+.0195*s,drift=sin(j*.861+2.21*s)

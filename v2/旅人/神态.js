@@ -479,8 +479,8 @@ function hands(n,w,s,front,back,t){
    grasp(n,s,tuck,rest)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
-      n[f].rotation.x*=.397+.714*loose
-      n[f+'b'].rotation.z+=s*(.091-.024*i)*loose
+      n[f].rotation.x*=.397+.826*loose
+      n[f+'b'].rotation.z+=s*(.089-.036*i)*loose
       n[f+'c'].rotation.z+=s*(.064-.012*i)*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
@@ -541,6 +541,11 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     // Let the thumb turn in a little as the forearm relaxes. Keep
     // the hand loose and the inner fingers clear of the trousers.
     n['hand'+s].rotation.y+=.119*w.repose-.241*s*(1-k)*(1-abs(w.repose)*.48)
+    // A loose hand hangs obliquely. Turn the forearm with the palm
+    // instead of rotating just the cuff. Release before reaching or running.
+    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*(boy?.367:.442)
+    n['elbow'+s].rotateY(-s*.58*uncurl)
+    n['hand'+s].rotation.y-=s*.42*uncurl
     const trailArm=s*(w.replyLean||0)*(1-k)
     n['arm'+s].position.y-=.012*trailArm
     n['arm'+s].rotation.x-=.097*trailArm*soft
@@ -753,12 +758,17 @@ export function balance(w,goal,dt){
  // a one-frame change in the height of the head.
  const press=w.riser*smooth(.084,.481,w.ramp)*smooth(.341,1.66,w.pace)*(1.-float)
  y-=press*(boy?.026:.019)
+ // On level ground the rear sole can still be planted as the hip passes
+ // the toe. Leave a small amount of flex before lifting it, then carry
+ // that load over the first part of the swing rather than one tick.
+ const levelWalk=(1-r)*(1-float)*(1-w.riser)*(1-slope)
  let ceiling=y+.12
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
     const l2=(a.x-x-offset.x)**2+(a.z-z-offset.z)**2
     const behind=smooth(.064,.265,offset.z+z-a.z)
-    const reach=length-race*(.004+.011*behind)
+    const reserve=.005*levelWalk*k*smooth(.181,.315,offset.z+z-a.z)
+    const reach=length-race*(.004+.011*behind)-reserve
     const h=sqrt(max(0,reach*reach-l2))
     const short=y+offset.y-a.y-h
     if(f.air){
@@ -768,8 +778,9 @@ export function balance(w,goal,dt){
        // Uphill, the hips can already be two risers above the trailing
        // toe. Transfer reach to the free knee gradually as the heel
        // leaves the tread, instead of snapping to full extension.
+       const release=levelWalk*(f.air.gather?.212:.048)
        const stepUp=f.air.curve?stairs*smooth(.069,.292,(f.air.curve.mark.y-f.air.from.y)*10):0
-       a.y+=over*smooth(.003,.137+.142*stepUp,t)*(1.-smooth(.795,.993,t))
+       a.y+=over*smooth(.003,.137+.142*stepUp+release,t)*(1.-smooth(.795,.993,t))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
  }

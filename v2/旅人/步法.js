@@ -828,7 +828,7 @@ function swing(w,f,motion,dt){
    // its toe would throw the knee forward in one frame. Allow time
    // to roll before the heel reaches the top of its arc.
    const flat=smooth(.123,.686,release-a.toe)*(1.-sprint)
-   const high=lerp(.194,.269,running)+.071*flat
+   const high=lerp(.194,.269,running)+(.071+.044*(1-running)*(1-rough))*flat
    f.rock=lerp(a.toe,release,smooth(-.056+.056*flat,high,t))-(release+heel)*smooth(high,.807+.052*running,t)
    if(t>=1){
       f.air=null;f.rock=-heel;f.strike=-heel;f.age=0;f.lift=0
@@ -884,7 +884,11 @@ function ground(w,f,dt){
    const incline=smooth(.058,.471,w.slope)
    const carrying=w.riser*incline*smooth(.66,1.53,w.pace)
    const extend=smooth(.175-.079*incline-.103*w.running-.064*fast+.035*carrying,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline-.183*carrying)
-   const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+extend*(.897+.103*load)*
+   // Let a long, level stride finish rolling over the toe as the pelvis
+   // passes the planted mark. Keep the sole tangent to the same stone.
+   const roll=.159*smooth(.311,.428,dist)*w.strength*(1-w.running)*(1-w.riser)*
+      (1-smooth(.041,.269,abs(w.slope)))
+   const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+(extend*(.897+.103*load)+roll)*
       (1.-.419*smooth(.119,.472,-w.ramp))*
       (1.-smooth(.012,.264,w.idle))
    f.rock+=clamp(toe-f.rock,-12.6*dt,13.77*dt)

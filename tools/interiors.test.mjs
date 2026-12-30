@@ -2498,6 +2498,7 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  for(const bone of [...hands,...legs])assert.ok(!bounds.get(bone).isEmpty())
  let stop,nod=0,wave=0,low=Infinity,high=-Infinity
  const restShift=[0,0],knee=[[],[]]
+ const lastKnee=new Map(),lastBend=new Map()
  let closest=Infinity,home=0
  for(let i=0;i<780;i++){
     const p=bones.root.position
@@ -2506,6 +2507,19 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
     trip.step(dt,rest?{}:{heading,amount:1})
     trip.frame(dt,48,false,i===0)
     assert.ok(trip.friend===friend&&!leader.leap&&!friend.leap)
+    // A stable footprint alone won't reveal an almost straight knee
+    // snapping back between two frames when the rear foot lets go.
+    for(const p of [leader,friend])for(const s of [-1,1]){
+       const joint=p.actor.link['knee'+s],angle=joint.rotation.x
+       if(lastKnee.has(joint)){
+          const delta=angle-lastKnee.get(joint)
+          assert.ok(Math.abs(delta)<14*Math.PI/180,'abrupt knee extension at '+i)
+          if(lastBend.has(joint))assert.ok(Math.abs(delta-lastBend.get(joint))<16*Math.PI/180,
+             'knee reversed too quickly at '+i)
+          lastBend.set(joint,delta)
+       }
+       lastKnee.set(joint,angle)
+    }
     bones.root.updateMatrixWorld(true)
     for(const hand of hands)for(const leg of legs){
        assert.ok(apart(hand,leg)||apart(leg,hand),hand.name+' and '+leg.name+' at '+i)
