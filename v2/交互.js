@@ -43,18 +43,26 @@ const step=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame
 let nav=null,fitted=false,shimmer=0,orientTime=0
 const inSky=()=>nav&&nav.mode!=='orbit'
 function resetMotion(){controls.reset();nav?.reset();gesture.clear()}
+function showHelm(pilot){
+ const helm=$('helm'),label=pilot?'下机漫游':'接管鼓翼机'
+ const keys=web&&pilot?'G 或 P':'G'
+ helm.title=label+'  '+keys
+ helm.setAttribute('aria-label',label+'，按 '+keys)
+ helm.setAttribute('aria-pressed',String(pilot))
+ if(!web)return
+ // Keep both exits in one place, including after a camera switch.
+ $('helmLabel').textContent=pilot?'下机漫游':'驾驶小蜜蜂'
+ helm.querySelector('kbd').textContent=pilot?'G/P':'G'
+ helm.setAttribute('aria-keyshortcuts',pilot?'G P':'G')
+}
 function showMode(){
  const pilot=nav?.mode==='pilot'
- const label=pilot?'下机漫游':'接管鼓翼机'
- $('helm').title=label+'  G'
- $('helm').setAttribute('aria-label',label+'，按 G')
- $('helm').setAttribute('aria-pressed',String(pilot))
+ showHelm(pilot)
  document.body.dataset.camera=hiking?'walk':nav?.mode||'orbit'
  hush()
  $('compass').hidden=!(hiking||pilot)
  if(!pilot&&!hiking)unlock()
  if(web){
-    $('helmLabel').textContent=pilot?'下机漫游':'驾驶小蜜蜂'
     $('return').hidden=!(hiking||inSky())
     $('walk').hidden=hiking||pilot
     if(!hiking){
@@ -108,7 +116,7 @@ function takeControl(){
  if(!boarding){
     if(web){
        const touch=matchMedia('(pointer:coarse)').matches
-       const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升　G / P 下机'
+       const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升'
        notice('双人同乘　·　'+tip,3600,true)
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }

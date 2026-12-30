@@ -704,7 +704,9 @@ async function gameHUD(p,phone=false){
   const pilot=await p.evaluate(()=>document.body.dataset.camera==='pilot')
   assert.equal(await p.locator('#returnBar #flightPair').isVisible(),pilot)
   if(pilot)assert.match(await p.textContent('#flightPair'),/巴鲁.*希达/)
-  for(const [id,key] of [['map','M'],['helm','G'],['swap','C']]){
+  assert.equal(await p.textContent('#helm kbd'),pilot?'G/P':'G')
+  assert.equal(await p.locator('#helm').getAttribute('aria-pressed'),String(pilot))
+  for(const [id,key] of [['map','M'],['helm',pilot?'G P':'G'],['swap','C']]){
     assert.equal(await p.locator('#'+id).getAttribute('aria-keyshortcuts'),key)
   }
   const size=await p.locator('#minimap').boundingBox()
