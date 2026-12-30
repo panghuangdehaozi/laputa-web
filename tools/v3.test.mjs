@@ -1,8 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Scene,Vector3,Vector4} from 'three'
+import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Scene,Vector3,Vector4} from 'three'
 import {programs,settle,uploadCity} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
+import {forDisplay} from '../v2/装箱.js'
 import {arrival} from '../v2/取景.js'
 import {koi,shoal} from '../v2/锦鲤.js'
 import {terrace} from '../v2/上城.js'
@@ -23,6 +24,31 @@ import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
 import {partitions,districtsOf,detailRange} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
+
+test('Display normals retain signed rounding at every byte boundary and both saturation limits',()=>{
+ const g=new BufferGeometry(),sample=new Float32Array(1),bits=new Uint32Array(sample.buffer)
+ const values=[-Infinity,-1.01,-1,-0,0,1,1.01,Infinity,NaN]
+ // For either sign, the three encodings straddle the half-byte threshold.
+ for(let n=-127;n<127;n++){
+    sample[0]=(n+.5)/127
+    const centre=bits[0]
+    for(const offset of [-1,0,1]){
+       bits[0]=centre+offset
+       values.push(sample[0])
+    }
+ }
+ const input=new Float32Array(values)
+ const expected=Int8Array.from(input,v=>Math.max(-127,Math.min(127,Math.round(v*127))))
+ g.setAttribute('normal',new BufferAttribute(input,3))
+ const root={children:[{geometry:g,userData:{}}]}
+ forDisplay(root)
+ const a=g.attributes.normal
+ assert.equal(a.normalized,true)
+ assert.equal(a.itemSize,3)
+ assert.deepEqual(a.array,expected)
+ forDisplay(root)
+ assert.equal(g.attributes.normal,a)
+})
 
 test('Wing pressure follows both folded spars and clears on parking, cuts and reduced motion',()=>{
  const plane={at:new Vector3(0,level+.22,0),rotation:new Quaternion(),power:.51,phase:1.1,fold:[1,.25]}

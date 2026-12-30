@@ -58,9 +58,12 @@ export function forDisplay(root){
     const g=o.geometry,N=g.attributes.normal,uv=g.attributes.uv
     if(N?.array instanceof Float32Array){
        const a=N.array,out=new Int8Array(a.length)
+       // A Float32 times 127 fits exactly in a double. Offsetting by
+       // half a unit before flooring keeps ties toward positive infinity,
+       // including negative inputs. Signed zero packs to the same byte.
        for(let i=0;i<a.length;i++){
           const v=a[i]
-          out[i]=v>=1?127:v<=-1?-127:Math.round(v*127)
+          out[i]=v>=1?127:v<=-1?-127:Math.floor(v*127+.5)
        }
        g.setAttribute('normal',new T.BufferAttribute(out,3,true))
     }
