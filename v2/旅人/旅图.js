@@ -388,7 +388,7 @@ const labels=new Map(landmarks.map(p=>[p.name,p.id]))
 const vistaLabels=new Map(waypoints.map(p=>[p.name,p.id]))
 vistaLabels.set('大树','heart')
 labels.set('园丁','keeper');labels.set('鼓翼机','hangar')
-function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
+function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
  const {circle}=drawing(c)
  c.lineCap=c.lineJoin='round';c.textAlign='center';c.textBaseline='middle'
  const density=clamp(min(W,H)/611,.751,1.086)
@@ -407,7 +407,13 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
     return true
  }
  const places=port?[...harbour,...(below?[['飞行石中枢',0,0,1],['中枢石门',0,10.8,2]]:[['巨石机房',0,0,1],['引光廊',0,7.91,2]])]:principal
- for(let [name,x,z,p] of places){
+ // Give the active pin first claim on free space, including meadow
+ // and other views that are absent from the printed overview.
+ const selected=focus&&markers.has(focus)&&!port&&
+    (landmarks.find(p=>p.id===focus)||waypoints.find(p=>p.id===focus))
+ const entries=selected?[[selected.name,selected.x,selected.z,1],...places.filter(([n])=>
+    n!==selected.name&&labels.get(n)!==focus&&vistaLabels.get(n)!==focus)]:places
+ for(let [name,x,z,p] of entries){
     const id=labels.get(name)
     if(id&&!book.seen.has(id)&&!markers.has(id))continue
     const mark=markers.get(id||vistaLabels.get(name))
@@ -424,6 +430,11 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
     offs.push([0,-ay],[0,ay],[sgn*ax,0],[-sgn*ax,0])
     for(let side of [sgn,-sgn])for(let t of [-1,1]){
        offs.push([side*(ax-6),t*ay],[side*(ax+3),t*ay*.59])
+    }
+    if(name===selected?.name){
+       for(let side of [sgn,-sgn])for(let t of [-1,1]){
+          offs.push([side*(ax+8),t*ay*1.5],[side*(ax+22),t*ay*.9],[0,t*(ay+18)])
+       }
     }
     for(let [dx,dy] of offs){
        if(!canPlace(u+dx,v+dy,l,h))continue
@@ -483,6 +494,9 @@ function positionTrip(card,W,H,tools,placed,focus,route,points,key){
    // A narrow phone has a horizontal zoom bar at the foot. Allow
    // the card to sit just above that bar, clear of the northern pair.
    const rows=[edge,farY,(H-h)*.5,min(edge,7)]
+   // Leave the ship silhouette visible on portrait tablets.
+   const quay=focus==='vault'||focus==='dock'
+   if(quay)rows.push(max(edge,farY-44))
    if(tools[1]-h-5>=edge)rows.push(tools[1]-h-5)
    let best=Infinity,box
    for(let x of [edge,farX,(W-w)*.5])for(let y of rows){
@@ -496,6 +510,10 @@ function positionTrip(card,W,H,tools,placed,focus,route,points,key){
       // Prefer the blank sea to the central stairs and the port axis.
       const dx=max(0,x-W*.5,W*.5-x-w),dy=max(0,y-H*.5,H*.5-y-h)
       score+=max(0,min(W,H)*.433-Math.hypot(dx,dy))*3
+      if(quay){
+         const [left,top]=points(-16,-40),[right,bottom]=points(16,-28)
+         if(x+w>left&&x<right&&y+h>top&&y<bottom)score+=500
+      }
       for(const q of placed){
          if(at(q[0],q[1],q[2]+3))score+=q[3]===focus||q[3]==='here'?1e5:q[3]?1100:55
       }
@@ -698,7 +716,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        c.fillRect(-4,-4,8,8);c.strokeRect(-4,-4,8,8);c.restore()
     }
     const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[trackIndex(hero)]:null,points,key)
-    annotate(c,W,H,points,port,zoom,book,placed,note?[...key,tools,note]:[...key,tools],below())
+    annotate(c,W,H,points,port,zoom,book,placed,note?[...key,tools,note]:[...key,tools],below(),card.dataset.stop)
     if(here)compassNeedle(c,hero,points,density)
     $('chartPlus').disabled=zoom>5.99
     $('chartMinus').disabled=zoom<1.01
@@ -793,6 +811,9 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  window.addEventListener('keydown',e=>{
     if(!dialog.open||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return
     const key=e.key.toLowerCase()
+    // Changing focus from a star to the departure button must not
+    // let a held Return key confirm a second, unintended action.
+    if(key==='enter'&&e.repeat){e.preventDefault();return}
     if(key==='m'){if(!e.repeat)dialog.close()}
     else if(key==='+'||key==='=')expand(1.4)
     else if(key==='-')expand(1/1.4)

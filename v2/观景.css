@@ -554,7 +554,11 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
 #mapMarks{position:absolute;inset:0;overflow:hidden;pointer-events:none}
 #mapMarks .windMark{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;border:2px solid #ffdf89;background:#155456;color:#ffeb95;box-shadow:0 1px 6px #452b1380;border-radius:50%;width:29px;height:29px;padding:0;display:grid;place-items:center;font:21px/1 Georgia}
 @media(pointer:coarse){#mapMarks .windMark{width:34px;height:34px;font-size:23px}}
-#mapMarks button:hover{z-index:1;scale:1.12}
+@media(pointer:coarse){
+ /* Keep a 44px touch disc without enlarging the printed star. */
+ #mapMarks .windMark::before{content:"";position:absolute;inset:-7px;border-radius:50%}
+}
+@media(hover:hover){#mapMarks button:hover{z-index:1;scale:1.12}}
 #mapMarks .windMark[aria-expanded=true]{z-index:1;background:#ffe6a1;color:#153e3e;border-color:#155456;box-shadow:0 0 0 2px #fff4cd,0 2px 7px #3d2d18a6}
 #atlas :is(.windMark,#travelTo,#closeTrip,#mapLayer,#closeMap):focus-visible{outline:2px solid #135e5a;outline-offset:3px;box-shadow:0 0 0 3px #fff6d8}
 #atlas #trip{background:linear-gradient(123deg,#143c3ef7,#254d4ef2);border:1px solid #e0be7e;box-shadow:0 4px 13px #112b2d30,inset 0 0 0 2px #ffe9ad12;color:#fff9e8}
@@ -603,10 +607,20 @@ body:not(.pages) #qualityPanel{max-height:calc(100dvh - var(--tools-top) - 60px)
 /* A portrait phone has no side margin. Give the destination a real
    row, retaining all the city, compass and distance scale above it. */
 @media(max-width:540px) and (min-height:500px) and (orientation:portrait){
- #sheet{display:grid;grid-template: minmax(0,1fr) auto / minmax(0,1fr)}
- #chart,#mapMarks,#mapTools{grid-area:1/1/2/2}
- #trip:not([hidden]){position:relative;grid-area:2/1;inset:auto!important;width:calc(100% - 16px);max-height:none;justify-self:center;margin:8px 0}
+ #sheet{display:grid;grid-template:minmax(0,1fr) auto auto / minmax(0,1fr)}
+ #chart,#mapMarks{grid-area:1/1/2/2}
+ #mapTools{grid-area:2/1;position:relative;inset:auto;justify-self:center;display:flex;gap:8px;margin-block:3px}
+ #trip:not([hidden]){position:relative;grid-area:3/1;inset:auto!important;width:calc(100% - 16px);max-height:none;justify-self:center;margin:8px 0}
  #trip p{align-self:start}
+ #tripName{align-self:end}
+}
+@media(min-width:541px) and (max-width:900px) and (orientation:portrait){
+ #sheet{display:grid;grid-template:minmax(0,1fr) auto / minmax(0,1fr)}
+ #chart,#mapMarks,#mapTools{grid-area:1/1/2/2}
+ #trip:not([hidden]){position:relative;grid-area:2/1;inset:auto!important;width:min(520px,94%);max-height:none;justify-self:center;margin-block:10px;
+    display:grid;grid-template-columns:1fr auto;column-gap:16px;text-align:left;padding:12px 17px}
+ #trip .tripActions{grid-area:1/2/3/3;flex-direction:row;align-items:center;gap:10px}
+ #trip p{margin:4px 0 0;align-self:start}
  #tripName{align-self:end}
 }
 #mapLayer{margin-left:auto}
