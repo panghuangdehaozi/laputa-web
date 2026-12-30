@@ -47,6 +47,9 @@ async function inspect(profile,check){
       }
       proto.shaderSource=function(shader,text){
         const name=text.match(/#define PAINT_(\w+)/)?.[1]
+        if(name&&!paint.ready&&paint.covered===undefined){
+          paint.covered=getComputedStyle(document.getElementById('model')).visibility==='hidden'
+        }
         if(name)(paint.ready?paint.late:paint.early).push(name)
         return source.call(this,shader,text)
       }
@@ -102,6 +105,8 @@ async function inspect(profile,check){
     const paint=await p.evaluate(()=>bootPaint())
     assert.ok(paint.ready&&paint.early.includes('WATER')&&paint.early.includes('AIRFRAME'),JSON.stringify(paint))
     assert.deepEqual(paint.late,[],'New paint shader compiled after the city arrived')
+    assert.ok(paint.covered,'Do not composite the empty WebGL canvas during initial shader links')
+    assert.equal(await p.locator('#model').isVisible(),true,'Canvas must be visible before departure')
     await p.keyboard.press('g')
     assert.equal(await p.locator('body').getAttribute('data-camera'),'orbit')
     await p.evaluate(()=>{

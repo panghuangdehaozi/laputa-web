@@ -1,5 +1,6 @@
 #stage{position:fixed;inset:0;isolation:isolate;touch-action:none}
 #model{display:block;outline:none}
+#model.assembling{visibility:hidden}
 #dissolve{pointer-events:none}
 #notice{z-index:3;bottom:13%;max-width:90vw;white-space:normal;text-align:center;font-size:13px}
 .hud>:is(header,footer,#rail,#panel,#hint),#statusBar,body:not(.walking) #swap,body.walking #walk,body[data-camera=orbit] #return,.boot #hud,body:is(.boot,.hidden) :is(.hud,#hud),body:not(.walking) #ride{display:none}

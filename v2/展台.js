@@ -73,6 +73,10 @@ export async function run(){
  const early=lake&&assemble(report,platform,undefined,true,receive)
  // A fallback builder can finish without a separate water delivery.
  if(early)early.then(()=>receive(),()=>receive())
+ // While the opaque departure cover is up, the canvas has no image
+ // to present. Compositing it here can force a synchronous pixel read
+ // behind all pending shader links. Keep its layout and WebGL context.
+ if(online)canvas.classList.add('assembling')
  if(!hi&&!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
  const building=early||(threaded?assemble(report,platform,undefined,!!online):null)
  // Pre-link shaders using the local field texture. The warm-up meshes
@@ -104,6 +108,9 @@ export async function run(){
  if(!group)return
  if(!hi){report(87,'引入天光');await step()}
  let clear=await ready
+ // Restore presentation before rehearsing either camera or drawing
+ // the first postcard, including a direct link to an interior.
+ if(online)canvas.classList.remove('assembling')
  const scene=studio(canvas,group,hi&&!playback,tex,gl,stage,hi)
  if(warm&&hi)scene.wardrobe.load(boy).catch(()=>{})
  if(!hi){report(94,'点亮云海');await step()}
