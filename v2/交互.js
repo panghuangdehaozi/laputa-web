@@ -122,7 +122,7 @@ function takeControl(){
        const touch=matchMedia('(pointer:coarse)').matches
        if(!touch&&flownLevel&&flownVertical)notice('双人同乘',1600,true)
        else{
-          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动 Q 降 E 升 Shift 加速 左拖转向 右拖环顾'
+          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动 Q 降 E 升 Shift 加速\n左拖转向 右拖环顾'
           notice('双人同乘 · '+tip,3600,true)
        }
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
@@ -230,7 +230,26 @@ function explore(){
     ears.cue(p.milestone?'milestone':'discover')
  }
 }
+// Echo the gold lozenge beside the operator's name over their cap for
+// the duration of the swap notice. Project only while the cue is live.
+let leadMark,leadPoint
+function clearLead(){
+ if(leadMark){leadMark.remove();leadMark=leadPoint=null}
+}
+function trackLead(){
+ const hero=model.travel.hero
+ if(!hiking||!hero||isClean()||!guide.hidden||map.dialog.open)return clearLead()
+ const p=leadPoint.copy(hero.at)
+ p.y+=.181
+ p.project(model.camera)
+ leadMark.hidden=!(Math.abs(p.x)<.94&&Math.abs(p.y)<.84&&Math.abs(p.z)<1)
+ if(!leadMark.hidden){
+    leadMark.style.left=(50+50*p.x)+'%'
+    leadMark.style.top=(50-50*p.y)+'%'
+ }
+}
 function readout(){
+ if(leadMark)trackLead()
  if(showFPS){
     const value=Math.round(drs.fps)+' FPS'
     if($('fps').textContent!==value)$('fps').textContent=value
@@ -452,6 +471,7 @@ function leave(){
  headingOut=false
  unlock();wakeHUD();map.finish();model?.travel.exit();if(!web)ears.close();speaker()
  if(!hiking)return
+ clearLead()
  hiking=false;framingChanged=false;fromCraft=false
  hush()
  $('wandering').hidden=true
@@ -469,7 +489,17 @@ async function swap(){
     if(!hiking||id!==changeToken)return
     boy=!boy;model.travel.change(target)
     inform()
-    if(web)notice('已切换到'+identity(boy),1600,true)
+    if(web){
+       notice('已切换到'+identity(boy),1600,true)
+       if(!isClean()&&guide.hidden&&!map.dialog.open){
+          leadPoint=model.travel.hero.at.clone()
+          leadMark=document.createElement('i')
+          leadMark.id='leadMark'
+          leadMark.hidden=true
+          leadMark.setAttribute('aria-hidden','true')
+          $('wandering').append(leadMark)
+       }
+    }
     if(!running)request()
  }catch{notice('暂时无法换人，请稍后重试')}
  finally{if(id===changeToken)$('swap').disabled=false}
@@ -538,6 +568,7 @@ function help(){
  else $('help').click()
 }
 function notice(label,delay=2200,action=false){
+ clearLead()
  if(web&&(!guide.hidden||action&&isClean()))return
  const o=$('notice')
  o.textContent=label;o.hidden=false
@@ -548,6 +579,7 @@ function notice(label,delay=2200,action=false){
     o.style.transition=action?'none':''
     o.style.opacity=1
     const hold=()=>{softNotice=setTimeout(()=>{
+       clearLead()
        o.style.transition=''
        o.style.opacity=0
     },delay)}
@@ -562,6 +594,7 @@ function layers(on){
  $('layers').setAttribute('aria-expanded',String(on))
 }
 function toggleClean(next){
+ if(next)clearLead()
  document.body.classList.toggle('hidden',next)
  if(web)$('hud').inert=next
  document.querySelector('.hud').inert=next
