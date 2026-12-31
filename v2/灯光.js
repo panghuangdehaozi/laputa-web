@@ -183,7 +183,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
     meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
     doorMix:{value:0},doorImage:{value:empty},
-   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false}})
+   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false},uEdgeResolve:{value:false}})
  const vertexShader=`varying vec2 uv0;
  void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
  const shared=`varying vec2 uv0;
@@ -273,7 +273,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  uniform sampler2D belowLens;
  uniform float doorMix;
  uniform sampler2D doorImage;
- uniform bool useHalf;
+ uniform bool useHalf,uEdgeResolve;
  uniform vec2 halfPixel;
  ${valleyMist}
  ${firmament}
@@ -405,6 +405,28 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
    float trail=axis*smoothstep(.01,.403,1.-pos*2.87)*cover*.11*hero;
    return mix(first,billow,min(.986,density+trail));
  }
+ // On the single-sample target only, soften a corner where both axes
+ // have contrast. A straight stroke, including one pixel of wire, keeps
+ // its centre. Work in premultiplied colour so gaps still show the sky.
+ float edgeValue(vec4 p,vec3 skyColor){
+    return dot(p.rgb+skyColor*(1.-p.a),vec3(.25,.625,.125));
+ }
+ vec4 softenCorner(vec4 p,vec3 skyColor){
+    vec2 dx=vec2(pixel.x,0.),dy=vec2(0.,pixel.y);
+    vec4 l=texture2D(src,uv0-dx),r=texture2D(src,uv0+dx);
+    vec4 b=texture2D(src,uv0-dy),t=texture2D(src,uv0+dy);
+    // A mixed difference belongs to the whole 2x2 block. Giving both
+    // ends of each edge the same weight avoids widening or losing wires.
+    vec4 h=vec2(edgeValue(l,skyColor),edgeValue(r,skyColor)).xyxy;
+    vec4 v=vec2(edgeValue(b,skyColor),edgeValue(t,skyColor)).xxyy;
+    vec4 diag=vec4(edgeValue(texture2D(src,uv0-dx-dy),skyColor),
+                   edgeValue(texture2D(src,uv0+dx-dy),skyColor),
+                   edgeValue(texture2D(src,uv0-dx+dy),skyColor),
+                   edgeValue(texture2D(src,uv0+dx+dy),skyColor));
+    vec4 turn=smoothstep(.075,.255,abs(edgeValue(p,skyColor)+diag-h-v));
+    return p+.055*((l-p)*(turn.x+turn.z)+(r-p)*(turn.y+turn.w)
+                  +(b-p)*(turn.x+turn.y)+(t-p)*(turn.z+turn.w));
+ }
  void main(){
    vec2 r=(uv0-.5)*vec2(1.18,1.);
    vec3 bg=sky(uv0);
@@ -434,6 +456,8 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
       bg=eveningSky(bg,ray,2.*pixel.y*cone.y,-groveWorld[2].xyz);
    }
    vec4 c=texture2D(src,uv0);
+   float tag=c.a;
+   if(uEdgeResolve&&style<.5&&meniscus==0.)c=softenCorner(c,bg);
    vec4 indirect=useHalf?bilateral(depth(uv0)):vec4(0.,0.,0.,1.);
    vec3 outColor=bg;
    if(c.a>.0){
@@ -457,7 +481,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
         float z=depth(uv0);
         // Amber fur has its own moonlight. A depth check prevents
         // partially covered leaves or spray from sharing the same tag.
-        bool coat=uSeason.x>.001&&abs(255.*c.a-${furAlpha}.)<.48&&z<3.62&&scoutAt.y>0.;
+        bool coat=uSeason.x>.001&&abs(255.*tag-${furAlpha}.)<.48&&z<3.62&&scoutAt.y>0.;
         float skyShare=1.;
         if(coat||(arcade>.5&&persp>.5)){
            vec3 point=groveEye+z*(mat3(groveWorld)*vec3((2.*uv0-1.)*groveCone,-1.));
@@ -1133,6 +1157,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     if(quality?.rimShadow!==q.rimShadow)detailSide=-1
     quality=q
     field.quality(q)
+    u.uEdgeResolve.value=q.msaa===0
     if(q.preset==='low'){env.uUnderwaterTex.value=null;underwater.dispose()}
     resizeTarget(target,target.width,target.height,Math.min(q.msaa,gl.capabilities.maxSamples))
     resizeShadow(key,q.keyShadow)
