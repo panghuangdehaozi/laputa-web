@@ -2532,6 +2532,39 @@ test('The gardener picks a flower, carries it across the meadow and leaves it at
  }
 })
 
+test('interior strips and slopes keep the original precision across batch pages',async()=>{
+ const T=await import('three')
+ const {batch}=await import('../v3/内景/造型.js')
+ const b=batch({bark:true}),p=[],dye=[],uv=[],faces=[]
+ const origin=[100,-60,23],o=new T.Vector3(...origin)
+ const slope=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.313,1,.129).normalize())
+ const tint=new T.Color(0x794216)
+ let rotate
+ for(let i=0;i<9000;i++){
+    if(i===250)rotate=b.onSlope(origin,.313,-.129)
+    const v=new T.Vector3(100+i/3897,-60+Math.cos(i*.07),23+Math.sin(i*.41))
+    const tone=.73+i*.00003,form=[v,v.toArray(),new Float64Array(v.toArray())][i%3]
+    assert.equal(b.point(form,tint,tone,i%41,i*13),i)
+    if(i>=250&&i<8755)v.sub(o).applyQuaternion(slope).add(o)
+    if(i===8754)rotate()
+    p.push(...v.toArray())
+    dye.push(tint.r*tone,tint.g*tone,tint.b*tone)
+    uv.push(i%41,i*13)
+    if(i>=5&&i%3===2){
+       b.strip(3,false)
+       for(const a of [i-2,i-1])faces.push(a-3,a-2,a+1,a+1,a,a-3)
+    }
+ }
+ const g=b.geometry()
+ assert.deepEqual(g.attributes.position.array,new Float32Array(p))
+ assert.deepEqual(g.attributes.color.array,new Float32Array(dye))
+ assert.deepEqual(g.attributes.fibre.array,new Uint16Array(uv))
+ assert.deepEqual(g.index.array,new Uint16Array(faces))
+ b.point([2,3,4],0xaabbcc)
+ assert.equal(b.geometry().attributes.position.count,9001)
+ assert.equal(g.attributes.position.count,9000)
+})
+
 test('interior batches preserve numeric and mutable dyes and independent egg transforms',async()=>{
  const T=await import('three')
  const {batch}=await import('../v3/内景/造型.js')

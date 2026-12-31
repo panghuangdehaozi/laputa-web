@@ -39,27 +39,41 @@ export function easeRoots(points,amount){
 }
 
 export function batch({bark=false}={}){
- const positions=[],colors=[],faces=[],c=new T.Color()
- const fibre=bark?[]:null
+ // The two galleries emit over a million vertices. Keep the working
+ // coordinates in doubles for onSlope, and round colours only once.
+ // Start small for doorknobs and grow in bounded pages for whole rooms.
+ const pages=[],faces=[],c=new T.Color()
+ let page,count=0
+ function grow(){
+   const capacity=count?4096:256
+   page={start:count,position:new Float64Array(capacity*3),
+     color:new Float32Array(capacity*3),fibre:bark?new Uint16Array(capacity*2):null}
+   pages.push(page)
+ }
  // A single material often covers a whole strip. Reuse only numeric
  // dyes. A caller may mutate a Color between two adjacent vertices.
  let lastDye
  const shells=new Map()
- function point(p,color,f=1,u=0,t=0){
-   const i=positions.length/3
-   if(p.isVector3)positions.push(p.x,p.y,p.z)
-   else if(Array.isArray(p))positions.push(p[0],p[1],p[2])
-   else positions.push(...p)
-   if(fibre)fibre.push(u,t)
+ function vertex(x,y,z,color,f,u,t){
+   if(!page||count-page.start>=page.position.length/3)grow()
+   const j=count-page.start,k=j*3,{position, color:dye, fibre}=page
+   position[k]=x;position[k+1]=y;position[k+2]=z
+   if(fibre){fibre[2*j]=u;fibre[2*j+1]=t}
    if(typeof color!=='number'||color!==lastDye){
       c.set(color)
       lastDye=color
    }
-   colors.push(c.r*f,c.g*f,c.b*f)
-   return i
+   dye[k]=c.r*f;dye[k+1]=c.g*f;dye[k+2]=c.b*f
+   return count++
+ }
+ function point(p,color,f=1,u=0,t=0){
+   if(p.isVector3)return vertex(p.x,p.y,p.z,color,f,u,t)
+   if(Array.isArray(p)||ArrayBuffer.isView(p))return vertex(p[0],p[1],p[2],color,f,u,t)
+   const [x,y,z]=p
+   return vertex(x,y,z,color,f,u,t)
  }
  function strip(n,closed=true,flip=false){
-   const last=positions.length/3-n
+   const last=count-n
    for(let i=0;i<n-(closed?0:1);i++){
      const a=last+i,b=last+(i+1)%n
      if(!flip)faces.push(a-n,b-n,b,b,a,a-n)
@@ -67,9 +81,9 @@ export function batch({bark=false}={}){
    }
  }
  function emit(g,col,scale=1){
-   const pos=g.attributes.position,o=positions.length/3
+   const pos=g.attributes.position,o=count
    for(let i=0;i<pos.count;i++){
-     point([pos.getX(i),pos.getY(i),pos.getZ(i)],col,scale)
+     vertex(pos.getX(i),pos.getY(i),pos.getZ(i),col,scale,0,0)
    }
    if(g.index)for(const k of g.index.array)faces.push(k+o)
    else for(let k=0;k<pos.count;k++)faces.push(k+o)
@@ -107,7 +121,7 @@ export function batch({bark=false}={}){
      const sample=j/steps
      const t=round&&pts.length>7?sample*(1.37-.37*sample):sample
      const p=curve.getPoint(t),axis=curve.getTangent(t)
-     if(fibre){
+     if(bark){
         if(anchor)distance+=p.distanceTo(anchor)
         anchor=p
      }
@@ -124,7 +138,7 @@ export function batch({bark=false}={}){
        // Fold the width coordinate at the back of the branch. No UV
        // discontinuity or duplicate seam vertices at a grazing angle.
        point(p.clone().addScaledVector(prev,rad*cos(a)).addScaledVector(b,rad*sin(a)).toArray(),
-         col,1+ruffle*k*2,fibre?Math.round(32768+31100*sin(a+seed)):0,Math.round(distance*32))
+         col,1+ruffle*k*2,bark?Math.round(32768+31100*sin(a+seed)):0,Math.round(distance*32))
      }
      if(j)strip(n)
    }
@@ -135,18 +149,30 @@ export function batch({bark=false}={}){
  // Rotate only the new part of a batch about its local foot while
  // both the mesh and its contact colour are still in working units.
  function onSlope(origin,dx,dz){
-   const start=positions.length,o=v(...origin),p=v()
+   const start=count,first=Math.max(0,pages.length-1),o=v(...origin),p=v()
    const q=new T.Quaternion().setFromUnitVectors(v(0,1,0),v(-dx,1,-dz).normalize())
    return ()=>{
-      for(let i=start;i<positions.length;i+=3)
-         p.fromArray(positions,i).sub(o).applyQuaternion(q).add(o).toArray(positions,i)
+      for(let j=first;j<pages.length;j++){
+         const {position:a,start:base}=pages[j],end=Math.min(a.length,3*(count-base))
+         for(let i=Math.max(0,start-base)*3;i<end;i+=3)
+            p.fromArray(a,i).sub(o).applyQuaternion(q).add(o).toArray(a,i)
+      }
    }
  }
  function geometry(){
    const g=new T.BufferGeometry()
-   g.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-   g.setAttribute('color',new T.Float32BufferAttribute(colors,3))
-   if(fibre)g.setAttribute('fibre',new T.Uint16BufferAttribute(fibre,2))
+   const positions=new T.Float32BufferAttribute(count*3,3)
+   const colors=new T.Float32BufferAttribute(count*3,3)
+   const fibre=bark?new T.Uint16BufferAttribute(count*2,2):null
+   for(const p of pages){
+      const n=count-p.start
+      positions.array.set(p.position.subarray(0,n*3),p.start*3)
+      colors.array.set(p.color.subarray(0,n*3),p.start*3)
+      if(fibre)fibre.array.set(p.fibre.subarray(0,n*2),p.start*2)
+   }
+   g.setAttribute('position',positions)
+   g.setAttribute('color',colors)
+   if(fibre)g.setAttribute('fibre',fibre)
    g.setIndex(faces);g.computeVertexNormals()
    return g
  }
