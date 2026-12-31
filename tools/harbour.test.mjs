@@ -5,7 +5,7 @@ import * as T from 'three'
 import {readFileSync} from 'node:fs'
 import {workshop} from '../v2/造型.js'
 import {colored} from '../v2/彩绘.js'
-import {pigment} from '../v2/材质.js'
+import {pigment,library} from '../v2/材质.js'
 import {fortress} from '../v2/城体.js'
 import {wharf} from '../v2/泊台.js'
 import {port} from '../v2/下城.js'
@@ -49,6 +49,26 @@ test('Only the last step of an extending bridge triggers a connection notice',()
          else assert.ok(port.dz===0)
       }
       assert.equal(notices,1,'connection count at '+hz+' Hz')
+   }
+})
+
+test('Projection keeps the first corner order across three axes and a shared unwrap',()=>{
+   const g=new T.BufferGeometry()
+   g.setAttribute('position',new T.Float32BufferAttribute([1,2,3, 2,2,3, 1,3,3, 1,2,4],3))
+   g.setAttribute('grainMap',new T.Float32BufferAttribute([.25,.75, NaN,0, NaN,0, NaN,0],2))
+   g.setIndex([0,1,2, 0,2,3, 0,3,1, 1,2,0])
+   g.computeVertexNormals()
+   const o=new T.Mesh(g)
+   o.userData={surface:'limeFlag',source:'trim'}
+   pigment(new T.Group().add(o))
+   const {index,attributes:{position,normal,uv}}=o.geometry
+   const order=[0,1,2,2,3,3,1]
+   assert.deepEqual(Array.from(index.array),[0,1,2, 0,3,4, 0,5,6, 1,2,0])
+   const pitch=1/library.limeFlag[2]
+   assert.deepEqual(uv.array,new Float32Array([.25,.75,...[2,2, 1,3, 3,3, 4,2, 1,4, 2,3].map(n=>n*pitch)]))
+   for(const a of [position,normal]){
+      const src=a===position?g.attributes.position:g.attributes.normal
+      assert.deepEqual(Array.from(a.array),order.flatMap(i=>Array.from(src.array.subarray(i*3,i*3+3))))
    }
 })
 
