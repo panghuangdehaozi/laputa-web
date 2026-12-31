@@ -490,7 +490,7 @@ function hands(n,w,s,front,back,t){
       // before the shorter little finger, without splaying the tips.
       n[f].rotation.y+=s*[0,0,.013,.056][i]*loose
       n[f].rotation.z+=s*[.056,-.014,-.021,-.054][i]*loose
-      n[f+'b'].rotation.z+=s*[.104,.042,-.033,-.073][i]*loose
+      n[f+'b'].rotation.z+=s*[.126,.047,-.045,-.091][i]*loose
       n[f+'c'].rotation.z+=s*[.068,.035,.026,.013][i]*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
@@ -499,7 +499,10 @@ function hands(n,w,s,front,back,t){
    n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl-.064*loose)
    n['thumb'+s].rotation.x+=.018*loose
    n['thumb'+s].rotation.y+=s*.119*loose
-   n['thumbTip'+s].rotation.x-=.182*loose
+   // Let the pad point back towards the index without changing the
+   // grip when another gesture takes control of the hand.
+   n['thumbTip'+s].rotation.x-=.151*loose
+   n['thumbTip'+s].rotation.z+=s*(w.boy?.103:.091)*loose
 }
 function upperBody(w,n,k,r,stride,follow,clock,rock){
  const {boy}=w
@@ -1040,7 +1043,10 @@ export function perform(w){
     else heartbeat(p,w.hat,keepsake)
  }
  const eyeTime=(pace+.829*sin(t*.168))%13.447
- p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+dab(eyeTime,5.626,.118)+dab(eyeTime,10.464,.177))
+ // Only one of the pair answers a blink with a second quick closure.
+ // Leave the other's next blink until the following breath.
+ const nextBlink=boy?dab(eyeTime,7.691,.158):dab(eyeTime,5.626,.118)
+ p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+nextBlink+dab(eyeTime,10.464,.177))
  // A nod closes the lids briefly. Stagger the brow lift and smile
  // across the two replies, with no change to the gesture's trigger.
  const reply=w.wave?arc(w.hat,.12,.84,2.49,3.63)*w.settle:0

@@ -77,10 +77,13 @@ export function hand(b,{boy,armX,wrist:w},s){
  }
  const [p,q,r]=rings.slice(-4,-1)
  let prev=[p[19],p[0],q[0],r[0],r[19],r[18],q[18],p[18]]
+ // Ease the mound of the thumb into the web, narrow at the crease,
+ // then round out the pad beneath the nail. Keep both bone centres
+ // and every subdivision ring in the original order.
  for(const [j,[x,d,z,rad]] of [
-   [-7.74,12.56,11.34,3.834],[-8.71,15.63,11.53,4.024],[-8.93,18.06,11.98,3.75],
-   [-9.08,19.52,12.61,3.29],[-9.51,21.61,13.09,3.38],[-9.68,24.8,13.45,3.12],
-   [-9.58,27.46,13.64,2.941],[-9.47,29.18,13.71,2.217],[-9.37,30.07,13.73,1.096]
+   [-7.62,12.56,11.27,3.937],[-8.54,15.63,11.58,4.184],[-9.03,18.06,12.04,3.62],
+   [-9.36,19.52,12.68,3.044],[-9.68,21.61,13.19,3.097],[-9.64,24.8,13.37,3.529],
+   [-9.29,27.46,13.59,3.184],[-8.94,29.18,13.67,2.192],[-8.69,30.07,13.69,1.026]
  ].entries()){
    let ang=.749-.482*smooth(0,5,j)
    const along=V(-.472+.472*smooth(0,5,j),-1,.62-.62*smooth(0,5,j)).normalize()
@@ -138,7 +141,7 @@ export function hand(b,{boy,armX,wrist:w},s){
      if(d<17.4||th<.99)links=[origin,thumb,t]
      else if(d<21.58)links=[thumb,thumbTip,smooth(17.4,21.58,d)]
      else links=[thumbTip]
-     const dx=(x+9.82)*.996+(z-13.33)*.284
+     const dx=(x+9.82-.13*(d-24.86))*.996+(z-13.33)*.284
      const a=dx/1.91, b=(d-26.4)/2.4
      nail=smooth(1.121,.816,a*a+b*b)*smooth(13.48,15.33,z)
      nailRim=bell(a*a+b*b-1.13,.19)*smooth(13.48,15.33,z)
@@ -185,7 +188,7 @@ export function hand(b,{boy,armX,wrist:w},s){
       x-=(boy?.385:.337)*bell(d-8.538,4.129)*bell(z+6.678,3.671)*smooth(-3.47,-5.72,x)
       x+=smooth(1.2,2.717,x)*(boy?.447:.335)*(bell(y-l*.423,2.361)+.624*bell(y-l*.739,1.973))
       pad=smooth(-.411,-1.913,x)*bell(y-l*.89,2.47)
-      x-=pad*(boy?.312:.263)
+      x-=pad*(boy?.423:.377)
    }
    if(y>2.6&&th<.01){
       const arc=.116*u+.089*u*u+.136*cos(f*1.93)
