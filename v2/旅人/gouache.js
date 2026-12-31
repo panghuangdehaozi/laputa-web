@@ -313,7 +313,7 @@ void main(){
      c*=vec3(1.,1.-.089*warm,1.-.081*warm);
      c+=vec3(.041,.036,.023)*smoothstep(.523,1.,padForce);
    }
-   if(m>10.5&&localPt.z>.018){
+   if(m>10.5){
       vec3 head=localPt*400.+vec3(0.,26.,0.);
       if(roomLight>.5&&roomLight<1.5){
          // A wash under the cheek and brow survives the warm roll-off
@@ -323,9 +323,13 @@ void main(){
          float hollow=exp(-dot(orbit,orbit));
          float fall=1.-smoothstep(-.51,.78,key+.38*n.y);
          float wash=.064+.127*fall+.121*hollow+.135*nose*(1.-smoothstep(-.34,.24,n.y));
-         c*=1.-vec3(.62,1.,.925)*wash*smoothstep(.32,.73,c.r);
+         // Carry the pigment around the jaw into the earlobe. The
+         // frontal cut for the eye and lip decals left a light wedge
+         // on the side of the head when the window was behind it.
+         float temple=smoothstep(-.054,.046,localPt.z);
+         c*=1.-vec3(.62,1.,.925)*wash*temple*smoothstep(.32,.73,c.r);
       }
-      c=features(c,head,step(11.5,m),k);
+      if(localPt.z>.018)c=mix(c,features(c,head,step(11.5,m),k),smoothstep(.018,.037,localPt.z));
    }
  }else if(m==2.){
    c=a*mix(vec3(.833,.743,.785)+vec3(.081,.074,.061)*n.y,vec3(1.092,1.059,1.015),lit);
