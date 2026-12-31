@@ -1267,12 +1267,17 @@ export function routesIn(root,wardrobe,mooredShip=null){
     }
     return surface
  }
- async function teleportTo(landmark,boy=w?.boy??false,t=w?.clock??0,ship=false){
+ async function teleportTo(landmark,boy=w?.boy??false,t=w?.clock??0,ship=false,opening=null){
     const run=++attempt
     const together=landmark.room==='grove'||landmark.id==='grove'
     const interior=landmark.room||(together?'grove':null)
+    const northern=!interior&&landmark.layer==='dock'&&(landmark.spawn?.[1]??landmark.z)< -21
+    const preview=northern&&ship&&landmark.id==='dock'&&opening?opening():0
     const [actor,outer]=await Promise.all([wardrobe.load(boy),destinationChart(landmark,run),
-       wardrobe.load(!boy),interior?rooms.prepare(interior):landmark.layer==='dock'&&(landmark.spawn?.[1]??landmark.z)< -21&&rooms.prepare('heart')])
+       wardrobe.load(!boy),interior?rooms.prepare(interior):northern&&rooms.prepare('heart',preview)])
+    // The ship can already have started or the user may have opted
+    // out of the wide shot while the moving deck was being surveyed.
+    if(preview&&run===attempt&&!opening())await rooms.prepare('heart')
     // An instant map arrival skips the normal approach to the south gate.
     // Finish just that view while the old location is still on screen.
     if(together&&!landmark.room&&run===attempt)await rooms.primeGrove?.(()=>run===attempt)

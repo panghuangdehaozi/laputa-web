@@ -140,7 +140,7 @@ export function prebuild(name,progress){
 
 export function interiors(){
  const cache=new Map(),pending=new Map()
- let lit=true
+ let lit=true,hall=null
  function get(name){
    if(!cache.has(name))cache.set(name,assembleRoom(name))
    return cache.get(name)
@@ -157,7 +157,9 @@ export function interiors(){
       // On a busy device a room can take longer than the silence
       // interval. Renew only for completed construction stages. Bound
       // the total wait as well as the time without a new stage.
-      const limit=performance.now()+32000,stages=id==='heart'?4:3
+      const start=performance.now(),limit=start+32000,stages=id==='heart'?4:3
+      let built
+      if(id==='heart')hall=new Promise(resolve=>{built=resolve})
       let timer,stage=0
       function watch(){
          const now=performance.now(),deadline=Math.min(limit,now+16000)
@@ -169,6 +171,7 @@ export function interiors(){
       function finish(packet){
          if(done)return
          done=true
+         if(built)hall=null
          clearTimeout(timer)
          worker?.terminate()
          script.close()
@@ -191,6 +194,7 @@ export function interiors(){
             if(data?.roomStep==null)return finish(data)
             if(done||data.roomStep!==stage+1||stage>=stages||performance.now()>=limit)return
             stage++
+            if(stage===2&&built)built(performance.now()-start)
             clearTimeout(timer)
             watch()
          }
@@ -198,10 +202,16 @@ export function interiors(){
       }catch{finish(null)}
    })
  }
- function prepare(id){
+ function prepare(id,opening=0){
     if(cache.has(id))return Promise.resolve(cache.get(id))
     if(!pending.has(id))pending.set(id,build(id).finally(()=>pending.delete(id)))
-    return pending.get(id)
+    const full=pending.get(id)
+    if(id!=='heart'||!hall||!opening)return full
+    // The first shot looks up at the hull from below the city. Only
+    // overlap the remaining work if the worker has built the crystal
+    // and its hall within half the shot's duration. A return trip or
+    // doorway still observes the full promise and the same deadline.
+    return Promise.race([full,hall.then(ms=>ms<opening*500?undefined:full)])
  }
  function approach(id){
     if(!cache.has(id)&&!pending.has(id))prepare(id).catch(()=>{})

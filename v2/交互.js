@@ -376,7 +376,9 @@ async function join(destination=null,departing=false){
  if(party!==run)return
  try{
     const camera=inSky()?nav.status():null
-    const actor=destination?await model.travel.teleportTo(destination,boy,elapsed,state.scaleStudy):await model.travel.enter(boy,index,elapsed,null,state.scaleStudy,camera)
+    const opening=()=>web&&destination?.id==='dock'&&model.arrival&&!model.arrival.started&&!reduce.matches?
+       model.arrival.wideUntil:0
+    const actor=destination?await model.travel.teleportTo(destination,boy,elapsed,state.scaleStudy,opening):await model.travel.enter(boy,index,elapsed,null,state.scaleStudy,camera)
     if(run!==party||backup||!actor)return
     // Touch-only devices defer the airframe until the first walk.
     if(!fitted)model.outfit().then(()=>{fitted=true;request()}).catch(()=>{})

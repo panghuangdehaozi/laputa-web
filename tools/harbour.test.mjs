@@ -723,6 +723,36 @@ test('waiting passengers reuse identical contact shadows until a footprint chang
    assert.deepEqual(texture.image.data,fixed,'seeking back left stale footprints')
 })
 
+
+test('Only a first unbroken wide approach can overlap the lower gallery build',async()=>{
+   const {landmarks}=await import('../v2/旅人/见闻.js')
+   const dock=landmarks.find(p=>p.id==='dock')
+   const path=routesIn(city,wardrobe,()=>ship)
+   await path.enter(false,9,0,dock.spawn,true)
+   const waits=[]
+   let viewing=true
+   const window=()=>viewing?8.66:0
+   path.rooms.prepare=async(id,seconds=0)=>{
+      waits.push([id,seconds])
+      if(seconds)viewing=false
+   }
+   const go=()=>path.teleportTo(dock,false,0,true,window)
+   const first=await go()
+   assert.ok(first.nav.berth&&path.friend.nav===first.nav)
+   assert.deepEqual(waits,[['heart',8.66],['heart',0]],'reduced motion changed during the survey')
+   waits.length=0
+   await go()
+   assert.deepEqual(waits,[['heart',0]],'return visits wait for the complete gallery')
+   waits.length=0
+   path.rooms.prepare=async(id,seconds=0)=>{waits.push([id,seconds])}
+   viewing=true
+   await go()
+   assert.deepEqual(waits,[['heart',8.66]],'opening may use the worker checkpoint')
+   waits.length=0
+   await path.teleportTo(dock,false,0,false,window)
+   assert.deepEqual(waits,[['heart',0]],'no ship means no approach')
+})
+
 test('a map trip prepares the moving deck before activation and can be cancelled mid-survey',async()=>{
    const {landmarks}=await import('../v2/旅人/见闻.js')
    const dock=landmarks.find(p=>p.id==='dock')

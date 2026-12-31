@@ -1859,7 +1859,18 @@ test('Slow rooms renew the watchdog only for completed stages, with a hard limit
     assert.equal(report(600,2),16000)
     assert.equal(report(900,1),16900)
     assert.equal(report(1100,1),16900)
+    // A map preview can use committed progress. A door, a short
+    // opening and a return visit still need the actual packet.
+    let wide=false,short=false
+    const first=cache.prepare('heart',8.66).then(()=>{wide=true})
+    const other=cache.prepare('heart',3).then(()=>{short=true})
+    await Promise.resolve()
+    assert.ok(!wide&&!short&&!cache.ready('heart'))
     assert.equal(report(3200,2),19200)
+    await new Promise(done=>setImmediate(done))
+    assert.ok(wide&&!short&&!cache.ready('heart'))
+    assert.equal(cache.prepare('heart'),work)
+    await first
     // The first two stages can be quick. A complete gallery renews
     // the deadline while the other floors are still being built.
     assert.equal(report(12000,4),19200)
@@ -1870,6 +1881,8 @@ test('Slow rooms renew the watchdog only for completed stages, with a hard limit
     now=29500
     worker.onmessage({data:packet})
     const room=await work
+    await other
+    assert.ok(short&&cache.ready('heart'))
     assert.equal(closed,1)
     assert.equal(jobs.size,0)
     assert.equal(room.source.roots.geometry.attributes.position.array,
