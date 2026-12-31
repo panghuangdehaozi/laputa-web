@@ -70,7 +70,9 @@ export function companionBird(b){
     // over the shoulder, follow the banking wing just long enough
     // for it to clear the rim of the large lens, then ease back.
     // Hold through the first turn on the moss, then follow the return hop.
-    const glanceUp=back&&!divert?ramp(u,.13,.72):rest&&again>0&&!divert?1-ramp(age,.29,.827):0
+    // Spread the lift over the banking turn so the optical head stays
+    // within its slew limit without losing the final sight line.
+    const glanceUp=back&&!divert?ramp(u,.10,.81):rest&&again>0&&!divert?1-ramp(age,.29,.827):0
     watchHome=chase(watchHome,glanceUp*(1-duty.reach),11.6)
     // Lift on the neck bearing and keep the side tilt modest. Turn
     // the lens clear of the braking wing as the claws find the moss.
