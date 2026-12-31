@@ -491,7 +491,9 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
        const away=(.059*pace+.021*Math.abs(drive[4]-drive[10])+.042*hold*(s<0?1:0))*(1.-reach)*(.36+.64*k)
        const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s+away
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
-       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.204*reach)
+       // Aim a little farther across the body before the palm opens.
+       // The landing point follows the wrist in the bird's local frame.
+       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.144*reach)
        a=aim;b=lift
     }
     const drag=drive[8]-drive[4],rest=1.-invite

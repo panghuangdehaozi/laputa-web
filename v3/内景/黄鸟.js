@@ -74,8 +74,8 @@ export function companionBird(b){
     watchHome=chase(watchHome,glanceUp*(1-duty.reach),11.6)
     // Lift on the neck bearing and keep the side tilt modest. Turn
     // the lens clear of the braking wing as the claws find the moss.
-    b.head.rotation.x-=.421*watchHome
-    b.head.rotation.y+=.237*watchHome
+    b.head.rotation.x-=.496*watchHome
+    b.head.rotation.y+=.288*watchHome
     b.head.rotation.z+=.045*watchHome
     const landed=rest&&again>0||hand
     const touch=landed?ramp(age,0,.066)*(1-ramp(age,.066,.204)):0
@@ -159,7 +159,9 @@ export function companionBird(b){
        const bankHome=back&&!divert?swing*ramp(u,.12,.61):0
        foot.x+=swing*(back?(divert?.267:-.154):.229)+.241*bankHome
        foot.z+=.102*bankHome
-       foot.y-=.079*bankHome
+       // Descend below the bright eye before banking in to the shoulder.
+       // The bank is zero at both contacts and on an interrupted return.
+       foot.y-=.149*bankHome
        foot.z+=swing*(back&&divert?.082:-.049)
        // Shed the landing angle before flapping. The toes spread to
        // match the next surface only in the last quarter of the arc.
