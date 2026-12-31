@@ -136,6 +136,7 @@ function table(original,shared,city=false,emit){
     'Uint8Array.from(atob("'+archive.toString('base64')+'"),c=>c.charCodeAt(0))'
  const header=shared?'const '+id+'=JSON.parse(new TextDecoder().decode(('+decoder()+')('+unpack+')));\n':
    'const '+id+'=await (async()=>{try{const b='+unpack+';'+
+   (remote?'if(globalThis.voyage.unpack)return JSON.parse(new TextDecoder().decode(await globalThis.voyage.unpack(b)));':'')+
    'return await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).json()}'+
    'catch(e){globalThis.voyage?.fail("画面解压失败，请更新浏览器后重试。");throw e}})();\n'
  const packed=header+paths+out+source.slice(start)

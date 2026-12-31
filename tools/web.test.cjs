@@ -92,7 +92,7 @@ test('A blocked optional script cannot abort startup, but missing scene code doe
   const elements={world,manifest:{textContent:'{}'}}
   const document={currentScript:boot,body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
   const window={addEventListener(type,listener){if(type==='error')this.report=listener}}
-  runInNewContext(load(scripts[0]).toString(),{window,document,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  runInNewContext(load(scripts[0]).toString(),{window,document,Event,clearTimeout,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
   const analytics={src:'https://static.cloudflareinsights.com/beacon.min.js'}
   window.report({target:analytics})
   window.report({target:window,filename:analytics.src,error:new Error('third party')})
@@ -112,7 +112,7 @@ test('Load progress counts overlapping requests and build milestones exactly onc
   const document={currentScript:{src},body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
   const window={addEventListener(){}},pending={}
   const fetch=url=>new Promise(resolve=>{pending[url]=()=>resolve(new Response(new Uint8Array(4)))})
-  runInNewContext(load(src).toString(),{window,document,fetch,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  runInNewContext(load(src).toString(),{window,document,fetch,Event,AbortController,clearTimeout,setTimeout:(...args)=>setTimeout(...args).unref(),navigator:{userAgent:''},matchMedia:()=>({matches:false})})
   const {load:request,growth}=window.voyage
   const finish=request(k=>decodes.push(k))
   growth(20)
@@ -146,7 +146,7 @@ test('Interrupted texture packs retry once without recounting bytes or releasing
     assert.equal(opts.cache,attempts?'reload':'default')
     return new Response(++attempts===1?'half':'pigment')
   }
-  runInNewContext(load(src).toString(),{window,document,fetch,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  runInNewContext(load(src).toString(),{window,document,fetch,Event,AbortController,clearTimeout,setTimeout:(...args)=>setTimeout(...args).unref(),navigator:{userAgent:''},matchMedia:()=>({matches:false})})
   const voyage=window.voyage
   const complete=voyage.load((id,bytes)=>{pictures[id]=Buffer.from(bytes).toString()}).then(()=>{ready=true})
   voyage.growth(100,'接通下城')
@@ -161,6 +161,156 @@ test('Interrupted texture packs retry once without recounting bytes or releasing
   assert.equal(pictures.theme,'mp3')
   assert.equal(levels.at(-1),99)
 })
+
+// Drive the compiled Pages entry. Time only advances on tick(), so neither
+// a stuck reader nor the module watchdog has to sleep in the test process.
+function mobileBoot(input,fetch){
+  const src=html.match(/<script [^>]*defer src="([^"]+)"/)[1]
+  const levels=[],timers=new Map(),events=new EventTarget()
+  let now=0
+  const nodes=new Map()
+  function find(id){
+    if(!nodes.has(id))nodes.set(id,{hidden:true,textContent:'',style:{setProperty(){}},
+      classList:{toggle(){},remove(){}},dataset:{downloadShare:'19'},
+      querySelector:s=>find(id+s),setAttribute(k,v){if(k==='aria-valuenow')levels.push(v)},decode(){}})
+    return nodes.get(id)
+  }
+  find('world').src='world'
+  find('manifest').textContent=JSON.stringify(input)
+  const document={currentScript:{src},getElementById:find,body:find('body'),dispatchEvent(){}}
+  const window={document,navigator:{userAgent:'Android',onLine:true},Event,AbortController,Response,Blob,
+    Uint8Array,TextDecoder,fetch,matchMedia:()=>({matches:true}),addEventListener:events.addEventListener.bind(events),
+    removeEventListener:events.removeEventListener.bind(events),
+    setTimeout(fn,ms){const handle={fn,at:now+ms};timers.set(handle,handle);return handle},
+    clearTimeout(id){timers.delete(id)}}
+  window.window=window
+  runInNewContext(load(src).toString(),window)
+  const flush=()=>new Promise(done=>setImmediate(done))
+  async function tick(ms){
+    await flush()
+    const end=now+ms
+    for(;;){
+      const due=[...timers.keys()].sort((a,b)=>a.at-b.at)[0]
+      if(!due||due.at>end)break
+      now=due.at
+      timers.delete(due)
+      due.fn()
+      await flush()
+    }
+    now=end
+  }
+  return {window,find,levels,tick,events}
+}
+
+test('Mobile boot retries a silent partial stream without crediting its prefix twice',async()=>{
+  let attempts=0
+  const {window,levels,tick}=mobileBoot({paint:{url:'ink',bytes:4}},(url,{signal})=>{
+    if(++attempts>1)return new Response('abcd')
+    return new Response(new ReadableStream({start(c){
+      c.enqueue(new Uint8Array([97,98]))
+      signal?.addEventListener('abort',()=>c.error(signal.reason))
+    }}))
+  })
+  const out=[]
+  const done=window.voyage.load((key,bytes)=>out.push(Buffer.from(bytes).toString()))
+  await tick(60000)
+  assert.deepEqual(out,['abcd'])
+  await done
+  assert.equal(attempts,2)
+  assert.deepEqual(levels,[9,19])
+})
+
+test('Mobile boot bounds a silent request and exposes a usable retry after two attempts',async()=>{
+  let attempts=0
+  const {window,tick,find}=mobileBoot({paint:{url:'ink',bytes:2}},(url,{signal})=>{
+    attempts++
+    return new Promise((_,reject)=>signal?.addEventListener('abort',()=>reject(signal.reason)))
+  })
+  const done=window.voyage.load(()=>assert.fail('no bytes received')).catch(e=>e)
+  await tick(90000)
+  assert.equal(find('failure').hidden,false)
+  assert.match(find('failurespan').textContent,/超时/)
+  assert.equal(typeof find('retry').onclick,'function')
+  assert.equal(attempts,2)
+  assert.ok(await done)
+})
+
+test('Mobile boot gives a slow stream a fresh idle interval on each chunk',async()=>{
+  let controller,attempts=0
+  const {window,tick,find}=mobileBoot({paint:{url:'ink',bytes:6}},()=>{
+    attempts++
+    return new Response(new ReadableStream({start(c){controller=c}}))
+  })
+  const done=window.voyage.load(()=>{})
+  for(let i=0;i<6;i++){await tick(10000);controller.enqueue(new Uint8Array([i]))}
+  controller.close()
+  await done
+  assert.equal(find('failure').hidden,true)
+  assert.equal(attempts,1)
+})
+
+test('Mobile boot recovers when a connection returns before the retry',async()=>{
+  let attempts=0
+  const {window,tick,events}=mobileBoot({paint:{url:'ink',bytes:3}},()=>{
+    attempts++
+    if(attempts===1)return Promise.reject(new TypeError('disconnected'))
+    return window.navigator.onLine?new Response('ink'):Promise.reject(new TypeError('still offline'))
+  })
+  window.navigator.onLine=false
+  const out=[]
+  const done=window.voyage.load((k,v)=>out.push(v.byteLength)).catch(()=>{})
+  await tick(1000)
+  window.navigator.onLine=true
+  events.dispatchEvent(new Event('online'))
+  await tick(2000)
+  assert.deepEqual(out,[3])
+  await done
+  assert.equal(attempts,2)
+})
+
+test('Mobile boot accepts complete responses without a stream reader but rejects a short body',async()=>{
+  let attempts=0
+  const {window,tick}=mobileBoot({paint:{url:'ink',bytes:3}},()=>({
+    ok:true,body:null,arrayBuffer:async()=>new Uint8Array(++attempts===1?[1]:[1,2,3]).buffer
+  }))
+  const out=[]
+  const done=window.voyage.load((k,b)=>out.push(...new Uint8Array(b))).catch(()=>{})
+  await tick(5000)
+  assert.deepEqual(out,[1,2,3])
+  assert.equal(attempts,2)
+  await done
+})
+
+test('Mobile boot offers recovery for a silent module or builder without aborting late progress',async()=>{
+  const {window,tick,find}=mobileBoot({paint:{url:'ink',bytes:3}},()=>new Response('ink'))
+  await tick(60000)
+  const slow=find('slowRetry')
+  assert.equal(slow.hidden,false)
+  assert.equal(typeof slow.onclick,'function')
+  assert.match(find('step').textContent,/程序/)
+  await window.voyage.load(()=>{})
+  window.voyage.growth(10,'砌筑城垣')
+  assert.equal(slow.hidden,true)
+  await tick(60000)
+  assert.equal(slow.hidden,false)
+  assert.match(find('step').textContent,/场景/)
+  window.voyage.growth(60,'架设泊位')
+  assert.equal(find('failure').hidden,true)
+  assert.equal(slow.hidden,true)
+  assert.equal(find('step').textContent,'架设泊位')
+})
+
+test('Mobile boot unpacks the real shader table without native gzip streams',async()=>{
+  const input={palette:manifest.palette}
+  const archive=load(input.palette.url)
+  const {window}=mobileBoot(input,()=>new Response(archive))
+  const expected=JSON.parse(gunzipSync(archive))
+  const source='uniform vec3 view;\n#include <opaque_fragment>\n'.repeat(52)
+  const body=require('./shader-pack.cjs').entry('return '+JSON.stringify(source),()=>input.palette.url)
+  const palette=await runInNewContext('(async()=>{'+body+'})()',window)
+  assert.equal(palette,expected[0])
+})
+
 test('The two runners share a preloaded transparent eight-frame strip per character',()=>{
   const sprites=Array.from(html.matchAll(/<span class="(?:sheeta|pazu)"><img src="([^"]+)"/g),m=>m[1])
   assert.equal(sprites.length,2)

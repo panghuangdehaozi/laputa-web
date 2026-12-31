@@ -930,6 +930,34 @@ test('The atlas paints once on open and still follows locate, resize and zoom',a
   }finally{await browser.close()}
 })
 
+test('Mobile recovery controls remain inside the viewport during a stalled launch',async()=>{
+  const http=await serve.forTest()
+  let browser
+  try{
+    browser=await launch()
+    const p=await browser.newPage({...fine(390,664,3),isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+    // Exercise the production cover CSS independently of WebGL and the timer.
+    await p.route('**/assets/*.js',route=>route.abort())
+    await p.goto('http://127.0.0.1:'+http.address().port+'/')
+    await p.evaluate(()=>{
+      document.body.classList.add('mobile')
+      document.getElementById('step').textContent='场景准备时间较长'
+      document.getElementById('number').textContent='97%'
+      document.getElementById('slowRetry').hidden=false
+    })
+    for(const [width,height] of [[390,664],[320,568],[412,839],[740,360],[844,390]]){
+      await p.setViewportSize({width,height})
+      const box=await p.locator('#slowRetry').boundingBox()
+      assert.ok(box&&box.height>=32&&box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height,
+        JSON.stringify({width,height,box}))
+    }
+  }finally{
+    if(browser)await browser.close()
+    http.closeAllConnections()
+    http.close()
+  }
+})
+
 test('An early WebGL failure stops the builders and leaves a working retry button',async()=>{
   const http=await serve.forTest()
   let browser
