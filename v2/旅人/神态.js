@@ -1057,7 +1057,7 @@ export function perform(w){
  // Find the visitor before the chin finishes rising. One closure
  // serves for both the nod and any blink that falls within it.
  const reopen=smooth(1.237,1.458,t-(w.nodded??-20))
- p.look.z=max(p.look.z*(1.-smooth(.11,.53,nod)),.81*smooth(.58,.97,nod)*(1.-reopen))
+ p.look.z=max(p.look.z*(1.-smooth(.11,.53,nod)),smooth(.669,.911,nod)*(1.-reopen))
  // Raise the inner brow as the visitor recognises the offer. The
  // smile remains after the eyelids lift, through the head's recovery.
  const welcome=smooth(.08,.81,nod)

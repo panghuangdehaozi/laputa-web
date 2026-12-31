@@ -33,6 +33,11 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  // the opening as the upper lid descends.
  float joy=smoothstep(.63,1.24,look.w);
  float lo=(-4.46+.79*joy)*sqrt(arch)-.364*t-1.237,hi=(7.14-.38*boy)*pow(arch,.558)+.41*t-.29;
+ // When the lids meet, their two ink strokes become a single line.
+ // A softened edge alone still coats half a pixel in iris colour
+ // even when the geometric aperture has collapsed to zero.
+ float aperture=smoothstep(.03,.221,opened);
+ lo+=.919*arch*(1.-smoothstep(.0,.426,opened));
  hi=mix(lo,hi,opened);
  vec2 g=e-vec2(sg*look.x-.42,look.y+.462);
  float scl=max(max(lo-e.y,e.y-hi),(abs(t)-1.)*9.);
@@ -51,13 +56,13 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  chestnut+=reflection*vec3(.133,.41,.496)*cover(ovalAt(g-vec2(-.694,-2.402),vec2(1.49,.783)),aa);
  c+=reflection*vec3(.002,.019,.037)*exp(-.0021*(p.y-23.)*(p.y-23.));
  eyeCol=mix(eyeCol,chestnut,cover(iris,aa));
- c=mix(c,eyeCol*mix(.92,1.,sh),cover(scl,aa));
- float eyelid=abs(e.y-hi)-(.214+1.014*sqrt(arch)+t*.14+.29*smoothstep(.5,.924,t));
+ c=mix(c,eyeCol*mix(.92,1.,sh),cover(scl,aa)*aperture);
+ float eyelid=abs(e.y-hi)-(.214+(.856+.158*aperture)*sqrt(arch)+t*.14+.29*smoothstep(.5,.924,t));
  c=mix(c,pen,cover(max(eyelid,(abs(t)-1.)*9.),aa));
  float flick=dash(e,vec2(6.22,mix(-5.,4.82,opened)),vec2(9.62,mix(-2.1,3.44,opened)))-.617+.393*smoothstep(6.11,9.62,e.x);
  c=mix(c,pen,cover(flick,aa)*(1.-.79*boy));
  float under=max((abs(t)-.54)*7.,abs(e.y-lo)-.226);
- c=mix(c,lip,cover(under,aa)*.245);
+ c=mix(c,lip,cover(under,aa)*.245*aperture);
  float lowerLight=cover(abs(e.y-lo+.68)-.21,aa)*cover(abs(t+.06)*7.-2.7,aa);
  c+=vec3(.062,.048,.036)*lowerLight*opened;
  float fold=max((abs(t+.03)-.69)*8.,abs(e.y-hi-2.15)-.32);
