@@ -2667,14 +2667,18 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
  const restShift=[0,0],knee=[[],[]]
  const lastKnee=new Map(),lastBend=new Map(),previousHip=new Map()
  let closed=false,closures=0,lids=0
- let closest=Infinity,home=0,hip,lastDelta,screenGap=Infinity
+ let closest=Infinity,home=0,hip,lastDelta,screenGap=Infinity,previousSide=0
  const sideLens=new PerspectiveCamera(39,16/9,.25,60)
  for(let i=0;i<780;i++){
     const p=bones.root.position
     if(stop==null&&Math.hypot(p.x/unitM-leader.at.x,p.z/unitM-leader.at.z)<.434)stop=i
     const rest=i<15||stop!=null&&i<stop+256||i>734
     trip.step(dt,rest?{}:{heading,amount:1})
-    trip.frame(dt,48,false,i===0)
+    const shot=trip.frame(dt,48,false,i===0)
+    // At 60 Hz the greeting should ease into the travelling shot even
+    // when the idle clock drops to zero on the first step away.
+    assert.ok(Math.abs(shot.keeperSide-previousSide)<.0025,'abrupt shoulder shift at '+i)
+    previousSide=shot.keeperSide
     assert.ok(trip.friend===friend&&!leader.leap&&!friend.leap)
     // Carry the check through the final gathering step. A check that
     // ends at first contact misses the rise as the rear foot lifts.

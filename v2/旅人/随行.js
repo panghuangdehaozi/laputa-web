@@ -921,19 +921,22 @@ export function routesIn(root,wardrobe,mooredShip=null){
     if(keeper&&!manual&&!pan&&!w.leap&&!w.rest){
        const x=keeper.x*.1-at.x,z=keeper.z*.1-at.z
        const across=x*cos(yaw)-z*sin(yaw)
-       const room=smooth(.051,.86,w.idle)*smooth(.30,.426,distance)*
+       // Feed a steady approach into the two damped stages below. A
+       // third ease here bunches most of the motion into the gesture.
+       const room=min(1,w.idle/.884)*smooth(.30,.426,distance)*
           (1-smooth(.474,.772,hypot(x,z)))*smooth(-.082,.147,-x*sin(yaw)-z*cos(yaw))
        // Frame the offered hand and its visitor as a group. As the
-       // keeper moves to the far side of the frame, leave more of the
-       // camera on the visitor's side of the window mullion.
+       // keeper moves across the frame, let parallax separate the hand
+       // from a companion's hat. Limit the arc near the window jamb.
        const inset=smooth(.154,.347,abs(across))
-       share=clamp(across*(.345-.159*inset),-.137,.137)*room
+       share=clamp(across*(.345-.103*inset),-.137,.137)*room
     }
     // On the first step out of a greeting idle resets immediately.
     // Ease the shoulder target as well as the boom, so its return starts
     // gently. A manual look still releases the assist straight away.
-    shoulder=adjust||manual?share:follow(shoulder,share,7.28,dt)
-    beside=adjust?share:follow(beside,shoulder,manual?8.35:7.28,dt)
+    const pace=share?7.28:3.92
+    shoulder=adjust||manual?share:follow(shoulder,share,pace,dt)
+    beside=adjust?share:follow(beside,shoulder,manual?8.35:pace,dt)
     const guardSide=stairShoulder(w,yaw,ideal)
     lane=adjust?guardSide:follow(lane,guardSide,10.32,dt)
     focus.x+=cos(yaw)*(beside+lane);focus.z-=sin(yaw)*(beside+lane)
