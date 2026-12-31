@@ -1304,7 +1304,7 @@ async function prepareModes(){
 export async function reveal(studio){
  model=studio
  model.travel.onRescue=cloudReturn
- minimap=compass(model.book,()=>openMap(true),request)
+ minimap=compass(model.book,()=>openMap(true),request,map.dials)
  syncQuality()
  if(web){
     web.getQuality=model.getQuality

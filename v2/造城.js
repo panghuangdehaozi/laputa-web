@@ -68,6 +68,7 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
         if(data.water)water(data.water)
         else if(data.port)receivePort(data)
         else if(data.overview)atlas.accept(data.overview)
+        else if(data.dials)atlas.dials=data.dials
         else fallback(data.failure)
      }
      return worker

@@ -1,5 +1,5 @@
 import {measureBounds} from './包围.js'
-import {printCity} from './旅人/旅图.js'
+import {printCity,plan} from './旅人/旅图.js'
 import {nectar} from './花境.js'
 import {gardenWing,meadowWing} from './植被.js'
 import {pigment} from './材质.js'
@@ -112,6 +112,16 @@ onmessage=async({data})=>{
             const overview=printCity(data.overview)
             postMessage({overview},[overview.bitmap])
          }catch{/* The dialog still draws directly on demand. */}
+         // These two static compass grounds have their own resolution.
+         // Keep their transfer independent of the large sheet above.
+         const dials=[]
+         try{
+            for(const port of [false,true]){
+               const tile=plan(port,false,512,new OffscreenCanvas(1,1))
+               dials.push(tile.transferToImageBitmap())
+            }
+            postMessage({dials},dials)
+         }catch{for(const image of dials)image.close()}
       }
       if(data.paired&&data.task!=='waters'){
          data.pipe.close()

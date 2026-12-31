@@ -3,10 +3,10 @@ import {landmarks,crystals} from './见闻.js'
 import {insideChart,lowerSheet} from '../../v3/内景/罗盘.js'
 const {PI,atan2,hypot,abs}=Math
 const tau=2*PI
-export function compass(book,open,onChange){
+export function compass(book,open,onChange,bases=[]){
  const canvas=document.getElementById('minimap'),c=canvas.getContext('2d')
  const north=document.getElementById('north'),zoom=document.getElementById('mapZoom')
- const bases=[],trail=[]
+ const trail=[]
  let follow=true,rotate=false,dirty=true,oldX,oldY,oldZ,oldLayer,oldYaw,oldHeading,oldMode,oldAngle,oldPulse,oldCount
  north.onclick=()=>{rotate=!rotate;north.setAttribute('aria-pressed',String(rotate));dirty=true;onChange?.()}
  zoom.onclick=()=>{
@@ -45,7 +45,9 @@ export function compass(book,open,onChange){
     c.save();circle(0,0,66,'#dce7d9');c.clip()
     if(room&&follow)insideChart(c,room,-ox*scale,-oz*scale,scale,true,at)
     else{
-       const base=bases[+port]??=plan(port,false,512)
+       // A missing or detached transfer still takes the local path.
+       if(!bases[+port]?.width)bases[+port]=plan(port,false,512)
+       const base=bases[+port]
        c.drawImage(base,(-56-ox)*scale,(-56-oz)*scale,112*scale,112*scale)
        if(room==='heart')insideChart(c,room,0,0,scale,false,at)
        for(const [,u,v] of port?harbour:principal)circle((u-ox)*scale,(v-oz)*scale,1.12,'#644522')

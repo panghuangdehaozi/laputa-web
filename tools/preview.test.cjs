@@ -794,6 +794,40 @@ test('Desktop at native resolution',()=>inspect(fine(1920,1080,1),keyboard))
 test('Desktop with display scaling',()=>inspect(fine(1366,768,1.5),keyboard))
 test('Portrait viewing, pinch and the original controls',()=>inspect({...fine(390,844,3),isMobile:true,hasTouch:true},phone))
 
+test('A transferred compass uses both grounds and repaints a detached layer locally',async()=>{
+  const script=require('esbuild').buildSync({
+    stdin:{resolveDir:require('node:path').resolve(__dirname,'..'),contents:`
+      import {compass} from './v2/旅人/小图.js'
+      import {plan} from './v2/旅人/旅图.js'
+      window.grounds=()=>[false,true].map(port=>plan(port,false,512,new OffscreenCanvas(1,1)).transferToImageBitmap())
+      window.track=bases=>compass({seen:new Set(),lit:new Set(),nearby:()=>false},()=>{},null,bases)
+    `},bundle:true,write:false
+  }).outputFiles[0].text
+  const browser=await launch()
+  try{
+    const p=await browser.newPage(fine(720,405,1))
+    await p.setContent('<button><canvas id="minimap" style="width:110px"></canvas></button><button id="north"></button><button id="mapZoom"></button>')
+    await p.addScriptTag({content:script})
+    const result=await p.evaluate(()=>{
+      const bases=grounds(),local=track(bases),used=[]
+      const ctx=document.querySelector('canvas').getContext('2d')
+      const draw=ctx.drawImage
+      ctx.drawImage=function(layer,...args){
+        used.push([layer instanceof ImageBitmap,layer.width,layer===bases[1]])
+        return draw.call(this,layer,...args)
+      }
+      const camera={matrixWorld:{elements:[0,0,0,0,0,0,0,0,.9,0,.4]},projectionMatrix:{elements:[1.4]}}
+      const move=berth=>local({at:{x:2,y:berth?1.262:32,z:8},heading:2.2,nav:{berth}},camera,false,[])
+      move(false);move(true)
+      bases[0].close()
+      move(false)
+      bases[1].close()
+      return used
+    })
+    assert.deepEqual(result,[[true,512,false],[true,512,true],[false,512,false]])
+  }finally{await browser.close()}
+})
+
 test('The atlas paints once on open and still follows locate, resize and zoom',async()=>{
   const {readFileSync}=require('node:fs'),{resolve}=require('node:path')
   const root=resolve(__dirname,'..')
