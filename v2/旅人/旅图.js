@@ -316,10 +316,13 @@ export function plan(port,ship,dimension){
 function mariner(c,W,H,X,Y,unit){
  const {brush,circle,line}=drawing(c)
  const d=clamp(min(W,H)/598,.68,1)
- c.fillStyle='#f7f0d9';c.fillRect(0,0,W,H)
+ // The backing store rounds width and height to whole pixels. Extend
+ // the paper past a fractional last row/column so a prior pan never
+ // contributes to its colour, even on the first frame.
+ c.fillStyle='#f7f0d9';c.fillRect(0,0,W+1,H+1)
  const gr=c.createRadialGradient(W*.42,H*.47,1,W*.5,H*.5,max(W,H)*.74)
  gr.addColorStop(0,'#fff9e3');gr.addColorStop(1,'#e1e2c6')
- c.fillStyle=gr;c.fillRect(0,0,W,H)
+ c.fillStyle=gr;c.fillRect(0,0,W+1,H+1)
  let block=unit*10
  if(block>137)block/=5
  for(let u=X%block;u<W;u+=block)line([[u,0],[u,H]],'#97975530',.692)
@@ -668,12 +671,14 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     pins()
  }
  $('mapLayer').onclick=()=>{port=!port;layer();home()}
+ const pixelRatio=()=>clamp(window.devicePixelRatio,1.55,2.37)
+ let paintedWidth=0,paintedHeight=0,paintedRatio=0
  function paint(){
     ticket=0
     if(!dialog.open||!art)return
     const W=sheet.clientWidth,H=sheet.clientHeight
     if(!(W&&H))return
-    const r=clamp(window.devicePixelRatio,1.55,2.37)
+    const r=pixelRatio()
     const w=round(W*r),h=round(H*r)
     if(sheet.width!==w||sheet.height!==h){sheet.width=w;sheet.height=h}
     c.setTransform(r,0,0,r,0,0)
@@ -683,6 +688,9 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     if(zoom===1){du=0;dv=0}
     dx=W/2-du*space;dz=H/2-dv*space
     const points=(x,z)=>[dx+x*space,dz+z*space]
+    // Use the same stroke ends and compass lettering on the very
+    // first pass as on a later pan, after annotate has set them.
+    c.lineCap=c.lineJoin='round';c.textBaseline='middle'
     const key=mariner(c,W,H,dx,dz,space)
     c.imageSmoothingEnabled=true
     c.imageSmoothingQuality='high'
@@ -773,6 +781,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     if(here)compassNeedle(c,hero,points,density)
     $('chartPlus').disabled=zoom>5.99
     $('chartMinus').disabled=zoom<1.01
+    paintedWidth=W;paintedHeight=H;paintedRatio=r
  }
  function request(){
     if(!ticket)ticket=requestAnimationFrame(paint)
@@ -814,6 +823,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     layer()
     du=dv=0;zoom=1
     if(center)locate()
+    // The synchronous paint below includes the minimap's locate request.
+    if(ticket)cancelAnimationFrame(ticket)
     paint()
  }
  const clear=()=>{
@@ -829,7 +840,11 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  $('chartMinus').onclick=()=>expand(1/1.632)
  $('chartHome').onclick=home
  $('chartLocate').onclick=locate
- new ResizeObserver(request).observe(sheet)
+ // Opening the modal also wakes its ResizeObserver. The first paint
+ // already used the visible sheet, including the current pixel ratio.
+ new ResizeObserver(()=>{
+    if(dialog.open&&(sheet.clientWidth!==paintedWidth||sheet.clientHeight!==paintedHeight||pixelRatio()!==paintedRatio))request()
+ }).observe(sheet)
  sheet.onwheel=e=>{
     e.preventDefault()
     expand(Math.exp(clamp(-e.deltaY*(e.deltaMode?.037:.0016),-.58,.58)),e.offsetX,e.offsetY)

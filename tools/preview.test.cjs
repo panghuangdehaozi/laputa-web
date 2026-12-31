@@ -794,6 +794,56 @@ test('Desktop at native resolution',()=>inspect(fine(1920,1080,1),keyboard))
 test('Desktop with display scaling',()=>inspect(fine(1366,768,1.5),keyboard))
 test('Portrait viewing, pinch and the original controls',()=>inspect({...fine(390,844,3),isMobile:true,hasTouch:true},phone))
 
+test('The atlas paints once on open and still follows locate, resize and zoom',async()=>{
+  const {readFileSync}=require('node:fs'),{resolve}=require('node:path')
+  const root=resolve(__dirname,'..')
+  const read=file=>readFileSync(resolve(root,'v2',file),'utf8')
+  const dialog=read('界面.html').match(/<dialog id="atlas"[\s\S]*?<\/dialog>/)[0]
+  const script=require('esbuild').buildSync({
+    stdin:{resolveDir:root,contents:`
+      import {atlas} from './v2/旅人/旅图.js'
+      const book={seen:new Set(['meadow']),lit:new Set()}
+      const hero={at:{x:8.949,y:32.043,z:19.62},nav:{berth:false},heading:3.221,distance:0,dockScale:true}
+      const chart=atlas(()=>book,()=>{},p=>p.id==='meadow'||p.id==='dock')
+      chart.begin(hero)
+      window.openChart=center=>chart.show({hero},'希达','树下草甸',center)
+    `},bundle:true,write:false
+  }).outputFiles[0].text
+  const browser=await launch()
+  try{
+    const p=await browser.newPage(fine(720,405,1))
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    await p.setContent('<!doctype html><style>'+read('观景.css')+'</style><body class="pages walking">'+dialog)
+    await p.addScriptTag({content:script})
+    const counts=await p.evaluate(async()=>{
+      const el=document.getElementById('chart'),c=el.getContext('2d')
+      const draw=c.drawImage
+      let passes=0
+      c.drawImage=function(...args){passes++;return draw.apply(this,args)}
+      const settle=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+      const rows=[]
+      for(const center of [false,true]){
+        passes=0
+        openChart(center)
+        await settle()
+        const first=passes,width=el.width
+        document.getElementById('sheet').style.width=(el.clientWidth-37)+'px'
+        await settle()
+        const resized=passes
+        document.getElementById('chartPlus').click()
+        await settle()
+        rows.push([first,resized,passes,el.width<width])
+        document.getElementById('closeMap').click()
+        await settle()
+      }
+      return rows
+    })
+    assert.deepEqual(errors,[])
+    assert.deepEqual(counts,[[1,2,3,true],[1,2,3,true]])
+  }finally{await browser.close()}
+})
+
 test('An early WebGL failure stops the builders and leaves a working retry button',async()=>{
   const http=await serve.forTest()
   let browser
