@@ -431,9 +431,13 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     // earlier without widening the filter on stronger silhouettes.
     vec4 strength=abs(bend);
     if(uInbound)strength+=clamp(.231-strength,0.,.088);
-    vec4 turn=.051*smoothstep(.102,.308,strength);
-    return p+l*(turn.x+turn.z)+r*(turn.y+turn.w)
-            +b*(turn.x+turn.y)+t*(turn.z+turn.w);
+    // On a staircase the edge can end at just one of the two corners.
+    // Use the larger response there instead of halving it. A true
+    // diagonal retains both the same footprint and the same weight.
+    // Each pair of adjacent pixels transfers the same amount either way.
+    vec4 w=max(strength.xyxz,strength.zwyw);
+    w=.102*smoothstep(.102,.308,w);
+    return p+l*w.x+r*w.y+b*w.z+t*w.w;
  }
  void main(){
    vec2 r=(uv0-.5)*vec2(1.18,1.);
