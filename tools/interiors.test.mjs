@@ -2700,11 +2700,13 @@ test('Approaching, answering and passing the keeper keeps the hands clear of the
           const {x,y}=actor.actor.link.hips.position
           const height=y+actor.at.y*unitM
           const prev=previousHip.get(actor)
+          const yaw=actor.actor.link.waist.rotation.y
           if(prev){
+             if(prev.turn!=null)assert.ok(Math.abs(yaw-prev.yaw-prev.turn)<.021,'waist snapped out of greeting at '+i)
              assert.ok(Math.abs(x-prev.x)<.0038,'hip snapped sideways on restart at '+i)
              assert.ok(Math.abs(height-prev.height)<.009,'hip dropped on restart at '+i)
           }
-          previousHip.set(actor,{x,height})
+          previousHip.set(actor,{x,height,yaw,turn:prev?yaw-prev.yaw:null})
        }
     }
     // A stable footprint alone won't reveal an almost straight knee

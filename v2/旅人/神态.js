@@ -244,7 +244,10 @@ export function attention(w,dt){
    // The eyes acquire the visitor before the slower shoulder turn.
    // Release attention gradually if either traveller walks away.
    w.recognition=blend(w.recognition||0,recognition,recognition?7.8:3.9,dt)
-   w.keeperTurn=blend(w.keeperTurn||0,shoulders,3.67,dt)
+   // Idle ends on a single step. Let the gaze release first, then
+   // unwind the ribcage without a step change in angular velocity.
+   w.keeperAim=blend(w.keeperAim||0,shoulders,17.8,dt)
+   w.keeperTurn=blend(w.keeperTurn||0,w.keeperAim,3.67,dt)
    // A quiet reply after the other traveller starts to wave. The
    // nod can decay on the very next stride, without holding the feet.
    if(answer<0&&t-(w.nodded??-20)>11)w.nodded=t
