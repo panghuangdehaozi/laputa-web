@@ -554,11 +554,11 @@ function footing(cast){
  function place(hero,robot){
    spots.count=0
    const height=p=>hero.nav.probe(p.x,p.z,p.y,.016,.097)
-   function stamp(p,r,w,angle=.38){
+   function stamp(p,r,w,angle=.38,density=.736){
       const y=height(p)
       if(Number.isFinite(y)&&p.y-y<.039){
          const lift=T.MathUtils.smoothstep(p.y-y,.008,.039)
-         dab(p.x,y,p.z,r,w,angle,.736*(1-lift))
+         dab(p.x,y,p.z,r,w,angle,density*(1-lift))
       }
    }
    function local(p,joint){
@@ -582,10 +582,11 @@ function footing(cast){
       if(soft<=0)return
       const e=joint.matrixWorld.elements
       const yaw=Math.atan2(e[8],e[10])
-      // Core in the footprint, then penumbra. The foot is about
-      // .027 world units wide. Keep its dark core inside that width.
-      if(pressure>0)dab(world.x,y,world.z,.047,.063,yaw,-.962*pressure)
-      dab(world.x,y,world.z,.091-.011*pressure,.112-.018*pressure,yaw,.61*soft)
+      // Three short overlapping pads follow the 270 mm cast sole.
+      // End the contact core at the heel breast and the two toe caps.
+      // Leave a soft, lower-density penumbra as pressure is released.
+      if(pressure>0)dab(world.x,y,world.z,.043,.038,yaw,-.916*pressure)
+      dab(world.x,y,world.z,.068-.006*pressure,.084-.008*pressure,yaw,.41*soft)
    }
    function shadow(p,n){
       const y=height(p)
@@ -618,7 +619,9 @@ function footing(cast){
       local(world,o)
       const body=o===robot.root
       const e=o.matrixWorld.elements
-      stamp(world,body?.34:.081,body?.32:.145,Math.atan2(e[8],e[10]))
+      // The broad ankle occlusion should never swamp the narrower
+      // sole or leave a dark disc underneath a raised heel.
+      stamp(world,body?.34:.081,body?.32:.145,Math.atan2(e[8],e[10]),body?.736:.177)
       if(body)shadow(world,robot)
       else{
          // Trace the flat part of the sole between the two pads. As

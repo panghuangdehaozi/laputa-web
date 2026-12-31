@@ -338,12 +338,15 @@ const stone=`
           bed+=dot(bed,bed.yzx+9.71);
           bed=fract((bed.xxy+bed.yzz)*bed.zyx);
           float lot=bed.x;
-          float tint=lot-.5+.37*(mix(rake.g,rake.r,bed.z)-.5);
+          // Keep the bedding change across a joint quieter than the
+          // grain inside each flag. Soft limestone and dense flint now
+          // share a common range of light and dark inclusions.
+          float tint=.71*(lot-.5)+.31*(mix(rake.g,rake.r,bed.z)-.5);
           vec3 wash=mix(vec3(.84,.958,1.077),vec3(1.141,1.014,.847),clamp(.5+tint,0.,1.));
           c*=mix(vec3(1.),wash,.84*grit)*(1.+.214*tint);
           // Abrasion follows the grain of each flag, with rubbed warm
           // patches on the high points and cool pits along its edges.
-          float track=(1.-smoothstep(.78,2.08,u))*grit*(.54+.87*lot);
+          float track=(1.-smoothstep(.78,2.08,u))*grit*(.73+.46*lot);
           float powder=mix(rake.r,rake.b,smoothstep(.21,.79,bed.y));
           float rub=smoothstep(.352,.68,.87*vein+.274*powder+.083*lot);
           vec2 bedding=mix(tile.xy,tile.yx,step(.51,bed.y))-.5;
@@ -353,7 +356,7 @@ const stone=`
           // to a narrow broken vein. Exclude the joint and its bevel.
           float chalk=smoothstep(.52,.78,.44*powder+.34*flint.r+.29*rake.g+.17*lot);
           float body=grit*smoothstep(.024,.146,dist);
-          c*=1.+.151*track*(rub-.39)+body*((.09+.49*bed.z)*(chalk-.26)-.26*veinlet);
+          c*=1.+.151*track*(rub-.39)+body*((.18+.187*bed.z)*(chalk-.26)-.207*veinlet);
           c+=vec3(.027,.019,.009)*track*rub*(.38+.62*salt);
           // The soft seams at the edge of a flag are unevenly
           // bleached. A broken mineral vein follows one of the beds,
@@ -363,7 +366,7 @@ const stone=`
           float fissure=cut+.081*(rake.g-.5)+.031*(flint.r-.47);
           float split=smoothstep(.44,.72,bed.y)*body*(1.-smoothstep(.0,.016,abs(fissure-.067)));
           vec3 oxide=mix(vec3(.67,.779,.825),vec3(1.31,1.163,1.019),seamWear);
-          c*=mix(vec3(1.),oxide,.62*seep)*(1.-.326*split);
+          c*=mix(vec3(1.),oxide,.46*seep)*(1.-.31*split);
           c+=vec3(.088,.066,.035)*chalk*seep*seamWear;
           float wet=smoothstep(.371,.725,.47*paper.g+.36*speck.r+.28*rake.b);
           float edgeFern=smoothstep(1.62,4.36,u)*grit*wet*(.64*rim+.53*(1.-smoothstep(.03,.24,dist)));
@@ -417,6 +420,12 @@ const stone=`
        vec3 tint=mix(vec3(.76,.854,.921),vec3(1.25,1.171,1.065),chalk);
        c*=mix(vec3(1.),tint*key*(1.-.226*pits),cutStone);
        c+=vec3(.024,.022,.014)*chalk*(1.-pits)*cutStone;
+    }
+    // Lichen overhangs the two low string courses. Break the glare
+    // on their narrow upper faces without darkening the path or sills.
+    if(n.y>.57&&u>3.8&&abs(abs(p.y-.597)-.2)<.024){
+       float cover=smoothstep(.31,.73,.58*paper.g+.42*speck.r);
+       c*=mix(vec3(.65,.718,.6),vec3(.243,.336,.279),cover);
     }
     // Lime blooms and damp seams on the sheltered courses. Reuse
     // the local tile and paper samples so the stains stay registered

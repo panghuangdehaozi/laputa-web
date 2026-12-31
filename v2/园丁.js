@@ -267,7 +267,9 @@ function forelimb(b,s){
    if(j===0){
       // A vertical yoke turns with the arm under its moss-covered cap.
       // Keep the bearing concentric with the actual shoulder pivot.
-      b.ring([0,-.127,0],.131,.112,.013,groove,axis,22,5)
+      // A dark, worn bronze seat picks up a narrow reflected edge
+      // between the shoulder ball and the bright outer washer.
+      b.ring([0,-.127,0],.131,.112,.013,iron(0x584334),axis,22,5)
       b.ring([0,-.142,0],.134,.113,.008,ochre,axis,22,5)
       const pivot=z=>[0,0,z]
       // A rounded copper seat picks up a different arc of sky as the
