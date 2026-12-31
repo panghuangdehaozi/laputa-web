@@ -94,6 +94,11 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
     const [fine,wide]=layers,limit=min(upper,fineTop)
     let count=saved?.count||0,steps=0
     const start=position.length
+    // A dense city scan visits a few million identical boxes twice.
+    // Keep the compact ones until their offsets have been allocated.
+    // Never retain scratch space in a saved chart, moving part or room.
+    const ranges=[]
+    let budget=!room&&!saved&&!ship&&max(fine.offsets.length,wide.offsets.length)<0x7ffffe?8*1024*1024:0
     for(let pass=0;pass<(saved?1:2);pass++){
       if(pass)for(const table of layers)table.size()
       let slot=start
@@ -109,12 +114,34 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
        const timber=/^(bark|stem|orchard|heartwood)$/.test(surface)
        if(!pass){position.push(ps);index.push(ix);names.push(o.name);wood.push(timber)}
        if(saved)continue
+       const ixCount=ix.length/3
+       if(!pass&&ixCount>=2048&&ixCount<=budget){
+          ranges[slot-1]=new Uint32Array(ixCount)
+          budget-=ixCount
+       }
+       const cache=ranges[slot-1]
        const roof=surface==='verdigris'&&/^tower\d+/.test(source)
        const stoneTrim=surface==='ivory'&&/^tower\d+/.test(source)
        const noGround=!roof&&/^(ivory|gloom|pool|canal|oldWood|beamOil|sash|verdigris|moor|oldpane|recess|windowPane)$/.test(surface)
        const detail=/^(beamOil|oldGold|bronze|patina|harbour|sash)$/.test(surface)
        for(let k=0;k<ix.length;k+=3){
           if((++steps&8191)===0)yield steps
+          if(pass&&cache){
+             const cell=cache[k/3]
+             if(!cell)continue
+             if(cell!==1){
+                // 23-bit origin, level, three 2-bit extents and wall bit.
+                const table=(cell&0x800000)?wide:fine
+                const begin=(cell&0x7fffff)-2
+                const sz=(cell>>>24)&3,sx=(cell>>>26)&3,sy=(cell>>>28)&3
+                const id=(mesh+k/3)|(cell&0x80000000)
+                for(let j=0;j<=sy;j++)for(let i=0;i<=sx;i++){
+                   const pos=begin+j*table.stride+i*table.depth
+                   for(let code=pos;code<=pos+sz;code++)table.ids[--table.offsets[code]]=id
+                }
+                continue
+             }
+          }
           const a=ix[k]*3,b=ix[k+1]*3,c=ix[k+2]*3
           const x=ps[a],y=ps[a+1],z=ps[a+2]
           const ly=min(y,ps[b+1],ps[c+1]),hy=max(y,ps[b+1],ps[c+1])
@@ -124,10 +151,11 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
           const lz=min(z,ps[b+2],ps[c+2]),hz=max(z,ps[b+2],ps[c+2])
           if(detail&&max(hx-lx,hy-ly,hz-lz)<.037)continue
           const table=hy>limit||(1+(hx-lx)*fine.xz)*(1+(hz-lz)*fine.xz)*(1+(hy-ly)*fine.y)>84?wide:fine
-          // The counting pass only needs the footprint. Classify each
-          // triangle once, when writing its ID into the allocated rows.
+          // Cache the grade with the box. Large outliers repeat the
+          // original clipping pass, with no additional table entries.
+          if(!pass)count++
           let id
-          if(pass){
+          if(pass||cache){
              const ux=ps[b]-x,uz=ps[b+2]-z,uy=ps[b+1]-y
              const vx=ps[c]-x,vz=ps[c+2]-z,vy=ps[c+1]-y
              const dx=uy*vz-vy*uz,dz=ux*vy-vx*uy,dy=uz*vx-ux*vz
@@ -140,12 +168,19 @@ export function* surveyBatches(root,berth=false,cached=null,room=null){
              const good=(!berth||hy>1.169||deck)&&!(source==='gangways'&&ly>1.29)&&(!noGround||sill)&&(timber||deck?dy:abs(dy))>1e-11&&
                 dy*dy>(dx*dx+dz*dz)*(timber?woodGrade(hy):.972)
              id=(mesh+k/3)|(good?0:0x80000000)
-          }else count++
+          }
           // Clip once per box and visit adjacent Z slots consecutively.
           const {xz,y:ys,l,r,f,t,b:base,h,width,depth,offsets,ids}=table
           const firstX=max(floor(lx*xz),l),limitX=min(floor(hx*xz),r-1)
           const firstZ=max(floor(lz*xz),f),span=min(floor(hz*xz),t-1)-firstZ
           const firstY=max(floor(ly*ys),base),limitY=min(floor(hy*ys),base+h-1)
+          if(!pass&&cache){
+             const dx=limitX-firstX,dy=limitY-firstY
+             if(dx<0||dy<0||span<0)continue
+             const begin=((firstY-base)*width+firstX-l)*depth+firstZ-f
+             cache[k/3]=dx>3||dy>3||span>3?1:
+                (begin+2)|(table===wide?0x800000:0)|(span<<24)|(dx<<26)|(dy<<28)|(id&0x80000000)
+          }
           for(let Y=firstY;Y<=limitY;Y++)
           for(let X=firstX;X<=limitX;X++){
              const first=((Y-base)*width+X-l)*depth+firstZ-f
