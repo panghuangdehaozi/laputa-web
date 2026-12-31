@@ -318,10 +318,13 @@ function assemble(group,packet,asleep=false,weather=null){
             float pane=max(abs(uv.x)-.346,length(vec2(uv.x,max(0.,uv.y)))-.36);
             float opening=(1.-smoothstep(-.038,.064,pane))*smoothstep(-.33,-.1,uv.y);
             opening*=.31+.69*smoothstep(.021,.086,abs(uv.x));
-            float low=1.-smoothstep(.061,.238,abs(polished.y+.41));
+            // The sill bows across the lower hemisphere instead of
+            // cutting straight through both pupils at the same height.
+            float bow=polished.x*(.24*polished.x+.108);
+            float low=1.-smoothstep(.018,.332,abs(polished.y+.448-bow));
             float clear=1.-smoothstep(.014,.063,diffuseColor.r);
             outgoingLight+=clear*(vec3(.011,.061,.064)*vault+vec3(.19,.449,.52)*opening);
-            outgoingLight+=vec3(.129,.071,.033)*low*(.29+.67*clear);
+            outgoingLight+=vec3(.108,.059,.03)*low*(.29+.63*clear);
             // Both objectives are machined in head space. A narrow
             // amber diaphragm contracts when the visitor holds still.
             // Keep the central pupil, the enamel and dead lenses dark.
@@ -334,7 +337,7 @@ function assemble(group,packet,asleep=false,weather=null){
             float distant=smoothstep(.104,.302,pixel);
             float glass=clear*step(.236,q.z)*(1.-smoothstep(.53,.65,r));
             float arc=smoothstep(.037,.14,r)*(1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus))));
-            float pool=smoothstep(.08,.37,-lens.y);
+            float pool=smoothstep(.036,.426,-lens.y+.61*lens.x*lens.x-.16*lens.x);
             float gleam=1.-smoothstep(.016,.123+width,length(lens-vec2(-.19,.236)));
             float iris=smoothstep(.06,.21,r)*(1.-smoothstep(.34,.53,r));
             arc=mix(arc,iris,distant);

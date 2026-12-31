@@ -77,8 +77,16 @@ function shade(env,mate=false){
       // A soft penumbra follows the ankle, while the contact core
       // rolls from heel to toe. Both leave the floor with the shoe.
       float boot(vec3 q,vec4 axis){
-         vec3 d=q-axis.xyz*clamp(dot(q,axis.xyz),-axis.w,axis.w);
-         return .272*exp(-dot(q,q)*2870.)+.562*exp(-dot(d,d)*16800.);
+         // The heel breast and the ball of the foot are the two
+         // low points of the outsole. Follow their heights on the
+         // actual shoe axis, leaving the raised arch a little light.
+         float along=dot(q,axis.xyz),span=axis.w;
+         vec3 heel=q+axis.xyz*span*1.19;
+         vec3 ball=q-axis.xyz*clamp(along,.72*span,1.29*span);
+         float support=min(1.31*dot(heel,heel),dot(ball,ball));
+         float pad=exp(-1.11*support/(span*span));
+         vec3 soft=q-axis.xyz*clamp(along,-span,span);
+         return .307*exp(-dot(soft,soft)*8250.)+.611*pad;
       }
       void main(){
         vec3 s=(transform*vec4(ground,1.)).xyz;
@@ -93,8 +101,10 @@ function shade(env,mate=false){
         }
         float feet=max(boot(ground-left,leftAxis),boot(ground-right,rightAxis));
         float d=length(ground.xz-hero.xz);
-        float opacity=(shadow*.053+feet+.182*exp(-d*d*212.))*(1.-smoothstep(.168,.227,d));
-        opacity=min(.913,opacity);
+        // Composite over the cast shadow instead of saturating it.
+        // Preserve the two separate contact lobes even inside its umbra.
+        float shade=shadow*.051+.151*exp(-d*d*212.);
+        float opacity=(shade+(1.-shade)*feet)*(1.-smoothstep(.168,.227,d));
         gl_FragColor=vec4(.006,.017,.023,opacity);
       }`
  }))

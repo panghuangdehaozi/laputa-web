@@ -321,11 +321,21 @@ const stone=`
           float body=grit*smoothstep(.024,.146,dist);
           c*=1.+.151*track*(rub-.39)+body*(.317*(chalk-.26)-.19*veinlet);
           c+=vec3(.027,.019,.009)*track*rub*(.38+.62*salt);
+          // The soft seams at the edge of a flag are unevenly
+          // bleached. A broken mineral vein follows one of the beds,
+          // ending at the cut face. Use the same settled stone samples.
+          float seamWear=smoothstep(.31,.69,.63*rake.r+.37*flint.g+.35*(bed.z-.5));
+          float seep=(1.-smoothstep(.014,.213+.154*seamWear,dist))*grit;
+          float fissure=cut+.081*(rake.g-.5)+.031*(flint.r-.47);
+          float split=smoothstep(.44,.72,bed.y)*body*(1.-smoothstep(.0,.016,abs(fissure-.067)));
+          vec3 oxide=mix(vec3(.67,.779,.825),vec3(1.31,1.163,1.019),seamWear);
+          c*=mix(vec3(1.),oxide,.62*seep)*(1.-.326*split);
+          c+=vec3(.088,.066,.035)*chalk*seep*seamWear;
           float wet=smoothstep(.371,.725,.47*paper.g+.36*speck.r+.28*rake.b);
           float edgeFern=smoothstep(1.62,4.36,u)*grit*wet*(.64*rim+.53*(1.-smoothstep(.03,.24,dist)));
           c=mix(c,vec3(.047,.092,.033)+vec3(.099,.121,.033)*salt,.73*edgeFern);
-          c*=1.-rim*.407-.064*(1.-smoothstep(.025,.157,dist));
-          c+=vec3(.129,.121,.071)*bevel*(.28+.6*salt);
+          c*=1.-rim*(.458-.272*seamWear*grit)-.064*(1.-smoothstep(.025,.157,dist));
+          c+=vec3(.129,.121,.071)*bevel*(.28+.6*salt)*(1.-.61*seep*seamWear);
        }
     }
     c*=mix(.36,1.,smoothstep(-.1,1.62,p.y+.22*paper.g)+face*.6);
