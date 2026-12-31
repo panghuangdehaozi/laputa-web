@@ -110,8 +110,8 @@ body.boot.leaving #hud{display:flex}
 @media(pointer:fine) and (hover:hover){
  /* Only shrink the painted face. Keep the full mouse and pen target. */
  #stick:not(.steer):not(:hover){backdrop-filter:none;background:none;border-color:transparent;box-shadow:none}
- #stick:not(.steer):not(:hover):before{inset:30px;border:1px solid #ffe8bccc;background:#12394180;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
- #stick:not(.steer):not(:hover) #thumb{position:relative;width:24px;height:24px;background:#fff1c8ec;box-shadow:0 0 0 2px #113741e6,0 0 0 3px #fff3d58c}
+ #stick:not(.steer):not(:hover):before{inset:35px;border:1px solid #ffe8bccc;background:#12394126;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
+ #stick:not(.steer):not(:hover) #thumb{position:relative;width:24px;height:24px;border:1px solid #fff3d5d9;background:radial-gradient(circle,#fff1c8f5 4px,#113741e6 4.5px 5.5px,#11374133 6px);box-shadow:0 0 0 1px #113741e6,inset 0 0 0 1px #11374199}
  /* A compact idle face leaves the moving crowd visible. Keep the entire
     control live, including the transparent rim, and restore the pressed
     state for hover, keyboard focus and a held flight command. */
@@ -155,7 +155,7 @@ body.boot.leaving #hud{display:flex}
  #notice.action{bottom:130px;left:50%;max-width:90vw}
 }
 /* Keep the roofline and the approach clear in shallow windows.
-   Leave room under the flight switch for the temporary lesson. */
+   Leave room under the crew strip for the temporary lesson. */
 @media(min-width:700px) and (max-height:560px){
  #hud{anchor-name:--instruments-bar}
  /* Split the two strips around the axis of the gate and the helm.
@@ -192,13 +192,13 @@ body.boot.leaving #hud{display:flex}
        top:45px;padding-block:2px;border-radius:6px 6px 13px 13px;
        background:#123c40e8;box-shadow:0 2px 5px #081d2326
      }
-     /* Keep the place name next to the compass. Group the keyboard
-        lesson directly below the flight button, clear of the aircraft. */
-     [data-camera=pilot] #notice.action{
-       left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 248px);
-       top:calc(var(--topHud) + 46px);bottom:auto;transform:none;
-       padding:2px 9px;border-radius:6px 6px 13px 13px;
-       background:#0b3036bf;border-color:#f6eac436;
+     /* Dock the first lesson to the crew strip. The top centre stays
+        open above the wing and the city emblem, including on first use. */
+     body[data-camera=pilot] #notice.action{
+       left:max(14px,env(safe-area-inset-left));right:auto;
+       top:calc(var(--topHud) + 45px);bottom:auto;transform:none;
+       padding:3px 10px;border-radius:6px 6px 13px 13px;
+       background:#0b3036db;border-color:#f6eac436;
        backdrop-filter:none;box-shadow:0 2px 5px #081d2326;
        line-height:1.44;letter-spacing:0;text-shadow:0 1px 2px #031016
      }
