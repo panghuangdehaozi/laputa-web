@@ -461,7 +461,7 @@ function waveHello(p,t,gain,w){
    a.quaternion.slerp(rest[0],1.-raise)
    e.quaternion.slerp(rest[1],1.-bend)
    h.quaternion.slerp(rest[2],1.-arc(t,.331,1.205,2.783,3.799)*gain)
-   hands(n,w,s,0,0,w.clock)
+   hands(n,w,s,0,0,w.clock,1.-raise)
    for(let j=0;j<4;j++){
       const key='finger'+s+'_'+j
       n[key].rotation.z*=1.-.946*raise
@@ -474,7 +474,7 @@ function waveHello(p,t,gain,w){
       n[key+'c'].rotation.z=n[key+'c'].rotation.z*(1.-.736*raise)-s*.32*cup
    }
 }
-function hands(n,w,s,front,back,t){
+function hands(n,w,s,front,back,t,relaxed=1){
    const k=w.strength,r=w.running
    const curl=w.repose*s
    // The two relaxed hands shouldn't read like matching fists. Open
@@ -483,6 +483,7 @@ function hands(n,w,s,front,back,t){
    const rest=.061*curl+(w.boy?.283:.263)-loose*(w.boy?.037:.091)+.037*sin(2.227*t+s*1.842)+.032*front+.083*back+.259*r
    const tuck=r*(.604+.194*front-.167*back)+.027*k
    grasp(n,s,tuck,rest)
+   const fold=relaxed*loose*(1.-k)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
       // A resting hand cups across the palm. The distal arcs differ
@@ -499,6 +500,24 @@ function hands(n,w,s,front,back,t){
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
+      // The two shorter digits close towards the palm as the arm
+      // settles. Release this offset as the wave or stride takes over.
+      if(i>=2){
+         const little=i===3
+         if(w.boy){
+            // Draw the last two tips together without a hooked knuckle.
+            n[f].rotation.x+=fold*(little?-.045:.025)
+            if(little){
+               n[f].rotation.z+=s*fold*.065
+               n[f+'c'].rotation.z-=s*fold*.034
+            }
+            n[f+'b'].rotation.z+=s*fold*(little?-.065:.01)
+         }else{
+            // Carry the bend closer to the palm, clear of the index.
+            n[f].rotation.z-=s*fold*(little?.12:.14)
+            n[f+'b'].rotation.z+=s*fold*(little?.015:.06)
+         }
+      }
    }
    n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl-.064*loose)
    n['thumb'+s].rotation.x+=.018*loose
