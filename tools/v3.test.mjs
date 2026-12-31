@@ -51,6 +51,35 @@ test('Only the page can relinquish private colour buffers after the GPU upload',
    }
 })
 
+test('Only display foliage can release private vertex and index storage',()=>{
+   const root=new Group()
+   const surfaces=['frond','bark','loam','planter','frond','frond','frond','frond']
+   for(const [i,surface] of surfaces.entries()){
+      const box=new BoxGeometry()
+      box.computeBoundingBox();box.computeBoundingSphere()
+      const o=new Mesh(box)
+      o.userData={source:i===4?'flapter':i===5?'sentinel':'flowerbeds',surface,foliage:i!==6}
+      root.add(o)
+   }
+   // A leaf and its planter share views in this synthetic packet.
+   const soil=root.children[3].geometry,leaf=root.children[7].geometry
+   leaf.setIndex(new BufferAttribute(soil.index.array,1))
+   leaf.setAttribute('position',new BufferAttribute(soil.attributes.position.array,3))
+   const [body,buffers]=pack(root)
+   const model=recover(structuredClone(body,{transfer:buffers}),{privatePaint:true})
+   retirePaint(model)
+   for(const [i,{geometry:g}] of model.children.entries()){
+      for(const a of [g.attributes.position,g.index]){
+         const view=a.array,bytes=view.byteLength
+         assert.ok(bytes>0)
+         a.onUploadCallback()
+         assert.equal(view.byteLength,i===0&&typeof ArrayBuffer.prototype.transfer==='function'?0:bytes)
+         assert.equal(a.array,i===0||i===7?null:view)
+         assert.ok(a.count>0)
+      }
+   }
+})
+
 test('Partial, shared and motion buffers survive a static paint upload',()=>{
    const root=new Group(),box=new BoxGeometry()
    box.computeBoundingBox();box.computeBoundingSphere()

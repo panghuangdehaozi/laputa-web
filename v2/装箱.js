@@ -130,12 +130,14 @@ export function retirePaint(root){
  for(const o of root.children){
     const {source,surface,foliage}=o.userData,g=o.geometry
     if(!g||!g.boundingBox||!g.boundingSphere||source==='flapter'||source==='sentinel')continue
+    // The walk grid and airspace skip these soft leaves. Only they
+    // already drop CPU positions and indices on a successful upload.
     const leaves=foliage&&surface!=='bark'&&surface!=='loam'&&surface!=='planter'
     for(const name of ['normal','color','uv','position','index']){
        if(!leaves&&(name==='position'||name==='index'))continue
        const a=name==='index'?g.index:g.attributes[name]
        if(a?.usage===T.StaticDrawUsage&&!a.isInterleavedBufferAttribute){
-          if(unique&&name!=='position'&&name!=='index'&&unique.has(a.array?.buffer))releasable.add(a.array)
+          if(unique?.has(a.array?.buffer))releasable.add(a.array)
           a.onUpload(uploaded)
        }
     }
