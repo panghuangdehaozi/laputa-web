@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Scene,Vector3,Vector4} from 'three'
-import {programs,settle,uploadCity} from '../v2/预热.js'
+import {programs,settle,uploadCity,boardPassengers} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
 import {forDisplay,pack,recover,retirePaint} from '../v2/装箱.js'
 import {arrival} from '../v2/取景.js'
@@ -24,6 +24,58 @@ import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
 import {partitions,districtsOf,detailRange} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
+
+test('The wide harbour shot binds each passenger buffer once and leaves a skip intact',()=>{
+ for(const stop of [0,2,5,'error']){
+    const g=new BoxGeometry()
+    g.setAttribute('color',new BufferAttribute(new Uint8Array(3*g.attributes.position.count),3,true))
+    g.setDrawRange(3,6)
+    g.computeBoundingSphere()
+    const original={...g.attributes,index:g.index}
+    const calls=[],sun={needsUpdate:true}
+    const display={}
+    let target=display,proxy
+    const board=boardPassengers({shadowMap:sun,getRenderTarget:()=>target,setRenderTarget:t=>target=t,
+       render(scene){
+          const [mesh]=scene.children
+          proxy=mesh.geometry
+          assert.notEqual(proxy,g)
+          assert.equal(mesh.frustumCulled,false)
+          assert.deepEqual(proxy.drawRange,{start:0,count:0})
+          assert.deepEqual(g.drawRange,{start:3,count:6})
+          assert.notEqual(target,display)
+          sun.needsUpdate=false
+          const present={...proxy.attributes}
+          if(proxy.index)present.index=proxy.index
+          for(const [key,value] of Object.entries(present))assert.equal(value,original[key])
+          calls.push(Object.keys(present).length)
+          if(stop==='error')throw Error('interrupted passenger upload')
+       }
+    },g)
+    const state={elapsed:0,watching:false,wideUntil:9}
+    board(state)
+    assert.equal(calls.length,0)
+    if(stop==='error'){
+       assert.throws(()=>board({...state,watching:true,elapsed:4}),/interrupted passenger upload/)
+    }else{
+       for(let step=1;step<=stop;step++)board({...state,elapsed:step*1.5,watching:true})
+       board({...state,elapsed:8})
+       assert.deepEqual(calls,Array.from({length:stop},(_,i)=>i+1))
+    }
+    assert.equal(target,display)
+    assert.equal(sun.needsUpdate,true)
+    if(proxy){
+       assert.deepEqual(Object.keys(proxy.attributes),[])
+       assert.equal(proxy.index,null)
+       const count=calls.length
+       board({...state,watching:true,elapsed:8})
+       assert.equal(calls.length,count)
+    }
+    assert.deepEqual(g.drawRange,{start:3,count:6})
+    for(const a of Object.values(original))assert.ok(a.array.byteLength>0)
+    g.dispose()
+ }
+})
 
 test('Only the page can relinquish private colour buffers after the GPU upload',()=>{
    function city(){

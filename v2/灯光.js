@@ -40,6 +40,7 @@ import {airspace} from './航行/空域.js'
 import {framing,reframe,partyLens} from './取景.js'
 import {comparison} from './尺度.js'
 import {arrival} from './北港.js'
+import {boardPassengers} from './预热.js'
 import {retirePaint} from './装箱.js'
 import {painter} from './绘制.js'
 import * as T from 'three'
@@ -860,6 +861,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return anchorStudy
  }
  const service=playable?arrival(mooredShip(),matchMedia('(prefers-reduced-motion: reduce)').matches):null
+ const board=service&&!capture?boardPassengers(gl,passengers.geometry):null
  function air(){
     if(!skyway){
        skyway=airspace(object,pick.parcels)
@@ -883,6 +885,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    composed=false
    if(!state.optics)state=reframe(state,w,h)
    const shipPose=service?.present(state.berthTime)
+   if(board&&shipPose===service&&!state.rehearsal)board(service)
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
       oldX=w;oldY=h
