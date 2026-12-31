@@ -84,7 +84,7 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
            close(data.saving?worker:null)
            nectar.length=0
            if(data.flowers)nectar.push(...data.flowers)
-           const model=pigment(recover(data),true)
+           const model=pigment(recover(data,{privatePaint:true}),true)
            // Bind the parcel ranges to geometry while the order is still the
            // worker's. Rigging the keeper later replaces three children with
            // separate limbs and changes the order of all subsequent meshes.

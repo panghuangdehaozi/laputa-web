@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Scene,Vector3,Vector4} from 'three'
 import {programs,settle,uploadCity} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
-import {forDisplay} from '../v2/装箱.js'
+import {forDisplay,pack,recover,retirePaint} from '../v2/装箱.js'
 import {arrival} from '../v2/取景.js'
 import {koi,shoal} from '../v2/锦鲤.js'
 import {terrace} from '../v2/上城.js'
@@ -24,6 +24,56 @@ import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
 import {partitions,districtsOf,detailRange} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
+
+test('Only the page can relinquish private colour buffers after the GPU upload',()=>{
+   function city(){
+      const root=new Group(),box=new BoxGeometry()
+      box.computeBoundingBox();box.computeBoundingSphere()
+      const mesh=new Mesh(box)
+      root.add(mesh)
+      const [body,buffers]=pack(root)
+      return structuredClone(body,{transfer:buffers})
+   }
+   for(const owns of [false,true]){
+      const root=recover(city(),{privatePaint:owns})
+      const g=root.children[0].geometry
+      const paint=g.attributes.normal,original=paint.array,bytes=original.byteLength
+      const p=g.attributes.position.array,ix=g.index.array
+      retirePaint(root)
+      assert.ok(bytes>0&&original.byteLength===bytes)
+      paint.onUploadCallback()
+      assert.equal(paint.array,null)
+      assert.equal(original.byteLength,owns&&typeof ArrayBuffer.prototype.transfer==='function'?0:bytes)
+      assert.ok(p.byteLength>0&&ix.byteLength>0)
+      assert.equal(g.attributes.position.array,p)
+      assert.equal(g.index.array,ix)
+      paint.onUploadCallback()
+   }
+})
+
+test('Partial, shared and motion buffers survive a static paint upload',()=>{
+   const root=new Group(),box=new BoxGeometry()
+   box.computeBoundingBox();box.computeBoundingSphere()
+   const extra=new BoxGeometry()
+   extra.computeBoundingBox();extra.computeBoundingSphere()
+   extra.setAttribute('uv',new BufferAttribute(box.attributes.uv.array,2))
+   box.setAttribute('color',new BufferAttribute(new Uint8Array(80).subarray(4,76),3,true))
+   const actor=new Mesh(extra)
+   actor.userData.source='flapter'
+   root.add(new Mesh(box),actor)
+   const [body,buffers]=pack(root)
+   const model=recover(structuredClone(body,{transfer:buffers}),{privatePaint:true})
+   const a=model.children[0].geometry.attributes
+   const b=model.children[1].geometry.attributes
+   const shared=a.uv.array,part=a.color.array
+   const normal=b.normal.array
+   assert.equal(shared.buffer,b.uv.array.buffer)
+   retirePaint(model)
+   for(const attr of [a.uv,a.color,b.uv,b.normal])attr.onUploadCallback()
+   assert.ok(shared.byteLength>0&&part.byteLength===72&&normal.byteLength>0)
+   assert.equal(b.normal.array,normal)
+   assert.equal(b.uv.array.byteLength,shared.byteLength)
+})
 
 test('Display normals retain signed rounding at every byte boundary and both saturation limits',()=>{
  const g=new BufferGeometry(),sample=new Float32Array(1),bits=new Uint32Array(sample.buffer)
