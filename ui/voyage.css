@@ -273,3 +273,42 @@ body:not(.walking) #leadMark,body:is(.hidden,.quiet) #leadMark{display:none}
 @media(max-height:480px) and (orientation:landscape){
  #help{width:min(39vw,308px);max-height:calc(100dvh - var(--topHud) - 66px)}
 }
+
+/* Keep the display pair together, out of the compass and both thumb zones. */
+#screenTools{display:none}
+.mobile #screenTools{
+ display:flex;align-items:center;position:absolute;top:97px;left:-1px;
+ padding:2px;border-radius:26px;white-space:nowrap;color:#fff8df;
+ border:var(--edge);background:var(--glass);box-shadow:0 3px 14px #102f3730
+}
+#screenTools button{display:flex;align-items:center;justify-content:center;gap:5px;height:38px;min-width:68px;padding:0 9px;border-radius:23px;font:inherit;font-size:12px}
+#screenTools button[aria-pressed=true]{color:#ffe09f;background:#ffedc01f}
+#screenTools button:active{background:#ffedc033}
+#screenTools .icon{width:18px;height:18px}
+#hud:has(:is(#soundPanel,#help,#qualityPanel):not([hidden])) #screenTools{display:none}
+@media(min-width:700px) and (max-height:560px){
+ .mobile #screenTools{top:50px}
+ .screenFocus #returnBar>:is(#playerName,#flightPair){left:calc(max(9px,env(safe-area-inset-left)) + 151px)}
+}
+@media(max-width:389px){
+ /* Reserve the third line for the display controls on small phones. */
+ .mobile #returnBar{max-width:calc(100vw - 130px)}
+ .mobile #returnBar>:is(#playerName,#flightPair){position:static;font-size:11px;padding:0 6px;gap:4px;line-height:24px}
+ .mobile #returnBar button{padding-inline:3px;white-space:nowrap;min-width:30px}
+ .mobile[data-camera=pilot] #returnBar>:is(#playerName,#flightPair):before{display:none}
+}
+/* A focus view is available even when native fullscreen is denied. */
+.screenFocus :is(#compass,#instruments,#fps,#discovery,#hud>button){display:none}
+.screenFocus #hud{padding:0;border:none;box-shadow:none;background:none;backdrop-filter:none}
+.screenFocus #screenTools{top:0;left:0}
+
+/* Modal dialogs are in the browser's top layer, outside the body transform. */
+body.sideways{
+ position:fixed;inset:0 auto auto 0;width:var(--across);height:var(--short);
+ transform-origin:0 0;transform:translateX(var(--short)) rotate(90deg)
+}
+.sideways :is(#finder,#atlas,#updates)[open]{
+ position:fixed;inset:50% auto auto 50%;margin:0;transform-origin:50% 50%;
+ transform:translate(-50%,-50%) rotate(90deg);animation:none
+}
+.sideways #finder{width:var(--across);height:var(--short)}

@@ -1,4 +1,5 @@
 import {clamp,translate,turn} from './构图.js'
+import {viewport} from '../../v2/屏幕.js'
 
 const direction=new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'])
 
@@ -20,13 +21,13 @@ export function tripod(field,desk){
     if(desk.touch()||!desk.photo()||fingers.size>=2)return
     if(fingers.size===0)moving=e.button!==0||e.shiftKey||desk.pan()
     field.setPointerCapture(e.pointerId)
-    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+    fingers.set(e.pointerId,viewport.point(e))
  }
  function move(e){
     const point=fingers.get(e.pointerId)
     if(!point)return
     const a=hands()
-    point.x=e.clientX;point.y=e.clientY
+    Object.assign(point,viewport.point(e))
     const b=hands(),dx=b.x-a.x,dy=b.y-a.y
     const p=desk.photo()
     if(!p)return
@@ -46,7 +47,7 @@ export function tripod(field,desk){
  field.addEventListener('wheel',e=>{
     if(!desk.photo())return
     e.preventDefault()
-    const pixels=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?innerHeight:1)
+    const pixels=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?viewport.height:1)
     desk.zoom(Math.exp(-clamp(pixels,-200,200)*.0018))
  },{passive:false})
  field.addEventListener('dblclick',()=>{if(desk.photo())desk.reset()})

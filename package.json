@@ -14,7 +14,7 @@
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
     "test:city": "node --test tools/geometry.test.cjs",
-    "test:browser": "npm run build && node --test --test-concurrency=1 tools/preview.test.cjs tools/v3-preview.test.cjs tools/interiors-preview.test.cjs tools/lens-preview.test.cjs"
+    "test:browser": "npm run build && node --test --test-concurrency=1 tools/preview.test.cjs tools/v3-preview.test.cjs tools/interiors-preview.test.cjs tools/lens-preview.test.cjs tools/display-preview.test.cjs"
   },
   "dependencies": {
     "acorn": "8.15.0",

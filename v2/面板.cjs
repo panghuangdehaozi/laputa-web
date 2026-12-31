@@ -20,11 +20,18 @@ function screen(){
       .replace(/<button id="help".*?<\/button>/,'')
       .replace(/<div id="notice".*?<\/div>/,'')
    return shell.replace('<body>','<body class="boot pages" data-download-share="19">')
+      .replace('<style>','<style id="voyageStyle">')
       .replace('</title>',release+'</title>')
       .replace('</nav>',()=>'</nav>\n  '+ui('updates.html'))
       .replace(/<div class="desktop">[\s\S]*?<footer>/,()=>ui('guide.html')+'<footer>')
       .replace('<!-- voyage -->',()=>`
         <button id="mixButton" aria-label="分轨音量" aria-expanded="false">⌄</button>
+        <div id="screenTools" role="group" aria-label="屏幕显示">
+          <button type="button" id="landscape" aria-pressed="false" title="横屏显示">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="18" height="12" rx="2.5"/><path d="M17.5 14v2M5 6a9 9 0 0 1 13-1l1 1m-4.5 0H19V1.8"/></svg>
+            <span>横屏</span>
+          </button>
+        </div>
         <div id="soundPanel" class="glass" hidden><button id="music" aria-pressed="true">配乐 <kbd>N</kbd></button></div>
         <button id="weather" title="切换天气"><svg class="icon"><use href="#i-flow"/></svg><span>流转</span></button>`)
       .replace('  <script id="manifest"',()=>stage+ui('scenery.html')+'  <script id="manifest"')

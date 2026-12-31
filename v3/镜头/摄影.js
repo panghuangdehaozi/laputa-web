@@ -4,8 +4,9 @@ import {darkroom,develop} from './相纸.js'
 import {tripod} from './操镜.js'
 import {programs,settle,uploadCity} from '../../v2/预热.js'
 import {controls,el} from './展台.js'
+import {viewport} from '../../v2/屏幕.js'
 
-const aspect=()=>clamp(innerWidth/Math.max(1,innerHeight),.12,8)
+const aspect=()=>clamp(viewport.width/Math.max(1,viewport.height),.12,8)
 const copy=p=>({...p,focus:p.focus.slice(),climate:{...p.climate}})
 
 // Only this controller owns the canvas while the modal is open. The normal
@@ -70,7 +71,7 @@ export function createFinder({model,stage,reduce,source,begin,resume,audio,notic
     return false
  }
  function scale(){
-    box=fit(innerWidth,innerHeight,plate.ratio)
+    box=fit(viewport.width,viewport.height,plate.ratio)
     Object.assign(matte.style,{width:box.width+'px',height:box.height+'px',left:box.x+'px',top:box.y+'px'})
     const q=model.getQuality()
     const d=Math.min(window.devicePixelRatio||1,q.maxDpr,Math.sqrt(q.pixelBudget/(box.width*box.height)))

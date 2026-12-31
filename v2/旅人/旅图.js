@@ -1,4 +1,5 @@
 import {compass as pad} from '../停机坪.js'
+import {viewport} from '../屏幕.js'
 import {landmarks,crystals} from './见闻.js'
 import {lookout,walkLine} from '../看云台.js'
 import {portWay} from '../引灯.js'
@@ -905,19 +906,20 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  sheet.onpointerdown=e=>{
     if(e.button!==0)return
     sheet.setPointerCapture(e.pointerId)
-    pressed.set(e.pointerId,[e.clientX,e.clientY]);sheet.classList.add('drag')
+    const {x,y}=viewport.point(e)
+    pressed.set(e.pointerId,[x,y]);sheet.classList.add('drag')
  }
  sheet.onpointermove=e=>{
     const a=pressed.get(e.pointerId)
     if(!a||!space)return
-    const [x,y]=[e.clientX,e.clientY]
+    const {x,y}=viewport.point(e)
     const b=Array.from(pressed.values()).find(p=>p!==a)
     const n=b?2:1
     du-=(x-a[0])/(space*n);dv-=(y-a[1])/(space*n)
     if(b){
        const f=hypot(x-b[0],y-b[1])/max(2,hypot(a[0]-b[0],a[1]-b[1]))
-       const rect=sheet.getBoundingClientRect()
-       expand(f,(x+b[0])/2-rect.left,(y+b[1])/2-rect.top)
+       const origin=viewport.origin(sheet.getBoundingClientRect())
+       expand(f,(x+b[0])/2-origin.x,(y+b[1])/2-origin.y)
     }
     pressed.set(e.pointerId,[x,y]);request()
  }

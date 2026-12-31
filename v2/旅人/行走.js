@@ -1,6 +1,7 @@
 // Camera-space input for the same walk cycle. A light push on a stick
 // shortens the step. Drag on the scene with the other thumb to look around.
 import {steerGaze} from '../../v3/水庭漫游.js'
+import {viewport} from '../屏幕.js'
 const $=id=>document.getElementById(id)
 const clamp=(v,l=0,h=1)=>Math.min(h,Math.max(l,v))
 const keyboard=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE'])
@@ -49,8 +50,9 @@ export function motionInput(actions){
  function joystick(e){
     if(e.pointerId!==id)return
     const frame=stick.getBoundingClientRect(),r=frame.width*.342
-    const x=(e.clientX-frame.left-frame.width/2)/r
-    const y=(e.clientY-frame.top-frame.height/2)/r
+    const point=viewport.point(e),corner=viewport.origin(frame)
+    const x=(point.x-corner.x-frame.width/2)/r
+    const y=(point.y-corner.y-frame.height/2)/r
     const m=Math.hypot(x,y),speed=clamp((m-.123)/.858)
     const u=x/(m||1),v=y/(m||1)
     axisX=u*speed;axisY=-v*speed

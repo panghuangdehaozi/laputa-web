@@ -1,4 +1,5 @@
 import {compass} from './旅人/小图.js'
+import {viewport,displayControls} from './屏幕.js'
 import {skies,almanac} from '../v3/四时.js'
 import {waterSide,district,gaze,onShore,steerGaze} from '../v3/水庭漫游.js'
 import {actionAt,calls,roomTitle,toBridge,toMeadow} from '../v3/内景/门径.js'
@@ -136,7 +137,7 @@ function takeControl(){
 function moveInAir(e){
  if(!nav||hiking||headingOut||backup)return false
  const before=nav.mode
- if(!nav.key(e,state,innerWidth,innerHeight))return false
+ if(!nav.key(e,state,viewport.width,viewport.height))return false
  if(web&&before==='pilot'&&nav.mode==='pilot'&&(!flownLevel||!flownVertical)){
     // Match the physical movement keys accepted by the navigator,
     // even on a layout whose printed letters differ.
@@ -197,7 +198,7 @@ function canTravel(p){
 async function travelTo(p){
  if(headingOut||!canTravel(p))return
  resetMotion()
- await join(arrival(p,innerWidth,innerHeight))
+ await join(arrival(p,viewport.width,viewport.height))
 }
 function wakeHUD(){
  restSince=0
@@ -250,7 +251,7 @@ function trackLead(){
  if(!leadMark.hidden){
     p.copy(hero.at);p.y+=.135
     p.project(model.camera)
-    leadMark.style.width=Math.max(36,Math.min(78,Math.abs(p.y-y)*innerHeight*.29))+'px'
+    leadMark.style.width=Math.max(36,Math.min(78,Math.abs(p.y-y)*viewport.height*.29))+'px'
     leadMark.style.left=(50+50*x)+'%'
     leadMark.style.top=(50-50*y)+'%'
  }
@@ -521,7 +522,7 @@ async function ride(){
     const action=interaction(w)
     if(action==='descend'||action==='ascend'){
        resetMotion()
-       return join(arrival(action==='descend'?toBridge:toMeadow,innerWidth,innerHeight))
+       return join(arrival(action==='descend'?toBridge:toMeadow,viewport.width,viewport.height))
     }
     if(action==='console'){
        model.travel.rooms.touch(reduce.matches)
@@ -554,7 +555,7 @@ function recenter(){
  if(!running){framingChanged=true;request()}
 }
 function orbitWhileWalking(dx,dy){
- const v=Math.min(.0083,3.72/Math.min(innerWidth,innerHeight))
+ const v=Math.min(.0083,3.72/Math.min(viewport.width,viewport.height))
  if(!steerGaze(model.travel.hero,-dx*v,dy*v))model.travel.orbit(-dx*v,dy*v)
  if(!running){framingChanged=true;request()}
 }
@@ -684,7 +685,7 @@ function winds(enable){
  else request()
 }
 function pixels(size){
- const W=Math.max(2,innerWidth),H=Math.max(2,innerHeight)
+ const W=Math.max(2,viewport.width),H=Math.max(2,viewport.height)
  const quality=model.getQuality()
  const drsScale=quality===measuredQuality&&quality.drs?drs.scale:1
  const ratio=size||Math.min(window.devicePixelRatio||1,quality.maxDpr,Math.sqrt(quality.pixelBudget*drsScale/(W*H)))
@@ -822,9 +823,9 @@ function toggle(id){
 function changeLight(id){
  light=id;state.dusk=id==='dusk';state.plain=id==='plain';update();if(hiking)inform();request()
 }
-function setZoom(f,x=innerWidth/2,y=innerHeight/2){
+function setZoom(f,x=viewport.width/2,y=viewport.height/2){
  const ref=state.distance
- const width=Math.max(2,innerWidth),height=Math.max(2,innerHeight)
+ const width=Math.max(2,viewport.width),height=Math.max(2,viewport.height)
  const old=state.span
  state.span=clamp(old*f,ref?ref*.19:1.48,ref?ref*2.16:202)
  if(!ref){
@@ -852,7 +853,7 @@ function zoomButton(f){
  setZoom(f);adjust()
 }
 function pan(dx,dy){
- const k=state.span*framing(state,innerWidth,innerHeight)/Math.max(1,Math.min(innerHeight,innerWidth))
+ const k=state.span*framing(state,viewport.width,viewport.height)/Math.max(1,Math.min(viewport.height,viewport.width))
  state.moveX-=dx*k
  state.moveY+=dy*k
 }
@@ -873,8 +874,9 @@ function attachMotion(){
    stage.setPointerCapture(e.pointerId)
    orientTime=elapsed
    if(inSky()&&e.button===0)nav.releaseLook()
-   gesture.set(e.pointerId,{x:e.clientX,y:e.clientY,pan:e.button!==0||e.shiftKey,right:e.button===2})
-   if(gesture.size===1){down={x:e.clientX,y:e.clientY};hasMoved=false}
+   const {x,y}=viewport.point(e)
+   gesture.set(e.pointerId,{x,y,pan:e.button!==0||e.shiftKey,right:e.button===2})
+   if(gesture.size===1){down={x,y};hasMoved=false}
    else hasMoved=true
  })
  stage.addEventListener('pointermove',e=>{
@@ -885,9 +887,10 @@ function attachMotion(){
    }
    const a=gesture.get(e.pointerId)
    if(!a)return
-   const before=separation(),dx=e.clientX-a.x,dy=e.clientY-a.y
-   if(Math.abs(down.x-e.clientX)+Math.abs(down.y-e.clientY)>4)hasMoved=true
-   a.x=e.clientX;a.y=e.clientY
+   const {x,y}=viewport.point(e)
+   const before=separation(),dx=x-a.x,dy=y-a.y
+   if(Math.abs(down.x-x)+Math.abs(down.y-y)>4)hasMoved=true
+   a.x=x;a.y=y
    if(!dx&&!dy)return
    if(hiking){
       if(gesture.size===2)zoomButton(before/separation())
@@ -907,7 +910,7 @@ function attachMotion(){
      pan(dx*.5,dy*.5)
    }else if(a.pan)pan(dx,dy)
    else{
-     const rate=Math.min(.49,216/Math.min(innerWidth,innerHeight))*clamp(state.span/views[index].span,.17,1.15)
+     const rate=Math.min(.49,216/Math.min(viewport.width,viewport.height))*clamp(state.span/views[index].span,.17,1.15)
      state.az-=dx*rate;state.el=clamp(state.el+dy*rate,-90,90)
    }
    adjust()
@@ -928,7 +931,8 @@ function attachMotion(){
    const factor=Math.exp(clamp(e.deltaY*(e.deltaMode?32:1)*.00105,-.48,.48))
    orientTime=elapsed
    if(hiking||inSky())return zoomButton(factor)
-   setZoom(factor,e.clientX,e.clientY)
+   const {x,y}=viewport.point(e)
+   setZoom(factor,x,y)
    adjust()
  },{passive:false})
 }
@@ -956,7 +960,7 @@ function arrange(){
     const button=document.createElement('button')
     button.setAttribute('aria-label',label)
     const short=['云海','环城','巨树','花园','街巷','船坞','比例','云梯','泉池']
-    const refresh=()=>{button.textContent=innerWidth<853?(short[j]||label):label}
+    const refresh=()=>{button.textContent=viewport.width<853?(short[j]||label):label}
     refresh()
     window.addEventListener('resize',refresh)
     button.value=j;button.type='button';button.onclick=()=>scrollTo(j)
@@ -1026,7 +1030,7 @@ function arrange(){
 function save(){
  if(backup||!model||$('photo').disabled)return
  $('photo').disabled=true
- const W=innerWidth,H=innerHeight
+ const W=viewport.width,H=viewport.height
  const max=edgeLimit(model.gl.capabilities.maxTextureSize,navigator)
  const ratio=Math.min(3840/Math.max(W,H),Math.sqrt(8700000/(W*H)),max/Math.max(W,H))
  const copy=document.createElement('canvas')
@@ -1223,18 +1227,11 @@ function keys(){
  document.addEventListener('visibilitychange',()=>{resetMotion();if(!backup)winds(running)})
  reduce.addEventListener('change',e=>{if(e.matches)winds(false)})
  for(let id of lighting)$(id).onclick=()=>changeLight(id)
- $('full').hidden=!document.fullscreenEnabled
- $('full').onclick=async()=>{
-    try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
-    catch{notice('浏览器未允许全屏')}
- }
- document.addEventListener('fullscreenchange',()=>{
-   const full=!!document.fullscreenElement
-   const btn=$('full')
-   icon(btn,full?'compact':'full')
-   btn.title=full?'退出全屏  F':'进入全屏  F'
-   btn.setAttribute('aria-label',btn.title);request()
- })
+ displayControls({icon,notice,changed(){
+    resetMotion()
+    framingChanged=true
+    request()
+ }})
  window.addEventListener('keydown',e=>{
    if(finder?.active||e.ctrlKey||e.altKey||e.metaKey||e.defaultPrevented||document.body.classList.contains('boot'))return
    const k=e.key.toLowerCase()
@@ -1266,7 +1263,7 @@ function keys(){
    else if(k==='n'&&!e.repeat)music()
    else if(k==='g'&&!backup&&!e.repeat)takeControl()
    else if(k==='p'&&!backup&&!e.repeat){
-      if(hiking&&nav.enterStreet(model.travel.hero.gaze?.sample,innerWidth,innerHeight))leave()
+      if(hiking&&nav.enterStreet(model.travel.hero.gaze?.sample,viewport.width,viewport.height))leave()
       else if(hiking&&fromCraft)takeControl()
       else if(hiking||headingOut)leave()
       else join()
@@ -1315,7 +1312,7 @@ async function prepareModes(){
  fill(97,'铺开近景')
  await step()
  if(backup)return
- const w=192,h=Math.max(84,Math.min(256,Math.round(w*innerHeight/innerWidth)))
+ const w=192,h=Math.max(84,Math.min(256,Math.round(w*viewport.height/viewport.width)))
  const rehearsal=navigation(model.air())
  rehearsal.take(reduce.matches)
  const frame=rehearsal.frame(state,w,h)
@@ -1434,7 +1431,7 @@ export async function reveal(studio){
  winds(running)
  if(onFoot){onFoot=false;await join();return}
  if(!mobile()&&(navigator.deviceMemory??8)>=6)setTimeout(readyShoes,1276)
- if(!web&&!mobile()&&innerWidth>1080&&index===9&&document.body.dataset.camera==='orbit'){
+ if(!web&&!mobile()&&viewport.width>1080&&index===9&&document.body.dataset.camera==='orbit'){
    $('hint').classList.add('active')
    setTimeout(()=>$('hint').classList.remove('active'),4200)
  }
