@@ -36,14 +36,17 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
       const erect=habit*habit*(.64+.36*cos(a-key))
       // Fan each cluster toward its own patch of daylight.
       const lean=.33*sin(1.61*z+.79*x+key)
-      const tip=max(.017+.082*(.5+.5*curl),rise-fall)+(grass?.714:.353)*erect
-      const bend=.074+.205*rise+.061*cos(2.83*a)+.042*erect
-      const span=l*(1.-.36*erect),breadth=w*(grass?.335:spoon?1.11:1.019)
+      // Lay the older outer blades near the stone. Vary their bearing
+      // with each seed so they overlap the upright shoots at the crown.
+      const basal=i===0||(count>=5&&i===3)
+      const tip=basal?.039+.035*(1.+curl):max(.017+.082*(.5+.5*curl),rise-fall)+(grass?.714:.353)*erect
+      const bend=basal?.069+.106*rise:.074+.205*rise+.061*cos(2.83*a)+.042*erect
+      const span=l*(basal?.883:1.-.36*erect),breadth=w*(basal?1.16:grass?.375:spoon?1.11:1.019)
       const tint=light*(.778+.134*habit+.092*sin(3.71*key+1.41*i))
       for(let j=0;j<=n;j++){
-         const t=j/n,h=a+t*(da+lean),u=span*t,arc=sin(PI*t)
-         const width=grass?1.26-.58*t:spoon?.217+1.47*t:1.58-1.17*t
-         const r=breadth*(.001+arc**(grass?.79:.433))*width
+         const t=j===1?.163:j/n,h=a+t*(da+lean),u=span*t,arc=sin(PI*t)
+         const width=basal?.85+.196*curl:grass?1.26-.58*t:spoon?.217+1.47*t:1.58-1.17*t
+         const r=breadth*(.001+arc**(grass&&!basal?.79:.433))*width
          const px=x+u*sin(h),pz=z+u*cos(h)
          const height=l*(tip*t+bend*arc)
          for(const s of [-1,0,1]){
@@ -52,7 +55,8 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
             // Tuck the cut end just inside the flag. Keep each
             // following rib clear of the paving, including its low edge.
             const lift=j===0?0:max(.009,height+fold)
-            const tone=tint*(.301+.505*arc+.352*t)*(s?(.976+s*.152+.104*curl):1.389)
+            const rootTint=j===0?.55:j===1?.8:1
+            const tone=tint*rootTint*(basal?.83:1)*(.301+.505*arc+.352*t)*(s?(.976+s*.152+.104*curl):1.389)
             plant.point([px+cos(h)*wing,y+lift,pz-sin(h)*wing],k,tone)
          }
          if(j)plant.strip(3,false,true)

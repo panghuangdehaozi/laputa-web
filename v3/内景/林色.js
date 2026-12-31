@@ -339,8 +339,14 @@ const stone=`
           // The warm crown keeps the drifting colour of the glass even
           // above the crossbar. Use the existing washes in pane space.
           float cloud=smoothstep(.32,.69,.49*speck.b+.35*paper.g+.16*block.r);
-          vec3 crown=mix(vec3(.78,1.13,1.18),sun*1.64,.26+.74*cloud);
-          c=mix(vec3(.27,.82,.61),crown,smoothstep(1.2,4.8,p.y+1.89*speck.g-1.21*paper.r));
+          // The deeper reveal colours the edges but leaves the clear
+          // upper pane warm. Reuse the glass wash in room space so it
+          // stays fixed to the arch as the keeper walks in front of it.
+          float reveal=smoothstep(.17,.97,abs(offset)/max(.29,bay.y));
+          vec3 crown=mix(vec3(.47,.81,.91),sun*1.36,.18+.71*cloud);
+          float height=smoothstep(1.21,5.57,p.y+1.67*speck.g-1.12*paper.r);
+          c=mix(vec3(.22,.69,.58),crown,height);
+          c*=mix(vec3(1.),vec3(.65,.807,.864),reveal*(.51+.44*paper.g));
        }
     }
     // Lime blooms and damp seams on the sheltered courses. Reuse
