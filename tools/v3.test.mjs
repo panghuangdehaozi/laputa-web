@@ -410,7 +410,7 @@ test('Fixed exterior matrices stay valid while the escapement, lift and pond ani
  assert.equal(stone.matrixWorld.elements[13],4)
 })
 
-test('Only the hidden flight warm-up can bind exterior ranges with a single triangle',()=>{
+test('Only the hidden camera warm-up can bind exterior and its temporary key depth with a single triangle',()=>{
  const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(48,1,.01,90),mirror=eye.clone()
  world.add(city)
  const g=new BoxGeometry(),o=new Mesh(g),light=eye.clone()
@@ -429,19 +429,28 @@ test('Only the hidden flight warm-up can bind exterior ranges with a single tria
  const pick=partitions(gl,city,eye,mirror)
  world.updateMatrixWorld(true)
  const submit=cam=>gl.renderBufferDirect(cam,world,g,o.material,o,null)
+ const shadow=eye.clone()
+ pick.shadow(eye.clone(),shadow)
  pick(eye,true,true,1,false,true)
  submit(eye)
+ submit(shadow)
  submit(light)
- assert.deepEqual(calls,[[0,3],[0,Infinity]])
+ assert.deepEqual(calls,[[0,3],[0,3],[0,Infinity]])
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
  fail=true
  assert.throws(()=>submit(eye),/interrupted/)
+ assert.throws(()=>submit(shadow),/interrupted/)
  assert.deepEqual(g.drawRange,{start:0,count:Infinity})
  fail=false
  pick(null)
  pick(eye,true,true)
  submit(eye)
  assert.deepEqual(calls.at(-1),[0,36])
+ submit(shadow)
+ assert.deepEqual(calls.at(-1),[0,Infinity])
  pick(null)
+ submit(shadow)
+ assert.deepEqual(calls.at(-1),[0,Infinity])
  assert.deepEqual(g.drawRange,{start:0,count:Infinity})
 })
 

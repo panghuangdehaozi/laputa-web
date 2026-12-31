@@ -1333,7 +1333,7 @@ async function prepareModes(){
  try{
     await route.enter(boy,index,0,null,state.scaleStudy)
     const start=route.frame(0,state.sun??47,light==='dusk',true)
-    model.draw({...start,live:true,time:0},w,h)
+    model.draw({...start,live:true,time:0,rehearsal:!!web},w,h)
     // Prime the same flight-clearance tile used by the first summon.
     // The real lookup still tests the live pose and all nearby obstacles.
     if(web){

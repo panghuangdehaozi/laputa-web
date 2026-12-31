@@ -226,7 +226,7 @@ export function partitions(gl,object,eye,mirror){
     }
  }
  const shadowBounds=new T.Frustum(),localBounds=new T.Frustum(),localVP=new T.Matrix4()
- let camera=null,reflection=false,nearShadow=null,fresh=true
+ let camera=null,reflection=false,nearShadow=null,keyDepth=null,fresh=true
  // The shadow and whole-city passes continue to use the uncut draw range.
  const walls=massing(),lookout=lookoutView()
  const keel=object.children.find(o=>o.userData.source==='keel'&&o.userData.surface==='edge')
@@ -295,6 +295,16 @@ export function partitions(gl,object,eye,mirror){
  }
  const direct=gl.renderBufferDirect
  gl.renderBufferDirect=function(c,s,g,m,o,group){
+    // The two covered warm-ups bind the same sunlight VAOs as the
+    // visible city. The renderer invalidates this disposable depth map
+    // before it can be reused. Never trim the local or character maps.
+    if(priming&&c===keyDepth&&!group&&o.parent===object&&g.index&&g.drawRange.count>3){
+       const {start,count}=g.drawRange
+       try{
+          g.setDrawRange(start,3)
+          return direct.call(gl,c,s,g,m,o,group)
+       }finally{g.setDrawRange(start,count)}
+    }
     // Two pieces of the exterior continue into the treasury. The shell
     // remains visible beyond the first flight of stairs. Keep both and
     // the full shadow casters, even when the seven arches are behind us.
@@ -331,9 +341,9 @@ export function partitions(gl,object,eye,mirror){
     const old=g.drawRange,first=old.start,count=old.count
     const exterior=!local&&!depth&&!part.flow
     const limit=limits&&exterior?part.maxRange*angular:Infinity
-    // The flight camera is rehearsed behind the opaque loading page.
+    // Both close cameras rehearse behind the opaque loading page.
     // Bind the same ranges and run a triangle through every program.
-    // Preserve full geometry for cached shadow maps and reflections.
+    // Preserve full geometry for reflections and local shadow maps.
     const warm=priming&&c===camera&&exterior
     let begin=-1,last=0
     // Very small holes cost less than an additional state change.
@@ -359,5 +369,5 @@ export function partitions(gl,object,eye,mirror){
        if(begin!==-1)g.setDrawRange(first,count)
     }
  }
- return Object.assign(prepare,{parcels,shadow(cam){nearShadow=cam}})
+ return Object.assign(prepare,{parcels,shadow(cam,key){nearShadow=cam;keyDepth=key}})
 }

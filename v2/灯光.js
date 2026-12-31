@@ -767,7 +767,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  // The city's single texel covers a whole paving slab at ground level.
  // A second camera follows close views. Quantised centres keep the local
  // shadow stable through a slow drag, and the large map stays cached.
- pick.shadow(rim.shadow.camera)
+ pick.shadow(rim.shadow.camera,key.shadow.camera)
  const berth=berthShadow(object,key.shadow)
  for(const light of [key,rim])light.shadow.autoUpdate=false
  const detailTarget=v()
@@ -1123,6 +1123,13 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       if(onlyPad)berth.end()
       cam.layers.disable(sprayLayer)
       pick(null)
+      // The covered views bind the sun map but don't fill every texel.
+      // Force the next full bake even if its camera and sun coincide or
+      // a rehearsal was interrupted. Never reuse its pool reflection.
+      if(state.rehearsal){
+         lastFlags=-1;mirrorLive=false
+         key.shadow.needsUpdate=gl.shadowMap.needsUpdate=true
+      }
    }
    // Resolve the multisample colour before testing coverage. The wing film,
    // thin vegetation and every partially covered edge still need the sky.
