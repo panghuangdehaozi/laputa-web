@@ -138,8 +138,12 @@ function assemble(group,packet,asleep=false,weather=null){
       plate.yz=mat2(.8,.6,-.6,.8)*plate.yz;
       vec3 block=plate+mod(vec3(plateSeed,-plateSeed*.49,.731*plateSeed),19.);
       vec2 uvStone=block.xy+.41*block.z;
-      float chips=scaleOx(block*10.);
-      float grain=scaleOx(block*2.22);
+      // Match the patina to the projected casting, including the
+      // reflected view. Fine pits fade before the broad oxidation does.
+      float footprint=length(fwidth(plate));
+      float finePaint=1.-smoothstep(.054,.217,footprint);
+      float chips=mix(.5,scaleOx(block*10.),.18+.82*finePaint);
+      float grain=mix(.5,scaleOx(block*2.22),1.-.57*smoothstep(.29,.94,footprint));
       float wear=.49*scaleOx(block*.663)+.279*grain+.135*scaleOx(block*4.86)+.096*chips;
       if(ox.w>5.9){
          float tip=smoothstep(.51,.99,q.y+.061*sin(18.*q.x+q.z*27.));
@@ -152,11 +156,12 @@ function assemble(group,packet,asleep=false,weather=null){
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.112,.039)*(.66+.803*grain),.293);
       }else if(ox.w<2.9){
          float metal=step(.019,diffuseColor.g);
+         vec3 stock=diffuseColor.rgb;
          float foundry=.5+.5*sin(plateSeed*2.491+.27);
          // The edge of a spot breaks first. Follow the curved casting
          // in part space, with less high frequency contrast at distance.
          float nearMetal=1.-smoothstep(.45,1.86,length(vViewPosition));
-         float pits=scaleOx(block*22.3+grain*.47);
+         float pits=mix(.5,scaleOx(block*22.3+grain*.47),.12+.88*finePaint);
          float scuff=scaleOx((block+vec3(0.,block.x*.14,0.))*vec3(2.74,21.,3.1));
          float bite=wear+.137*(foundry-.52)+(.095+.121*nearMetal)*(pits-.5)+.103*(chips-.5);
          float rust=smoothstep(.55,.628,bite)*metal;
@@ -208,6 +213,11 @@ function assemble(group,packet,asleep=false,weather=null){
          float spring=metal*smoothstep(.063,.329,abs(q.x))*smoothstep(.937,1.063,seam);
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.062,.092,.025)*(.437+.931*wear+.466*chips),spring*.776);
          diffuseColor.rgb+=metal*(vec3(.028,.032,.022)*lip+vec3(.12,.084,.044)*fleck);
+         // Burnished copper still catches the window as the arm rolls.
+         // Dampen isolated pinpricks at the ordinary walking distance.
+         float spun=1.-step(.061,abs(ox.w-2.23));
+         vec3 brassTone=stock*(.75+.14*wear+.17*grain);
+         diffuseColor.rgb=mix(diffuseColor.rgb,brassTone,max(.84*spun,.31*smoothstep(.34,.85,footprint)));
       }
       #if HUSK == 1
          if(abs(ox.w-4.)<.11)diffuseColor.rgb=vec3(.012,.006,.006);
@@ -304,13 +314,14 @@ function assemble(group,packet,asleep=false,weather=null){
             // iris and the cool window reflection clear of one another.
             float r=length(lens),pixel=fwidth(r);
             float width=clamp(pixel*.57,.032,.119);
-            float distant=smoothstep(.113,.336,pixel);
+            float distant=smoothstep(.104,.302,pixel);
             float glass=clear*step(.236,q.z)*(1.-smoothstep(.53,.65,r));
             float arc=smoothstep(.037,.14,r)*(1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus))));
             float pool=smoothstep(.08,.37,-lens.y);
             float gleam=1.-smoothstep(.016,.123+width,length(lens-vec2(-.19,.236)));
             float iris=smoothstep(.06,.21,r)*(1.-smoothstep(.34,.53,r));
             arc=mix(arc,iris,distant);
+            outgoingLight*=1.-.36*glass*distant;
             outgoingLight+=glass*(vec3(.063,.211,.205)*pool*(1.-.61*distant)+
                vec3(.461,.222,.063)*arc*(.29+.71*opticFocus)+vec3(.64,.8,.81)*gleam*(1.-.48*distant));
          #endif

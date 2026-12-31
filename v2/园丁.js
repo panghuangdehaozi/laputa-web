@@ -273,10 +273,13 @@ function forelimb(b,s){
       // A rounded copper seat picks up a different arc of sky as the
       // joint rolls. Only a thin line of the recessed seat stays dark.
       b.rod(pivot(.114),pivot(.151),.072,dull,.066,20)
-      b.ring(pivot(.149),.063,.063,.007,copper(0xd8ab6a),null,24,6)
-      b.rod(pivot(.151),pivot(.159),.055,copper(0xbd8e54),.052,20)
-      b.rod(pivot(.159),pivot(.163),.035,shaft,.034,12)
-      b.rod(pivot(.163),pivot(.166),.021,edge,.019,6)
+      // The pin polishes the high spots as it turns. Mark the bearing
+      // surfaces separately from the unworked, oxidised casting.
+      const turned=ink=>[ink,2.23]
+      b.ring(pivot(.149),.063,.063,.007,turned(0xdeae6b),null,24,6)
+      b.rod(pivot(.151),pivot(.159),.054,turned(0xbb8b56),.05,20)
+      b.rod(pivot(.159),pivot(.163),.038,0x281f1a,.036,12)
+      b.rod(pivot(.163),pivot(.166),.022,turned(0xc2965a),.02,6)
    }else if(j===3){
       // A split collar ties the outboard pin to a forward-facing
       // keeper. Its dark inlay remains legible from the visitor side.
@@ -388,7 +391,10 @@ function mossGarden(b){
       let a=s*PI,f=s*tau*3.3+sign*2.1
       const run=.214*Math.pow(max(0,sin(a)),.63)+.121*max(0,sin(f))**3
       const burst=.026*sin(f*3.7)+.014*cos(f*6.2)+.008*sin(337*s+sign)
-      return .928-(.069+run+burst)*min(1,17*s,24*(1.-s))
+      // A sliver of bare casting separates the collar from the arm
+      // sockets. Let the larger break fall on the side of the raised hand.
+      const notch=T.MathUtils.smoothstep(s,.133,.285)*(1-T.MathUtils.smoothstep(s,.315,.517))
+      return .928-(.069+run+burst)*min(1,17*s,24*(1.-s))*(1-(sign===1?.66:.45)*notch)
     }
     const anchor=(s,t,o=0)=>{
       let h=T.MathUtils.lerp(edge(s),.944+.006*cos(s*19.),t)
@@ -412,7 +418,8 @@ function mossGarden(b){
       for(let j=0;j<193;j++){
          let s=u(.01,.99),t=u(),p=anchor(s,t,.018)
          let tint=colors[floor(u(.7,5.97))]
-         for(let k=0;k<2;k++)tuft(p,u(.019,.053)*(t>.72?1.74:1.),u(0,tau),tint)
+         const height=(.71+.26*cos(28*s+sign*1.7))*(t>.72?1.39:1.)
+         for(let k=0;k<2;k++)tuft(p,u(.019,.053)*height,u(0,tau),tint)
       }
       for(let j=0;j<62;j++){
          let s=u(.011,.97),p=anchor(s,u(-.027,1),.013)
@@ -423,7 +430,7 @@ function mossGarden(b){
     // A mat of saxifrage spreads over the cap of each round shoulder.
     for(let j=0;j<28;j++){
        if(sign===-1&&j>=17)break
-       let a=u(0,tau),r=u(.009,sign===1?.11:.07)
+       let a=u(0,tau),r=u(.009,sign===1?.091:.069)
        let p=[.586*sign+r*cos(a),shoulderY+sqrt(.144**2-r*r),r*sin(a)]
        let tint=colors[floor(u(1,5.8))]
        b.ball(...p,.025,.008,.022,moss(tint),[sin(a)*.62,0,-cos(a)*.62],10,6)
@@ -439,8 +446,8 @@ function mossGarden(b){
        const a=f*tau
        // A shallow notch above the forward bearing keeps its lip clear
        // when the gardener raises a shoulder to offer the bird.
-       const clear=T.MathUtils.smoothstep(cos(a),.41,.964)
-       const r=(.144+.004*sin(11*a)+.003*sin(21*a)-.039*clear)*(1-t)
+       const clear=T.MathUtils.smoothstep(cos(a),.18,.885)
+       const r=(.144+.004*sin(11*a)+.003*sin(21*a)-.064*clear)*(1-t)
        const x=.574*s+r*sin(a),z=r*cos(a)
        const k=.009*sin(7*a+2*t)+.006*cos(13*a-t)
        return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15*(1-clear),z]
@@ -449,7 +456,7 @@ function mossGarden(b){
     for(let i=0;i<31;i++){
        const f=creep(),a=f*tau
        const p=edge(f,creep(.031,.206))
-       const lip=1-.64*T.MathUtils.smoothstep(cos(a),.51,.93)
+       const lip=1-.72*T.MathUtils.smoothstep(cos(a),.27,.872)
        for(const j of sides)sorrel(p,a+j*creep(0,1.418),lip*creep(.017,.048),floor(creep(0,4.28)))
     }
     for(let j=0;j<23;j++){
@@ -457,7 +464,7 @@ function mossGarden(b){
        b.ball(...p,r*.82,r*.371,r*.72,moss(colors[floor(u(0,4))]),null,6,4)
        // Keep the leading edge of the socket open from below. Sprigs
        // behind the lip still grow to their full length.
-       const trim=1-.54*T.MathUtils.smoothstep(p[2],.044,.106)
+       const trim=1-.68*T.MathUtils.smoothstep(p[2],.018,.083)
        if(j%4===1)bracken(p,frond(-1.29,1.59),trim*frond(.047,.113),frond(.61,1.41))
        for(let k=0;k<6;k++)tuft(p,trim*frond(.012,.049),frond(0,tau),colors[k%5])
     }
