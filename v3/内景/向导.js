@@ -303,6 +303,11 @@ function assemble(group,packet,asleep=false,weather=null){
                float lip=smoothstep(.031,.036,length(q.xy));
                outgoingLight=mix(outgoingLight*openFace,stain+
                   outgoingLight*(.063+.049*polish+.071*lip),shade);
+               // The pin turns inside a brushed washer. Pick out the
+               // upper quadrant facing the window, not the oiled bore.
+               vec2 radial=q.xy/max(length(q.xy),.021);
+               float crescent=smoothstep(.22,.94,dot(radial,vec2(-.6,.8))+.23*reflected);
+               outgoingLight+=vec3(.19,.149,.091)*crescent*(.49+.38*polish+.43*sky)*(1.-shade);
             }
          #endif
       }else if(abs(ox.w-3.)<.09){

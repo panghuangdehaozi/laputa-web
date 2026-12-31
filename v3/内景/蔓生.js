@@ -14,8 +14,7 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
  const key=R(0,tau)
  // Patch-scale variation without changing the seeded sequence. A tight
  // upright tuft and a spreading rosette have different blade proportions.
- // Different plants share the same three cross-sections. The narrow
- // grasses stand above the spreading leaves. Spoon-shaped blades
+ // Narrow grasses stand above spreading leaves. Spoon-shaped blades
  // broaden towards the tip, heart-shaped ones near the stem.
  const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+1.64*key) : 0
  const grass=habit>.72,spoon=habit<.29
@@ -30,8 +29,8 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
    const n=4
    if(onFlags){
       // A heavy leaf loses height near its tip, but cannot grow through
-      // the stone. Curl it back towards the floor over the same four
-      // spans. No extra vertices or random draws.
+      // the stone. The two fans free up a fourth section through
+      // the blade at the original sixteen triangles per leaf.
       const curl=sin(3.57*a+.73*i)
       const erect=habit*habit*(.64+.36*cos(a-key))
       // Fan each cluster toward its own patch of daylight.
@@ -43,24 +42,35 @@ function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1
       const bend=basal?.069+.106*rise:.074+.205*rise+.061*cos(2.83*a)+.042*erect
       const span=l*(basal?.883:1.-.36*erect),breadth=w*(basal?1.16:grass?.375:spoon?1.11:1.019)
       const tint=light*(.778+.134*habit+.092*sin(3.71*key+1.41*i))
-      for(let j=0;j<=n;j++){
-         const t=j===1?.163:j/n,h=a+t*(da+lean),u=span*t,arc=sin(PI*t)
-         const width=basal?.85+.196*curl:grass?1.26-.58*t:spoon?.217+1.47*t:1.58-1.17*t
-         const r=breadth*(.001+arc**(grass&&!basal?.79:.433))*width
+      // One point at the stalk and one at the tip. Three coincident
+      // vertices there used to form slivers with unreliable normals.
+      const stalk=plant.point(origin,k,tint*.174)
+      const twist=.38*curl+.17*sin(3.1*a)
+      const turn=da+lean
+      for(let j=1;j<=4;j++){
+         const t=j===1?.146:j===2?.393:j===3?.681:.884
+         const h=a+t*turn,u=span*t,arc=sin(PI*t)
+         const width=basal?.89+.14*curl:grass?1.24-.61*t:spoon?.286+1.32*t:1.53-1.1*t
+         const r=breadth*arc**(grass&&!basal?.77:.574)*width
          const px=x+u*sin(h),pz=z+u*cos(h)
          const height=l*(tip*t+bend*arc)
+         // The section follows the tangent of the curved stem. Roll
+         // the two edges in opposite directions around the midrib.
+         const tangent=h+Math.atan(t*turn)
+         const roll=twist*(t-.29)
+         const value=tint*(basal?.84:1)*(.304+.476*arc+.437*t)*(j===1?.64:1)
          for(const s of [-1,0,1]){
-            const wing=s*r*(1.+.103*s*curl*arc)
-            const fold=s?(.119*s*curl-.055)*r:.157*r
-            // Tuck the cut end just inside the flag. Keep each
-            // following rib clear of the paving, including its low edge.
-            const lift=j===0?0:max(.009,height+fold)
-            const rootTint=j===0?.55:j===1?.8:1
-            const tone=tint*rootTint*(basal?.83:1)*(.301+.505*arc+.352*t)*(s?(.976+s*.152+.104*curl):1.389)
-            plant.point([px+cos(h)*wing,y+lift,pz-sin(h)*wing],k,tone)
+            const wing=s*r*(1.+.154*s*curl*arc)
+            const fold=s?(.11*cos(PI*t)+s*roll)*r:.213*r
+            const lift=max(.009,height+fold)
+            const tone=value*(s?(.923+s*(.182+.42*roll)+.086*curl):1.536)
+            plant.point([px+cos(tangent)*wing,y+lift,pz-sin(tangent)*wing],k,tone)
          }
-         if(j)plant.strip(3,false,true)
+         if(j===1)plant.faces.push(stalk+2,stalk,stalk+1,stalk+3,stalk,stalk+2)
+         else plant.strip(3,false,true)
       }
+      const end=plant.point([x+span*sin(a+turn),y+max(.009,l*tip),z+span*cos(a+turn)],k,tint*.769)
+      plant.faces.push(end-3,end,end-2,end-2,end,end-1)
       continue
    }
    for(let j=0;j<=n;j++){

@@ -2840,8 +2840,9 @@ test('The palm web and all four finger sockets have outward faces on both sides'
 test('The gallery herbs stay on or above the flaring paving',async()=>{
  const {inPortal}=await import('../v3/中轴.js')
  const {width}=await import('../v3/内景/门厅.js')
- const {position}=travel.rooms.get('grove').ivy.geometry.attributes
- const counts=[0,0]
+ const geometry=travel.rooms.get('grove').ivy.geometry
+ const {position,normal}=geometry.attributes
+ const counts=[0,0],roots=new Set()
  for(let i=0;i<position.count;i++){
    const y=position.getY(i)
    if(y>.86)continue
@@ -2850,6 +2851,22 @@ test('The gallery herbs stay on or above the flaring paving',async()=>{
    counts[Number(across>0)]++
    // The top of every floor block is at -.146+.28/2.
    assert.ok(y>=-.00601,'leaf below the flags at '+[across,d,y])
+   if(y<-.00599)roots.add(i)
  }
  assert.ok(Math.min(...counts)>300,'missing gallery plants on one side')
+ // Triangles emerging from the stone must have distinct corners and
+ // wind the same way as the smoothly shaded blade.
+ const a=new Vector3(),b=new Vector3(),c=new Vector3(),ix=geometry.index.array
+ assert.ok(roots.size>20,'missing stems')
+ let faces=0
+ for(let i=0;i<ix.length;i+=3){
+    if(!roots.has(ix[i])&&!roots.has(ix[i+1])&&!roots.has(ix[i+2]))continue
+    a.fromBufferAttribute(position,ix[i])
+    b.fromBufferAttribute(position,ix[i+1]).sub(a)
+    c.fromBufferAttribute(position,ix[i+2]).sub(a)
+    b.cross(c)
+    for(let j=i;j<i+3;j++)assert.ok(b.dot(a.fromBufferAttribute(normal,ix[j]))>0,'collapsed or folded leaf at '+ix[i])
+    faces++
+ }
+ assert.ok(faces>=roots.size,'unattached stems')
 })
