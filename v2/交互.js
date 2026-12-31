@@ -116,7 +116,7 @@ function takeControl(){
  if(!boarding){
     if(web){
        const touch=matchMedia('(pointer:coarse)').matches
-       const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升'
+       const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升　Shift 加速'
        notice('双人同乘　·　'+tip,3600,true)
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }

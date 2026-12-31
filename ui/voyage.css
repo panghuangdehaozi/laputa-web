@@ -110,8 +110,20 @@ body.boot.leaving #hud{display:flex}
 @media(pointer:fine) and (hover:hover){
  /* Only shrink the painted face. Keep the full mouse and pen target. */
  #stick:not(.steer):not(:hover){backdrop-filter:none;background:none;border-color:transparent;box-shadow:none}
- #stick:not(.steer):not(:hover):before{inset:20px;border:1px solid #ffe8bccc;background:#12394180;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
- #stick:not(.steer):not(:hover) #thumb{position:relative;width:32px;height:32px;background:#fff1c8ec;box-shadow:0 0 0 2px #113741e6,0 0 0 3px #fff3d58c}
+ #stick:not(.steer):not(:hover):before{inset:30px;border:1px solid #ffe8bccc;background:#12394180;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
+ #stick:not(.steer):not(:hover) #thumb{position:relative;width:24px;height:24px;background:#fff1c8ec;box-shadow:0 0 0 2px #113741e6,0 0 0 3px #fff3d58c}
+ /* A compact idle face leaves the moving crowd visible. Keep the entire
+    control live, including the transparent rim, and restore the pressed
+    state for hover, keyboard focus and a held flight command. */
+ :is(#jump,#dash,#descend):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true]){
+   backdrop-filter:none;background:none;border-color:transparent;box-shadow:none;
+   grid-auto-flow:column;justify-content:center;gap:3px;padding:0
+ }
+ :is(#jump,#dash,#descend):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true])::before{
+   content:"";position:absolute;z-index:-1;inset:calc(50% - 15px) 0;margin-inline:auto;
+   max-width:56px;border-radius:18px;background:#123c40e6;border:var(--edge);box-shadow:0 2px 5px #10333a4d
+ }
+ :is(#jump,#dash,#descend):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true]) .icon{width:15px;height:15px}
 }
 @media(max-width:740px),(pointer:coarse){
  #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}
