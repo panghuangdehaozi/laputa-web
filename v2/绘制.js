@@ -1859,13 +1859,19 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             // Match the three- and four-stone courses in quayApron.
             // Track the splay on the outer walks. Shade only the flag
             // tops, before the brass trim and the reflected sky.
-            float course=(p.z+33.105)/.329;
+            float rawRow=(p.z+33.105)/.329;
+            float course=floor(rawRow+.00003);
             float halfSpan=.864+.241*(p.z+33.15)/3.34;
-            float across=p.x-lane*6.53*min(1.,-p.z/32.);
-            vec3 cuts=mod(floor(course),2.)<.5 ? vec3(-.57,.046,.545):vec3(-.33,.351,1.);
+            // A slab crossing the bend at z = -32 still has two
+            // straight sides. Interpolate its end centres exactly.
+            float row=max(0.,rawRow-course)*.329;
+            float run=clamp(row/.322,0.,1.);
+            float nearEnd=min(1.,-(p.z-row)/32.);
+            float farEnd=min(1.,-(p.z-row+.322)/32.);
+            float across=p.x-lane*6.53*mix(nearEnd,farEnd,run);
+            vec3 cuts=mod(course,2.)<.5 ? vec3(-.57,.046,.545):vec3(-.33,.351,1.);
             vec3 gap=abs(vec3(across)-halfSpan*cuts);
-            float joint=min(min(gap.x,gap.y),min(gap.z,halfSpan-u))-.004;
-            float row=fract(course)*.329;
+            float joint=min(min(gap.x,gap.y),min(gap.z,halfSpan-abs(across)))-.004;
             float reach=min(joint,min(row,.322-row));
             float closeUp=(1.-smoothstep(.0021,.012,aa))*step(0.,course)
                *(1.-step(6.+2.*abs(lane),course))*step(0.,reach);
