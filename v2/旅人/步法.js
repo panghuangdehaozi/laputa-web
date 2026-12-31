@@ -852,6 +852,12 @@ function swing(w,f,motion,dt){
    const flat=a.gather?1.-rough:max(level,smooth(.123,.686,release-a.toe)*(1.-sprint))
    const high=lerp(.194,.269,running)+(.071+.044*(1-running)*(1-rough))*flat+(a.gather?0:.052*level)
    f.rock=lerp(a.toe,release,smooth(-.056+.056*flat,high,t))-(release+heel)*smooth(high,.807+.052*running,t)
+   // Keep the heel turning across release. On a level stride the
+   // tangent is still moving as the forefoot leaves the stone.
+   if(!w.boy&&!a.gather&&!a.first&&t<.16){
+      const roll=smooth(.48,.69,a.toe)*(1.-smooth(.81,.958,a.toe))*(1.-rough)*(1.-running)
+      f.rock+=2.06*t*(1.-smooth(.004,.16,t))*roll
+   }
    if(t>=1){
       f.air=null;f.rock=-heel;f.strike=-heel;f.age=0;f.lift=0
       w.jolt=min(1,w.jolt+.28*step+.13*running)
@@ -911,7 +917,10 @@ function ground(w,f,dt){
    // At walking speed a short first stance ends before the usual
    // toe roll has started. Raise the heel gradually with acceleration.
    const push=w.order===1 ? .18*smooth(.073,.193,dist)*(1.-smooth(.68,1.05,w.pace))*(1.-smooth(.04,.28,w.brake)) : 0
-   const roll=(.218*smooth(.329,.437,dist)+push)*w.strength*(1-w.running)*(1-w.riser)*
+   // Carry the roll beyond the end of the ankle's first extension.
+   // Slowing it there lets the hip pull the knee straight for one
+   // frame immediately before the rear toe lifts.
+   const roll=(.218*smooth(.329,.437,dist)+(w.boy?0:.087*smooth(.37,.438,dist))+push)*w.strength*(1-w.running)*(1-w.riser)*
       (1-smooth(.041,.269,abs(w.slope)))
    const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+(extend*(.897+.103*load)+roll)*
       (1.-.419*smooth(.119,.472,-w.ramp))*

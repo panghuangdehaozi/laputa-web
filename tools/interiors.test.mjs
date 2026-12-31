@@ -837,6 +837,35 @@ test('A heavy patrol transfers weight, counter-rotates the shoulders and lets th
  assert.ok(heel>.075&&toe>.185,'heel and toe do not roll')
 })
 
+test('A trailing heel keeps rolling as the sole leaves the flagstones',async()=>{
+ const path=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[tx,,tz]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(tx-x,tz-z),dt=1/60
+ const w=await path.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ const frames=[]
+ for(let i=0;i<270;i++){
+    path.step(dt,i<15?{}:{heading,amount:1})
+    path.frame(dt,48,false,i===0)
+    frames.push(w.feet.map((f,j)=>({
+       knee:w.actor.link['knee'+(j?1:-1)].rotation.x,air:!!f.air,
+       mark:f.mark.clone(),walking:w.pace>1.03&&w.brake<.105
+    })))
+ }
+ let departures=0,peak=0
+ for(let i=2;i<frames.length-2;i++)for(let j=0;j<2;j++){
+    const a=frames[i-1][j],b=frames[i][j]
+    if(!a.air&&!b.air)assert.ok(a.mark.distanceTo(b.mark)<1e-8)
+    if(a.air||!b.air||!b.walking)continue
+    departures++
+    for(let n=i-1;n<=i+1;n++){
+       const change=frames[n-1][j].knee+frames[n+1][j].knee-2*frames[n][j].knee
+       peak=Math.max(peak,Math.abs(change))
+    }
+ }
+ assert.ok(departures>=9,'not enough walking steps')
+ assert.ok(peak<.14,'knee snapped at toe-off: '+peak)
+})
+
 test('The leading heel takes the load before toe closure and the long fingers follow a settled wrist',async()=>{
  const {gardener}=await import('../v3/内景/向导.js')
  const packet=travel.rooms.get('grove').guide
