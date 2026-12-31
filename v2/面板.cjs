@@ -14,10 +14,13 @@ function between(s,begin,end){
 }
 function screen(){
    const shell=ui('index.html'),gallery=study('界面.html')
+   const manifest=asset('package.json')
+   const release=fs.existsSync(manifest)?' V'+require(manifest).version.replace(/\.0$/,''):''
    const stage=between(gallery,'<svg width="0"','<dialog id="guide"')
       .replace(/<button id="help".*?<\/button>/,'')
       .replace(/<div id="notice".*?<\/div>/,'')
    return shell.replace('<body>','<body class="boot pages" data-download-share="19">')
+      .replace('</title>',release+'</title>')
       .replace('</nav>',()=>'</nav>\n  '+ui('updates.html'))
       .replace(/<div class="desktop">[\s\S]*?<footer>/,()=>ui('guide.html')+'<footer>')
       .replace('<!-- voyage -->',()=>`

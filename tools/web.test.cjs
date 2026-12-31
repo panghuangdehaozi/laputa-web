@@ -41,6 +41,9 @@ test('The front page and guide share one dated journal, latest entry first',()=>
   const journal=html.match(/<dialog id="updates"[\s\S]*?<\/dialog>/)[0]
   const notes=[...journal.matchAll(/<details( open)?>\s*<summary>\s*<time datetime="([\d-]+)">([^<]+)<\/time>/g)]
   assert.ok(notes.length>=2)
+  const release='V'+require('../package.json').version.replace(/\.0$/,'')
+  assert.ok(html.includes('<title>天空之城 · 拉普达 '+release+'</title>'))
+  assert.equal(journal.match(/<details open>[\s\S]*?<small>([^<]+)<\/small>/)[1],release)
   assert.match(journal,/V3\.1/)
   assert.match(journal,/狐松鼠/)
   assert.equal(notes.length,(journal.match(/<details\b/g)||[]).length)
