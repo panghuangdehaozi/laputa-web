@@ -154,13 +154,21 @@ body.boot.leaving #hud{display:flex}
 @media(max-width:436px) and (max-height:480px){
  #notice.action{bottom:130px;left:50%;max-width:90vw}
 }
-/* Tie the short swap cue to the operator strip, leaving the face and
-   interaction targets clear. The marker belongs to the walking HUD. */
+/* Keep the short swap cue around the shoes. The open back of the
+   ellipse leaves both boot silhouettes visible against a crowded quay. */
 #leadMark{
- position:absolute;pointer-events:none;z-index:1;width:11px;height:11px;
- transform:translate(-50%,-115%) rotate(45deg);
- background:#ffdb87;border:2px solid #173c40;border-radius:2px;
- box-shadow:0 0 0 1px #f9df99e8,2px 2px 5px #1525248a
+ position:absolute;pointer-events:none;z-index:1;aspect-ratio:3.6;
+ transform:translate(-50%,-40%);color:#ffe095;
+ filter:drop-shadow(0 1px 1px #102f34)
+}
+#leadMark::before{
+ content:"";position:absolute;inset:0;border:2px solid;
+ border-top-color:transparent;border-radius:50%
+}
+#leadMark::after{
+ content:"";position:absolute;left:50%;bottom:0;width:7px;height:7px;
+ transform:translate(-50%,36%) rotate(45deg);border-radius:1px;
+ background:currentColor;box-shadow:0 0 0 1px #153f42
 }
 body:not(.walking) #leadMark,body:is(.hidden,.quiet) #leadMark{display:none}
 /* Keep the roofline and the approach clear in shallow windows.
@@ -188,6 +196,7 @@ body:not(.walking) #leadMark,body:is(.hidden,.quiet) #leadMark{display:none}
    #hud,#returnBar{padding-block:1px;box-shadow:0 2px 8px #142f3726}
    #returnBar{top:var(--topHud);gap:clamp(1px,calc(1px + (100vw - 700px)*.14),5px)}
    #returnBar>button{gap:1.5px}
+   #returnBar button kbd{font-size:12px;font-weight:600;line-height:17px;padding-inline:2px}
    /* Group the current traveller with the instruments so the middle
       of the view stays open above the gate and the central tower. */
    body:is(.walking,[data-camera=pilot]) #hud{border-radius:24px 6px 6px 24px}

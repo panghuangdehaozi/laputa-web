@@ -122,7 +122,7 @@ function takeControl(){
        const touch=matchMedia('(pointer:coarse)').matches
        if(!touch&&flownLevel&&flownVertical)notice('双人同乘',1600,true)
        else{
-          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动 Q 降 E 升 Shift 加速\n左拖转向 右拖环顾'
+          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动 Q 降 E 升 Shift 加速\n鼠标左键拖动转向　右键拖动环顾'
           notice('双人同乘 · '+tip,3600,true)
        }
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
@@ -230,8 +230,8 @@ function explore(){
     ears.cue(p.milestone?'milestone':'discover')
  }
 }
-// Echo the gold lozenge beside the operator's name over their cap for
-// the duration of the swap notice. Project only while the cue is live.
+// Passengers can line up above the leader's cap. Anchor the lozenge at
+// the feet and size its arc to the projected figure during the cue.
 let leadMark,leadPoint
 function clearLead(){
  if(leadMark){leadMark.remove();leadMark=leadPoint=null}
@@ -239,13 +239,15 @@ function clearLead(){
 function trackLead(){
  const hero=model.travel.hero
  if(!hiking||!hero||isClean()||!guide.hidden||map.dialog.open)return clearLead()
- const p=leadPoint.copy(hero.at)
- p.y+=.181
- p.project(model.camera)
- leadMark.hidden=!(Math.abs(p.x)<.94&&Math.abs(p.y)<.84&&Math.abs(p.z)<1)
+ const p=leadPoint.copy(hero.at).project(model.camera)
+ const {x,y,z}=p
+ leadMark.hidden=!(Math.abs(x)<.92&&Math.abs(y)<.89&&Math.abs(z)<1)
  if(!leadMark.hidden){
-    leadMark.style.left=(50+50*p.x)+'%'
-    leadMark.style.top=(50-50*p.y)+'%'
+    p.copy(hero.at);p.y+=.135
+    p.project(model.camera)
+    leadMark.style.width=Math.max(36,Math.min(78,Math.abs(p.y-y)*innerHeight*.29))+'px'
+    leadMark.style.left=(50+50*x)+'%'
+    leadMark.style.top=(50-50*y)+'%'
  }
 }
 function readout(){
