@@ -220,6 +220,18 @@ function standing(w,kind,minY,maxY){
    assert.ok(!w.nav.contact(x,y,z,.025),'inside an obstacle at '+where)
 }
 
+test('A north-facing return to the central quay leaves the gate above both travellers in view',async()=>{
+   const {fromCraft}=await import('../v2/旅人/下机.js')
+   const surface={berth:true,probe:()=>1.262,contact:()=>false}
+   const exit=(x,z,bearing=0,ship=true)=>fromCraft(surface,
+      {pos:[x,1.714,z],bearing,pickup:[x,1.262,z],pitch:0},ship?{}:null)
+   const gate=exit(-.139,-32.574)
+   assert.deepEqual(gate.p.toArray(),[-.139,1.262,-32.574])
+   assert.deepEqual([gate.az,gate.pitch,gate.r],[Math.PI,4,.57])
+   for(const view of [exit(-.139,-32.574,1),exit(6.53,-32.574),exit(0,-35),exit(0,-32.574,0,false)])
+      assert.deepEqual([view.pitch,view.r],[10,.46])
+})
+
 test('A queue pickup keeps the horizon clear and hands the boom back without steering the craft',async()=>{
    const {navigation}=await import('../v2/航行/领航.js')
    const deck=1.262

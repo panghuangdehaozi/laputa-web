@@ -101,17 +101,26 @@ export function fromCraft(surface,view,arrival){
    const [x,y,z]=view.pos,az=view.bearing+PI
    const pitch=clamp(10-(view.pitch??view.climb??0)*.6/D,-10,35)
    const nearPad=atPad({x,y,z},.49)
+   function returnView(spot){
+      // The crest is above the gangway, which the shorter dismount
+      // camera normally crops. Retain the pilot's azimuth and the
+      // original distance on the ship, in flight and at the side exits.
+      const p=spot.p
+      const gate=surface.berth&&arrival&&!spot.glide&&abs(p.y-harbour.floor)<.06&&
+         abs(p.x)<harbour.gangwayWidth&&p.z>harbour.zInner&&p.z<harbour.zInner+1.5&&cos(az)<-.96
+      return {...spot,az,pitch:gate?Math.min(pitch,4):pitch,r:gate?.57:.46}
+   }
    if(view.pickup&&!nearPad){
       // Recheck the original standing spot. A moving ship can have
       // departed and a gardener can now be on the same patch of ground.
       const [u,h,v]=view.pickup
       const top=surface.probe(u,v,h,.008,.009)
       if(Number.isFinite(top)&&hypot(u-x,v-z)<.49&&abs(h-y)<.87&&
-         !surface.contact(u,top,v,.031))return {p:V(u,top,v),az,pitch,r:.46}
+         !surface.contact(u,top,v,.031))return returnView({p:V(u,top,v)})
    }
    if(surface.berth){
       const spot=dockExit(surface,view,az,arrival)
-      if(spot)return {...spot,az,pitch,r:.46}
+      if(spot)return returnView(spot)
    }
    const check=(a,b)=>{
       // Do not set a passenger down inside the landing footprint when

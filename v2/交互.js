@@ -590,9 +590,11 @@ function tick(now){
        dt=Math.min(hiking?.125:.072,step*.001)
        elapsed+=dt
        const opening=web&&hiking&&model.arrival?.dz<0&&model.travel.hero.nav.berth
+       const beforeBridge=opening&&!model.arrival.bridge.visible
        model.arrival?.advance(dt,model.camera.position,hiking?model.travel.hero:null,
          !hiking&&nav.mode==='pilot'?nav.plane.at:null,hiking?model.travel.friend:null)
        if(opening&&model.arrival.dz===0)notice('北港栈桥已接通',1900,true)
+       else if(beforeBridge&&model.arrival.bridge.visible)notice('栈桥正在搭接　·　可在岸上走动',4000,true)
        if(!hiking&&nav.mode==='pilot'&&model.arrival?.started)model.travel.preparePort()
        if(hiking)nav.cruiseOnly(dt)
        else shiftInAir(dt)

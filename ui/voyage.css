@@ -176,6 +176,24 @@ body.boot.leaving #hud{display:flex}
  @media(pointer:fine){
    #returnBar{gap:clamp(1px,calc(1px + (100vw - 700px)*.14),5px)}
    #returnBar>button{gap:1.5px}
+   /* Group the current traveller with the instruments so the middle
+      of the view stays open above the gate and the central tower. */
+   body:is(.walking,[data-camera=pilot]) #hud{border-radius:24px 6px 6px 24px}
+   #returnBar>:is(#playerName,#flightPair){
+     left:calc(anchor(--instruments-bar right, max(211px,env(safe-area-inset-left))) + 2px);
+     border-radius:6px 23px 23px 6px;top:var(--topHud);height:44px
+   }
+   @media(min-height:380px){
+     /* Keep keyboard guidance in the same sightline as G and P. */
+     [data-camera=pilot] #location{
+       position:fixed;left:max(10px,env(safe-area-inset-left));right:auto;
+       top:calc(var(--topHud) + 53px);transform:none
+     }
+     [data-camera=pilot] #notice.action{
+       left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 118px);
+       top:calc(var(--topHud) + 49px);bottom:auto;transform:none
+     }
+   }
  }
  #location{top:51px;right:calc(100% + 10px);width:max-content;font-size:12px;line-height:1.45}
  [data-camera=pilot] #notice.action{width:max-content;max-width:calc(100vw - 360px);font-size:12px;padding:7px 12px}
