@@ -1,7 +1,7 @@
 import {V,T,hz,clamp,smooth,bell,spow,lerp,tau} from './pattern.js'
 import {refine} from './subdivision.js'
 const {min,max,abs,cos,sin,sqrt,PI}=Math
-const fingerLength=[23.74,26.03,24.11,20.631],width=[3.12,3.12,2.865,2.698]
+const fingerLength=[22.94,26.58,24.36,20.01],width=[3.12,3.12,2.865,2.698]
 const base=[20.54,21.01,20.78,20.06],mid=f=>8.54-5.66*f
 // A single two-manifold from forearm to the five distal pads. The first
 // and last points of adjacent finger sockets share a short interdigital web.
@@ -63,10 +63,12 @@ export function hand(b,{boy,armX,wrist:w},s){
  for(let f=0;f<4;f++){
    const h=f*2,l=fingerLength[f],rad=width[f]
    let prev=[axis[f],front[h],front[h+1],front[h+2],axis[f+1],back[h+2],back[h+1],back[h]]
-   for(const [v,t,flat] of [[.108,1.019,.981],[.198,.986,1],[.338,.954,1],[.43,.968,1],[.482,.944,1],[.615,.909,1],[.723,.851,1],[.775,.853,1],[.835,.801,1],[.933,.806,.982],[1.,.781,.951],[1.061,.561,.92],[1.098,.256,.91]]){
+   for(const [v,t,flat] of [[.108,1.063,.981],[.198,1.015,1],[.338,.914,1],[.43,.981,1],[.482,.924,1],[.615,.851,1],[.723,.811,1],[.775,.868,1],[.835,.761,1],[.933,.761,.971],[1.,.714,.937],[1.061,.51,.915],[1.098,.256,.91]]){
       const ring=loop(8,i=>{
          const u=tau*i/8,w0=rad*t*1.111
-         const dz=min(2.697,rad*.919*t)*1.103*flat
+         // The sockets are 5.66 apart. Leave a little clearance on
+         // both sides of each finger before the hand curls.
+         const dz=min(2.54,rad*1.014*t)*flat
          return push(.32/k+w0*spow(sin(u),.956),base[f]+v*l,mid(f)+dz*cos(u))
       })
       join(prev,ring);prev=ring
@@ -75,10 +77,13 @@ export function hand(b,{boy,armX,wrist:w},s){
  }
  const [p,q,r]=rings.slice(-4,-1)
  let prev=[p[19],p[0],q[0],r[0],r[19],r[18],q[18],p[18]]
+ // Ease the mound of the thumb into the web, narrow at the crease,
+ // then round out the pad beneath the nail. Keep both bone centres
+ // and every subdivision ring in the original order.
  for(const [j,[x,d,z,rad]] of [
-   [-7.74,12.56,11.34,3.834],[-8.71,15.63,11.53,4.024],[-8.93,18.06,11.98,3.75],
-   [-9.08,19.52,12.61,3.49],[-9.51,21.61,13.09,3.56],[-9.82,24.8,13.31,3.45],
-   [-9.87,27.46,13.42,3.21],[-9.85,29.18,13.45,2.47],[-9.83,30.07,13.46,1.18]
+   [-7.62,12.56,11.27,3.937],[-8.54,15.63,11.58,4.184],[-9.03,18.06,12.04,3.62],
+   [-9.36,19.52,12.68,3.044],[-9.68,21.61,13.19,3.097],[-9.64,24.8,13.37,3.529],
+   [-9.29,27.46,13.59,3.184],[-8.94,29.18,13.67,2.192],[-8.69,30.07,13.69,1.026]
  ].entries()){
    let ang=.749-.482*smooth(0,5,j)
    const along=V(-.472+.472*smooth(0,5,j),-1,.62-.62*smooth(0,5,j)).normalize()
@@ -87,7 +92,10 @@ export function hand(b,{boy,armX,wrist:w},s){
    const ring=loop(8,i=>{
       const l=tau*i/8,u=sin(l)*rad*1.112,h=cos(l)*rad*1.097
       let web=smooth(.11,-1.,cos(l))*(1.-smooth(.0,3.,j))
-      return push(x+v.x*u+up.x*h-.51*web,d-v.y*u-up.y*h+.867*web,z+v.z*u+up.z*h+1.13*web,1)
+      // Let the web project beyond the hole in the palm. Otherwise
+      // the first ring folds back on itself next to the index finger.
+      const reach=boy?3.16:2.7
+      return push(x+v.x*u+up.x*h-.51*web,d-v.y*u-up.y*h+.867*web,z+v.z*u+up.z*h+reach*web,1)
    })
    join(prev,ring);prev=ring
  }
@@ -133,7 +141,7 @@ export function hand(b,{boy,armX,wrist:w},s){
      if(d<17.4||th<.99)links=[origin,thumb,t]
      else if(d<21.58)links=[thumb,thumbTip,smooth(17.4,21.58,d)]
      else links=[thumbTip]
-     const dx=(x+9.82)*.996+(z-13.33)*.284
+     const dx=(x+9.82-.13*(d-24.86))*.996+(z-13.33)*.284
      const a=dx/1.91, b=(d-26.4)/2.4
      nail=smooth(1.121,.816,a*a+b*b)*smooth(13.48,15.33,z)
      nailRim=bell(a*a+b*b-1.13,.19)*smooth(13.48,15.33,z)
@@ -164,27 +172,30 @@ export function hand(b,{boy,armX,wrist:w},s){
    let pad=0
    if(th<.01&&d>2.031){
       let across=bell(u,1.784)
-      let head=bell(y+2.37,2.657)*across
-      x+=head*(boy?.958:.716)*smooth(1.609,3.964,x)
+      // The middle knuckle carries the highest ridge. Taper the back
+      // of the hand toward the index and little finger sockets.
+      const head=bell(y+1.93,2.907)*across*[.94,1.12,1.03,.82][f]
+      x+=head*(boy?1.386:1.196)*smooth(1.609,3.964,x)
       const ray=u+(f-1.5)*.097*(d-21.)
       const shell=smooth(3.56,6.25,x)*bell(d-11.14,6.23)
-      x+=(boy?.529:.294)*shell*bell(ray,1.761)
-      tendon=shell*((boy?.035:.021)*bell(ray,1.391)-.029*bell(ray+.977,.824))
+      x+=(boy?.681:.488)*shell*bell(ray,1.621)
+      tendon=shell*((boy?.053:.042)*bell(ray,1.301)-.046*bell(ray+1.228,.918))
       const hollow=bell(y+1.375,1.68)*bell(abs(u)-2.63,1.116)
       crease+=.154*shell*hollow+.074*hollow*smooth(1.31,3.01,x)
       const jointCap=bell(y+1.92,2.648)*bell(u,1.513)*smooth(2.191,3.96,x)
-      tendon+=.035*jointCap
+      tendon+=.049*jointCap
+      crease+=.054*hollow*smooth(.47,2.53,x)
       x-=(boy?.385:.337)*bell(d-8.538,4.129)*bell(z+6.678,3.671)*smooth(-3.47,-5.72,x)
       x+=smooth(1.2,2.717,x)*(boy?.447:.335)*(bell(y-l*.423,2.361)+.624*bell(y-l*.739,1.973))
       pad=smooth(-.411,-1.913,x)*bell(y-l*.89,2.47)
-      x-=pad*(boy?.312:.263)
+      x-=pad*(boy?.423:.377)
    }
    if(y>2.6&&th<.01){
       const arc=.116*u+.089*u*u+.136*cos(f*1.93)
       const rear=smooth(-1.33,1.733,side)
       const joint=bell(y-l*.431+arc,.448)+.832*bell(y-l*.753+arc*.757,.381)
       const etch=bell(y-l*.431-.894+arc,.378)*bell(u-.724,1.84)+.718*bell(y-l*.753+.618+arc,.417)*bell(u+.266,1.622)
-      crease+=(boy?.083:.065)*(joint+.61*etch)*smooth(-.62,.467,abs(side)/r)*(.93-.37*rear)
+      crease+=(boy?.103:.081)*(joint+.61*etch)*smooth(-.62,.467,abs(side)/r)*(.93-.37*rear)
       tendon+=.019*rear*bell(u+.43,1.89)*(bell(y-l*.472,.547)+.86*bell(y-l*.792,.581))
       x-=.079*joint*Math.sign(x)*smooth(.2,.89,abs(side)/r)
    }

@@ -10,7 +10,7 @@ import {recover} from '../v2/装箱.js'
 const palette={soffit:-1,recess:0,coping:1,limestone:2,root:3,silt:4,fronds:5}
 export function chamber(gl,TEX,env,empty,resize,openings,water){
  const scene=new T.Scene()
- const shared={sunkenTime:env.uTime,sundown:env.uHour,lantern:env.uSun,
+ const shared={sunkenTime:env.uTime,sundown:env.uHour,uSeason:env.uSeason,lantern:env.uSun,
     swimmer:{value:new T.Vector3()},waterFriend:env.uCompanion,
     pigment:{value:TEX.field},limestone:{value:TEX.wash},
     flatWater:{value:0},density:{value:720}}
@@ -48,9 +48,10 @@ export function chamber(gl,TEX,env,empty,resize,openings,water){
        up=normalize(position-cameraPosition).y;
        gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
     }`,
-    fragmentShader:`varying float up;uniform float sundown;
+    fragmentShader:`varying float up;uniform float sundown;uniform vec4 uSeason;
     void main(){gl_FragColor=vec4(mix(vec3(.012,.092,.166),vec3(.08,.384,.402),
-       smoothstep(-.928,.788,up))*(1.-.381*sundown),1.);}`
+       smoothstep(-.928,.788,up))*(1.-.381*sundown)
+       *mix(vec3(1.),vec3(.34,.49,.79),uSeason.x)*(1.-.24*uSeason.y),1.);}`
  }))
  far.geometry.translate(0,21,24)
  far.renderOrder=-100

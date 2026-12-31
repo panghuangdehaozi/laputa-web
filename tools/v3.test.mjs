@@ -1,8 +1,9 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Box3,BoxGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Vector3,Vector4} from 'three'
-import {programs,settle,uploadCity} from '../v2/预热.js'
+import {Box3,BoxGeometry,BufferAttribute,BufferGeometry,Frustum,Group,Matrix4,Mesh,PerspectiveCamera,Quaternion,Scene,Vector3,Vector4} from 'three'
+import {programs,settle,uploadCity,boardPassengers} from '../v2/预热.js'
 import {workshop} from '../v2/造型.js'
+import {forDisplay,pack,recover,retirePaint} from '../v2/装箱.js'
 import {arrival} from '../v2/取景.js'
 import {koi,shoal} from '../v2/锦鲤.js'
 import {terrace} from '../v2/上城.js'
@@ -21,8 +22,164 @@ import {tails,joints} from '../v3/尾随.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
-import {partitions,districtsOf} from '../v2/分区.js'
+import {partitions,districtsOf,detailRange,waterOverlay} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
+
+test('The wide harbour shot binds each passenger buffer once and leaves a skip intact',()=>{
+ for(const stop of [0,2,5,'error']){
+    const g=new BoxGeometry()
+    g.setAttribute('color',new BufferAttribute(new Uint8Array(3*g.attributes.position.count),3,true))
+    g.setDrawRange(3,6)
+    g.computeBoundingSphere()
+    const original={...g.attributes,index:g.index}
+    const calls=[],sun={needsUpdate:true}
+    const display={}
+    let target=display,proxy
+    const board=boardPassengers({shadowMap:sun,getRenderTarget:()=>target,setRenderTarget:t=>target=t,
+       render(scene){
+          const [mesh]=scene.children
+          proxy=mesh.geometry
+          assert.notEqual(proxy,g)
+          assert.equal(mesh.frustumCulled,false)
+          assert.deepEqual(proxy.drawRange,{start:0,count:0})
+          assert.deepEqual(g.drawRange,{start:3,count:6})
+          assert.notEqual(target,display)
+          sun.needsUpdate=false
+          const present={...proxy.attributes}
+          if(proxy.index)present.index=proxy.index
+          for(const [key,value] of Object.entries(present))assert.equal(value,original[key])
+          calls.push(Object.keys(present).length)
+          if(stop==='error')throw Error('interrupted passenger upload')
+       }
+    },g)
+    const state={elapsed:0,watching:false,wideUntil:9}
+    board(state)
+    assert.equal(calls.length,0)
+    if(stop==='error'){
+       assert.throws(()=>board({...state,watching:true,elapsed:4}),/interrupted passenger upload/)
+    }else{
+       for(let step=1;step<=stop;step++)board({...state,elapsed:step*1.5,watching:true})
+       board({...state,elapsed:8})
+       assert.deepEqual(calls,Array.from({length:stop},(_,i)=>i+1))
+    }
+    assert.equal(target,display)
+    assert.equal(sun.needsUpdate,true)
+    if(proxy){
+       assert.deepEqual(Object.keys(proxy.attributes),[])
+       assert.equal(proxy.index,null)
+       const count=calls.length
+       board({...state,watching:true,elapsed:8})
+       assert.equal(calls.length,count)
+    }
+    assert.deepEqual(g.drawRange,{start:3,count:6})
+    for(const a of Object.values(original))assert.ok(a.array.byteLength>0)
+    g.dispose()
+ }
+})
+
+test('Only the page can relinquish private colour buffers after the GPU upload',()=>{
+   function city(){
+      const root=new Group(),box=new BoxGeometry()
+      box.computeBoundingBox();box.computeBoundingSphere()
+      const mesh=new Mesh(box)
+      root.add(mesh)
+      const [body,buffers]=pack(root)
+      return structuredClone(body,{transfer:buffers})
+   }
+   for(const owns of [false,true]){
+      const root=recover(city(),{privatePaint:owns})
+      const g=root.children[0].geometry
+      const paint=g.attributes.normal,original=paint.array,bytes=original.byteLength
+      const p=g.attributes.position.array,ix=g.index.array
+      retirePaint(root)
+      assert.ok(bytes>0&&original.byteLength===bytes)
+      paint.onUploadCallback()
+      assert.equal(paint.array,null)
+      assert.equal(original.byteLength,owns&&typeof ArrayBuffer.prototype.transfer==='function'?0:bytes)
+      assert.ok(p.byteLength>0&&ix.byteLength>0)
+      assert.equal(g.attributes.position.array,p)
+      assert.equal(g.index.array,ix)
+      paint.onUploadCallback()
+   }
+})
+
+test('Only display foliage can release private vertex and index storage',()=>{
+   const root=new Group()
+   const surfaces=['frond','bark','loam','planter','frond','frond','frond','frond']
+   for(const [i,surface] of surfaces.entries()){
+      const box=new BoxGeometry()
+      box.computeBoundingBox();box.computeBoundingSphere()
+      const o=new Mesh(box)
+      o.userData={source:i===4?'flapter':i===5?'sentinel':'flowerbeds',surface,foliage:i!==6}
+      root.add(o)
+   }
+   // A leaf and its planter share views in this synthetic packet.
+   const soil=root.children[3].geometry,leaf=root.children[7].geometry
+   leaf.setIndex(new BufferAttribute(soil.index.array,1))
+   leaf.setAttribute('position',new BufferAttribute(soil.attributes.position.array,3))
+   const [body,buffers]=pack(root)
+   const model=recover(structuredClone(body,{transfer:buffers}),{privatePaint:true})
+   retirePaint(model)
+   for(const [i,{geometry:g}] of model.children.entries()){
+      for(const a of [g.attributes.position,g.index]){
+         const view=a.array,bytes=view.byteLength
+         assert.ok(bytes>0)
+         a.onUploadCallback()
+         assert.equal(view.byteLength,i===0&&typeof ArrayBuffer.prototype.transfer==='function'?0:bytes)
+         assert.equal(a.array,i===0||i===7?null:view)
+         assert.ok(a.count>0)
+      }
+   }
+})
+
+test('Partial, shared and motion buffers survive a static paint upload',()=>{
+   const root=new Group(),box=new BoxGeometry()
+   box.computeBoundingBox();box.computeBoundingSphere()
+   const extra=new BoxGeometry()
+   extra.computeBoundingBox();extra.computeBoundingSphere()
+   extra.setAttribute('uv',new BufferAttribute(box.attributes.uv.array,2))
+   box.setAttribute('color',new BufferAttribute(new Uint8Array(80).subarray(4,76),3,true))
+   const actor=new Mesh(extra)
+   actor.userData.source='flapter'
+   root.add(new Mesh(box),actor)
+   const [body,buffers]=pack(root)
+   const model=recover(structuredClone(body,{transfer:buffers}),{privatePaint:true})
+   const a=model.children[0].geometry.attributes
+   const b=model.children[1].geometry.attributes
+   const shared=a.uv.array,part=a.color.array
+   const normal=b.normal.array
+   assert.equal(shared.buffer,b.uv.array.buffer)
+   retirePaint(model)
+   for(const attr of [a.uv,a.color,b.uv,b.normal])attr.onUploadCallback()
+   assert.ok(shared.byteLength>0&&part.byteLength===72&&normal.byteLength>0)
+   assert.equal(b.normal.array,normal)
+   assert.equal(b.uv.array.byteLength,shared.byteLength)
+})
+
+test('Display normals retain signed rounding at every byte boundary and both saturation limits',()=>{
+ const g=new BufferGeometry(),sample=new Float32Array(1),bits=new Uint32Array(sample.buffer)
+ const values=[-Infinity,-1.01,-1,-0,0,1,1.01,Infinity,NaN]
+ // For either sign, the three encodings straddle the half-byte threshold.
+ for(let n=-127;n<127;n++){
+    sample[0]=(n+.5)/127
+    const centre=bits[0]
+    for(const offset of [-1,0,1]){
+       bits[0]=centre+offset
+       values.push(sample[0])
+    }
+ }
+ const input=new Float32Array(values)
+ const expected=Int8Array.from(input,v=>Math.max(-127,Math.min(127,Math.round(v*127))))
+ g.setAttribute('normal',new BufferAttribute(input,3))
+ const root={children:[{geometry:g,userData:{}}]}
+ forDisplay(root)
+ const a=g.attributes.normal
+ assert.equal(a.normalized,true)
+ assert.equal(a.itemSize,3)
+ assert.deepEqual(a.array,expected)
+ forDisplay(root)
+ assert.equal(g.attributes.normal,a)
+})
 
 test('Wing pressure follows both folded spars and clears on parking, cuts and reduced motion',()=>{
  const plane={at:new Vector3(0,level+.22,0),rotation:new Quaternion(),power:.51,phase:1.1,fold:[1,.25]}
@@ -58,6 +215,35 @@ test('Wing pressure follows both folded spars and clears on parking, cuts and re
  }
 })
 
+test('Opaque districts preserve index type and triangle order across alternating mesh sizes',()=>{
+ // A visible walk triangle is addressed by its post-sort slot. Repeated
+ // visits to the same two cells must keep the original order within each.
+ const city=new Group(),expected=[]
+ for(const [n,Type] of [[9771,Uint32Array],[8513,Uint16Array],[12438,Uint16Array],[8460,Uint32Array]]){
+    const g=new BoxGeometry(),p=g.getAttribute('position')
+    const vertices=[]
+    for(const x of [-32,32])vertices.push(x,0,0,x+.5,1,0,x,0,.5)
+    const ids=[],left=[],right=[]
+    for(let j=0;j<n;j++){
+       const side=(j%17)<9?3:0,turn=j%3
+       const tri=[turn+side,(turn+1)%3+side,(turn+2)%3+side]
+       ids.push(...tri);(side?right:left).push(...tri)
+    }
+    g.setAttribute('position',new p.constructor(vertices,3))
+    g.setIndex(new BufferAttribute(new Type(ids),1))
+    g.clearGroups();g.computeBoundingBox()
+    const o=new Mesh(g)
+    o.userData.source='quay';o.userData.surface='wall'
+    city.add(o)
+    expected.push({array:g.index.array,out:new Type(left.concat(right)),cut:left.length})
+ }
+ const plans=districtsOf(city)
+ for(const [i,{array,out,cut}]of expected.entries()){
+    assert.equal(city.children[i].geometry.index.array,array)
+    assert.deepEqual(array,out)
+    assert.deepEqual(plans[i].map(q=>q.slice(0,2)),[[0,cut],[cut,array.length]])
+ }
+})
 test('Transparent spill crests and the scaled gallery retain their face order and full shared draw range',()=>{
  const g=new BoxGeometry(),o=new Mesh(g),city=new Group(),calls=[]
  const a=g.getAttribute('position')
@@ -103,6 +289,238 @@ test('Transparent spill crests and the scaled gallery retain their face order an
  assert.deepEqual(g.drawRange,{start:0,count:Infinity})
 })
 
+test('Whole-mesh detail thresholds preserve overlapping owner and surface limits',()=>{
+ for(const source of ['terraces','flapter','sentinel','shallowsA','garden',undefined])
+ for(const key of ['frond','corolla','pad','fallen','carp','tuft','pollen','twigs','moor','sash','wall'])
+ for(const quick of [false,true])for(const d of [0,19,20,32,32.1,33,34,73,74,82,83,115,116]){
+    const old=(d>19&&key==='fallen')||(d>33&&(key==='carp'||key==='pad'&&source?.startsWith('shallows')))||
+       (d>82&&(source==='sentinel'||source==='flapter'))||(d>32&&key==='corolla')||
+       (d>33&&(key==='tuft'||key==='pollen'||key==='twigs'))||
+       (d>73&&(key==='frond'||key==='moor'||key==='sash')&&source!=='terraces')||
+       (quick&&d>115&&key==='frond')
+    assert.equal(d>detailRange(source,key,quick),!!old,[source,key,quick,d].join(' '))
+ }
+})
+
+test('Fallen leaves keep their full wind envelope and disappear only outside the walk frustum',()=>{
+ const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(90,1,.01,120),light=eye.clone()
+ world.add(city)
+ const g=new BoxGeometry(80,.01,2)
+ g.clearGroups()
+ g.translate(0,13,-8)
+ g.computeBoundingBox();g.computeBoundingSphere()
+ const leaves=new Mesh(g)
+ leaves.userData={source:'alleyLeaves',surface:'fallen'}
+ city.add(leaves)
+ city.parcels=new WeakMap()
+ world.updateMatrixWorld()
+ const calls=[]
+ const gl={shadowMap:{needsUpdate:false},renderBufferDirect(c){calls.push(c)}}
+ const pick=partitions(gl,city,eye)
+ const draw=(c=eye)=>gl.renderBufferDirect(c,world,g,leaves.material,leaves,null)
+ const original=g.boundingBox.clone()
+ const testEye=()=>{
+    eye.updateMatrixWorld()
+    return new Frustum().setFromProjectionMatrix(new Matrix4().multiplyMatrices(eye.projectionMatrix,eye.matrixWorldInverse))
+ }
+ // The sphere of the whole street reaches the quay. None of its leaves do.
+ assert.ok(testEye().intersectsSphere(g.boundingSphere))
+ assert.ok(!testEye().intersectsBox(original))
+ pick(eye,true,true);draw()
+ assert.equal(calls.length,0)
+ draw(light)
+ assert.deepEqual(calls,[light])
+ // A gust can carry a leaf just over a clip plane.
+ eye.position.y=3.98
+ assert.ok(!testEye().intersectsBox(original))
+ pick(eye,true,true);draw()
+ assert.deepEqual(calls,[light,eye])
+ // A translated mesh needs its own transform. Preserve its order,
+ // original bounds and any partial range prepared by another pass.
+ eye.position.y=0;leaves.position.y=-6;leaves.updateMatrixWorld()
+ g.setDrawRange(3,6)
+ pick(eye,true,true);draw()
+ assert.deepEqual(calls,[light,eye,eye])
+ assert.deepEqual(g.drawRange,{start:3,count:6})
+ assert.ok(g.boundingBox.equals(original))
+ assert.equal(leaves.matrixAutoUpdate,true)
+})
+
+test('The water overlay reuses the opaque frame and restores automatic transforms after a failed draw',()=>{
+ const scene=new Scene(),eye=new PerspectiveCamera(),parent=new Group(),wheel=new Group()
+ scene.add(parent);parent.add(wheel)
+ const spray=5,gl={
+   autoClear:true,
+   render(world,cam){
+     if(world.matrixWorldAutoUpdate)world.updateMatrixWorld()
+     assert.equal(this.autoClear,false)
+     assert.equal(cam.layers.mask,(1<<1)|(1<<spray))
+     assert.equal(wheel.matrixWorld.elements[13],this.y)
+     if(this.fail)throw new Error('test draw failed')
+   }
+ }
+ let traversals=0
+ const update=scene.updateMatrixWorld
+ scene.updateMatrixWorld=function(...args){traversals++;return update.apply(this,args)}
+ for(const auto of [true,false])for(const fail of [false,true]){
+   scene.matrixWorldAutoUpdate=auto
+   parent.position.y+=.125
+   wheel.position.y+=.25
+   gl.fail=fail;gl.y=parent.position.y+wheel.position.y
+   // The opaque pass prepares the same transforms used for the overlay.
+   scene.updateMatrixWorld()
+   const before=traversals
+   if(fail)assert.throws(()=>waterOverlay(gl,scene,eye,spray),/test draw failed/)
+   else waterOverlay(gl,scene,eye,spray)
+   assert.equal(traversals,before)
+   assert.equal(scene.matrixWorldAutoUpdate,auto)
+   assert.equal(eye.layers.mask,1)
+   assert.equal(gl.autoClear,true)
+ }
+})
+
+test('Fixed exterior matrices stay valid while the escapement, lift and pond animate',()=>{
+ const stage=new Scene(),city=new Group(),cam=new PerspectiveCamera()
+ stage.add(city)
+ for(const [source,surface] of [['citadel','wall'],['windBalance-1','oldGold'],['hoistCart','wall'],
+      ['garden','carp'],['millWheel','iron'],['vaneRotor','ivory'],['calendar','bronze'],['sentinel','keeper']]){
+    const g=new BoxGeometry()
+    g.clearGroups()
+    g.computeBoundingBox()
+    const mesh=new Mesh(g)
+    Object.assign(mesh.userData,{source,surface})
+    city.add(mesh)
+ }
+ partitions({shadowMap:{needsUpdate:false},renderBufferDirect(){}},city,cam)
+ const [stone,...moving]=city.children
+ stage.updateMatrixWorld()
+ assert.equal(stone.matrixAutoUpdate,false)
+ let updates=0
+ const multiply=stone.matrixWorld.multiplyMatrices
+ stone.matrixWorld.multiplyMatrices=function(...args){updates++;return multiply.apply(this,args)}
+ for(let i=1;i<=8;i++){
+    for(const o of moving)o.position.y=i*.13
+    stage.updateMatrixWorld()
+    for(const o of moving)assert.equal(o.matrixWorld.elements[13],i*.13,o.userData.source)
+ }
+ assert.equal(updates,0)
+ city.position.y=4
+ city.updateMatrix()
+ stage.updateMatrixWorld()
+ assert.equal(stone.matrixWorld.elements[13],4)
+})
+
+test('Only the hidden camera warm-up can bind exterior and its temporary key depth with a single triangle',()=>{
+ const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(48,1,.01,90),mirror=eye.clone()
+ world.add(city)
+ const g=new BoxGeometry(),o=new Mesh(g),light=eye.clone()
+ g.clearGroups()
+ g.translate(0,0,-8)
+ g.computeBoundingBox()
+ o.userData={source:'citadel',surface:'wall'}
+ city.add(o)
+ city.parcels=new WeakMap([[g,[[0,36,-.6,-.6,-8.6,.6,.6,-7.4]]]])
+ let fail=false
+ const calls=[],gl={shadowMap:{needsUpdate:false,autoUpdate:false},
+    renderBufferDirect(c,s,g){
+       calls.push([g.drawRange.start,g.drawRange.count])
+       if(fail)throw Error('interrupted')
+    }}
+ const pick=partitions(gl,city,eye,mirror)
+ world.updateMatrixWorld(true)
+ const submit=cam=>gl.renderBufferDirect(cam,world,g,o.material,o,null)
+ const shadow=eye.clone()
+ pick.shadow(eye.clone(),shadow)
+ pick(eye,true,true,1,false,true)
+ submit(eye)
+ submit(shadow)
+ submit(light)
+ assert.deepEqual(calls,[[0,3],[0,3],[0,Infinity]])
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+ fail=true
+ assert.throws(()=>submit(eye),/interrupted/)
+ assert.throws(()=>submit(shadow),/interrupted/)
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+ fail=false
+ pick(null)
+ pick(eye,true,true)
+ submit(eye)
+ assert.deepEqual(calls.at(-1),[0,36])
+ submit(shadow)
+ assert.deepEqual(calls.at(-1),[0,Infinity])
+ pick(null)
+ submit(shadow)
+ assert.deepEqual(calls.at(-1),[0,Infinity])
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+})
+
+test('A stationary eye can skip empty exterior draws without suppressing a shadow, mirror or change of lens',()=>{
+ const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(48,1,.01,90),mirror=eye.clone()
+ world.add(city)
+ city.parcels=new WeakMap()
+ function stone(name,x,split=false){
+    const g=new BoxGeometry()
+    g.clearGroups()
+    g.translate(x,0,-8)
+    g.computeBoundingBox()
+    const mesh=new Mesh(g)
+    mesh.name=name
+    mesh.userData={source:'citadel',surface:'wall'}
+    if(split)city.parcels.set(g,[[0,g.index.count,x-.6,-.6,-8.6,x+.6,.6,-7.4]])
+    city.add(mesh)
+    return mesh
+ }
+ const far=stone('arch',6),panel=stone('tiles',6,true),near=stone('step',0),off=stone('off',6)
+ off.visible=false
+ const calls=[],gl={shadowMap:{needsUpdate:false,autoUpdate:false},
+    renderBufferDirect(c,s,g,m,o){calls.push(o.name)}}
+ const pick=partitions(gl,city,eye,mirror)
+ world.updateMatrixWorld(true)
+ function pass(c=eye,live=true,fixed=true,draw=true){
+    calls.length=0
+    pick(c,live,fixed)
+    const list=city.children.filter(o=>o.visible)
+    if(draw)for(const o of list)gl.renderBufferDirect(c,null,o.geometry,o.material,o,null)
+    pick(null)
+    assert.deepEqual(city.children.map(o=>o.visible),[true,true,true,false])
+    return list.map(o=>o.name)
+ }
+ const all=['arch','tiles','step']
+ for(let i=0;i<2;i++){
+    assert.deepEqual(pass(),all)
+    assert.deepEqual(calls,['step'])
+ }
+ assert.deepEqual(pass(),['step'])
+ assert.deepEqual(calls,['step'])
+ gl.shadowMap.needsUpdate=true
+ assert.deepEqual(pass(),all)
+ gl.shadowMap.needsUpdate=false
+ gl.shadowMap.autoUpdate=true
+ assert.deepEqual(pass(),all)
+ gl.shadowMap.autoUpdate=false
+ assert.deepEqual(pass(mirror),all)
+ assert.deepEqual(pass(eye,false),all)
+ assert.deepEqual(pass(eye,true,false),all)
+ eye.userData.windowClip={}
+ assert.deepEqual(pass(eye,true,true,false),all)
+ delete eye.userData.windowClip
+ eye.fov=92;eye.updateProjectionMatrix()
+ assert.deepEqual(pass(),all)
+ assert.deepEqual(calls,all)
+ eye.fov=48;eye.updateProjectionMatrix()
+ pass();pass()
+ assert.deepEqual(pass(),['step'])
+ // Objects acquiring local contents cannot be skipped with their children.
+ panel.add(new Group())
+ far.matrix.makeTranslation(-6,0,0);far.matrixWorldNeedsUpdate=true
+ world.updateMatrixWorld()
+ assert.deepEqual(pass(),all)
+ assert.deepEqual(calls,['arch','step'])
+ eye.position.x=6
+ assert.deepEqual(pass(),all)
+ assert.ok(calls.includes('tiles'))
+})
+
 test('Sheltered views release the exterior before shadow updates and never reveal a hidden mesh',()=>{
  const city=new Group(),cam=new PerspectiveCamera()
  for(const name of ['heart','quay','leaf','outside']){
@@ -136,6 +554,30 @@ test('The warm-up queue does not query locations until the driver has linked the
  assert.equal(gl.info.programs.length,2)
  gl.extensions.has=()=>false
  assert.deepEqual(programs(gl),[])
+})
+
+test('Indoor prefetch skips duplicate rigs, respects cancellation and keeps the pending sun pass',async()=>{
+ const hall=new Group(),sun={needsUpdate:true}
+ const limb=new Mesh(new BoxGeometry())
+ limb.geometry.setDrawRange(1,4)
+ hall.add(limb,limb.clone())
+ let count=0
+ const gl={
+    shadowMap:sun,getRenderTarget:()=>null,setRenderTarget:()=>{},
+    render(scene){
+       count++
+       assert.equal(scene.children.length,1)
+       assert.deepEqual(limb.geometry.drawRange,{start:0,count:0})
+       sun.needsUpdate=false
+    }
+ }
+ assert.equal(await uploadCity(gl,hall,()=>false),false)
+ assert.equal(count,0)
+ assert.equal(await uploadCity(gl,hall,()=>true),true)
+ assert.equal(count,1)
+ assert.equal(sun.needsUpdate,true)
+ assert.deepEqual(limb.geometry.drawRange,{start:1,count:4})
+ limb.geometry.dispose();limb.material.dispose()
 })
 
 test('Buffer warm-up leaves visibility, subranges and the target intact even when a draw fails',async()=>{
@@ -264,6 +706,49 @@ test('All four wing films keep the span and chord marks on their own moving hing
  }
 })
 
+test('Dense walking ranges preserve clipped cells, wall bits, mesh slots and large outliers',()=>{
+ // Compare an ordinary pass against the same indices padded to a dense
+ // mesh with one face beyond both decks. No grid entry may change.
+ for(const dock of [false,true]){
+    const y=dock?1.62:32
+    const faces=[
+       [.01,0,.02, .02,0,.29, .43,0,.04],      // tread
+       [-.4,0,-.3, -.4,.94,-.3, -.4,0,.35],  // upright
+       [57.8,0,57.8, 59,0,57.8, 57.8,0,59],   // clipped on two edges
+       [-63,0,-3, -62,0,1, -62,0,4],          // fully outside
+       [-1,0,-1, -1,3,1, 1,1,1],              // coarse, compact
+       [-23,0,-1, -23,0,1, 23,0,1],           // coarse, long run
+       [-.01,0,0, .01,.01,0, 0,0,.01],         // tiny metal detail
+       [-.9,-1,.99, -.1,.2,.99, -.75,.39,.19]
+    ]
+    const p=new Float32Array(faces.concat([[0,95,0, 0,95,1, 1,95,0]]).flat())
+    for(let j=1;j<p.length;j+=3)p[j]+=y
+    const scan=n=>{
+       const index=new Uint16Array(n*3)
+       for(let i=0;i<n;i++){
+          const k=(i===2047?faces.length:i%faces.length)*3
+          index.set([k,k+1,k+2],i*3)
+       }
+       const mesh=(name,indices)=>{
+          const g=new BufferGeometry()
+          g.setAttribute('position',new BufferAttribute(p,3))
+          g.setIndex(new BufferAttribute(indices,1))
+          g.computeBoundingBox()
+          const m=new Mesh(g)
+          m.name=name
+          m.userData={source:'fittings',surface:'bronze'}
+          return m
+       }
+       const root=new Group().add(mesh('pier',new Uint16Array([0,1,2])),mesh('rails',index))
+       return survey(root,dock).packet()
+    }
+    const plain=scan(2047),dense=scan(2048)
+    assert.deepEqual(dense,plain)
+    assert.ok(dense.wide.ids.length>0&&dense.fine.ids.some(id=>id>=0x80000000))
+    assert.ok(dense.fine.ids.includes(1048576))
+ }
+})
+
 const W=workshop()
 terrace(W)
 const surface=W.finish()
@@ -285,11 +770,13 @@ test('Every side pool has a submerged return, a real drop and schools clear of t
     const x=orbit.getX(i),z=orbit.getZ(i),b=reservoir(x,z)
     assert.ok(b&&b.id,'must not replace the main cistern')
     counts[b.id]++
-    assert.ok(orbit.getY(i)<level-.133)
+    const radius=channel.getW(i)*.70
+    assert.ok(orbit.getY(i)+.064+radius<level)
+    const recoil=Math.abs(stamp.getW(i))>.001?.057:.152
     const u=stamp.getW(i),c=Math.cos(u),s=Math.sin(u)
     for(let j=0;j<32;j++){
        const a=Math.PI*j/16,l=channel.getX(i)*Math.sin(a),r=channel.getY(i)*Math.cos(a)
-       assert.ok(edge(b,x+c*l-s*r,z+s*l+c*r)<-.113,'shoal crosses bank '+b.id)
+       assert.ok(edge(b,x+c*l-s*r,z+s*l+c*r)<-Math.max(.113,radius+recoil),'shoal crosses bank '+b.id)
     }
  }
  for(const [i,group] of halls.entries()){
@@ -346,7 +833,95 @@ test('The surface, shore lookup, and separate geometry of the submerged street a
     assert(max.y<level+1)
     assert(!surface.children.includes(o))
  }
- assert(street.children.some(o=>o.geometry.boundingBox.min.y<level-16))
+ assert(street.children.some(o=>o.geometry.boundingBox.min.y<0))
+})
+
+test('The lowest free camera still looks into the well, with a causeway and shoals at two depths',async()=>{
+ const {Raycaster,DoubleSide}=await import('three')
+ const proxy=street.children.map(o=>{
+    const m=new Mesh(o.geometry)
+    m.material.side=DoubleSide
+    m.name=o.userData.surface
+    return m
+ })
+ const down=new Raycaster(new Vector3(0,16.34,23.59),new Vector3(0,-1,0))
+ const crossing=down.intersectObjects(proxy,false).find(h=>h.object.name==='coping')
+ assert(crossing&&crossing.point.y<12.5&&crossing.point.y>11)
+ const around=new Raycaster()
+ for(let j=0;j<64;j++){
+    const a=j*Math.PI/32
+    around.set(down.ray.origin,new Vector3(Math.cos(a),0,Math.sin(a)))
+    assert(around.intersectObjects(proxy,false).length,'daylight leak at '+a)
+ }
+ for(const m of proxy)m.material.dispose()
+ const fish=silver({}),{orbit}=fish.geometry.attributes
+ let near=0,far=0
+ for(let k=0;k<orbit.count;k++){
+    const y=orbit.getY(k)
+    if(y<17&&y>15)near++
+    if(y<14&&y>12.5)far++
+ }
+ assert(near>3&&far>3)
+ fish.material.dispose()
+ fish.geometry.dispose()
+})
+
+test('Trailing plants share one submerged draw and leave the crown of the first arch clear',()=>{
+ const leaves=street.children.filter(o=>o.userData.surface==='fronds')
+ assert.equal(leaves.length,1)
+ const g=leaves[0].geometry
+ assert(g.index.count/3<46000)
+ assert(street.children.reduce((total,o)=>total+o.geometry.index.count/3,0)<400000)
+ const p=g.attributes.position
+ let east=0,west=0
+ for(let j=0;j<p.count;j++){
+    const x=p.getX(j)+.224,z=p.getZ(j)-21.435,y=p.getY(j)-25.517
+    assert([x,y,z].every(Number.isFinite))
+    assert(y+25.517<level-.024,'wave motion must stay submerged')
+    const u=x*Math.cos(.123)+z*Math.sin(.123),d=z*Math.cos(.123)-x*Math.sin(.123)
+    if(d<.52||d>.98||y<.38||y>2.43)continue
+    if(Math.abs(u)<.86)assert(y>2.12,'blades intrude on central view')
+    if(Math.abs(u)>1.32&&Math.abs(u)<2.73&&y<1.81){
+       if(u<0)west++
+       else east++
+    }
+ }
+ assert(west>120&&east>120,'growth should reach below both springing stones')
+})
+
+test('Ribbon weed spills from the upper and lower courses on both sides of the flooded street',()=>{
+ const p=street.children.find(o=>o.userData.surface==='fronds').geometry.attributes.position
+ for(const side of [-1,1]){
+    let high=0,low=0,piers=0,deep=0
+    for(let i=0;i<p.count;i++){
+       const x=side*(p.getX(i)+.224),y=p.getY(i),z=p.getZ(i)
+       if(x>2.12&&x<3.8&&y>23.41&&y<25.41&&z>21.45&&z<22.96)piers++
+       if(side*p.getX(i)>2.89&&y>14.76&&y<19.7&&z>18&&z<28)deep++
+       if(side*p.getX(i)<2.8||p.getZ(i)<20||p.getZ(i)>27)continue
+       if(p.getY(i)>30.61)high++
+       if(p.getY(i)<22.31&&p.getY(i)>20.52)low++
+    }
+    assert.ok(high>32&&low>42,'only an arch or balcony has plants on side '+side)
+    assert.ok(piers>24&&deep>150,'missing growth below a springing stone or on the deep drum '+side)
+ }
+})
+
+test('Fry, perch and ribbon fish share one draw with articulated fins and paired eyes',()=>{
+ const fish=silver({}),{attributes,instanceCount}=fish.geometry
+ const {ray,species,position}=attributes
+ assert.equal(species.count,instanceCount)
+ assert.deepEqual([...new Set(species.array)].sort(),[0,1,2])
+ assert.equal(ray.count,position.count)
+ const sides=id=>new Set(Array.from(ray.array,(n,i)=>n===id?Math.sign(position.getZ(i)):0).filter(Boolean))
+ for(const id of [2,4])assert.deepEqual(sides(id),new Set([-1,1]),'missing pectoral or eye')
+ for(const id of [1,3]){
+    const y=Array.from(ray.array,(n,i)=>n===id?position.getY(i):0)
+    assert(Math.min(...y)<-.1&&Math.max(...y)>.1,'missing upper or lower fin')
+ }
+ const low=Array.from(species.array,(n,i)=>level-attributes.orbit.getY(i)).filter(d=>d>20)
+ assert(low.length>=6,'the lowest arch has no passing shoal')
+ fish.material.dispose()
+ fish.geometry.dispose()
 })
 
 test('All shoals clear the arch stones and submerged roots across their full orbits',()=>{
@@ -356,13 +931,14 @@ test('All shoals clear the arch stones and submerged roots across their full orb
  for(let k=0;k<orbit.count;k++){
     const length=channel.getW(k)
     const y=orbit.getY(k)
-    assert(y+.064+length*.19<level)
+    // Include the full spread of the ribbon tail, yaw, bank and fin beat.
+    assert(y+.064+length*.70<level)
     for(let i=0;i<128;i++){
        const a=i*Math.PI/64
        const x=orbit.getX(k)+channel.getX(k)*Math.sin(a)
        const z=orbit.getZ(k)+channel.getY(k)*Math.cos(a)
        for(const height of [y-.063,y,y+.063]){
-          assert(wet.at(x,height,z)>length*.64,'Fish '+k+' intersects masonry near '+[x,height,z])
+          assert(wet.at(x,height,z)>length*.70,'Fish '+k+' intersects masonry near '+[x,height,z])
        }
     }
  }
@@ -541,6 +1117,22 @@ test('A small and a grown shore creature can turn on the shared ledge without sw
  }
 })
 
+test('Coats keep shoulder room both while drinking and when startled together',()=>{
+ const visit={at:new Vector3(sill.x,sill.y,sill.z+.058),speed:2},poses=colony()
+ const widths=family.map(a=>a.breadth)
+ assert.ok(Math.max(...widths)>1.15*Math.min(...widths))
+ for(let i=0;i<60*45;i++){
+    const t=i/60
+    visit.at.x=sill.x+.17*Math.sin(5*t)
+    const list=poses(t,t>35&&t<43?visit:null)
+    for(let j=1;j<list.length;j++){
+       const a=list[j-1],b=list[j]
+       const contact=.36*(a.size*a.breadth+b.size*b.breadth)
+       assert.ok(Math.hypot(a.z-b.z,a.x-b.x)>contact,'coat overlap at '+[t,j])
+    }
+ }
+})
+
 test('Individual drinks reach the pool and the nearest dragonfly draws a delayed pounce',()=>{
  const sample=colony(),still=colony(),drinking=new Set(),hunters=new Set()
  let previous
@@ -570,6 +1162,50 @@ test('Individual drinks reach the pool and the nearest dragonfly draws a delayed
  assert.equal(hunters.size,2)
 })
 
+test('Kits doze at different times and wake as footsteps approach the bank',()=>{
+ const sample=colony()
+ const sleeping=new Set()
+ for(let k=0;k<60*16;k++){
+    const t=k/60,group=sample(t)
+    for(const i of [2,5])if(!sleeping.has(i)&&group[i].eyes<.18&&group[i].inhale<.90&&group[i].stretch<.93){
+       const neighbour=group[i===2?5:2]
+       if(neighbour.eyes<.75||neighbour.stretch<.93)continue
+       sleeping.add(i)
+       const visit=colony(),a=family[i]
+       visit(t)
+       let awake
+       for(let j=1;j<=20;j++)awake=visit(t+j/60,{at:new Vector3(a.x,sill.y,a.z+.256),speed:1})[i]
+       assert(awake.inhale>.911&&awake.stretch>.935,'still curled up beside the walker')
+       if(sleeping.size===2)return
+    }
+ }
+ assert.fail('both kits must have a turn sleeping independently')
+})
+
+test('The taper is closed even at the final latitude and turns around the animal instead of forming a stiff extension',()=>{
+ const group=new Group(),sample=colony(),rig=tails()
+ shoreLife(group,{uSun:{value:new Vector3(0,1,0)},uHour:{value:0},uScurry:{value:family.map(()=>new Vector3())}},{hit:()=>{}})
+ const {position,normal,brush}=group.children[0].children[0].geometry.attributes
+ let cap=0,base=0,shoulder=0
+ for(let i=0;i<position.count;i++){
+    if(brush.getX(i)!==1)continue
+    const r=Math.hypot(position.getX(i),position.getY(i)),u=position.getZ(i)
+    assert.ok(Number.isFinite(r+normal.getX(i)+normal.getY(i)+normal.getZ(i)))
+    if(!u)base=Math.max(base,r)
+    if(u>.807&&u<.854)shoulder=Math.max(shoulder,r)
+    if(u===1){assert.ok(r<1e-6);cap++}
+ }
+ assert.ok(cap>12&&shoulder<.751*base&&shoulder>.586*base)
+ const list=sample(3.782,null,true)
+ rig.update(3.782,list)
+ const turns=list.map((_,i)=>{
+    const b=rig.bones.slice(i*(joints+1),(i+1)*(joints+1))
+    return b[2].clone().sub(b[0]).angleTo(b.at(-1).clone().sub(b.at(-3)))
+ })
+ assert.ok(turns.filter(t=>t>.9).length>=4)
+ for(const m of group.children[0].children){m.geometry.dispose();m.material.dispose()}
+})
+
 test('At rest the two exposed tails curl apart and cast a shadow from the same articulated bones',()=>{
  const sample=colony(),rig=tails(),spread=[]
  for(let f=0;f<300;f++){
@@ -589,6 +1225,7 @@ test('At rest the two exposed tails curl apart and cast a shadow from the same a
  shoreLife(world,env,{hit:()=>{}})
  const [animals,shadow]=world.children[0].children
  assert.equal(animals.material.uniforms.joints,shadow.material.uniforms.joints)
+ assert.equal(animals.material.uniforms.sill,shadow.material.uniforms.sill)
  for(const m of world.children[0].children){m.geometry.dispose();m.material.dispose()}
 })
 
@@ -961,4 +1598,29 @@ test('P hands every point on the submerged route to the free lens without a cut'
  assert(passed>200)
  nav.panorama()
  assert(!nav.diving)
+})
+
+test('Workshop shell normals match Three at shared edges, poles and the Uint32 boundary',()=>{
+ const w=workshop()
+ function check(g){
+    const ref=new BufferGeometry()
+    ref.setIndex(g.index)
+    ref.setAttribute('position',g.attributes.position)
+    ref.computeVertexNormals()
+    const a=g.attributes.normal,b=ref.attributes.normal
+    assert.equal(a.version,b.version)
+    assert.equal(a.itemSize,b.itemSize)
+    assert.deepEqual(a.array,b.array)
+ }
+ const p=[0,1,0, 0,0,1, 1,0,-2, 1e-7,.138,1, 0,0,1, 4,1,2]
+ check(w.raw(p,null))
+ check(w.raw(p,[0,1,2,2,1,3,2,4,3,0,2,2,0,4,1]))
+ assert.equal(w.raw(p,[0,1,2],false).attributes.normal,undefined)
+ const large=new Float32Array(65536*3)
+ large.set(p)
+ large.set([2,-.013,5],65535*3)
+ check(w.raw(large,[0,1,65535,65535,0,2,1,2,3]))
+ const rings=Array.from({length:7},(_,j)=>Array.from({length:11},(_,i)=>
+    new Vector3(j*Math.cos(i*.6),.11*j,j*Math.sin(i*.6))))
+ for(const flip of [true,false])for(const close of [true,false])check(w.skin(rings,flip,close))
 })

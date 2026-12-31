@@ -1,4 +1,6 @@
 import {skylights} from '../叶隙.js'
+import {panes,leafGaps,stoneBeam,lectern} from '../../v3/内景/投光.js'
+import {gate,unitM,groundM,sanctum} from '../../v3/中轴.js'
 import {billows} from './drape.js'
 const flexible=`
 attribute vec2 links;
@@ -258,12 +260,17 @@ varying vec3 eye;
 uniform vec3 light;
 uniform mat4 cityShade,ownShade;
 uniform sampler2D district,castInk;
+uniform float shadowTile;
 uniform float dayEnd,sunTime,upperLeaves,roomLight;
 uniform vec4 writing;
 uniform vec3 sunDirection;
 uniform mat4 gardenPose;
 uniform sampler2D leafField;
+uniform float stillAir;
 ${skylights}
+${panes}
+${leafGaps}
+${stoneBeam}
 float hash21(vec2 p){
   vec3 p3=fract(p.xyx*vec3(.11369,.13787,.09987));
   p3+=dot(p3,p3.zyx+19.19);
@@ -286,8 +293,25 @@ float townLight(vec3 p){
    }
    return mix(mix(ok.x,ok.y,f.x),mix(ok.z,ok.w,f.x),f.y);
 }
+// Both actors share a depth atlas. Clamp the footprint to the active
+// tile before fetching, including the off-screen and seated cases.
+float softCast(vec3 p){
+   vec3 uv=(ownShade*vec4(p,1.)).xyz;
+   vec2 tile=vec2(textureSize(castInk,0))*vec2(.5,1.);
+   vec2 xy=clamp(uv.xy*tile-.5,vec2(0.),tile-1.);
+   vec2 f=fract(xy);
+   ivec2 a=ivec2(floor(xy)),b=min(a+1,ivec2(tile)-1);
+   int origin=int(tile.x*shadowTile);
+   a.x+=origin;
+   b.x+=origin;
+   vec4 z=vec4(texelFetch(castInk,a,0).r,texelFetch(castInk,ivec2(b.x,a.y),0).r,
+               texelFetch(castInk,ivec2(a.x,b.y),0).r,texelFetch(castInk,b,0).r);
+   vec4 occ=smoothstep(vec4(0.),vec4(.00189),uv.z-z);
+   return 1.-.86*mix(mix(occ.x,occ.y,f.x),mix(occ.z,occ.w,f.x),f.y);
+}
 float castShadow(vec3 p){
    vec3 uv=(ownShade*vec4(p,1.)).xyz;
+   uv.x=.5*(clamp(uv.x,.002,.998)+shadowTile);
    float v=textureLod(castInk,uv.xy,0.).r;
    float occ=smoothstep(.0,.00189,uv.z-v);
    return (.32+.68*townLight(p))*(1.-.86*occ);
@@ -301,6 +325,7 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
    }
    vec3 world=(gardenPose*vec4(p,1.)).xyz;
    vec3 paper=c;
+   float airClock=sunTime*(1.-stillAir);
    if(roomLight>1.5){
       float glow=.36+.64*exp(-.043*dot(world.xz,world.xz));
       float edge=pow(max(0.,1.-abs(dot(normalize(faceNormal),normalize(eye-p)))),2.);
@@ -336,10 +361,68 @@ vec3 air(vec3 c,vec3 p,vec3 faceNormal){
       vec3 ink=c+min(c-vec3(grey),vec3(.188))*.345;
       night+=stairs*(cool*(.39*line+.195*edge+.114*max(.0,N.y))+
          ink*vec3(.249,.181,.119)+key*goldSide*(.307*ink+.245*edge*cool));
+      // Anchor to the same local origin as the deck. Light from the
+      // open root cage grazes the hat, shoulders and folds of the skirt.
+      vec3 local=-L*${unitM.toFixed(1)}+vec3(${lectern.map(n=>n.toFixed(4))});
+      float chamber=smoothstep(-3.,6.,local.z)*(1.-smoothstep(93.,135.,local.z))
+         *(1.-smoothstep(-9.,3.,local.y));
+      if(chamber>.001){
+         vec3 source=-local+vec3(0.,-5.1,0.);
+         float facing=dot(N,normalize(source));
+         float gap=rootGap(local,airClock);
+         float luminous=stonePulse(airClock)*(.51+.59*writing.w)*(.485+.74*gap);
+         float shine=luminous*(.74+.34*smoothstep(-.07,.654,facing))*smoothstep(-.73,.03,facing);
+         float seam=smoothstep(.043,.513,edge);
+         // In the long entrance the wall lamps pick out the backs
+         // of the travellers. Let the colder key take over at the roots.
+         float aisle=smoothstep(21.,69.,local.z);
+         float amberSide=smoothstep(-.32,.81,N.x*(2.*smoothstep(-.232,.232,world.x)-1.)+.6*N.y);
+         vec3 reflected=mix(c,ink,.72)*vec3(.733,.741,.793)+vec3(.006,.022,.041);
+         reflected+=vec3(.294,.148,.048)*(.38+.62*aisle)*amberSide*(.67*c+.36*seam);
+         vec3 blueRim=vec3(.123,.562,.749)*(.607+c*.327);
+         float border=seam*(1.-smoothstep(-.31,.59,facing));
+         vec3 star=blueRim*(shine*(1.04*seam+.47*max(0.,facing)+.21*max(0.,N.y))+.44*border);
+         float ankle=1.-smoothstep(.03,.63,local.y-(${sanctum.deck.toFixed(3)}));
+         reflected+=vec3(.051,.208,.271)*(.23+.64*edge)*ankle;
+         reflected+=vec3(.83,.361,.084)*ochre+vec3(.041,.171,.237)*edge;
+         vec3 rgb=reflected+star;
+         vec3 hot=max(rgb-.61,vec3(0.));
+         night=mix(night,rgb-hot*hot/(.395+hot),chamber);
+      }
       paper=mix(night,day,gold);
    }else if(roomLight>.5){
-      float sun=smoothstep(15.1,16.76,world.z)+1.-smoothstep(9.7,11.82,world.z);
-      vec3 pigment=c*mix(vec3(.62,.624,.589),vec3(1.06,1.021,.923),sun);
+      vec3 m=world*${unitM.toFixed(1)}-vec3(0.,${groundM.toFixed(3)},0.);
+      vec2 along=passageAt(m.xz,vec2(${gate.x.toFixed(4)},${gate.z.toFixed(4)}));
+      float d=-along.y;
+      float inside=smoothstep(.41,10.,d)*(1.-smoothstep(37.,53.,d))*(1.-smoothstep(5.,7.,abs(along.x)));
+      vec3 N=normalize(mat3(gardenPose)*faceNormal);
+      float edge=1.-abs(dot(normalize(faceNormal),normalize(eye-p)));
+      float key=max(0.,dot(N,normalize(vec3(-1.04,1.,.23))));
+      vec3 leaves=leafGap(m,airClock,leafField);
+      vec3 pigment=c*mix(vec3(.541,.567,.648),vec3(1.12,1.07,.932),.36+.64*leaves);
+      float sun=windowLight(vec2(along.x,d),m.y,nearestPane(along.x,d));
+      pigment=mix(pigment,c*(vec3(.647,.68,.72)+sun*vec3(.51,.435,.242)),inside);
+      float pool=mix(smoothstep(.4,.95,leaves.g),sun,inside);
+      pigment+=vec3(.296,.241,.124)*(.46+pool)*(.38*key+.88*key*edge+.132*edge*edge);
+      pigment+=vec3(.024,.057,.038)*(.27+max(0.,-N.y));
+      // Warm grazing light through the gallery windows falls off on
+      // the sheltered side of a face. Keep the blue sky in the fill.
+      float amberLight=dayEnd*inside;
+      vec3 bounce=mix(vec3(.917,.963,1.047),vec3(1.124,1.018,.864),pool);
+      pigment+=amberLight*(pigment*(bounce-1.)+vec3(.126,.056,.012)*pool*key*(.32+edge));
+      // The last clear sky grazes hats and hair above the shoulder
+      // line. Fade out on front-facing skin and on the warm lit side.
+      float twilight=smoothstep(.49,.94,dayEnd)*inside;
+      float crown=smoothstep(.79,1.25,m.y)*smoothstep(-.34,.71,N.y);
+      float softEdge=smoothstep(.14,.82,edge)*(.43+.57*crown);
+      float dark=1.-smoothstep(.26,.74,dot(pigment,vec3(.23,.66,.11)));
+      pigment+=vec3(.258,.149,.071)*twilight*dark*(.24*crown+softEdge)*(.82+.18*pool);
+      // Retain the modelling in cheeks and fingers in a shaft of
+      // daylight. Attenuate the bright fill before channel roll-off.
+      float sunlit=inside*smoothstep(.42,.91,pool)*smoothstep(.53,.96,dot(pigment,vec3(.25,.63,.12)));
+      pigment*=1.-vec3(.085,.116,.103)*sunlit;
+      vec3 hot=max(pigment-.741,vec3(0.));
+      pigment-=hot*hot/(.286+hot);
       paper=pow(max(pigment,vec3(0.)),vec3(2.22));
    }else{
       if(upperLeaves>.5&&world.y>31.75&&world.y<41.8){

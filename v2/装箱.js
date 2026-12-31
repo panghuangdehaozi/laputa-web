@@ -58,9 +58,12 @@ export function forDisplay(root){
     const g=o.geometry,N=g.attributes.normal,uv=g.attributes.uv
     if(N?.array instanceof Float32Array){
        const a=N.array,out=new Int8Array(a.length)
+       // A Float32 times 127 fits exactly in a double. Offsetting by
+       // half a unit before flooring keeps ties toward positive infinity,
+       // including negative inputs. Signed zero packs to the same byte.
        for(let i=0;i<a.length;i++){
           const v=a[i]
-          out[i]=v>=1?127:v<=-1?-127:Math.round(v*127)
+          out[i]=v>=1?127:v<=-1?-127:Math.floor(v*127+.5)
        }
        g.setAttribute('normal',new T.BufferAttribute(out,3,true))
     }
@@ -93,16 +96,50 @@ export function forDisplay(root){
 // immutable attribute is on the GPU there is no need to keep its CPU copy.
 // Keep every collision, airspace and animation input. Inspection/export
 // paths deliberately retain the complete source geometry.
+const pageTransfers=new WeakSet()
 export function retirePaint(root){
- function uploaded(){this.array=null}
+ const releasable=new WeakSet()
+ // Only a transferred page packet can give up ownership. A copy used
+ // for export, a shared view, or a replacement attribute stays intact.
+ const unique=pageTransfers.has(root)&&typeof ArrayBuffer.prototype.transfer==='function'
+    ?new Set():null
+ if(unique){
+    const seen=new Set()
+    for(const o of root.children){
+       const g=o.geometry
+       if(!g)continue
+       for(const a of [g.index,...Object.values(g.attributes)]){
+          const v=a?.array,b=v?.buffer
+          if(!b)continue
+          if(seen.has(b))unique.delete(b)
+          else if(b instanceof ArrayBuffer&&!b.resizable&&v.byteLength===b.byteLength)unique.add(b)
+          seen.add(b)
+       }
+    }
+ }
+ function uploaded(){
+    const array=this.array
+    this.array=null
+    // bufferData has copied the bytes before Three calls onUpload.
+    // Drop the backing store now instead of waiting for the next major
+    // GC. A non-detachable buffer still takes the normal collection path.
+    if(releasable.has(array)&&array.byteLength){
+       try{array.buffer.transfer(0)}catch{}
+    }
+ }
  for(const o of root.children){
     const {source,surface,foliage}=o.userData,g=o.geometry
     if(!g||!g.boundingBox||!g.boundingSphere||source==='flapter'||source==='sentinel')continue
+    // The walk grid and airspace skip these soft leaves. Only they
+    // already drop CPU positions and indices on a successful upload.
     const leaves=foliage&&surface!=='bark'&&surface!=='loam'&&surface!=='planter'
     for(const name of ['normal','color','uv','position','index']){
        if(!leaves&&(name==='position'||name==='index'))continue
        const a=name==='index'?g.index:g.attributes[name]
-       if(a?.usage===T.StaticDrawUsage&&!a.isInterleavedBufferAttribute)a.onUpload(uploaded)
+       if(a?.usage===T.StaticDrawUsage&&!a.isInterleavedBufferAttribute){
+          if(unique?.has(a.array?.buffer))releasable.add(a.array)
+          a.onUpload(uploaded)
+       }
     }
  }
 }
@@ -125,8 +162,9 @@ export function pack(group,flowers){
  })
  return [{pieces,name:group.name,data:group.userData,flowers},Array.from(buffers)]
 }
-export function recover({pieces,name,data}){
+export function recover({pieces,name,data},options){
  const root=new T.Group()
+ if(options?.privatePaint)pageTransfers.add(root)
  root.name=name;root.userData=data
  for(const q of pieces){
     const g=new T.BufferGeometry()

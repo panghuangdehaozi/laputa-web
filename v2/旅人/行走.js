@@ -5,8 +5,8 @@ const $=id=>document.getElementById(id)
 const clamp=(v,l=0,h=1)=>Math.min(h,Math.max(l,v))
 const keyboard=new Set(['KeyW','KeyS','KeyA','KeyD','ShiftLeft','ShiftRight','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','KeyQ','KeyE'])
 export function motionInput(actions){
- const leap=$('jump')
- let pointer=null,buttonJump=false,tap=false
+ const leap=$('jump'),descend=$('descend')
+ let pointer=null,lower=null,buttonJump=false,tap=false
  function push(){
     if(!active)return
     actions.resume()
@@ -22,8 +22,9 @@ export function motionInput(actions){
  }
  function reset(){
     held.clear()
-    pointer=null;buttonJump=tap=false
+    pointer=lower=null;buttonJump=tap=false
     leap.classList.remove('pressed')
+    descend.classList.remove('pressed')
     id=null;axisX=axisY=0;prev=0
     thumb.style.transform=''
     stick.classList.remove('steer')
@@ -85,6 +86,21 @@ export function motionInput(actions){
  }
  leap.oncontextmenu=e=>e.preventDefault()
  leap.onclick=e=>{if(!e.detail&&e.pointerType!=='touch')push()}
+ // Independent contacts allow the left thumb to keep steering. Like Q
+ // and E, holding both vertical controls cancels until one is released.
+ descend.onpointerdown=e=>{
+    if(!active||descend.hidden||lower!==null)return
+    lower=e.pointerId
+    descend.setPointerCapture(lower)
+    descend.classList.add('pressed')
+    actions.resume()
+ }
+ descend.onpointerup=descend.onpointercancel=descend.onlostpointercapture=e=>{
+    if(e.pointerId!==lower)return
+    lower=null
+    descend.classList.remove('pressed')
+ }
+ descend.oncontextmenu=e=>e.preventDefault()
  dash.onclick=()=>{enable(!sprinting);actions.resume()}
  window.addEventListener('keyup',e=>held.delete(e.key===' '?'Space':e.code))
  window.addEventListener('blur',reset)
@@ -125,7 +141,7 @@ export function motionInput(actions){
  }
  const flight={
     get x(){return axisX},get z(){return axisY},
-    get climb(){return Number(pointer!==null)},get boost(){return sprinting}
+    get climb(){return Number(pointer!==null)-Number(lower!==null)},get boost(){return sprinting}
  }
- return {poll,down,reset,flight,activate(v){active=v;reset();enable(false)}}
+ return {poll,down,reset,flight,activate(v,flying=false){active=v;descend.hidden=!v||!flying;reset();enable(false)}}
 }

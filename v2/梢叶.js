@@ -104,11 +104,27 @@ function switchLeaf(){
    return g
 }
 
+// At the bough scale gusts travel in broad, slow bands. The small
+// oscillation belongs to the outer sprays. This exact field is sampled
+// by both the primary crown and the leaf blades attached to it.
+export const crownBreeze=`
+float boughWind(float phase,float crown,float time){
+   // Blend amplitudes. Varying the time rate with height would shear
+   // neighbouring vertices more and more during a long visit.
+   float leaves=.63*sin(phase-1.49*time)+.32*sin(1.617*phase-2.9*time)+.12*sin(7.23*phase+3.03*time);
+   float gust=.72*sin(.349*phase-.716*time)+.29*sin(.712*phase-1.497*time);
+   return mix(leaves,gust+.14*leaves,crown);
+}
+float leafBend(float wind,float crown,float sprig){
+   return wind*(.007+.112*crown+sprig*(.013+.049*crown));
+}`
+
 export function leafPaint(env){
    return new T.ShaderMaterial({
       uniforms:{uTime:env.uTime,uWalker:env.uWalker,uSun:env.uSun,uHour:env.uHour},
       side:T.DoubleSide,
       vertexShader:`
+         ${crownBreeze}
          attribute vec4 anchor;
          attribute vec3 brush;
          uniform float uTime;
@@ -120,10 +136,10 @@ export function leafPaint(env){
             vec3 p=anchor.xyz;
             float seed=fract(anchor.w);
             float wave=dot(p.xz,vec2(.71,-.43))+.17*p.y;
-            float wind=.63*sin(wave-uTime*1.49)+.32*sin(1.617*wave-2.9*uTime)+.12*sin(7.23*wave+uTime*3.03);
             // Stem and leaf must sample the same wind as their own host.
             float crown=smoothstep(42.,56.,p.y);
-            float sway=wind*(mod(anchor.w,2.)>1.?.007+.052*crown:.02+.088*crown);
+            float wind=boughWind(wave,crown,uTime);
+            float sway=leafBend(wind,crown,mod(anchor.w,2.)>1.?0.:1.);
             float reach=distance(p,cameraPosition);
             float visible=smoothstep(.195,.456,reach)*(1.-smoothstep(1.62,2.52,reach));
             // Lower boughs have shorter stems and lose detail sooner.

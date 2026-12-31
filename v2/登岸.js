@@ -1,4 +1,4 @@
-import {DynamicDrawUsage,Sphere} from 'three'
+import {Box3,DynamicDrawUsage,Sphere,BufferGeometry,ShaderMaterial,BackSide,Mesh} from 'three'
 import {rng,TAU,sin,cos} from './造型.js'
 
 // A unit of model length is ten metres. Join the two side hatches to
@@ -47,9 +47,30 @@ export function passage(p,d,q){
    const centre=level*smooth((along-.92)/.976)*smooth((5.56-along)/.726)
    const drift=p.lane+.011*sin(t*TAU*4/length+p.phase)
    const offset=drift+(level*.035+centre*.156)*spread
-   q.x=p.side*(x0+offset*c)
+   // Open the stream into two files on either side of the walking lane.
+   // Hold the old door positions aboard, then fan out over the gangway.
+   // The foot sampler below follows exactly the same path as the torso.
+   const u=min(1,max(0,(z0+34.97)/1.94))
+   const fan=smooth(u)
+   // Keep the centre files aboard the narrow approach. Open out only
+   // on the quay, with a continuous tangent on either side of the hinge.
+   const b0=min(1,max(0,(z0+33.074)/.877))
+   const quay=smooth(b0),side=smooth((x0-4.68)/.98)
+   const wide=1-smooth((x0-.94)/2.42)
+   const spreadX=.019+.2*quay
+   const shift=spreadX*wide-.148*c*side
+   q.x=p.side*(x0+offset*c+shift*fan)
    q.z=z0-offset*s
-   q.s=p.side*s;q.c=c
+   // Differentiate both the turning radius and the offset. Otherwise
+   // the shoulders lead the heels through the narrow end of a bend.
+   const slope=k=>k>0&&k<1?6*k*(1-k):0
+   const bend=r?1/r:0
+   const across=.2*wide*c*slope(b0)/.877-spreadX*s*slope((x0-.94)/2.42)/2.42+
+      .148*s*(bend*side-c*slope((x0-4.68)/.98)/.98)
+   const speed=1-offset*bend
+   const heading=s*speed+shift*c*slope(u)/1.94+fan*across
+   const norm=1/sqrt(heading*heading+c*c*speed*speed)
+   q.s=p.side*heading*norm;q.c=c*speed*norm
    q.y=q.z< -33.109?1.252:1.262
    return q
 }
@@ -121,21 +142,88 @@ function stride(p,d,side,q){
 // Reserve room before the visitor reaches a queue. Keep a chosen side
 // until they pass. Otherwise a shoulder crossing the middle of the line
 // would snap a passenger from one side of the path to the other.
-function makeWay(e,p,hero){
-   if(!hero||Math.abs(p.y-hero.y)>.196){e.yieldSide=0;return}
-   const dx=p.x-hero.x,dz=p.z-hero.z
-   const cross=dx*p.c-dz*p.s,along=dx*p.s+dz*p.c
-   if(Math.abs(cross)>.207||Math.abs(along)>.384){e.yieldSide=0;return}
-   if(!e.yieldSide)e.yieldSide=cross<0?-1:1
-   if(Math.abs(along)>.234||Math.abs(cross)>.063)e.yieldSide=cross<0?-1:1
-   const k=e.yieldSide
-   const room=smooth((.364-Math.abs(along))/.294)*smooth((.154-Math.abs(cross))/.081)
-   const step=room*min(.096,max(0,.094-k*cross))*k
-   let mx=step*p.c,mz=-step*p.s
+function clearance(e,p,hero,mate,c,s){
+   const reach=e.path?.364:.412
+   let left=0,right=0,hold=false
+   for(let i=0;i<2;i++){
+      const w=i?mate:hero
+      if(!w||abs(p.y-w.y)>.196)continue
+      const dx=p.x-w.x,dz=p.z-w.z
+      const cross=dx*c-dz*s,along=abs(dx*s+dz*c)
+      if(abs(cross)>.249||along>=reach)continue
+      const radius=.103*smooth((reach-along)/(reach-.08))
+      if(abs(cross)<.054)hold=true
+      // Keep the nearest free gap on either side of the party, including
+      // a gap between them. A second independent push would undo the first.
+      if(abs(cross)<radius){
+         right=max(right,radius-cross)
+         left=min(left,-radius-cross)
+      }
+   }
+   if(!right){e.yieldSide=0;return 0}
+   for(let i=0;i<2;i++){
+      const w=i?mate:hero
+      if(!w||abs(p.y-w.y)>.196)continue
+      const dx=p.x-w.x,dz=p.z-w.z
+      const cross=dx*c-dz*s,along=abs(dx*s+dz*c)
+      const radius=.103*smooth((reach-along)/(reach-.08))
+      if(abs(right+cross)<radius)right=radius-cross
+      if(abs(left+cross)<radius)left=-radius-cross
+   }
+   if(!hold||!e.yieldSide||abs(right+left)>.103)e.yieldSide=right< -left?1:-1
+   return e.yieldSide>0?min(.146,right):max(-.146,left)
+}
+// A bystander should only react to an approaching path, independently
+// of which way their own toes point. Teleports do not imply a heading.
+function heading(w,q,dt){
+   const x=w?w.x-q.x:0,z=w?w.z-q.z:0,r=x*x+z*z
+   const moving=dt>0&&dt<.22&&r>dt*dt*.0036&&r<dt*dt*2.25
+   const length=moving?sqrt(r):1
+   q.s=moving?x/length:0;q.c=moving?z/length:0
+   q.x=w?.x;q.z=w?.z
+}
+function makeWay(e,p,hero,mate,t,lead,friend){
+   const dt=t-e.lastSeen
+   e.lastSeen=t
+   const old=e.shift||0
+   if(!hero){
+      e.yieldSide=e.shift=e.shuffle=0
+      return 0
+   }
+   // Keep the axis through the recovery. Re-evaluating it every frame
+   // caused two wide scissor steps even for an entirely clear pass.
+   if(!e.path&&(!old||!(dt>0&&dt<.22))){
+      let range=.412*.412,threat=false
+      for(let i=0;i<2;i++){
+         const w=i?mate:hero
+         if(!w||abs(p.y-w.y)>.196)continue
+         const x=p.x-w.x,z=p.z-w.z,r=x*x+z*z
+         const q=i?friend:lead,moving=q.c||q.s
+         if(r>=range||r>.011&&(x*q.s+z*q.c<=0||abs(x*q.c-z*q.s)>.103))continue
+         range=r;threat=true
+         if(moving){
+            e.c=q.c;e.s=q.s
+         }else{
+            const back=abs(x*p.c-z*p.s)>abs(x*p.s+z*p.c)
+            e.c=back?p.s:p.c;e.s=back?-p.c:p.s
+         }
+      }
+      if(!threat){e.shift=e.shuffle=e.yieldSide=0;return 0}
+   }
+   const c=e.path?p.c:e.c,s=e.path?p.s:e.s
+   const target=clearance(e,p,hero,mate,c,s)
+   // On a broadside crossing the nearest free place can switch sides.
+   // Give the passenger time to get there, keeping both feet in sync.
+   const v=e.path?(target?.273:.177):target?.164:.135
+   const timed=dt>0&&dt<.22
+   const step=e.shift=timed?old+min(v*dt,max(-v*dt,(target-old)*(1-Math.exp(-23*dt)))):target
+   e.shuffle=timed?min(1,abs(step-old)/(.068*dt)):0
+   if(abs(step)<.0001){e.shift=e.shuffle=0;return 0}
+   let mx=step*c,mz=-step*s
    // At the turnaround the closed bulkhead is only a few steps behind.
    if(p.z+mz< -35.199){
       mz=-35.199-p.z
-      mx=(dx<0?-1:1)*min(.087,Math.abs(step))
+      mx=max(-.087,min(.087,step))
    }
    if(p.z< -33.12){
       const lane=Math.round(p.x/berth)*berth
@@ -155,13 +243,51 @@ function occlusion(p,hero,eye){
    const height=aim+(eye.y-aim)*min(u,1)
    const vertical=smooth((p.y+.205-height)/.032)*smooth((height-p.y+.043)/.045)
    const side=Math.abs(az*dx-ax*dz)/sqrt(r)
-   const screen=smooth((.067+.021*u-side)/.012)*smooth(u/.101)*smooth((1.24-u)/.075)
+   // The cone narrows towards the eye. The old, widening cone erased
+   // walkers at the screen edge even with clear air between the faces.
+   const screen=smooth((.059-.022*min(1,u)-side)/.021)*smooth(u/.097)*smooth((1.11-u)/.149)
    return vertical*screen
 }
+// Project one narrow, coloured edge around nearby silhouettes. Both draws
+// reuse the same posed buffers, including the moving draw range. Fade the
+// width to zero well before a person leaves the foreground portion.
+function contours(mesh){
+   const g=new BufferGeometry()
+   for(const [k,a] of Object.entries(mesh.geometry.attributes))g.setAttribute(k,a)
+   g.setIndex(mesh.geometry.index)
+   const m=new ShaderMaterial({
+      side:BackSide,vertexColors:true,depthWrite:false,
+      vertexShader:`varying vec3 dye;
+        void main(){
+           vec4 q=modelViewMatrix*vec4(position,1.);
+           vec3 n=normalMatrix*normal;
+           float near=1.-smoothstep(.36,1.05,length(q.xyz));
+           float skin=step(1.,uv.y)*smoothstep(.17,.43,color.r);
+           float width=near*min(.00053,-.000734*q.z)*(1.-.54*skin);
+           q.xy+=width*n.xy*inversesqrt(.046+dot(n.xy,n.xy));
+           q.z-=width*.97;
+           dye=color.rgb;
+           gl_Position=projectionMatrix*q;
+        }`,
+      fragmentShader:`varying vec3 dye;
+        void main(){gl_FragColor=vec4(vec3(.037,.019,.021)+.155*dye,1.);}`
+   })
+   const lines=new Mesh(g,m)
+   lines.name='北港 · 衣缘'
+   lines.frustumCulled=false
+   lines.visible=false
+   lines.renderOrder=1
+   mesh.add(lines)
+   return lines
+}
+
 function articulate(mesh,rows,ink){
    const {position,normal,uv}=mesh.geometry.attributes
    const mask=uv.setUsage(DynamicDrawUsage).array
    const bind=position.array.slice(),directions=normal.array.slice()
+   // The integer part of U carries the short occlusion fade. Paint stays
+   // attached to the bind pose, including the elbow and finger creases.
+   const paper=j=>.5+3.51*bind[j]-.973*bind[j+2]
    // The adults stand at slightly different heights. Preserve foot
    // contact and the measured stride, varying the rise at the waist.
    for(const e of rows){
@@ -182,7 +308,13 @@ function articulate(mesh,rows,ink){
          e.folding.end=e.bound[e.handed===1?4:2]
          e.folding.elbow[1]+=offset
       }
-      for(let j=e.bound[0]+1;j<e.bound[7];j+=3)bind[j]+=offset*smooth((bind[j]-.05)/.052)
+      const [a,,c,,f,g,h,end]=e.bound
+      for(let j=a,i=2*(a/3);j<end;j+=3,i+=2){
+         mask[i]=paper(j)
+         const palm=j>=e.hands[0]&&j<c||j>=e.hands[1]&&j<f
+         mask[i+1]=5*bind[j+1]+(palm?2:j>=g&&j<h?1:0)
+         bind[j+1]+=offset*smooth((bind[j+1]-.05)/.052)
+      }
       if(e.folding){
          const q=e.folding
          q.base=bind.slice(q.start,q.end)
@@ -222,6 +354,31 @@ function articulate(mesh,rows,ink){
          directions[j+2]=d+(S*b+C*d-d)*t
       }
    }
+   // One foot holds while the other lifts. Blend down from the knee so
+   // the shoe keeps its shape, and move the shadow with the supporting sole.
+   const pace=.032
+   function shuffle(e,lo,hi,i,weight,sway,dip){
+      if(!e.planted||e.shift)rigid(lo,hi,P.c,P.s,P.x,P.y,P.z)
+      const [x,z,w,d,c,s,alpha]=e.stamps[i]
+      let dx=0,dz=0,lift=0
+      if(e.shuffle){
+         const beat=abs(e.shift)/pace
+         const lead=e.shift*(P.c*e.c+P.s*e.s)<0?1:2
+         const u=beat-floor(beat),q=min(1,max(0,2*u-(i===lead?0:1)))
+         const offset=(smooth(q)-u)*pace*Math.sign(e.shift)*e.shuffle
+         lift=4*q*(1-q)*e.shuffle
+         dx=offset*e.c
+         dz=-offset*e.s
+         for(let j=lo;j<hi;j+=3){
+            const k=1-smooth((bind[j+1]-.016)/.048)
+            const looser=1-k
+            out[j]+=k*dx+looser*sway*e.c
+            out[j+1]+=k*lift*.0073+looser*dip
+            out[j+2]+=k*dz-looser*sway*e.s
+         }
+      }
+      if(weight>0)ink.drop(x+P.x-e.x+dx,z+P.z-e.z+dz,w,d,c,s,alpha*weight*(1-lift*.58))
+   }
    function leg(lo,hi,q,side,bob){
       const hip=side*.00827
       const drop=.073+bob-q.y
@@ -251,29 +408,50 @@ function articulate(mesh,rows,ink){
    const focus=new Sphere(undefined,.186)
    const index=mesh.geometry.index.setUsage(DynamicDrawUsage)
    const base=index.array.slice()
+   // Crew blocks begin in authored order. An arriving passenger often
+   // changes only the last few blocks. Keep an unchanged prefix in both
+   // the CPU and GPU buffers, including the near outlines that share it.
+   const order=rows.slice()
+   const lines=contours(mesh)
    let clipped=false
    function schedule(){
-      let count=0
-      for(const p of rows){
-         if(!p.inView)continue
-         index.array.set(base.subarray(p.from,p.to),count)
-         count+=p.to-p.from
+      let count=0,slot=0,first=-1
+      for(const close of [true,false]){
+         for(const p of rows){
+            if(!p.inView||p.drawEdges!==close)continue
+            if(first<0&&order[slot]!==p)first=count
+            order[slot++]=p
+            if(first>=0)index.array.set(base.subarray(p.from,p.to),count)
+            count+=p.to-p.from
+         }
+         if(close){
+            lines.geometry.setDrawRange(0,count)
+            lines.visible=count>0
+         }
       }
-      index.clearUpdateRanges()
-      if(count)index.addUpdateRange(0,count)
+      order.length=slot
       mesh.geometry.setDrawRange(0,count)
+      if(first<0)return
+      // Several simulation steps may precede the next actual draw.
+      // Include an outstanding earlier write in the shared dirty span.
+      const pending=index.updateRanges[0]
+      if(pending)first=min(first,pending.start)
+      index.clearUpdateRanges()
+      index.addUpdateRange(first,count-first)
       index.needsUpdate=true
    }
+   const lead={},friend={}
    let last=-Infinity,foreground=false
-   return (t,hero,eye,frustum,traffic)=>{
+   return (t,hero,eye,frustum,traffic,mate)=>{
       const active=hero&&Math.abs(hero.x)<9&&hero.z< -30&&hero.z> -36&&Math.abs(hero.y-1.25)<.71?hero:null
       if(t===last&&!active&&!foreground&&!frustum&&!clipped&&traffic==null)return
+      const dt=t-last
+      heading(active,lead,dt)
+      heading(active&&mate,friend,dt)
       clipped=!!frustum
       foreground=!!active
-      let changed=false,crop=false
-      position.clearUpdateRanges();normal.clearUpdateRanges()
+      let changed=false,crop=false,any=false
       last=t
-      ink.begin(active)
       const walking=traffic==null?1:smooth(traffic/.41)
       for(const e of rows){
          const {x,y,z,path,phase,yaw,bound,style,handed,tilt}=e
@@ -295,6 +473,13 @@ function articulate(mesh,rows,ink){
          const visible=!frustum||frustum.intersectsSphere(focus)
          if(e.inView!==visible){e.inView=visible;crop=true}
          if(!visible)continue
+         // The overall quay box can be in view while every person is
+         // behind the lens. A dirty buffer with no ranges uploads in full.
+         if(!any){
+            any=true
+            position.clearUpdateRanges();normal.clearUpdateRanges()
+            ink.begin(active)
+         }
          if(path){
             stride(path,distance,-1,foot)
             stride(path,distance,1,next)
@@ -309,30 +494,54 @@ function articulate(mesh,rows,ink){
             step=-cos(cycle-.153)*walking
             rock=(-.00264-.00229*cos(2*(cycle-.185)))*walking
          }
-         part=makeWay(e,P,active)||0
+         part=makeWay(e,P,active,mate,t,lead,friend)
+         let sway=0
+         if(!path&&e.shuffle){
+            const beat=TAU*part/pace
+            sway=-.0063*sin(beat)*e.shuffle
+            rock=-.0023*(1-cos(beat))*e.shuffle
+         }
          if(frustum){
             position.addUpdateRange(a,end-a)
             normal.addUpdateRange(a,end-a)
          }
+         const cover=active?max(occlusion(P,active,eye),occlusion(P,mate,eye)):0
+         const old=e.veil||0
+         // Only dither during a handover. The side of a face at rest may
+         // graze the view cone indefinitely without covering the player.
+         const flow=active&&dt>0&&dt<.22
+         const hide=cover>(flow&&old>.5?.29:.65)?1:0
+         const veil=flow?old+min(6*dt,max(-4.75*dt,hide-old)):hide
+         const edges=!!eye&&veil<.001&&focus.center.distanceToSquared(eye)<1.55
+         if(e.drawEdges!==edges){e.drawEdges=edges;crop=true}
+         const weight=1-veil
          if(path){
-            leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
-            ink.drop(P.x+.006,P.z-.004,5.4,6.2,P.c,P.s,.346)
-            for(const q of [foot,next])ink.drop(q.wx,q.wz,1.82,3.1,q.wc,q.ws,.768-.431*q.lift)
-         }else{
-            if(active)for(const [u,v,w,d,ca,sa,strength] of e.stamps)ink.drop(u+P.x-x,v+P.z-z,w,d,ca,sa,strength)
+            if(!e.planted||part||walking){
+               leg(a,b,foot,-1,rock);leg(c,d,next,1,rock)
+            }
+            ink.drop(P.x+.006,P.z-.004,5.4,6.2,P.c,P.s,.346*weight)
+            for(const q of [foot,next])ink.drop(q.wx,q.wz,1.82,3.1,q.wc,q.ws,(.768-.431*q.lift)*weight)
+         }else if(active){
+            const [u,v,w,depth,ca,sa,strength]=e.stamps[0]
+            if(weight>0)ink.drop(u+P.x-x,v+P.z-z,w,depth,ca,sa,strength*weight)
+            shuffle(e,a,b,1,weight,sway,rock);shuffle(e,c,d,2,weight,sway,rock)
+         }else if(!e.planted){
             rigid(a,b,P.c,P.s,P.x,y,P.z);rigid(c,d,P.c,P.s,P.x,y,P.z)
          }
-         const veil=occlusion(P,active,eye)
+         // A change of stance must still redraw the soles once. Shadows,
+         // breathing, hands and faces continue on every visible tick.
+         e.planted=!part&&(!path||traffic===0)
          if(Math.abs(veil-(e.veil||0))>.0001){
             e.veil=veil
-            mask.fill(veil,2*(a/3),2*(end/3))
+            const level=Math.round(veil*512)
+            for(let j=a,i=2*(a/3);j<end;j+=3,i+=2)mask[i]=level+paper(j)
             uv.addUpdateRange(2*(a/3),2*((end-a)/3));changed=true
          }
          const {temper,stanceShift,speaker}=e
          const pause=sin(.978*t+phase+.361*sin(phase*3+t*.762))
-         const turn=(.054+.023*temper)*step+.026*glance+.034*stanceShift*pause-1.71*part
+         const turn=(.054+.023*temper)*step+.026*glance+.034*stanceShift*pause-1.71*part+10*sway
          const drift=path?.00204*sin(phase+t*.748)-.00145*step:.00161*glance+.0017*pause*stanceShift
-         const X=P.x+drift*P.c,Z=P.z-drift*P.s,Y=P.y+rock+.0007*breath
+         const X=P.x+drift*P.c+(sway?sway*e.c:0),Z=P.z-drift*P.s-(sway?sway*e.s:0),Y=P.y+rock+.0007*breath
          const C=P.c*cos(turn)-P.s*sin(turn),S=P.s*cos(turn)+P.c*sin(turn)
          const action=smooth(.33+.876*sin(t*(1.194+.077*phase)+phase))
          const detail=sin(t*(2.486+.212*phase)+phase)*action
@@ -348,7 +557,7 @@ function articulate(mesh,rows,ink){
             if(style===2||style===12)return 0
             if(k===handed){
                if(style===10)return -.082+.151*read+.022*breath
-               if(style===11)return -.012+.046*detail
+               if(style===11)return 0
                if(style>=3&&style<=6||style===13)return .012*breath
                if(style>=7&&style<=9)return (style===9?.072:.114)*detail+.041*pause
             }
@@ -374,9 +583,20 @@ function articulate(mesh,rows,ink){
              lean+.047*breath+nod+.231*read,neck,front)
          const cycle=t/(2.37+temper*2.68)+phase
          const blink=smooth(1-abs(cycle-Math.round(cycle))*(2.37+temper*2.68)/.102)
-         if(blink>0)for(const [start,finish] of e.eyes){
-            const mid=out[start+1]+.001624
-            for(let j=start+1;j<finish;j+=3)out[j]+=(mid-out[j])*.932*blink
+         // A glance starts at the pupil. The upper lid follows the gaze
+         // down to the ticket. Move the catchlight with the iris.
+         const glanceX=.000264*glance+.000117*pause
+         const glanceY=.000067*pause-.000212*read
+         for(const [start,finish,pupil,fleck] of e.eyes){
+            const mid=.5*(out[start+1]+out[pupil-2])
+            for(let j=pupil;j<fleck;j+=3){
+               out[j]+=C*glanceX;out[j+2]-=S*glanceX;out[j+1]+=glanceY
+            }
+            if(blink>0)for(let j=start+1;j<finish;j+=3)out[j]+=(mid-out[j])*.964*blink
+         }
+         if(e.lips){
+            const low=out[e.lips+1],open=.17+.854*action*(.56+.44*sin(t*18+phase))
+            for(let j=e.lips+1;j<e.rim;j+=3)out[j]=low+.000692+(out[j]-low-.000692)*open
          }
          if(end>h){
             const swing=style===1||style===10?(handed===1?R:L):0
@@ -384,6 +604,7 @@ function articulate(mesh,rows,ink){
          }
       }
       if(crop)schedule()
+      if(!any)return
       if(changed)uv.needsUpdate=true
       position.needsUpdate=true;normal.needsUpdate=true
       ink.finish()
@@ -394,9 +615,10 @@ export function embark(root,rows,ink){
    mesh.castShadow=false
    root.tide=articulate(mesh,rows,ink)
    root.tide(0)
-   mesh.geometry.computeBoundingBox()
-   const box=mesh.geometry.boundingBox
+   // The authored box covers every passenger over the whole crossing.
+   // A scan of the first pose cannot improve either of these limits.
+   const box=mesh.geometry.boundingBox??=new Box3()
    box.min.set(-7.56,1.241,-35.32)
    box.max.set(7.56,1.457,-31.094)
-   box.getBoundingSphere(mesh.geometry.boundingSphere)
+   box.getBoundingSphere(mesh.geometry.boundingSphere??=new Sphere())
 }

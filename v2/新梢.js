@@ -1,5 +1,6 @@
 // Sand the supporting volumes and then lay leaf clusters on the exposed
 // skin only. A shared grid suppresses shoots buried inside adjoining bushes.
+import {measureBounds} from './包围.js'
 import {lookout,vane} from './看云台.js'
 import {v,polar,sin,cos,PI,TAU,min,max,rng} from './造型.js'
 const {floor,hypot}=Math
@@ -55,7 +56,7 @@ export function trimHedge(root,rim=false){
           N.setXYZ(j,vec.x,vec.y,vec.z)
        }
     }
-    G.computeBoundingBox();G.computeBoundingSphere()
+    measureBounds(G)
  }
  const visible=(p,n)=>{
     const x=p.x+.089*n.x,y=p.y+.089*n.y,z=p.z+.089*n.z

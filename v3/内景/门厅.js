@@ -1,12 +1,14 @@
 import * as T from 'three'
+import {firmament} from '../天象.js'
 import {hall,gate,portal,corridor,inPortal,innerEdge} from '../中轴.js'
 import {mesh,batch,v,PI,tau,cos,sin,max,abs} from './造型.js'
 import {rng} from '../../v2/造型.js'
+import {facade,bayStep,wells,flags} from './投光.js'
+export {facade,wells}
 
 export function width(d){
  return 5.34-1.19*T.MathUtils.smoothstep(d,7,21)+2.63*T.MathUtils.smoothstep(d,corridor-15,corridor)
 }
-export const facade=corridor+4.65
 const radius=width(facade)
 export const spring=5.42+(facade-8)*.063
 function entry(arch){
@@ -65,19 +67,25 @@ function entry(arch){
       flag(s*x,h/2-.1,(d0+d1)*.5,1.582,h+.1,abs(d0-d1)+2.47,j%4?0x8f9476:0xada98c)
       flag(s*x,h+.16,(d0+d1)*.5,1.61,.379,abs(d0-d1)+2.9,0xb4b498)
    }
+   // Terminate each course inside a pier. Use longer stones where the
+   // wall is straight and shorter ones along the two curved returns.
+   const cuts=[11.4,15,18,20,22,29,38,40.5,42.4,44.1,46]
    for(const y of [.32,.72,6.31]){
-     for(let d=15;d<45;d+=3){
-       flag((width(d)-.022)*s,y,d-1.5,.121,y<1?.154:.067,3.01,y<1?0xbaae84:0x989c82)
+     for(let j=1;j<cuts.length;j++){
+       const z=cuts[j-1],d=cuts[j],span=d-z
+       const a=width(z),b=width(d),delta=s*(b-a)
+       const centre=portal(s*((a+b)*.5-.022),y,(z+d)*.5)
+       // Lichen mutes the low courses. Break up the bright line at
+       // each pier without opening a seam through the wall.
+       const limestone=j%3===0?0x999774:j%3===1?0xa8a17d:0xa29c7a
+       arch.box(centre,[.121,y<1?.154:.067,Math.hypot(span,delta)+.014],
+          y<1?limestone:0x989c82,gate.angle-Math.atan(delta/span))
      }
    }
  }
 }
-const bayStep=(facade-2.1)/64
 // The light wells go all the way through the lining. Build the spandrels
 // against the same stations as the vault so there are no paper-thin gaps.
-export const wells=[15,25,35].map((i,k)=>({
-   d:2.1+i*bayStep,r:bayStep*(k===1?2:1),h:k===1?3.59:4.13
-}))
 function lightWells(arch,curve){
  for(const s of [-1,1])for(const {d,r,h} of wells){
    // The first bay tapers by more than the depth of a reveal. Match
@@ -106,7 +114,18 @@ function lightWells(arch,curve){
       }
    }
    if(r>1.4){
-      arch.beam(loc(.39,1.2,0),loc(.39,h,0),.164,0x858775,.124,12)
+      // Each inner arch lands on an engaged shaft at its jamb. Carry
+      // the shafts into the sill and overlap the soffit with the abacus.
+      // Keep the whole order inside the existing deep window recess.
+      for(const k of [-1,0,1]){
+         const z=k*(r-.032),stem=(a,b,foot,neck,c)=>
+            arch.beam(loc(.39,a,z),loc(.39,b,z),foot,c,neck,10)
+         stem(1.232,1.396,.204,.161,0x888d6d)
+         stem(1.389,h-.184,.151,.124,0x9ca088)
+         stem(h-.193,h-.126,.139,.146,0x777e69)
+         stem(h-.129,h-.039,.143,.192,0xc3b998)
+         stem(h-.047,h+.014,.197,.191,0xd9cca9)
+      }
       for(const j of [-1,1]){
          const pts=Array.from({length:13},(_,i)=>loc(.39,h+r*.5*sin(i*PI/12),r*(j+cos(i*PI/12))*.5))
          arch.tube(pts,pts.map(()=>.101),0xbfb699,8,16,1,0)
@@ -184,9 +203,9 @@ function vault(group){
    }
  }
  // Floor begins on the last existing flag in the dry stone threshold.
- for(let k=0;k<42;k++){
-   const a=3.126+(end-3.126)*k/42,d=3.126+(end-3.126)*(k+1)/42
-   const w=width(d)+.04,n=5
+ for(let k=0;k<flags.rows;k++){
+   const a=flags.start+flags.step*k,d=flags.start+flags.step*(k+1)
+   const w=width(d)+.04,n=flags.n
    for(let j=0;j<n;j++){
      const c=R(.67,.98)
      arch.box(portal(((j+.5)/n*2-1)*w,-.146,(a+d)/2),[w*2/n-.005,.28,d-a-.006],new T.Color(0xb5ac8d).multiplyScalar(c),gate.angle)
@@ -263,7 +282,7 @@ export function shell(group,[base,rings,pane]=envelope()){
        point=position;vn=normal;
        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
      }`,
-   fragmentShader:`varying vec3 point,vn;uniform float hour;
+   fragmentShader:`varying vec3 point,vn;uniform float hour,uSkyTime;uniform vec4 uSeason;
      void main(){
        vec3 view=normalize(point-cameraPosition),N=normalize(vn);
        float grazing=1.-abs(dot(view,N));
@@ -273,7 +292,17 @@ export function shell(group,[base,rings,pane]=envelope()){
        float gleam=pow(max(0.,dot(r,normalize(vec3(.54,-.74,-.31)))),24.);
        float strip=smoothstep(.4,.45,band)*(1.-smoothstep(.5,.61,band));
        vec3 tone=mix(vec3(.39,.78,.99),vec3(.94,.59,.36),hour);
-       gl_FragColor=vec4(mix(tone,vec3(1.,.971,.85),gleam),.032+.086*grazing*grazing+gleam*(.15+.163*strip));
+       // Rain runs along the outside of the glazing. The garden below
+       // stays dry and receives the shifting light of the cloud layer.
+       float water=0.;
+       if(uSeason.z>.001){
+          vec2 q=vec2(angle*49.,point.y*.41);
+          float seed=fract(sin(floor(q.x)*11.27)*1417.);
+          float bead=fract(q.y+seed*5.+uSkyTime*(.31+.32*seed));
+          float trail=abs(fract(q.x)-.531-.07*sin(q.y*2.31));
+          water=uSeason.z*smoothstep(.35,.93,seed)*exp(-13.*trail)*pow(1.-bead,2.);
+       }
+       gl_FragColor=vec4(mix(tone,vec3(1.,.971,.85),gleam),.032+.086*grazing*grazing+gleam*(.15+.163*strip)+.496*water);
        #include <colorspace_fragment>
      }`
  }),false)
@@ -288,8 +317,11 @@ export function sky(scene){
  `,fragmentShader:`
    uniform float hour,clock;
    varying vec3 ray;
+   uniform sampler2D field;
+   const float persp=1.;
+   ${firmament}
    float r(vec2 p){return fract(sin(dot(mod(p,173.),vec2(137.1,67.3)))*17852.7);}
-   float field(vec2 p){
+   float vapour(vec2 p){
      vec2 a=floor(p),b=fract(p); b=b*b*(3.-2.*b);
      return mix(mix(r(a),r(a+vec2(1,0)),b.x),mix(r(a+vec2(0,1)),r(a+1.),b.x),b.y);
    }
@@ -301,9 +333,10 @@ export function sky(scene){
      dusk+=vec3(.47,.24,.075)*pow(sunset,9.);
      vec3 color=mix(day,dusk,hour);
      vec2 q=d.xz*3.86/max(.145,d.y+.24)+vec2(.0029,-.0011)*clock;
-     float f=.65*field(q)+.19*field(q*2.7)+.11*field(q*5.)+.05*field(q*13.);
+     float f=.65*vapour(q)+.19*vapour(q*2.7)+.11*vapour(q*5.)+.05*vapour(q*13.);
      vec3 cloud=mix(vec3(1.,.992,.887),vec3(1.,.674,.47),hour);
      color=mix(color,cloud,.93*smoothstep(.528,.7,f)*smoothstep(.0,.3,d.y));
+     if(uSeason.x+uSeason.y+uBow>.001)color=eveningSky(color,d,max(.0004,length(dFdy(d))),-vec3(viewMatrix[0].z,viewMatrix[1].z,viewMatrix[2].z));
      gl_FragColor=vec4(color,1.);
      #include <colorspace_fragment>
    }`})

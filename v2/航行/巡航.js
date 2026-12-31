@@ -7,6 +7,13 @@ const {clamp,lerp,smoothstep}=MathUtils
 export const blend=(a,b,r,dt)=>lerp(a,b,1-Math.exp(-r*dt))
 export const angle=(a,b)=>atan2(sin(b-a),cos(b-a))
 
+const quayY=1.262
+const overQueue=(w,p)=>w.nav.berth&&abs(p.x)<7.8&&p.z> -35.56&&p.z< -30.85
+export function boardingLane(w,p=w.at){
+ // Both feet can be down while the landing animation is still settling.
+ return overQueue(w,p)&&abs(p.y-quayY)<.004&&(!w.leap||w.leap.stage==='land')
+}
+
 // Keep the V1 steering convention. The cockpit faces local +Z and the
 // chase camera looks down -Z. Shell, feet, headrests and skids are separate
 // contact probes. Never derive a collision from the wing phase on one frame.
@@ -98,7 +105,7 @@ export function cruiser(air,local=false){
     if(rise>0){
        if(sy!==0||auto)rise=0
        else{
-          const lift=.584*smoothstep(.84-rise,0,.176)*smoothstep(rise,0,.325)
+          const lift=riseSpeed*smoothstep(.84-rise,0,.176)*smoothstep(rise,0,.325)
           target.y=max(target.y,lift)
           rise=max(0,rise-dt)
        }
@@ -185,7 +192,8 @@ export function cruiser(air,local=false){
  vel.copy(course).multiplyScalar(2.52)
  setRot(q,bearing,climb,bank)
  lowest=space(pos,q);pose(0)
- let retracing=false,rise=0
+ const launchSpeed=.584
+ let retracing=false,rise=0,riseSpeed=launchSpeed
  // A call from the ground starts over the visitor's feet. Try height
  // before moving sideways. Limit the search to the same side of a wall,
  // and test both folded wingtips as well as the seats, skids and nose.
@@ -201,7 +209,18 @@ export function cruiser(air,local=false){
     p.y+=depth
     air.primeLaunch?.(p.x,p.y,p.z)
     const from=p.clone();from.y+=.102
-    const height=[.151,.19,.244,.318,.42,.136,.125,.167]
+    // The air grid contains stone and hulls, but not the moving queue.
+    // At the boarding lanes, try a hover above the passenger envelope
+    // first. The lowest runner probe sits .119 below the cabin centre.
+    // Keep the usual clearance search for low arches and moving decks.
+    const queue=boardingLane(w,p)
+    const height=queue?[.318,.151,.19,.244,.42,.136,.125,.167]:[.151,.19,.244,.318,.42,.136,.125,.167]
+    // A low glider can reboard just before contact. Prefer the same
+    // absolute runner clearance without granting another powered rise.
+    // A stationary pickup still bobs by up to .00662 in pose().
+    const safeY=quayY+.318+.010
+    if(!queue&&w.leap&&overQueue(w,p)&&p.y>=quayY-.004&&p.y+.151<safeY)
+       height.unshift(safeY-p.y)
     // A brief vertical clearance over a nearby moving guardian is
     // preferable to boarding on the opposite side of its path.
     if(w.nav.keeper)height.push(.479)
@@ -248,7 +267,10 @@ export function cruiser(air,local=false){
                 next.y=pos.y
                 if(air.beam(next,dir.subVectors(pos,next).normalize(),r,.022)<r-.002)continue
              }
-             vel.setScalar(0);power=.36;lowest=0;rise=w.leap||h>.42?0:.84
+             vel.setScalar(0);power=.36;lowest=0;rise=(w.leap&&!queue)||h>.42?0:.84
+             // Subtract the height already gained from the normal .302
+             // rise, preserving both the easing and the final hover.
+             riseSpeed=queue&&h===.318?launchSpeed*(1-(h-.151)/.302):launchSpeed
              // The assisted lift consumes about three metres. If the
              // top of the arch ever enters the envelope, stay in hover
              // until the player chooses a direction. Avoid pushing the
@@ -269,14 +291,14 @@ export function cruiser(air,local=false){
     // A walker can change their mind during the return. Keep the exact
     // pose and the path home. The pilot only needs help near the skids.
     if(plane.homebound&&retracing&&atPad(pos,.139)&&pos.y-compass.y<.12){
-       rise=.84
+       rise=.84;riseSpeed=launchSpeed
        vel.y=max(0,vel.y)
     }
     retracing=false
  }
  function launch(){
     path.length=0
-    retracing=false;plane.homebound=true;rise=.84
+    retracing=false;plane.homebound=true;rise=.84;riseSpeed=launchSpeed
     plane.parked=false
     bearing=compass.yaw+PI
     climb=bank=0;phase=rest.phase;power=rest.power;contact=false

@@ -135,7 +135,8 @@ function room(ctx,out,splashes){
  let tread=null
  const keep=[]
  let nextTime=0,call=.7,drip=.549,flap=-1,previousMode=null,last=null,distance=0,previousSpeed=0
- function paint({dt,t,mode,cam,craft,keepers,basins,falls,boarding,submerged=0}){
+ let rainL,rainR,tap=0
+ function paint({dt,t,mode,cam,craft,keepers,basins,falls,boarding,submerged=0,climate,outside=1}){
     if(ctx.state!=='running')return
     const now=ctx.currentTime,p=cam.position
     let {x,y,z}=p
@@ -176,6 +177,22 @@ function room(ctx,out,splashes){
     move(highL.level,.016*air+.009*slip,.203);move(highR.level,.013*air+.008*slip,.236)
     move(highL.tone,551+178*gusty+253*slip,.211)
     move(highR.tone,557+262*gusty+317*slip,.181)
+    // The same ambience bus as wind and water. Under a canopy the
+    // diffuse hiss loses its high frequencies and the close taps stop.
+    const rain=(climate?.rain||0)*outside*(1-submerged)
+    if(rain>.001&&!rainL){
+       rainL=make(-.73,'bandpass',2905,.77,1.19)
+       rainR=make(.71,'bandpass',3054,.81,.967)
+    }
+    if(rainL){
+       const intensity=rain*(mode==='walk'?2.68:1)
+       move(rainL.level,.061*intensity,.22);move(rainR.level,.057*intensity,.26)
+       move(rainL.tone,561+2344*outside,.27);move(rainR.tone,592+2462*outside,.31)
+       if(rain>.11&&outside>.5&&now>tap){
+          puff(now+.002,rng(-.96,.96),rng(.016,.069)*intensity,rng(1309,4612),rng(.87,2.37),.003,rng(.032,.112))
+          tap=now+rng(.04,.28)/(rain+.18)
+       }
+    }
     if(garden>.001){
        move(leafL.level,(.0015+.019*limit(gust(x-1.96,z-2.,t)))*garden,.086)
        move(leafR.level,(.0015+.018*limit(gust(x+1.41,z+2.6,t)))*garden,.078)
@@ -225,7 +242,7 @@ function room(ctx,out,splashes){
        splash(now+.003,limit(panWell*.692+rng(-.246,.246),-.93,.93),sqrt(spring))
        drip=now+rng(.071,.299)
     }
-    if(now>call&&garden>.103){
+    if(now>call&&garden>.103&&!(climate?.night>.45||climate?.rain>.43)){
        let a=rng(-.822,.832)
        sparrow(now+.003,a,rng(.0096,.0167)*garden,floor(rng(0,4)))
        if(rng()>.578)sparrow(now+rng(.688,1.432),-a*.87,rng(.004,.007)*garden,floor(rng(0,4)))

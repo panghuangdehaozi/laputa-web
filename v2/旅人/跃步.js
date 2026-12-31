@@ -76,13 +76,14 @@ export function leaveLedge(w,dt){
 
 // Craft velocities are in scene units/s. The gait and glide use metres/s.
 // Reuse the normal ankle capture and release so both legs have a valid source.
-export function startGlide(w,{vx=0,vy=0,vz=0}={}){
+export function startGlide(w,{vx=0,vy=0,vz=0,shore,aligned=false}={}){
    const j=w.leap=gather(w)
    j.ankles=ankles(w,null,0)
    release(w,j)
    const scale=min(10,8.5/max(.000001,hypot(vx,vz)))
    j.speedX=vx*scale;j.speedZ=vz*scale
    j.velocity=clamp(vy*10,-2.6,.4)
+   j.shore=shore;j.aligned=aligned
    j.launch=w.at.y+.5
    j.sailing=true;j.open=.42;j.glide=.85
    j.pose=j.takePose=1
@@ -191,7 +192,13 @@ export function airborne(w,input,dt,plant,touch){
    const stair=!j.stepOff&&!j.sailing?j.stairs:0
    const m=desire*lerp(travelSpeed(w.boy,input.run)*(1.-.347*stair*Number(!!input.run)),input.run?8.71:5.66,j.glide)
    // Air control redirects momentum but cannot instantly reverse a sprint.
-   const diffX=m*sin(angle)-j.speedX,diffZ=m*cos(angle)-j.speedZ
+   // An unreached gangway runs along +Z. Ease out over the last
+   // paving stone, surrendering the course on the first stick input.
+   if(j.aligned&&(desire||input.pressed||input.jump)){j.aligned=false;j.shore=null}
+   if(j.shore&&j.airTime>4.8)j.shore=null
+   const left=j.shore?max(0,j.shore.z-w.at.z):0
+   const approach=left?min(7.6,Math.sqrt(190*left),58*left):0
+   const diffX=m*sin(angle)-j.speedX,diffZ=m*cos(angle)+approach-j.speedZ
    const change=min(1,dt*lerp(desire?7.72:6.34,desire?12.4:11.73,j.glide)/max(.001,hypot(diffX,diffZ)))
    j.speedX+=diffX*change;j.speedZ+=diffZ*change
    const direction=w.course=atan2(j.speedX,j.speedZ),v=hypot(j.speedX,j.speedZ)
@@ -204,7 +211,7 @@ export function airborne(w,input,dt,plant,touch){
    w.transfer=0;w.rate=0;w.steer=0;w.aim=0
    w.wish=angle;w.asked=desire;w.hurry=input.run&&desire>.12
    const end=w.at.clone()
-   if(j.sailing)windOffWall(w,j,desire,dt)
+   if(j.sailing&&!j.aligned)windOffWall(w,j,desire,dt)
    const dx=(.1*j.speedX+(j.windX||0))*dt,dz=(.1*j.speedZ+(j.windZ||0))*dt
    if(w.nav.drift)w.nav.drift(end,dx,dz)
    else w.nav.move(end,dx,dz)

@@ -9,7 +9,7 @@ import {generate} from './模型.js'
 import {palettes,fieldTexture} from './绘制.js'
 import {studio,renderer,lighting,screens} from './灯光.js'
 import {views} from './机位.js'
-import {start,fill,reveal,failover,step} from './交互.js'
+import {start,fill,reveal,failover,step,map} from './交互.js'
 
 const canvas=document.getElementById('model')
 const online=typeof PAGES!=='undefined'&&PAGES
@@ -70,15 +70,22 @@ export async function run(){
  // Start worker module downloads before the first WebGL context handshake.
  let receive
  const lake=online&&typeof Worker!=='undefined'&&new Promise(done=>receive=done)
- const early=lake&&assemble(report,platform,undefined,true,receive)
+ const early=lake&&assemble(report,platform,undefined,true,receive,location.hash.startsWith('#view=')?null:map)
  // A fallback builder can finish without a separate water delivery.
  if(early)early.then(()=>receive(),()=>receive())
+ // While the opaque departure cover is up, the canvas has no image
+ // to present. Compositing it here can force a synchronous pixel read
+ // behind all pending shader links. Keep its layout and WebGL context.
+ if(online)canvas.classList.add('assembling')
  if(!hi&&!canvas.getContext('webgl2',{powerPreference:'high-performance',alpha:true,antialias:false,preserveDrawingBuffer:false}))return failover()
  const building=early||(threaded?assemble(report,platform,undefined,!!online):null)
  // Pre-link shaders using the local field texture. The warm-up meshes
  // never draw, and painter supplies a white map until the paintings arrive.
  const tex={field:fieldTexture()}
  const gl=renderer(canvas,hi)
+ // Three caches this driver query. Ask before queuing shader links,
+ // rather than forcing a fence when the first paint texture uploads.
+ if(online)gl.capabilities.getMaxAnisotropy()
  const stage=lighting(gl,tex,hi&&!playback)
  const ready=hi&&!playback?null:prepare(gl,tex,stage.env)
  if(online)await window.voyage.scenery
@@ -101,6 +108,9 @@ export async function run(){
  if(!group)return
  if(!hi){report(87,'引入天光');await step()}
  let clear=await ready
+ // Restore presentation before rehearsing either camera or drawing
+ // the first postcard, including a direct link to an interior.
+ if(online)canvas.classList.remove('assembling')
  const scene=studio(canvas,group,hi&&!playback,tex,gl,stage,hi)
  if(warm&&hi)scene.wardrobe.load(boy).catch(()=>{})
  if(!hi){report(94,'点亮云海');await step()}

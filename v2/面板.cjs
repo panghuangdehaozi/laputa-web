@@ -14,21 +14,24 @@ function between(s,begin,end){
 }
 function screen(){
    const shell=ui('index.html'),gallery=study('界面.html')
+   const manifest=asset('package.json')
+   const release=fs.existsSync(manifest)?' V'+require(manifest).version.replace(/\.0$/,''):''
    const stage=between(gallery,'<svg width="0"','<dialog id="guide"')
       .replace(/<button id="help".*?<\/button>/,'')
       .replace(/<div id="notice".*?<\/div>/,'')
    return shell.replace('<body>','<body class="boot pages" data-download-share="19">')
+      .replace('</title>',release+'</title>')
       .replace('</nav>',()=>'</nav>\n  '+ui('updates.html'))
       .replace(/<div class="desktop">[\s\S]*?<footer>/,()=>ui('guide.html')+'<footer>')
       .replace('<!-- voyage -->',()=>`
         <button id="mixButton" aria-label="分轨音量" aria-expanded="false">⌄</button>
         <div id="soundPanel" class="glass" hidden><button id="music" aria-pressed="true">配乐 <kbd>N</kbd></button></div>
-        <button id="weather" title="切换光照"><svg class="icon"><use href="#i-sun"/></svg><span>晴日</span></button>`)
-      .replace('  <script id="manifest"',()=>stage+'  <script id="manifest"')
+        <button id="weather" title="切换天气"><svg class="icon"><use href="#i-flow"/></svg><span>流转</span></button>`)
+      .replace('  <script id="manifest"',()=>stage+ui('scenery.html')+'  <script id="manifest"')
 }
 function style(transform){
    const css=study('观景.css')
    const map=between(css,'#atlas{','#arrival{')+css.slice(css.indexOf('/* Compass */'))
-   return transform([ui('screen.css'),map,ui('voyage.css'),ui('updates.css')].join('\n'),{loader:'css',minify:true,charset:'utf8'}).code
+   return transform([ui('screen.css'),map,ui('voyage.css'),ui('updates.css'),ui('scenery.css')].join('\n'),{loader:'css',minify:true,charset:'utf8'}).code
 }
 module.exports={screen,style,asset,ui}

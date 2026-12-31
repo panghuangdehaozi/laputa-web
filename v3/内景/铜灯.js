@@ -1,6 +1,6 @@
 import * as T from 'three'
-import {strideShade} from './着地.js'
-import {engine,dock,deck,spiral,descent} from './地脉.js'
+import {strideShade,sillWash} from './着地.js'
+import {engine,dock,deck,spiral,descent,nave} from './地脉.js'
 import {crystal,groundM} from '../中轴.js'
 
 // Both cameras see the same baked metre space. Stone, gilding and the
@@ -48,7 +48,7 @@ const vertex=`
     ray=(-view.xyz*frame)/dot(frame[0],frame[0]);
     gl_Position=projectionMatrix*view;
  }`
-const fragment=strideShade+`
+const fragment=strideShade+sillWash+`
  varying vec3 p,n,dye,ray;
  #if MODE == 1
     varying vec3 coin;
@@ -174,6 +174,104 @@ const fragment=strideShade+`
     float aa=clamp(fwidth(u),.0004,.23);
     return (1.-smoothstep(width,width+aa,line))*min(1.,width*2./aa);
  }
+ #if MODE == 0
+ // Patinated stone, with three brass roses set in a wheel of coloured
+ // marble. Use the real paving as the receiver, including its fractures,
+ // lamp reflections and moving footprints. Fade the filigree at distance.
+ float edgeInlay(float d,float w){
+    return 1.-smoothstep(-w,w,d);
+ }
+ vec3 lapidary(vec3 c,float grain,float stone,float age,float sheen){
+    vec2 st=vec2(abs(p.x),p.z-(${nave.mouth.toFixed(2)}));
+    float w=clamp(fwidth(p.x)*.58+fwidth(p.z)*.29,.009,.19);
+    float crisp=1.-smoothstep(.047,.21,w);
+    float mottled=clamp(.42*stone+.29*age+.32*grain,.0,1.);
+    float corrosion=smoothstep(.31,.79,age+.22*(grain-.41));
+    float reflectivity=clamp(.38+.61*mottled+.37*sheen,.29,1.37);
+    vec3 enamel=mix(vec3(.037,.104,.129),vec3(.079,.323,.301),mottled);
+    vec3 brass=mix(vec3(.479,.232,.087),vec3(.941,.668,.281),corrosion);
+    vec3 rim=vec3(.991,.793,.426);
+    vec3 night=enamel*.58;
+    vec3 onyx=mix(night,enamel,.37+.61*grain);
+    float metal=.0,pattern=.0,fleck=.0;
+    vec3 paint=enamel;
+    // Long blocks of teal enamel. A broken gilt border and paired
+    // rhombuses step around the raised studs from the portico.
+    float rail=abs(st.x-2.646);
+    float joint=abs(mod(p.z+1.,2.)-1.);
+    float pin=abs(st.x-2.63)+joint*.49;
+    float frame=edgeInlay(rail-.149,w);
+    pattern=frame;
+    metal=max(edgeInlay(abs(rail-.141)-.021,w),edgeInlay(abs(pin-.111)-.025,w)*crisp);
+    paint=mix(onyx,enamel,.6+.4*cos(floor((p.z+1.)*.5)*1.913));
+    float bay=clamp(floor(st.y/${nave.pitch.toFixed(1)}+.5),1.,3.);
+    float station=st.y-bay*${nave.pitch.toFixed(1)};
+    if(abs(station)<3.43&&st.x<2.59){
+       float r=length(vec2(st.x,station));
+       float a=atan(st.x+.0001,station);
+       float glint=.5+.5*cos(a*2.48+bay*.897);
+       float fillet=abs(r-1.807);
+       float petal=r+.281*cos(8.*a)+.18*cos(4.*a)-1.057;
+       if(bay==2.)petal=r+.357*cos(4.*a)+.1*sin(12.*a)-1.089;
+       if(bay==3.)petal=r+.236*cos(16.*a)+.09*cos(8.*a)-1.113;
+       float sector=mod(a+.392699,.785398)-.392699;
+       float spoke=abs(sector)*r;
+       float panel=step(.0,cos(a*16.));
+       float chip=abs(r-1.796)+spoke*.93;
+       float rays=max(abs(r-1.897)-.106,abs(mod(a+.049087,.098174)-.049087)*r-.023);
+       // Star, outer rim and both inner bands belong to the slab.
+       // The signed distance also shades the chamfer under moving feet.
+       float circle=edgeInlay(r-2.221,w);
+       float band=min(min(abs(r-1.53),abs(r-2.02)),abs(r-2.18));
+       float key=edgeInlay(band-.043,w);
+       float point=(r*(cos(sector)+6.79*abs(sin(sector)))-1.44)*.146;
+       float star=edgeInlay(point,w);
+       float facet=smoothstep(-w,w,r*sector)*.57+.33;
+       vec3 gilt=mix(vec3(.481,.199,.032),vec3(.884,.512,.137),facet*(.52+.524*glint));
+       float bevel=1.-smoothstep(.002,.048,band);
+       brass=mix(brass,gilt*(.356+.592*bevel),key);
+       float seam=edgeInlay(abs(petal)-.033,w);
+       pattern=max(pattern,circle);
+       vec3 stoneTint=bay==1.?vec3(.96,1.,.83):bay==2.?vec3(1.136,.784,.574):vec3(.684,.846,1.214);
+       vec3 mosaic=mix(night,enamel*stoneTint*(1.12+.26*panel),edgeInlay(petal,w));
+       mosaic=mix(mosaic,enamel*stoneTint*(.74+.397*glint),edgeInlay(fillet-.228,w));
+       mosaic=mix(mosaic,vec3(.089,.62,.553),edgeInlay(chip-.106,w));
+       mosaic+=vec3(.131,.085,.034)*edgeInlay(rays,w)*crisp;
+       paint=mix(paint,mix(mosaic,gilt,star),circle);
+       metal=max(metal,max(key,max(.76*seam,edgeInlay(abs(chip-.169)-.031,w)))*crisp);
+       float cut=edgeInlay(abs(abs(r-2.304)-.041)-.021,w);
+       c=mix(c,c*vec3(.51,.493,.45),cut*crisp);
+       fleck=.28*edgeInlay(abs(band-.015)-.011,w)*glint+.16*star*facet;
+    }
+    // The winged keystone over the entrance reappears in the threshold.
+    // Its two feather fans point into the nave. The last sill is blue.
+    if(st.y<5.42||st.y>61.7){
+       bool exitGate=st.y>61.7;
+       vec2 q=vec2(st.x,st.y-(exitGate?66.24:3.14));
+       float slope=q.y-.43*q.x+.041*q.x*q.x;
+       float y=slope+.06;
+       float shell=length(q);
+       float tips=2.49-.53*max(0.,-slope);
+       float cut=max(q.x-tips,max(slope-.226,-slope-.74));
+       float feather=abs(mod(y+.144,.288)-.144);
+       float fan=edgeInlay(cut,w);
+       float seal=edgeInlay(shell-.688,w);
+       float erode=edgeInlay(abs(cut-.083)-.04,w);
+       float wedge=edgeInlay(feather-.085,w)*fan;
+       float lozenge=q.x+.623*abs(q.y);
+       float gem=edgeInlay(lozenge-.317,w);
+       float surround=max(edgeInlay(abs(lozenge-.364)-.044,w),edgeInlay(abs(shell-.53)-.034,w));
+       pattern=max(pattern,max(erode,max(seal,fan)));
+       metal=max(metal,max(surround,wedge*(1.-seal)));
+       paint=mix(paint,onyx,max(seal,fan));
+       paint=mix(paint,exitGate?vec3(.133,.583,.717):vec3(.157,.543,.387),gem);
+       fleck=max(fleck,edgeInlay(abs(slope-.111)-.073,w)*gem);
+    }
+    vec3 inlay=mix(paint,brass,metal)+rim*fleck*crisp*.48;
+    float ground=.76+.179*mottled;
+    return mix(c,inlay*reflectivity+.19*c,pattern*ground);
+ }
+ #endif
  void main(){
     vec3 V=normalize(ray),N=normalize(n);
     if(dot(N,V)<0.)N=-N;
@@ -183,6 +281,9 @@ const fragment=strideShade+`
     float well=smoothstep(88.,109.,p.z);
     float stair=smoothstep(-207.,-190.,p.z)*(1.-smoothstep(-68.,-47.,p.z));
     float r=length(p.xz);
+    #if MODE == 0
+       float sillPixel=fwidth(r);
+    #endif
     float sun=exp(-.00031*sq(r-293.))*(.57+.29*sin(p.x*.93+.18*p.y)+.14*cos(p.z*.51));
     float amber=exp(-.025*sq(abs(p.x)-8.9)-.047*sq(mod(p.z+5.,18.)-9.)-.027*sq(p.y-115.));
     float hole=exp(-.008*sq(p.x-.24*(p.y-112.)+.082*(p.z+239.))-.0015*sq(p.z+239.));
@@ -221,8 +322,9 @@ const fragment=strideShade+`
     float nd=dot(N,L),side=max(dot(N,vec3(.51,.18,.67)),0.);
     float diffuse=.21+.19*max(0.,nd)+.27*smoothstep(.1,.19,nd)+.16*smoothstep(.51,.72,nd);
     vec2 st=abs(N.y)>.71?p.xz:vec2(p.x*.79+p.z*.7,-p.y);
-    float clouds=weather(st*.41);
-    float grain=weather(st*vec2(3.4,.76)+clouds*.28);
+    float clouds=weather(mat2(.349,.216,-.216,.349)*st);
+    vec2 saw=mat2(.972,-.235,.235,.972)*st;
+    float grain=weather(saw*vec2(3.4,.76)+clouds*.486);
     float patina=clouds*.41+grain*.37+.22*weather(st*29.);
     float water=.5+.5*sin(p.x*.53+p.z*.26+sin(p.z*.971)*.17+hour*.15);
     float hot=exp(-.057*sq(abs(p.x)-5.7)-.069*sq(mod(p.z+2.,13.8)-6.9));
@@ -308,6 +410,8 @@ const fragment=strideShade+`
           float rolled=.638+.096*coin.x+.126*coin.y+.128*smoothstep(.751,.878,r);
           vec3 alloy=mix(vec3(.961,.844,.663),vec3(.92,1.14,1.17),worn);
           c=c*alloy*mix(.327,rolled,worn);
+          float silvered=smoothstep(.61,.81,clouds*.73+grain*.27);
+          c=mix(c,vec3(.86,.946,.992)*dot(c,vec3(.41,.54,.24)),.71*silvered);
           c=mix(c,c*.26+vec3(.087,.048,.017),detail);
           c+=vec3(.138,.087,.063)*detail*step(0.,coin.x-coin.y);
           c+=vec3(.271,.179,.079)*smoothstep(.79,.908,r)*worn*smoothstep(-.27,.764,coin.y+.38*coin.x);
@@ -399,7 +503,10 @@ const fragment=strideShade+`
              // the notches on the lamps rather than the camera heading.
              float run=turn?(atan(abs(p.x),151.-p.z)-${spiral.a})*${spiral.n/(Math.PI-2*spiral.a)}
                            :(p.z-(${descent.z}.))*${descent.n/(descent.end-descent.z)};
-             run=mix(floor(tread+.004)+f,run,up);
+             // Distance unfolds over both surfaces of a step. One along-axis
+             // unit includes the rise AND the run, without resetting at the lip.
+             float face=mix(tread,run,up);
+             run=mix(run,tread,turn?.36:.333);
              float along=mod(run-(turn?0.:6.)+9.,18.)-9.;
              float width=clamp(fwidth(lane)+.026*fwidth(run),.012,.19);
              float keep=(1.-smoothstep(.08,.18,width))*(1.-smoothstep(20.,44.,dist));
@@ -420,13 +527,17 @@ const fragment=strideShade+`
              metal=mix(metal,vec3(.109,.304,.251),oxidized*.836);
              c=mix(c,metal,skin*keep*(.33+.328*up)*(.72+.38*grain));
              float number=floor(clamp(section+1.5,0.,2.));
-             float stud=abs(mod(along+1.21+1.13,2.26)-1.13);
-             float row=step(-1.32-2.26*number,along+1.21)*step(along+1.21,1.13);
-             float cabochon=1.-smoothstep(.087,.105+width,abs(rail)+.158*stud);
+             // Each setting fits wholly inside a riser, with a smaller
+             // inset pin on the tread for a traveller looking down.
+             float peg=mod(floor(face)-(turn?0.:6.)+10.,18.)-9.;
+             float row=step(-2.*number,peg)*step(peg,.0)*step(mod(peg,2.),.5);
+             float stud=abs(fract(face)-.5);
+             float cut=abs(rail)+mix(.215,.423,up)*stud;
+             float cabochon=1.-smoothstep(.054,.064+min(.026,width),cut);
              vec3 glass=mix(vec3(1.19,.58,.137),vec3(.198,.962,.67),smoothstep(-.82,-.28,section));
              glass=mix(glass,vec3(.119,.772,1.03),smoothstep(.21,.83,section));
              float wave=.83+.13*cos(run*.138-hour*1.43)+.15*powerUp;
-             c+=glass*keep*row*wave*(.76*cabochon+.142*exp(-8.*rail*rail-1.76*stud*stud));
+             c+=glass*keep*row*wave*mix(1.,.47,up)*(.83*cabochon+.149*exp(-33.*rail*rail-17.*stud*stud));
              // Broad reflected colour separates bays at walking height.
              c+=glass*(.058+.152*halo)*(.12+.88*up)*exp(-.49*rail*rail)*(.56+.39*grain);
           }else{
@@ -440,6 +551,8 @@ const fragment=strideShade+`
           float polish=smoothstep(.15,.64,stone+.25*grain)*up;
           c+=polish*(vec3(.085,.294,.34)*water*(engineGlow*.75+.43*hollow)+
              vec3(.12,.078,.028)*tileGold+.137*glow+.039*rim);
+          if(abs(p.y-${dock.toFixed(3)})<.006&&up>.76&&abs(p.x)<2.881&&p.z> -269.3&&p.z< -197.5)
+             c=lapidary(c,grain,stone,patina,polish);
           // The lower escapement is cut into the slab itself, so the
           // shoes, contact shadows and sight line agree at glancing angles.
           // Its four moving needles share the phase of the central press.
@@ -488,6 +601,26 @@ const fragment=strideShade+`
              c=mix(c,paint,enamel);
              c+=vec3(.026,.112,.126)*exp(-.51*sq(r-5.28))*light;
           }
+          if(p.z< -200.&&r>275.&&abs(p.y-${dock.toFixed(3)})<.055&&N.y>.88){
+             c=returnedLight(c,p.xz,r,sillPixel);
+             // Concentric strips in the same stone as the seven entrances.
+             // Symmetric about the axis, even at the centre of the main bay.
+             float joint=abs(abs(r-280.885)-1.885);
+             float span=clamp(sillPixel*.64,.004,.17);
+             if(joint<.49){
+                float w=abs(fract(atan(p.x,-p.z)*38.197186+.5)-.5)*7.36;
+                float diamond=joint+.72*w;
+                float line=min(joint,diamond-.115);
+                float pat=.69+.49*patina+.18*grain;
+                vec3 cut=vec3(.113,.087,.065)*pat;
+                vec3 brass=vec3(.793,.495,.149)*pat;
+                vec3 band=mix(cut,brass,edgeInlay(abs(line-.056)-.027,span));
+                band+=vec3(.29,.22,.11)*edgeInlay(abs(line-.072)-.008,span);
+                band=mix(band,vec3(.027,.262,.239)*pat,edgeInlay(line-.027,span));
+                band+=vec3(.16,.61,.483)*edgeInlay(diamond-.108,span);
+                c=mix(c,band,edgeInlay(line-.097,span)*(1.-smoothstep(.08,.208,span)));
+             }
+          }
           c*=grounded(p,N);
           c*=1.-.63*spot*smoothstep(6.2,13.,abs(p.x))*up;
           // A broken light edge on the actual rise. The broad pools
@@ -500,8 +633,30 @@ const fragment=strideShade+`
        #else
           c+=rim*ice*.23+glow*.11;
        #endif
+       #if MODE == 4
+          // Saw marks in the cross-grain, broad knots along the old
+          // cedar planks. Keep the velvet and brass free of timber lines.
+          if(vault>.6&&dye.r>1.49*dye.g&&dye.g>1.14*dye.b){
+             vec2 plank=vec2(dot(p.xz,vec2(N.z,-N.x)),p.y);
+             float warp=.21*weather(plank*vec2(.91,2.9))+.073*clouds;
+             float ring=48.*plank.y+warp*7.3;
+             float thread=weather(vec2(plank.x*.87,ring));
+             float nick=smoothstep(.66,.84,thread+.086*cos(4.*ring));
+             float closeGrain=1.-smoothstep(.19,1.1,fwidth(ring));
+             c*=.91+(.33*(thread-.39)+.057*cos(3.18*ring)-.24*nick)*closeGrain;
+          }
+       #endif
        #if MODE == 5 || MODE == 7
-          if(letters.y>.0){
+          if(letters.y>=12.){
+             vec2 uv=fract(letters);
+             float sweep=cos(uv.x*37.32+uv.y*.49);
+             float ridge=pow(max(0.,dot(N,normalize(L+V))),19.);
+             float stamp=smoothstep(.941,1.,sweep)*(1.-smoothstep(.017,.082,fwidth(uv.x)));
+             float bronze=smoothstep(.029,.179,dye.r-dye.b);
+             vec3 alloy=mix(vec3(.141,.383,.417),vec3(.738,.396,.134),bronze);
+             c*=.887+.114*grain+.049*sweep-.21*stamp;
+             c+=alloy*(.46*ridge+.218*rim+.048*patina);
+          }else if(letters.y>.0){
              vec2 uv=fract(letters);
              float phaseID=floor(letters.x);
              float code=mod(phaseID+7.*floor(letters.y),15.);
@@ -526,8 +681,37 @@ const fragment=strideShade+`
              c+=tint*.093*wear*window;
              c=mix(c,c*vec3(.657,.826,.96),.39+.45*weather(st*.21));
              c+=tint*step(.5,code)*.134+vec3(.037,.056,.051)*(1.-wear);
+             #if MODE == 7
+                // Fixed housings keep a streak under the lip and a dull
+                // copper scale in the recess. A slotted soundboard breaks
+                // up the face of the bellows, between two cast frames.
+                float film=weather(st*vec2(1.98,.274)+.682*clouds);
+                float burn=smoothstep(.532,.861,film+.163*grain)*smoothstep(.2,.7,bevel.y);
+                float soot=smoothstep(.381,.8,bevel.x)*smoothstep(.45,.74,film);
+                float bloom=smoothstep(.58,.73,.41*film+.59*clouds);
+                c*=1.-.33*soot-.18*smoothstep(.713,.968,bevel.y);
+                c+=vec3(.029,.098,.068)*bloom*(.41+.67*grain);
+                c=mix(c,vec3(.178,.113,.062)*(.61+.69*clouds),.51*burn);
+                c*=.71+.33*film+.22*patina;
+                if(code==1.||code==7.){
+                   vec2 d=abs(uv-.5);
+                   float edge=max(max(d.x,d.y),.724*(d.x+d.y)+.007);
+                   float panel=1.-smoothstep(.321,.33+aa,edge);
+                   float line=1.-smoothstep(.01,.02+aa,abs(edge-.355));
+                   float slat=fract(uv.x*9.);
+                   float bar=max(abs(slat-.5)-.213,d.y*2.-.54+.32*d.x);
+                   float vent=1.-smoothstep(.0,.018+aa*3.,bar);
+                   vec3 bronze=mix(vec3(.102,.277,.241),vec3(.547,.289,.096),smoothstep(.345,.791,warm+.25*grain));
+                   float bevel=1.-smoothstep(.033,.069+aa,abs(slat-.236));
+                   vec3 fins=bronze*(.204+.252*film+.56*bevel);
+                   fins=mix(fins,vec3(.016,.043,.058),.88*vent);
+                   float spark=smoothstep(.61,.994,sin(floor(uv.x*9.)*13.31+phaseID));
+                   fins+=vec3(.14,.436,.499)*spark*vent*energy*(.541+.56*live)*exp(-13.*d.y);
+                   c=mix(c,fins,panel)+line*bronze*(.418+.74*patina);
+                }
+             #endif
              #if MODE == 5
-                // The low faces of a few counterweights mate with
+               // The low faces of a few counterweights mate with
                 // the old copper sockets in the mosaic below them.
                 float sideID=floor(letters.y);
                 if(sideID>=6.){

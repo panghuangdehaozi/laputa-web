@@ -1,5 +1,5 @@
+import {measureBounds} from './包围.js'
 import * as T from 'three'
-import {v} from './造型.js'
 
 // The same UVs and linear vertex pigments are used by the local viewer and the portable GLB.
 // The fourth field is the surface family used for the extra painted detail pass.
@@ -55,6 +55,7 @@ export const library={
  oldGold:['rust',0xc89353,1.037,39],
  hawser:['bark',0xc29a66,.125,39],
  honeyGlass:[null,0xffbe58,1,40],
+ iceGlass:[null,0x3088b2,.1,56],
  deckLamp:[null,0xffd898,.24,40],
  cargoGlass:[null,0x20374a,.19,41],
  keeper:[null,0xffffff,1,25],
@@ -122,123 +123,149 @@ export const library={
 const sat=x=>Math.min(1,Math.max(x,0))
 // Split only along the edge between two texture projections. Flat joint faces
 // retain their own normals. There is no polar seam on the circular ramparts.
-function project(mesh){
- const surface=mesh.userData.surface,[map,hex,scale,kind]=library[surface]
- const G=mesh.geometry,vert=G.attributes.position,normal=G.attributes.normal,I=G.index.array
- const pitch=1/scale,grain=G.attributes.grainMap
- // At most one new vertex per index, and at most three per source vertex.
+// Record each (vertex, projection axis) in first-corner order. The shared
+// scratch bank stores one key per possible output vertex, not four spare
+// attribute arrays. Actual mesh attributes are allocated once, at final size.
+function corners(vert,I,grain,scratch){
  const N=vert.count,n=Math.min(I.length,3*N)
- const indexMap=new Uint32Array(3*N),pos=new Float32Array(n*3),nor=new Float32Array(n*3)
- const uv=new Float32Array(n*2),color=new Uint8Array(n*3),idx=new Uint32Array(I.length)
- const a=v(),b=v(),c=v(),d=v(),e=v()
- const base=new T.Color(hex),col=new T.Color(),ledgeGreen=new T.Color(.183,.311,.146)
- const radial=kind===1||kind===6,weathered=kind>=1&&kind<=8||surface==='path'
- const wild=kind===47&&['grassTower','shoreline','tide'].includes(mesh.userData.source)
+ const shrink=scratch.order&&scratch.order.length>Math.max(65536,4*n)
+ if(shrink||!scratch.indexMap||scratch.indexMap.length<3*N)scratch.indexMap=new Uint32Array(3*N)
+ else scratch.indexMap.fill(0,0,3*N)
+ if(shrink||!scratch.order||scratch.order.length<n)scratch.order=new Uint32Array(n)
+ const {indexMap,order}=scratch
+ const idx=n<65535?new Uint16Array(I.length):new Uint32Array(I.length)
  let count=0
  for(let i=0;i<I.length;i+=3){
    const j=I[i],k=I[i+1],l=I[i+2]
-   a.fromBufferAttribute(vert,j);b.fromBufferAttribute(vert,k);c.fromBufferAttribute(vert,l)
-   d.subVectors(b,a).cross(e.subVectors(c,a))
-   const px=Math.abs(d.x),py=Math.abs(d.y),pz=Math.abs(d.z)
-   const axis=py>px&&py>pz?1:px>pz?0:2
-   for(let m=0;m<3;m++){
-     // A supplied unwrap already resolves the seam. Splitting the
-     // same vertex again on the dominant projection axis wastes memory.
-     const id=I[m+i],custom=grain&&Number.isFinite(grain.getX(id))
-     const key=custom?id:axis*N+id
+   const x=vert.getX(j),y=vert.getY(j),z=vert.getZ(j)
+   const u=vert.getX(k)-x,v=vert.getY(k)-y,w=vert.getZ(k)-z
+   const a=vert.getX(l)-x,b=vert.getY(l)-y,c=vert.getZ(l)-z
+   const px=Math.abs(v*c-w*b),py=Math.abs(w*a-u*c),pz=Math.abs(u*b-v*a)
+   const base=py>px&&py>pz?N:px>pz?0:2*N
+   for(let m=i;m<i+3;m++){
+     // Custom UVs never split at a change of dominant axis.
+     const id=I[m],key=grain&&Number.isFinite(grain.getX(id))?id:base+id
      if(!indexMap[key]){
-       const n3=count*3,n2=count*2
-       const x=vert.getX(id),y=vert.getY(id),z=vert.getZ(id)
-       const nx=normal.getX(id),ny=normal.getY(id),nz=normal.getZ(id)
-       pos[n3]=x;pos[n3+1]=y;pos[n3+2]=z
-       nor[n3]=nx;nor[n3+1]=ny;nor[n3+2]=nz
-       uv[n2]=(axis===0?z:x)*pitch
-       uv[n2+1]=(axis===1?z:y)*pitch
-       if(custom){
-         uv[n2]=grain.getX(id);uv[n2+1]=grain.getY(id)
-       }
-       col.copy(base)
-       const r=radial?Math.sqrt(x*x+z*z):0
-       const w=weathered?Math.sin(.62*x+.47*z+.375*y)*.52+Math.sin(1.27*x-.74*y+.84*z)*.28+Math.sin(.22*x+.57*y+z*.14)*.20:0
-       let f=1
-       if(kind===1){
-         f=.93+.09*w
-         if(mesh.userData.source==='heart'||mesh.userData.source==='ties')f*=.78
-         const ledge=r>45.4?12.5:r>38?23.5:31.5
-         const reveal=mesh.userData.source.startsWith('outer')?49.54:mesh.userData.source==='middle'?41.585:mesh.userData.source==='citadel'?34.175:0
-         if(reveal&&surface==='wall')f*=1-.50*sat((reveal-r)*1.26)
-         if(mesh.userData.source==='heart'&&r<31.5&&y>.73&&y<31.34){
-           const facing=(nx*x+nz*z)/Math.max(.1,r)
-           if(facing<-.62)f*=.156
-           else if(r<30.21)f*=.49
-         }
-         if(y<.58)f*=.80
-         if(y>ledge-.06&&ny>.57&&w>-.39&&r<49.9&&surface!=='pier'){
-           col.lerp(ledgeGreen,.236+.145*w)
-         }
-       }
-       if(kind===2){
-         f=1+.137*w;col.b*=.849;col.g*=.916
-         if(surface==='verdigris'){col.r*=.67;col.b*=1.35}
-       }
-       if(kind===3){f=.971+.044*w;if(surface==='ivory')col.b=1}
-       if(surface==='path'&&custom){
-          const t=grain.getX(id)-(x+.367*z)*.871
-          const g=grain.getY(id)-(z-.367*x)*.871
-          f*=.861+.219*t+.088*g
-          col.b*=.93+.26*g;col.g*=.976+.098*g
-          if(ny<.79){f*=.871+.094*ny;col.g*=1.091}
-          // Low shoulders stay damp. Feather the colour from the top
-          // surface into the turf without tinting elevated dry flags.
-          const moss=sat((32.041-y)*127)*sat(.54+.35*w+.27*t)
-          col.r*=1-.783*moss;col.g*=1-.306*moss;col.b*=1-.676*moss
-       }
-       if(kind===16&&mesh.userData.source==='stonePaths'&&custom){
-          const t=grain.getX(id)-(x+.267*z)*.642
-          const g=grain.getY(id)-(z-.267*x)*.642
-          f*=.847+.167*t+.126*g
-          col.g*=.968+.063*g
-          col.b*=.896+.187*g+.073*t
-          if(ny<.86)f*=.734+.239*ny
-       }
-       if(kind===4){f=.91+.16*w;col.g*=1.08}
-       if(kind===5){
-         const t=surface==='leaves'?sat((y-41)/20):.55
-         col.r*=.71+.33*t+.17*w;col.g*=.82+.24*t+.09*w;col.b*=1.06-.32*t
-         f=.84+.14*w+.091*ny
-       }
-       if(kind===6){f=.81+.24*w;if(r<27.9&&y>-.3)f*=.61}
-       if(kind===8){f=.96+.1*w}
-       if(kind===7)f=.9+.12*w
-       if(wild){
-          const tone=Math.sin(3.41*x-.79*z)+Math.cos(6.72*z+1.42*x)
-          if(tone>1.12)col.setHex(0xff9d70)
-          else if(tone>.59)col.setHex(0xfed656)
-          else if(tone< -1.04)col.setHex(0xc2d6ff)
-       }
-       color[n3]=Math.round(sat(col.r*f)*255);color[n3+1]=Math.round(sat(col.g*f)*255);color[n3+2]=Math.round(sat(col.b*f)*255)
+       order[count]=key
        indexMap[key]=++count
      }
-     idx[m+i]=indexMap[key]-1
+     idx[m]=indexMap[key]-1
    }
  }
+ return {order,count,index:count<65535&&n>=65535?new Uint16Array(idx):idx}
+}
+
+function project(mesh,scratch){
+ const surface=mesh.userData.surface,[map,hex,scale,kind]=library[surface]
+ const G=mesh.geometry,vert=G.attributes.position,normal=G.attributes.normal
+ const pitch=1/scale,grain=G.attributes.grainMap,N=vert.count
+ const {order,count,index}=corners(vert,G.index.array,grain,scratch)
+ const pos=new Float32Array(count*3),nor=new Float32Array(count*3)
+ const uv=new Float32Array(count*2),color=new Uint8Array(count*3)
+ const base=new T.Color(hex),col=new T.Color(),ledgeGreen=new T.Color(.183,.311,.146)
+ const radial=kind===1||kind===6,weathered=kind>=1&&kind<=8||surface==='path'
+ const wild=kind===47&&['grassTower','shoreline','tide'].includes(mesh.userData.source)
+ for(let i=0;i<count;i++){
+   const key=order[i],axis=key<N?0:key<2*N?1:2
+   const id=key-axis*N,custom=grain&&Number.isFinite(grain.getX(id))
+   const n3=i*3,n2=i*2
+   const x=vert.getX(id),y=vert.getY(id),z=vert.getZ(id)
+   const nx=normal.getX(id),ny=normal.getY(id),nz=normal.getZ(id)
+   pos[n3]=x;pos[n3+1]=y;pos[n3+2]=z
+   nor[n3]=nx;nor[n3+1]=ny;nor[n3+2]=nz
+   uv[n2]=(axis===0?z:x)*pitch
+   uv[n2+1]=(axis===1?z:y)*pitch
+   if(custom){
+     uv[n2]=grain.getX(id);uv[n2+1]=grain.getY(id)
+   }
+   col.copy(base)
+   const r=radial?Math.sqrt(x*x+z*z):0
+   const w=weathered?Math.sin(.62*x+.47*z+.375*y)*.52+Math.sin(1.27*x-.74*y+.84*z)*.28+Math.sin(.22*x+.57*y+z*.14)*.20:0
+   let f=1
+   if(kind===1){
+     f=.93+.09*w
+     if(mesh.userData.source==='heart'||mesh.userData.source==='ties')f*=.78
+     const ledge=r>45.4?12.5:r>38?23.5:31.5
+     const reveal=mesh.userData.source.startsWith('outer')?49.54:mesh.userData.source==='middle'?41.585:mesh.userData.source==='citadel'?34.175:0
+     if(reveal&&surface==='wall')f*=1-.50*sat((reveal-r)*1.26)
+     if(mesh.userData.source==='heart'&&r<31.5&&y>.73&&y<31.34){
+       const facing=(nx*x+nz*z)/Math.max(.1,r)
+       if(facing<-.62)f*=.156
+       else if(r<30.21)f*=.49
+     }
+     if(y<.58)f*=.80
+     if(y>ledge-.06&&ny>.57&&w>-.39&&r<49.9&&surface!=='pier'){
+       col.lerp(ledgeGreen,.236+.145*w)
+     }
+   }
+   if(kind===2){
+     f=1+.137*w;col.b*=.849;col.g*=.916
+     if(surface==='verdigris'){
+        col.r*=.67;col.b*=1.35
+        // Oxide collects on the shaded cheek, leaving a strip of
+        // russet on the dry side, interleaved with the wash shader.
+        if(mesh.userData.source==='tower13'){
+          const p=sat(.56+.56*nx+.33*ny+.47*w)
+          col.r*=1-.949*p;col.g*=1+.426*p;col.b*=1+.81*p
+        }
+      }else if(surface==='roof'&&mesh.userData.source==='tower12'){
+        col.g*=.569+.109*w;col.b*=.928
+      }
+   }
+   if(kind===3){f=.971+.044*w;if(surface==='ivory')col.b=1}
+   if(surface==='path'&&custom){
+      const t=grain.getX(id)-(x+.367*z)*.871
+      const g=grain.getY(id)-(z-.367*x)*.871
+      f*=.861+.219*t+.088*g
+      col.b*=.93+.26*g;col.g*=.976+.098*g
+      if(ny<.79){f*=.871+.094*ny;col.g*=1.091}
+      // Low shoulders stay damp. Feather the colour from the top
+      // surface into the turf without tinting elevated dry flags.
+      const moss=sat((32.041-y)*127)*sat(.54+.35*w+.27*t)
+      col.r*=1-.783*moss;col.g*=1-.306*moss;col.b*=1-.676*moss
+   }
+   if(kind===16&&mesh.userData.source==='stonePaths'&&custom){
+      const t=grain.getX(id)-(x+.267*z)*.642
+      const g=grain.getY(id)-(z-.267*x)*.642
+      f*=.847+.167*t+.126*g
+      col.g*=.968+.063*g
+      col.b*=.896+.187*g+.073*t
+      if(ny<.86)f*=.734+.239*ny
+   }
+   if(kind===4){f=.91+.16*w;col.g*=1.08}
+   if(kind===5){
+     const t=surface==='leaves'?sat((y-41)/20):.55
+     col.r*=.71+.33*t+.17*w;col.g*=.82+.24*t+.09*w;col.b*=1.06-.32*t
+     f=.84+.14*w+.091*ny
+   }
+   if(kind===6){f=.81+.24*w;if(r<27.9&&y>-.3)f*=.61}
+   if(kind===8){f=.96+.1*w}
+   if(kind===7)f=.9+.12*w
+   if(wild){
+      const tone=Math.sin(3.41*x-.79*z)+Math.cos(6.72*z+1.42*x)
+      if(tone>1.12)col.setHex(0xff9d70)
+      else if(tone>.59)col.setHex(0xfed656)
+      else if(tone< -1.04)col.setHex(0xc2d6ff)
+   }
+   color[n3]=Math.round(sat(col.r*f)*255);color[n3+1]=Math.round(sat(col.g*f)*255);color[n3+2]=Math.round(sat(col.b*f)*255)
+ }
  const out=new T.BufferGeometry()
- out.setAttribute('position',new T.BufferAttribute(pos.slice(0,count*3),3))
- out.setAttribute('normal',new T.BufferAttribute(nor.slice(0,count*3),3))
- out.setAttribute('color',new T.BufferAttribute(color.slice(0,count*3),3,true))
- out.setAttribute('uv',new T.BufferAttribute(uv.slice(0,count*2),2))
- out.setIndex(new T.BufferAttribute(count<65535?new Uint16Array(idx):idx,1))
- out.computeBoundingBox();out.computeBoundingSphere()
+ out.setAttribute('position',new T.BufferAttribute(pos,3))
+ out.setAttribute('normal',new T.BufferAttribute(nor,3))
+ out.setAttribute('color',new T.BufferAttribute(color,3,true))
+ out.setAttribute('uv',new T.BufferAttribute(uv,2))
+ out.setIndex(new T.BufferAttribute(index,1))
+ measureBounds(out)
  mesh.geometry=out
  G.dispose()
 }
 export function pigment(object,prepared=false){
- const materials=new Map()
+ const materials=new Map(),scratch={}
  for(const o of object.children){
    if(!o.isMesh)continue
    const surface=o.userData.surface
    if(!surface)throw Error('Missing surface '+o.name)
-   if(!prepared&&!o.userData.foliage&&!o.userData.painted)project(o)
+   if(!prepared&&!o.userData.foliage&&!o.userData.painted)project(o,scratch)
    const [map,hex,scale,kind]=library[surface]??[surface,0xffffff,1,11]
    if(o.userData.foliage&&kind!==11&&!['tuft','twigs','frond','pollen'].includes(surface))throw Error('Foliage material collision '+surface)
    if(!materials.has(surface)){

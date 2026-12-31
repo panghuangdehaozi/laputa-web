@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {axis,crystal as gem,keel,rings,tree,hall,groundM,unitM,machinery} from '../中轴.js'
-import {batch,mesh,v,PI,cos,sin,tau,abs,max} from './造型.js'
+import {batch,mesh,v,PI,cos,sin,tau,abs,max,easeRoots} from './造型.js'
 import {towers} from '../../v2/庭院.js'
 import {rng} from '../../v2/造型.js'
 
@@ -114,22 +114,35 @@ export function heart(group){
    mid.x*=1.3;mid.z*=1.3
    bark.tube([a,mid.toArray(),b],[.12,R(.24,1.1),.09],0x6e6b41,7,14,j)
  }
- // Hanging rootlets have a longer exposed side than the load-bearing
- // bundles. Their ends turn back into the mass above and below the stone.
- for(let i=0;i<31;i++){
+ // Thread smaller roots between different knots, behind the heavy
+ // shoulders. Each follows its own loose helix, with short side forks
+ // returning to the same stem. Leave the lit cleft open from both aisles.
+ for(let i=0;i<23;i++){
     const side=i%2?1:-1,out=R(0,1),phase=R(0,tau)
     const pts=[],radii=[]
-    for(let j=0;j<=14;j++){
-       const h=25-3.4*j,twist=(.45+.36*out)*j+phase
-       const open=max(0,1-abs(h)/18)
-       const x=6.1+out*9.7+open*5.4+1.47*sin(twist)+.91*cos(j*.53+i)
-       const z=3.5+12*out+.47*j+1.5*cos(twist)
-       pts.push([side*x,gem.y+h,z])
-       radii.push((.06+.44*out)*(.91+.27*sin(twist))*(j===0||j===14?.14:1))
+    const tip=lines[i%2?1:11][start+3]
+    const foot=lines[i%2?0:12][end-1]
+    for(let j=0;j<=16;j++){
+       const t=j/16,u=sin(PI*t),h=27-58*t
+       const twist=phase+t*(8.8+8.9*out)
+       const rise=1-T.MathUtils.smoothstep(abs(h),1,21)
+       const a=R(-.381,.381),turn=1.91*sin(twist)+.92*cos(twist*1.68)
+       const X=side*(8.2+8.84*out+6.26*rise+turn+a)
+       const Z=7.8+2.4*out+2.46*cos(twist)+1.68*sin(i+4*t)+a
+       const k=T.MathUtils.smoothstep(u,0,.81)
+       const x=tip[0]*(1-t)+foot[0]*t,z=tip[2]*(1-t)+foot[2]*t
+       pts.push([x+(X-x)*k,gem.y+h,z+(Z-z)*k])
+       radii.push((.099+.339*out)*(.84+.29*sin(twist)+.18*cos(1.36*twist))*(.26+.74*u))
     }
-    pts[0]=lines[i%2?1:11][start+3]
-    pts[14]=lines[i%2?0:12][end-1]
-    bark.tube(pts,radii,i%4?0x77714a:0x546e44,8,61,i)
+    const path=easeRoots(pts,.361)
+    bark.tube(path,radii,i%4?0x77714a:0x546e44,9,97,i,.11,true)
+    if(i%2){
+       const fork=path.slice(4,12).map(([x,y,z],j)=>{
+          const bend=sin(PI*j/7),angle=phase+.76*j
+          return [x+side*bend*(.91+1.51*sin(angle)),y-bend*.62,z+bend*(1.32+1.67*cos(angle))]
+       })
+       bark.tube(fork,[.04,.174,.149,.097,.15,.124,.074,.015],0x58563f,7,41,phase,.114,true)
+    }
  }
  const obj=bark.put(group)
  obj.name='主根 · 绕过机房与中枢相接，垂入半球底部'

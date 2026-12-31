@@ -23,14 +23,24 @@ function record(value){
 // Unsigned adjacent differences compress well, including the high wall bit.
 // Snapshot before transferring the live buffers to the renderer.
 export function compressGrid(array){
- const delta=new Uint32Array(array.length)
- let prev=0
- for(let i=0;i<array.length;i++){
-    const value=array[i]
-    delta[i]=value-prev
-    prev=value
- }
- const stream=new Blob([delta]).stream().pipeThrough(new CompressionStream('gzip'))
+ // Snapshot the view before transferring the live grid to the renderer.
+ // Pull only after the worker has posted that grid. Difference each word
+ // once in the snapshot and pass byte views straight to the compressor.
+ const words=new Uint32Array(array)
+ let offset=0,prev=0
+ const stream=new ReadableStream({
+    pull(controller){
+       if(offset===words.length){controller.close();return}
+       const end=Math.min(offset+131072,words.length)
+       for(let i=offset;i<end;i++){
+          const value=words[i]
+          words[i]=value-prev
+          prev=value
+       }
+       controller.enqueue(new Uint8Array(words.buffer,offset*4,(end-offset)*4))
+       offset=end
+    }
+ }).pipeThrough(new CompressionStream('gzip'))
  return new Response(stream).arrayBuffer()
 }
 export async function expandGrid(buffer){

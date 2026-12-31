@@ -53,8 +53,7 @@ function drawing(c){
  return {brush,line,circle,rectangle}
 }
 const moss=['#aac383','#afc17a','#8eb378','#819d6a','#8ea45e','#bdc779']
-export function plan(port,ship,dimension){
- const canvas=document.createElement('canvas')
+export function plan(port,ship,dimension,canvas=document.createElement('canvas')){
  canvas.width=canvas.height=dimension
  const c=canvas.getContext('2d'),R=rng(3739325)
  const {brush,line,circle,rectangle}=drawing(c)
@@ -316,10 +315,13 @@ export function plan(port,ship,dimension){
 function mariner(c,W,H,X,Y,unit){
  const {brush,circle,line}=drawing(c)
  const d=clamp(min(W,H)/598,.68,1)
- c.fillStyle='#f7f0d9';c.fillRect(0,0,W,H)
+ // The backing store rounds width and height to whole pixels. Extend
+ // the paper past a fractional last row/column so a prior pan never
+ // contributes to its colour, even on the first frame.
+ c.fillStyle='#f7f0d9';c.fillRect(0,0,W+1,H+1)
  const gr=c.createRadialGradient(W*.42,H*.47,1,W*.5,H*.5,max(W,H)*.74)
  gr.addColorStop(0,'#fff9e3');gr.addColorStop(1,'#e1e2c6')
- c.fillStyle=gr;c.fillRect(0,0,W,H)
+ c.fillStyle=gr;c.fillRect(0,0,W+1,H+1)
  let block=unit*10
  if(block>137)block/=5
  for(let u=X%block;u<W;u+=block)line([[u,0],[u,H]],'#97975530',.692)
@@ -361,6 +363,28 @@ function mariner(c,W,H,X,Y,unit){
  line([[l/2,0],[l/2,-3]],'#6d6243',1.07)
  c.textAlign='left';c.textBaseline='alphabetic';c.font='italic 13px Georgia';c.fillStyle='#625636';c.fillText(size*10+' m',0,-9)
  c.restore()
+ // Occupied ink, including the north letter and distance caption.
+ return [[W-88*d,3*d,W-20*d,86*d],[26*d-3,H-24*d-26,26*d+max(39,l+3),H-24*d+3]]
+}
+// The engraving is fixed at overview scale. No traveller, destination,
+// room, route or journal content is baked into this first sheet.
+function backdrop(c,W,H,dx,dz,space,art){
+ c.lineCap=c.lineJoin='round';c.textBaseline='middle'
+ const key=mariner(c,W,H,dx,dz,space)
+ c.imageSmoothingEnabled=true
+ c.imageSmoothingQuality='high'
+ c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
+ return key
+}
+export function printCity({W,H,r,size}){
+ const paper=new OffscreenCanvas(round(W*r),round(H*r))
+ const ctx=paper.getContext('2d',{alpha:false})
+ ctx.setTransform(r,0,0,r,0,0)
+ const art=plan(false,false,size,new OffscreenCanvas(1,1))
+ try{
+    const key=backdrop(ctx,W,H,W/2,H/2,min(W,H)/112,art)
+    return {W,H,r,size,key,bitmap:paper.transferToImageBitmap()}
+ }finally{art.width=art.height=1}
 }
 const westGate=['西门云梯',...radial(lift.r,lift.angle),1]
 export const principal=[westGate,
@@ -386,16 +410,19 @@ const labels=new Map(landmarks.map(p=>[p.name,p.id]))
 const vistaLabels=new Map(waypoints.map(p=>[p.name,p.id]))
 vistaLabels.set('大树','heart')
 labels.set('园丁','keeper');labels.set('鼓翼机','hangar')
-function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
+function annotate(c,W,H,points,port,zoom,book,placed,areas,below,focus){
  const {circle}=drawing(c)
  c.lineCap=c.lineJoin='round';c.textAlign='center';c.textBaseline='middle'
  const density=clamp(min(W,H)/611,.751,1.086)
  const font=round(clamp(13.76*density*Math.pow(zoom,.133),11,17))
  const serif=' "Noto Serif SC",SimSun,"Songti SC",serif'
- const occupied=[[W-77*density,0,W,91*density],[0,H-47,W*.222,H],...areas]
+ const occupied=areas.slice()
  const markers=new Map()
  for(const [x,y,r,id] of placed){
-    occupied.push([x-r-3,y-r-3,x+r+3,y+r+3])
+    // A dotted discovery hint is 14px across, smaller than its
+    // placement cell. Keep the ink clear without losing a whole line.
+    const edge=!id&&r===9?8.5:r+3
+    occupied.push([x-edge,y-edge,x+edge,y+edge])
     if(id)markers.set(id,[x,y,r])
  }
  const canPlace=(x,y,l,h)=>{
@@ -404,24 +431,88 @@ function annotate(c,W,H,points,port,zoom,book,placed,areas,below){
     occupied.push([x-l-4,y-h-4,x+l+4,y+h+4])
     return true
  }
+ // Keep a pointer from crossing a neighbouring star or the heading
+ // arrow. Work in CSS pixels, independent of the canvas pixel ratio.
+ function crosses(u,v,dx,dy){
+    const norm=dx*dx+dy*dy
+    if(!norm)return false
+    return placed.some(([a,b,r,id])=>{
+       if(!id||r<14||a===u&&b===v)return false
+       const t=clamp(((a-u)*dx+(b-v)*dy)/norm,0,1)
+       return (u+t*dx-a)**2+(v+t*dy-b)**2<(r-1)**2
+    })
+ }
  const places=port?[...harbour,...(below?[['飞行石中枢',0,0,1],['中枢石门',0,10.8,2]]:[['巨石机房',0,0,1],['引光廊',0,7.91,2]])]:principal
- for(let [name,x,z,p] of places){
+ // Label enabled stars before the printed sights. Keep the selected
+ // destination first. The vault instructions also refer to the treasury.
+ const stars=[...landmarks,...waypoints].filter(p=>markers.get(p.id)?.[2]>=17)
+ const titles=new Set(stars.map(p=>p.id))
+ const entries=stars.sort((a,b)=>Number(b.id===focus)-Number(a.id===focus))
+    .map(p=>[p.name,p.x,p.z,1])
+ const rest=places.filter(([n])=>!titles.has(labels.get(n)||vistaLabels.get(n)))
+ if(port){
+    const route=n=>n==='王家宝库'?2:n==='巨石机房'?1:0
+    rest.sort(([a],[b])=>route(b)-route(a))
+ }
+ entries.push(...rest)
+ for(let [name,x,z,p] of entries){
     const id=labels.get(name)
-    if(id&&!book.seen.has(id))continue
-    const mark=markers.get(id||vistaLabels.get(name))
+    if(id&&!book.seen.has(id)&&!markers.has(id))continue
+    const pin=id||vistaLabels.get(name)
+    const mark=markers.get(pin)
     const [u,v,r=4]=mark||points(x,z)
     if(p===2&&zoom<1.692||u<0||u>W||v<0||v>H)continue
     const size=p===2?font-1:font
     c.font='600 '+size+'px'+serif
     const l=c.measureText(name).width*.5+3,h=size*.619
     const ax=l+r+6,ay=h+r+6,sgn=u<.5*W?-1:1
-    const offs=name==='大树'||name==='北港泊岸'?[[0,0]]:[]
+    // Read the two star names outwards. Leave the central axis for
+    // the stairs and keep their captions clear of the landmark halos.
+    const offs=port&&mark?[[sgn*(ax+3),0],[sgn*(ax+3),ay*.59],[sgn*(ax+3),-ay*.59]]:[]
+    const compact=min(W,H)<330
+    // Read outwards from each end of the stepped axis. On the upper
+    // chart alternate crowded stars across the route instead of
+    // lining up three captions above the southern tower.
+    if(compact&&zoom<1.4){
+       if(port){
+          if(name==='巨石机房')offs.push([-ax-10,10],[ax+12,4],[-ax-8,0])
+          if(name==='回旋石阶')offs.push([ax+11,-3],[-ax-7,-5],[ax+7,-11])
+          if(name==='临云长廊')offs.push([-ax-6,-1],[ax+8,2])
+       }else if(mark){
+          if(pin==='cistern')offs.push([ax+6,ay*.55],[ax+19,10],[0,ay+8])
+          if(pin==='outpost'||pin==='grove')offs.push([-ax-2,0],[-ax-7,-11])
+       }
+    }
+    if(port&&name==='王家宝库'&&compact){
+       for(const dy of [ay+5,ay,ay+12])offs.push([-ax-13,dy],[ax+13,dy])
+    }
+    if(port&&!mark&&abs(x)<.01)offs.push([0,ay+6],[ax+8,ay])
     offs.push([0,-ay],[0,ay],[sgn*ax,0],[-sgn*ax,0])
     for(let side of [sgn,-sgn])for(let t of [-1,1]){
        offs.push([side*(ax-6),t*ay],[side*(ax+3),t*ay*.59])
     }
+    const priority=!!mark&&r>=17||port&&['王家宝库','巨石机房','回旋石阶','临云长廊'].includes(name)
+    if(priority){
+       for(let side of [sgn,-sgn])for(let t of [-1,1]){
+          offs.push([side*(ax+8),t*ay*1.5],[side*(ax+22),t*ay*.9],[0,t*(ay+18)])
+       }
+    }
+    // On a pocket chart, reach the clear water beside the engraved
+    // ring. A fine pointer keeps distant text attached to its star.
+    if(compact&&priority){
+       for(let d of [0,7,14,28,42,56])for(let side of [sgn,-sgn]){
+          for(let y of [0,-10,10,-18,18,-26,26,-36,36,-48,48])offs.push([side*(ax+d),y])
+          offs.push([side*11,-ay-d],[side*11,ay+d])
+       }
+    }
     for(let [dx,dy] of offs){
-       if(!canPlace(u+dx,v+dy,l,h))continue
+       if(priority&&crosses(u,v,dx,dy)||!canPlace(u+dx,v+dy,l,h))continue
+       if(priority&&(abs(dx)>ax+1||abs(dy)>ay+5||abs(dx)>1&&abs(dy)>ay*.55)){
+          const k=1-min(l/max(abs(dx),.01),h/max(abs(dy),.01))
+          c.beginPath();c.moveTo(u,v);c.lineTo(u+dx*k,v+dy*k)
+          c.strokeStyle='#fff6d7';c.lineWidth=3.4;c.stroke()
+          c.strokeStyle='#35594f';c.lineWidth=1.3;c.stroke()
+       }
        if(!mark&&(dx||dy)){
           circle(u,v,3.418,cream,chestnut,1.076)
           circle(u,v,1.789,ochre)
@@ -470,19 +561,34 @@ function compassNeedle(c,hero,points,density){
 }
 // Put the travel card in the margin with the most room. It can
 // share the chart with a long recorded path on widescreen or portrait.
-function positionTrip(card,W,H,tools,placed,focus,route,points){
-   if(card.hidden)return null
+function positionTrip(card,W,H,tools,placed,focus,route,points,key){
+   if(card.hidden||card.offsetTop>=H&&card.offsetParent?.clientHeight>H)return null
    const w=card.offsetWidth,h=card.offsetHeight
    const edge=min(17,max(4,(W-w)*.5),max(4,(H-h)*.5))
    const farX=W-w-edge,farY=H-h-edge
+   // A narrow phone has a horizontal zoom bar at the foot. Allow
+   // the card to sit just above that bar, clear of the northern pair.
+   const rows=[edge,farY,(H-h)*.5,min(edge,7)]
+   // Leave the ship silhouette visible on portrait tablets.
+   const quay=focus==='vault'||focus==='dock'
+   if(quay)rows.push(max(edge,farY-44))
+   if(tools[1]-h-5>=edge)rows.push(tools[1]-h-5)
    let best=Infinity,box
-   for(let x of [edge,farX,(W-w)*.5])for(let y of [edge,farY,(H-h)*.5]){
+   for(let x of [edge,farX,(W-w)*.5])for(let y of rows){
       if(x===(W-w)*.5&&y===(H-h)*.5)continue
       const at=(u,v,r)=>u>x-r&&v>y-r&&u<x+w+r&&v<y+h+r
       const [l,t,r,b]=tools
       let score=x+w>l&&x<r&&y+h>t&&y<b?1e6:0
-      if(at(W-44,46,39))score+=350
-      if(at(36,H-26,34))score+=80
+      for(const [u,v,U,V] of key){
+         if(x+w>u&&x<U&&y+h>v&&y<V)score+=34000
+      }
+      // Prefer the blank sea to the central stairs and the port axis.
+      const dx=max(0,x-W*.5,W*.5-x-w),dy=max(0,y-H*.5,H*.5-y-h)
+      score+=max(0,min(W,H)*.433-Math.hypot(dx,dy))*3
+      if(quay){
+         const [left,top]=points(-16,-40),[right,bottom]=points(16,-28)
+         if(x+w>left&&x<right&&y+h>top&&y<bottom)score+=500
+      }
       for(const q of placed){
          if(at(q[0],q[1],q[2]+3))score+=q[3]===focus||q[3]==='here'?1e5:q[3]?1100:55
       }
@@ -527,7 +633,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        route.push([w.at.x,w.at.z,start])
     }
  }
- let book
+ let book,segmenter
  const card=$('trip'),marks=$('mapMarks')
  function pins(){
     marks.replaceChildren()
@@ -538,38 +644,98 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        const b=document.createElement('button')
        b.className='windMark';b.dataset.landmark=p.id
        b.title=p.name;b.setAttribute('aria-label',p.name+' · 乘风传送')
+       b.setAttribute('aria-controls','trip')
+       b.setAttribute('aria-expanded','false')
        b.textContent='✧'
-       b.onclick=()=>{
+       b.onclick=e=>{
           preview?.(p)
+          for(const pin of marks.children)pin.setAttribute('aria-expanded',String(pin===b))
           $('tripName').textContent=p.name
-          $('tripNote').textContent=p.subtitle
+          const note=$('tripNote')
+          // Break at Chinese word boundaries without changing spoken text.
+          // ICU interprets the last two characters of 云海里 as a nautical
+          // mile. Keep the whole phrase together, including on older browsers.
+          const words=p.subtitle.split(/(从?云海里?)/).flatMap((part,i)=>{
+             if(i%2)return part
+             if(typeof Intl.Segmenter!=='function')return part.split('')
+             segmenter??=new Intl.Segmenter('zh',{granularity:'word'})
+             return Array.from(segmenter.segment(part),s=>s.segment)
+          })
+          note.replaceChildren(...words.map(segment=>{
+             if(segment.length<2)return segment
+             const word=document.createElement('span')
+             word.textContent=segment
+             return word
+          }))
+          $('travelTo').setAttribute('aria-label','乘风前往'+p.name)
           card.hidden=false
           card.dataset.stop=p.id
           request()
           $('travelTo').onclick=()=>{dialog.close();onTeleport(p)}
+          // A keyboard selection should lead directly to the action,
+          // without traversing every other map landmark first.
+          if(e.detail===0)$('travelTo').focus({preventScroll:true})
        }
        b.point=p;marks.append(b)
     }
  }
  $('closeTrip').onclick=()=>{
     card.hidden=true
-    marks.querySelector('[data-landmark="'+card.dataset.stop+'"]')?.focus({preventScroll:true})
+    const pin=marks.querySelector('[data-landmark="'+card.dataset.stop+'"]')
+    pin?.setAttribute('aria-expanded','false')
+    pin?.focus({preventScroll:true})
     request()
  }
  const below=()=>hero?.nav.room==='heart'&&underBridge(hero.at)
  function layer(){
     $('mapTitle').textContent=!port?'拉普达漫游图':hero.nav.room!=='heart'?'北港与下城':below()?'黑色半球 · 第二层':'宝库与巨石机房'
     $('mapLayer').textContent=port?'上城':'北港'
-    art=plan(port,hero.dockScale,matchMedia('(pointer:coarse)').matches?1792:2688)
+    art=null
     pins()
  }
  $('mapLayer').onclick=()=>{port=!port;layer();home()}
+ const pixelRatio=()=>clamp(window.devicePixelRatio,1.55,2.37)
+ let paintedWidth=0,paintedHeight=0,paintedRatio=0
+ const resolution=()=>matchMedia('(pointer:coarse)').matches?1792:2688
+ let first=null
+ // Measure the real CSS box without opening the dialog or taking focus.
+ function pageSize(){
+    if(dialog.open||typeof OffscreenCanvas==='undefined')return
+    dialog.classList.add('measureChart')
+    try{
+       const W=sheet.clientWidth,H=sheet.clientHeight,r=pixelRatio()
+       if(W&&H&&round(W*r)*round(H*r)<=2500000)return {W,H,r,size:resolution()}
+    }finally{dialog.classList.remove('measureChart')}
+ }
+ function accept(page){
+    first?.bitmap.close()
+    first=page
+ }
+ function background(W,H,r){
+    const size=resolution(),page=first
+    first=null
+    if(page){
+       const {bitmap}=page
+       try{
+          if(!port&&zoom===1&&page.W===W&&page.H===H&&page.r===r&&page.size===size){
+             c.resetTransform()
+             c.drawImage(bitmap,0,0)
+             return page.key
+          }
+       }catch{/* Fall through and draw directly if the transfer was lost. */}
+       finally{
+          c.setTransform(r,0,0,r,0,0)
+          bitmap.close()
+       }
+    }
+    return backdrop(c,W,H,dx,dz,space,art??=plan(port,hero.dockScale,size))
+ }
  function paint(){
     ticket=0
-    if(!dialog.open||!art)return
+    if(!dialog.open||!hero)return
     const W=sheet.clientWidth,H=sheet.clientHeight
     if(!(W&&H))return
-    const r=clamp(window.devicePixelRatio,1.55,2.37)
+    const r=pixelRatio()
     const w=round(W*r),h=round(H*r)
     if(sheet.width!==w||sheet.height!==h){sheet.width=w;sheet.height=h}
     c.setTransform(r,0,0,r,0,0)
@@ -579,10 +745,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     if(zoom===1){du=0;dv=0}
     dx=W/2-du*space;dz=H/2-dv*space
     const points=(x,z)=>[dx+x*space,dz+z*space]
-    mariner(c,W,H,dx,dz,space)
-    c.imageSmoothingEnabled=true
-    c.imageSmoothingQuality='high'
-    c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
+    const key=background(W,H,r)
     const here=port===lowerSheet(hero)
     if(port||here&&hero.nav.room&&zoom>1.5)insideChart(c,port?'heart':hero.nav.room,dx,dz,space,false,hero.at)
     if(here)footprint(c,points,tracks[trackIndex(hero)],hero)
@@ -595,11 +758,17 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     // Try the exact site first, then small radial steps. Two travel
     // buttons can be at the same screen pixel as a newly teleported
     // traveller. Reserve the compass and the full hit area of each star.
+    const pinRadius=matchMedia('(pointer:coarse)').matches?20:17
+    // The quay and vault are nearly collinear in the overview. Spread
+    // them symmetrically, tapering to exact anchors as the user zooms.
+    const gap=port?abs(landmarks.find(p=>p.id==='dock').z-berthEntry.z)*space:0
+    const spread=port?Math.sqrt(max(0,(2*pinRadius+18)**2-gap*gap))*.5:0
     function place(x,y,r,id=null){
        const [l,t,right,bottom]=tools
        const inside=(u,v)=>u>=r&&u<=W-r&&v>=r&&v<=H-r&&
           (u+r<l||u-r>right||v+r<t||v-r>bottom)&&
-          !placed.some(([a,b,s])=>(u-a)**2+(v-b)**2<(r+s+1)**2)
+          !key.some(([a,b,x,y])=>u+r+2>a&&u-r-2<x&&v+r+2>b&&v-r-2<y)&&
+          !placed.some(([a,b,s])=>(u-a)**2+(v-b)**2<(r+s+(r===pinRadius&&s===pinRadius?5:1))**2)
        const keep=(u,v)=>{placed.push([u,v,r,id]);return [u,v]}
        const px=clamp(x,r,W-r),py=clamp(y,r,H-r)
        if(inside(px,py))return keep(px,py)
@@ -615,7 +784,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        const [x,y]=points(b.point.x,b.point.z)
        b.hidden=x<0||x>W||y<0||y>H
        if(b.hidden)continue
-       const [u,v]=place(x,y,14,b.point.id)
+       const side=b.point.id==='dock'?-1:b.point.id==='vault'?1:0
+       const [u,v]=place(x+side*spread,y,pinRadius,b.point.id)
        if(u!==x||v!==y){
           c.beginPath();c.moveTo(x,y);c.lineTo(u,v)
           c.strokeStyle='#166751';c.lineWidth=1.6;c.stroke()
@@ -657,11 +827,12 @@ export function atlas(getBook,onTeleport,canTravel,preview){
        c.fillStyle=lit?'#ffc650':'#63f3ff';c.strokeStyle='#126562';c.lineWidth=2
        c.fillRect(-4,-4,8,8);c.strokeRect(-4,-4,8,8);c.restore()
     }
-    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[trackIndex(hero)]:null,points)
-    annotate(c,W,H,points,port,zoom,book,placed,note?[tools,note]:[tools],below())
+    const note=positionTrip(card,W,H,tools,placed,card.dataset.stop,here?tracks[trackIndex(hero)]:null,points,key)
+    annotate(c,W,H,points,port,zoom,book,placed,note?[...key,tools,note]:[...key,tools],below(),card.dataset.stop)
     if(here)compassNeedle(c,hero,points,density)
     $('chartPlus').disabled=zoom>5.99
     $('chartMinus').disabled=zoom<1.01
+    paintedWidth=W;paintedHeight=H;paintedRatio=r
  }
  function request(){
     if(!ticket)ticket=requestAnimationFrame(paint)
@@ -703,6 +874,8 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     layer()
     du=dv=0;zoom=1
     if(center)locate()
+    // The synchronous paint below includes the minimap's locate request.
+    if(ticket)cancelAnimationFrame(ticket)
     paint()
  }
  const clear=()=>{
@@ -718,7 +891,11 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  $('chartMinus').onclick=()=>expand(1/1.632)
  $('chartHome').onclick=home
  $('chartLocate').onclick=locate
- new ResizeObserver(request).observe(sheet)
+ // Opening the modal also wakes its ResizeObserver. The first paint
+ // already used the visible sheet, including the current pixel ratio.
+ new ResizeObserver(()=>{
+    if(dialog.open&&(sheet.clientWidth!==paintedWidth||sheet.clientHeight!==paintedHeight||pixelRatio()!==paintedRatio))request()
+ }).observe(sheet)
  sheet.onwheel=e=>{
     e.preventDefault()
     expand(Math.exp(clamp(-e.deltaY*(e.deltaMode?.037:.0016),-.58,.58)),e.offsetX,e.offsetY)
@@ -753,6 +930,9 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  window.addEventListener('keydown',e=>{
     if(!dialog.open||e.defaultPrevented||e.ctrlKey||e.altKey||e.metaKey)return
     const key=e.key.toLowerCase()
+    // Changing focus from a star to the departure button must not
+    // let a held Return key confirm a second, unintended action.
+    if(key==='enter'&&e.repeat){e.preventDefault();return}
     if(key==='m'){if(!e.repeat)dialog.close()}
     else if(key==='+'||key==='=')expand(1.4)
     else if(key==='-')expand(1/1.4)
@@ -766,5 +946,5 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     }else return
     e.preventDefault()
  })
- return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[],[]]}}
+ return {dialog,record,show,begin,pageSize,accept,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[],[]]}}
 }

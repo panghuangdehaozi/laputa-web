@@ -47,6 +47,9 @@ async function inspect(profile,check){
       }
       proto.shaderSource=function(shader,text){
         const name=text.match(/#define PAINT_(\w+)/)?.[1]
+        if(name&&!paint.ready&&paint.covered===undefined){
+          paint.covered=getComputedStyle(document.getElementById('model')).visibility==='hidden'
+        }
         if(name)(paint.ready?paint.late:paint.early).push(name)
         return source.call(this,shader,text)
       }
@@ -102,6 +105,8 @@ async function inspect(profile,check){
     const paint=await p.evaluate(()=>bootPaint())
     assert.ok(paint.ready&&paint.early.includes('WATER')&&paint.early.includes('AIRFRAME'),JSON.stringify(paint))
     assert.deepEqual(paint.late,[],'New paint shader compiled after the city arrived')
+    assert.ok(paint.covered,'Do not composite the empty WebGL canvas during initial shader links')
+    assert.equal(await p.locator('#model').isVisible(),true,'Canvas must be visible before departure')
     await p.keyboard.press('g')
     assert.equal(await p.locator('body').getAttribute('data-camera'),'orbit')
     await p.evaluate(()=>{
@@ -430,8 +435,8 @@ async function checkTrip(p,name){
        if(this.textAlign==='center'&&this.textBaseline==='middle'&&/[\u3400-\u9fff]/.test(text)){
           const l=this.measureText(text).width*.5,h=parseFloat(this.font.match(/([0-9.]+)px/)[1])*.5
           const base=chart.getBoundingClientRect()
-          x+=base.left;y+=base.top
-          labels.push({text,left:x-l,right:x+l,top:y-h,bottom:y+h})
+          const u=x+base.left,v=y+base.top
+          labels.push({text,left:u-l,right:u+l,top:v-h,bottom:v+h})
        }
        return draw.call(this,text,x,y,...args)
     }
@@ -443,6 +448,11 @@ async function checkTrip(p,name){
     const overlap=(a,b)=>a.right>b.left&&a.left<b.right&&a.top<b.bottom&&a.bottom>b.top
     const pins=[...document.querySelectorAll('#mapMarks button:not([hidden]),#mapTools')]
     if(!box.height||!labels.length)fail.push('missing stop or label')
+    const open=pins.filter(el=>el.getAttribute('aria-expanded')==='true')
+    if(open.length!==1||open[0].dataset.landmark!==name||open[0].getAttribute('aria-controls')!=='trip')fail.push('map selection')
+    if(document.activeElement.id!=='travelTo')fail.push('no keyboard focus')
+    const title=document.getElementById('tripName').textContent
+    if(!document.activeElement.getAttribute('aria-label')?.includes(title))fail.push('unnamed action')
     for(const el of pins){
        const rect=el.getBoundingClientRect()
        if(overlap(box,rect)&&(el.dataset.landmark===name||el.id==='mapTools'))fail.push('card covers '+name)
@@ -478,16 +488,28 @@ async function keyboard(p,mode){
   })
   await key('i')
   assert.equal(await p.locator('.hud').evaluate(el=>el.inert),false)
-  await p.locator('#weather').click();assert.match(await p.textContent('#weather'),/黄昏/);await p.locator('#weather').click()
+  const sky=p.locator('#weather')
+  assert.equal((await sky.textContent()).trim(),'流转')
+  for(const label of ['黄昏','星夜','阵雨','雨霁','晴日','流转']){
+    await sky.click()
+    assert.equal((await sky.textContent()).trim(),label)
+    assert.ok((await sky.getAttribute('aria-label')).includes('点击切换到'))
+    await p.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))
+  }
   const pause=()=>p.evaluate(()=>document.getElementById('wind').click())
   await pause()
   assert.equal(await playing(),'false')
+  assert.equal(await p.textContent('#map span'),'旅图')
+  assert.equal(await p.textContent('#mapZoom'),'看全城')
+  assert.equal(await p.getAttribute('#mapZoom','aria-label'),'看全城，缩小地图比例')
   for(const control of ['#mapZoom','#north i']){
     const before=await p.locator('#minimap').evaluate(c=>c.toDataURL())
     await p.locator(control).click()
     await p.waitForFunction(old=>document.getElementById('minimap').toDataURL()!==old,before)
   }
   await pause()
+  assert.equal(await p.textContent('#mapZoom'),'看附近')
+  assert.equal(await p.getAttribute('#mapZoom','aria-label'),'看附近，放大地图比例')
   assert.equal(await p.getAttribute('#north','aria-pressed'),'true')
   await key('Tab')
   await p.waitForFunction(()=>document.pointerLockElement===document.querySelector('#model'))
@@ -506,6 +528,7 @@ async function keyboard(p,mode){
   assert.match(await p.textContent('#progressText'),/已寻访 [12] \/ 20.*共鸣 0 \/ 10/)
   await checkTrip(p,'meadow')
   await p.locator('#closeTrip').click()
+  assert.ok(await p.locator('[data-landmark=meadow]:focus[aria-expanded=false]').count())
   await p.locator('[data-landmark=meadow]').click()
   await p.locator('#travelTo').click()
   await p.waitForFunction(()=>!document.getElementById('atlas').open&&document.body.dataset.camera==='walk')
@@ -599,6 +622,7 @@ async function keyboard(p,mode){
   await up('w');await up('Shift');await wait(645)
   await key('c')
   await p.waitForFunction(()=>document.getElementById('playerName').textContent==='巴鲁')
+  assert.ok(await p.locator('#returnBar #playerName').isVisible())
   await key('Space');await wait(504);assert.equal(await playing(),'true')
   await key('g');await mode('pilot');await wait(491);await disembark('p')
   await key('p');await mode('pilot')
@@ -634,6 +658,39 @@ async function keyboard(p,mode){
       return people.visible&&people.geometry.drawRange.count>0&&
         [-6.53,0,6.53].every(x=>Math.abs(w.nav.probe(x,-34.11,1.26)-1.252)<.001)
     })
+    // Fly out over the gangway, then disembark with sideways momentum.
+    // Observing a floor ray from shore alone cannot catch an unsafe exit.
+    await p.evaluate(()=>{
+      const tick=voyage.tick
+      voyage.tick=(...args)=>{
+         tick(...args)
+         const [,,walking,,nav,w]=args
+         atPort.nav=nav
+         if(!walking)atPort.flying=true
+         if(atPort.flying&&walking){atPort.landed=w;voyage.tick=tick}
+      }
+    })
+    await key('g');await mode('pilot')
+    await p.waitForFunction(()=>atPort.flying&&atPort.nav.status().pos[1]>1.58)
+    await p.waitForFunction(()=>atPort.nav.status().speed<.01)
+    await press('w')
+    await p.waitForFunction(()=>atPort.nav.status().pos[2]<-33.68)
+    await up('w')
+    await p.waitForFunction(()=>atPort.nav.status().speed<.01)
+    await press('a')
+    await p.waitForFunction(()=>atPort.nav.status().pos[0]<-.261)
+    await key('g');await up('a');await mode('walk')
+    await p.waitForFunction(()=>atPort.landed&&!atPort.landed.leap||atPort.landed?.at.y<1.22)
+    const feet=await p.evaluate(()=>{
+       const {nav,at,companion}=atPort.landed
+       return [at,companion].map(({x,y,z})=>{
+          const floor=nav.probe(x,z,y,.016,.038)
+          return {x,y,z,floor,surface:nav.surface()}
+       })
+    })
+    for(const f of feet){
+       assert.ok(Math.abs(f.y-f.floor)<.015&&f.surface?.startsWith('gangways_'),JSON.stringify(feet))
+    }
     assert.equal(await p.evaluate(()=>JSON.parse(localStorage.laputa_v2_journal_v1).seen.includes('dock')),true)
     await key('m');await p.locator('#mapLayer').click()
     await p.locator('[data-landmark=meadow]').click();await p.locator('#travelTo').click()
@@ -646,6 +703,16 @@ async function keyboard(p,mode){
 async function gameHUD(p,phone=false){
   for(const id of ['guide','audio','quality','weather','photo','map','helm','minimap']){
     assert.ok(await p.locator('#'+id).isVisible(),id)
+  }
+  const walking=await p.evaluate(()=>document.body.classList.contains('walking'))
+  assert.equal(await p.locator('#returnBar #playerName').isVisible(),walking)
+  const pilot=await p.evaluate(()=>document.body.dataset.camera==='pilot')
+  assert.equal(await p.locator('#returnBar #flightPair').isVisible(),pilot)
+  if(pilot)assert.match(await p.textContent('#flightPair'),/巴鲁.*希达/)
+  assert.equal(await p.textContent('#helm kbd'),pilot?'G 或 P':'G')
+  assert.equal(await p.locator('#helm').getAttribute('aria-pressed'),String(pilot))
+  for(const [id,key] of [['map','M'],['helm',pilot?'G P':'G'],['swap','C']]){
+    assert.equal(await p.locator('#'+id).getAttribute('aria-keyshortcuts'),key)
   }
   const size=await p.locator('#minimap').boundingBox()
   assert.equal(size.width,phone?110:164)
@@ -661,6 +728,7 @@ async function phone(p,mode){
   await p.locator('#map').tap()
   await checkTrip(p,'keeper')
   await p.locator('#closeTrip').tap()
+  assert.ok(await p.locator('[data-landmark=keeper]:focus[aria-expanded=false]').count())
   assert.equal(await p.textContent('#progressText b'),'✦ 旅记圆满')
   assert.ok(await p.locator('#progressText b').isVisible())
   await p.locator('#closeMap').tap()
@@ -715,10 +783,180 @@ async function phone(p,mode){
   assert.equal(await p.locator('#audio').getAttribute('aria-pressed'),'false')
   await mode('walk')
   await gameHUD(p,true)
+  const weather=p.locator('#weather')
+  for(const label of ['黄昏','星夜','阵雨','雨霁','晴日','流转']){
+     await weather.tap()
+     assert.equal((await weather.textContent()).trim(),label)
+     assert.ok(await weather.locator('use').getAttribute('href'))
+  }
 }
 test('Desktop at native resolution',()=>inspect(fine(1920,1080,1),keyboard))
 test('Desktop with display scaling',()=>inspect(fine(1366,768,1.5),keyboard))
 test('Portrait viewing, pinch and the original controls',()=>inspect({...fine(390,844,3),isMobile:true,hasTouch:true},phone))
+
+test('A transferred compass uses both grounds and repaints a detached layer locally',async()=>{
+  const script=require('esbuild').buildSync({
+    stdin:{resolveDir:require('node:path').resolve(__dirname,'..'),contents:`
+      import {compass} from './v2/旅人/小图.js'
+      import {plan} from './v2/旅人/旅图.js'
+      window.grounds=()=>[false,true].map(port=>plan(port,false,512,new OffscreenCanvas(1,1)).transferToImageBitmap())
+      window.track=bases=>compass({seen:new Set(),lit:new Set(),nearby:()=>false},()=>{},null,bases)
+    `},bundle:true,write:false
+  }).outputFiles[0].text
+  const browser=await launch()
+  try{
+    const p=await browser.newPage(fine(720,405,1))
+    await p.setContent('<button><canvas id="minimap" style="width:110px"></canvas></button><button id="north"></button><button id="mapZoom"></button>')
+    await p.addScriptTag({content:script})
+    const result=await p.evaluate(()=>{
+      const bases=grounds(),local=track(bases),used=[]
+      const ctx=document.querySelector('canvas').getContext('2d')
+      const draw=ctx.drawImage
+      ctx.drawImage=function(layer,...args){
+        used.push([layer instanceof ImageBitmap,layer.width,layer===bases[1]])
+        return draw.call(this,layer,...args)
+      }
+      const camera={matrixWorld:{elements:[0,0,0,0,0,0,0,0,.9,0,.4]},projectionMatrix:{elements:[1.4]}}
+      const move=berth=>local({at:{x:2,y:berth?1.262:32,z:8},heading:2.2,nav:{berth}},camera,false,[])
+      move(false);move(true)
+      bases[0].close()
+      move(false)
+      bases[1].close()
+      return used
+    })
+    assert.deepEqual(result,[[true,512,false],[true,512,true],[false,512,false]])
+  }finally{await browser.close()}
+})
+
+test('The atlas paints once on open and still follows locate, resize and zoom',async()=>{
+  const {readFileSync}=require('node:fs'),{resolve}=require('node:path')
+  const root=resolve(__dirname,'..')
+  const read=file=>readFileSync(resolve(root,'v2',file),'utf8')
+  const dialog=read('界面.html').match(/<dialog id="atlas"[\s\S]*?<\/dialog>/)[0]
+  const script=require('esbuild').buildSync({
+    stdin:{resolveDir:root,contents:`
+      import {atlas,printCity} from './v2/旅人/旅图.js'
+      const book={seen:new Set(['meadow']),lit:new Set()}
+      const hero={at:{x:8.949,y:32.043,z:19.62},nav:{berth:false},heading:3.221,distance:0,dockScale:true}
+      const chart=atlas(()=>book,()=>{},p=>p.id==='meadow'||p.id==='dock')
+      chart.begin(hero)
+      window.preparePage=()=>{
+         const page=printCity(chart.pageSize())
+         chart.accept(page)
+         return page.bitmap
+      }
+      window.openChart=center=>chart.show({hero},'希达','树下草甸',center)
+    `},bundle:true,write:false
+  }).outputFiles[0].text
+  const browser=await launch()
+  try{
+    const p=await browser.newPage(fine(720,405,1))
+    const errors=[]
+    p.on('pageerror',e=>errors.push(e.message))
+    await p.setContent('<!doctype html><style>'+read('观景.css')+'</style><body class="pages walking">'+dialog)
+    await p.addScriptTag({content:script})
+    const counts=await p.evaluate(async()=>{
+      const el=document.getElementById('chart'),c=el.getContext('2d')
+      const draw=c.drawImage
+      let passes=0
+      c.drawImage=function(...args){passes++;return draw.apply(this,args)}
+      const settle=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(done))))
+      const rows=[]
+      for(const center of [false,true]){
+        passes=0
+        openChart(center)
+        await settle()
+        const first=passes,width=el.width
+        document.getElementById('sheet').style.width=(el.clientWidth-37)+'px'
+        await settle()
+        const resized=passes
+        document.getElementById('chartPlus').click()
+        await settle()
+        rows.push([first,resized,passes,el.width<width])
+        document.getElementById('closeMap').click()
+        await settle()
+      }
+      for(const stale of [false,true]){
+        const bitmap=preparePage()
+        if(document.getElementById('atlas').open)throw Error('Preparation stole focus')
+        if(stale)document.getElementById('sheet').style.width='100%'
+        let used=false
+        c.drawImage=function(from,...args){
+          used||=from===bitmap
+          return draw.call(this,from,...args)
+        }
+        openChart(false)
+        await settle()
+        // After a resize discard stale pixels and close the handle on both paths.
+        rows.push([used,bitmap.width,el.clientWidth>0])
+        document.getElementById('closeMap').click()
+        await settle()
+      }
+      return rows
+    })
+    assert.deepEqual(errors,[])
+    assert.deepEqual(counts,[[1,2,3,true],[1,2,3,true],[true,0,true],[false,0,true]])
+    // Chinese word boundaries are ambiguous here. 海里 also means nautical
+    // mile, but the ship rises from 云海. Keep the noun on a single line.
+    await p.evaluate(()=>{
+      document.getElementById('sheet').style.width=''
+      openChart(false)
+    })
+    await p.locator('#mapLayer').click()
+    const dock=p.locator('[data-landmark=dock]')
+    await dock.focus()
+    await p.keyboard.press('Enter')
+    const note=p.locator('#tripNote')
+    assert.equal(await note.textContent(),'去码头等一艘从云海里升起的战舰。')
+    for(const [width,height] of [[720,405],[390,844],[844,390]]){
+      await p.setViewportSize({width,height})
+      await note.waitFor()
+      const lines=await note.evaluate(el=>{
+        const text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+        const range=document.createRange(),y=[]
+        for(let n;n=text.nextNode();){
+          for(let i=0;i<n.length;i++)if('云海'.includes(n.data[i])){
+            range.setStart(n,i)
+            range.setEnd(n,i+1)
+            y.push(range.getBoundingClientRect().top)
+          }
+        }
+        return y
+      })
+      assert.equal(lines.length,2)
+      assert.equal(lines[0],lines[1],'云海 split at '+width+'×'+height)
+    }
+    assert.deepEqual(errors,[])
+  }finally{await browser.close()}
+})
+
+test('Mobile recovery controls remain inside the viewport during a stalled launch',async()=>{
+  const http=await serve.forTest()
+  let browser
+  try{
+    browser=await launch()
+    const p=await browser.newPage({...fine(390,664,3),isMobile:true,hasTouch:true,reducedMotion:'reduce'})
+    // Exercise the production cover CSS independently of WebGL and the timer.
+    await p.route('**/assets/*.js',route=>route.abort())
+    await p.goto('http://127.0.0.1:'+http.address().port+'/')
+    await p.evaluate(()=>{
+      document.body.classList.add('mobile')
+      document.getElementById('step').textContent='场景准备时间较长'
+      document.getElementById('number').textContent='97%'
+      document.getElementById('slowRetry').hidden=false
+    })
+    for(const [width,height] of [[390,664],[320,568],[412,839],[740,360],[844,390]]){
+      await p.setViewportSize({width,height})
+      const box=await p.locator('#slowRetry').boundingBox()
+      assert.ok(box&&box.height>=32&&box.x>=0&&box.y>=0&&box.x+box.width<=width&&box.y+box.height<=height,
+        JSON.stringify({width,height,box}))
+    }
+  }finally{
+    if(browser)await browser.close()
+    http.closeAllConnections()
+    http.close()
+  }
+})
 
 test('An early WebGL failure stops the builders and leaves a working retry button',async()=>{
   const http=await serve.forTest()

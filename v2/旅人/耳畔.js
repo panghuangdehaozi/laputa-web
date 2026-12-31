@@ -1,4 +1,5 @@
-import {rng,TAU,sin,cos,max,min,hypot,D} from '../造型.js'
+import {rng,TAU,sin,cos,max,min,hypot,D,v} from '../造型.js'
+import {unitM,groundM} from '../../v3/中轴.js'
 import {site} from '../园丁.js'
 import {sidereal} from '../星廊.js'
 import {prospect} from '../西台.js'
@@ -15,7 +16,8 @@ const springs=channels.flatMap(({angle,top})=>[33.61,41.72,49.64].slice(top).map
    sin(angle*D)*r,cos(angle*D)*r,[32.11,23.6,12.72][j+top],3.86]))
 const beds=[[20.2,-16.669,32.254,1.37],...springs,...ponds.map(([x,z,r])=>[x,z,32.,.45,r]),
    ...basins.map(({x,z,r})=>[x,z,level,.69,r*.74])]
-export function listen(w,view){
+const roost=v()
+export function listen(w,view,guide){
  const [x,y,z]=[w.at.x,w.at.y,w.at.z],dir=view
  let wet=0,left=0
  for(const [a,b,h,reach,r=0] of beds){
@@ -40,12 +42,33 @@ export function listen(w,view){
     steps:w.greeting.steps,d:delta,
     pan:-.818*(cos(dir)*(site.x-x)-sin(dir)*(site.z-z))/max(.011,delta)
  }:null
+ // Match the nearest animal in the player's coordinate system. The
+ // interior keeps metres relative to the grove, the tower uses world units.
+ const local=p=>{
+    const dx=p.x-x,dz=p.z-z,d=hypot(dx,dz,p.y-y-.126)
+    if(d>.87)return null
+    return {gain:(1.-limit(d/.87))/(1+3.1*d*d),
+       pan:-.86*(cos(dir)*dx-sin(dir)*dz)/max(.11,d)}
+ }
+ const paws=w.squirrel&&w.patter!=null?local(w.squirrel):null
+ if(paws)paws.step=w.patter
+ let finch=null
+ if(guide&&w.nav?.room==='grove'){
+    guide.bones.perch.getWorldPosition(roost)
+    roost.y+=groundM
+    finch=local(roost.multiplyScalar(1/unitM))
+    if(finch){
+       const {beat,open,voice}=guide.bird
+       finch.down=beat<0&&open>.51
+       finch.call=voice>.16
+    }
+ }
  const m=w.impact
  const swim=w.swim||0,rush=w.running*(1.-.8*swim),glide=w.leap?.glide||0
  const submerged=limit((level-(w.gaze?.sample?.pos.y??33)+.05)*3.6)
  const stroke=(.64+.36*sin((w.stroke||0)*TAU))*(.291+.709*limit(w.speed/1.82))
  const quay=y<9,trees=y>31.91
- return {wet,wade:(w.inWater||0)*(limit(w.speed/.45)*(1.-swim)+swim*stroke),submerged,
+ return {wet,paws,finch,wade:(w.inWater||0)*(limit(w.speed/.45)*(1.-swim)+swim*stroke),submerged,
     bell,dial,keeper,ferry:w.ferry?.ride?{gate:w.ferry.gate,height:w.ferry.height,velocity:w.ferry.velocity}:null,pan:-.711*left,quay,trees,rush,glide,wind:.58+.728*glide+.34*rush+(quay?.27:0)+.24*cos(.846*w.clock+x-.31*z),
     clock:w.clock,touch:w.touch,speed:w.speed,boy:w.boy,turn:w.heading-view,
     // The same state arrives here during a live walk or a fixed-step render.
@@ -199,8 +222,8 @@ function stream(ctx,time,kind,seed){
 
 // Short doublets from the trees. A glissando and a breathy partial give
 // each call a different contour. The approach to a fountain favours water.
-function song(ctx,rand){
- const length=.57,R=ctx.sampleRate,b=clip(ctx,length)
+function song(ctx,rand,single=false){
+ const length=single?.14:.57,R=ctx.sampleRate,b=clip(ctx,length)
  const y=b.getChannelData(0),pitch=rand(2061,3268)
  let start=0
  for(let j=0;j<3;j++){
@@ -212,10 +235,27 @@ function song(ctx,rand){
        phase+=TAU*base/R*(.862+up*t+bend*sin(3.14159*t)+.047*sin(27.67*t))
        y[i+Math.floor(start*R)]+=s*sin(3.14159*t)**1.47*(sin(phase)+.141*sin(2*phase+.62*t)+.043*(rand()-.5))
     }
+    if(single)break
     start+=n+rand(.034,.099)
     if(start>.438||j===1&&rand()>.34)break
  }
  return b
+}
+
+// A filtered air stroke, or two much shorter brushes against the turf.
+// Generate a tiny buffer only the first time the sound is actually heard.
+function rustle(ctx,wings){
+ const buf=clip(ctx,wings?.087:.061),samples=buf.getChannelData(0)
+ const rand=rng(wings?3847:9764)
+ let lo=0,hi=0
+ for(let i=0;i<samples.length;i++){
+    const t=i/samples.length,noise=2*rand()-1
+    lo+=.082*(noise-lo)
+    hi+=(wings?.31:.55)*(noise-hi)
+    const envelope=wings?sin(Math.PI*t)**2:exp(-264*(t-.143)**2)+.71*exp(-164*(t-.54)**2)
+    samples[i]=.133*(hi-lo)*envelope
+ }
+ return buf
 }
 
 // Tiny cues at the moment an object takes weight. The pendant rings in
@@ -370,6 +410,8 @@ export function acoustics(ctx,seed=453216){
  const wind=layer(0,5.411,556),water=layer(1,4.128,3682),leaves=layer(2,6.137,6810),wade=layer(4,3.82,3100)
  let motor=null,cog=null,bar=0,throttle=-1
  let wasAtLip=null,lastBoot=null,gear=null,quietUntil=-1
+ const wildlife=rng(seed+4731)
+ let toe=null,down=null,calling=null
  const steps=rng(seed+8593),recent=[]
  let aloft=false,clutch=0,step=-1,next=-1,side=1,previous=-10,elapsed=-1,mute=true
  const curve=(node,x,t,b=.13)=>node.setTargetAtTime(x,t,b)
@@ -383,7 +425,7 @@ export function acoustics(ctx,seed=453216){
        curve(beds.gain,quiet?0:1,t,quiet?.026:.113)
     }
     if(mute===on)return
-    mute=on;wasAtLip=lastBoot=gear=null
+    mute=on;wasAtLip=lastBoot=gear=toe=down=calling=null
     curve(main.gain,on?0:.71,t,on?.026:.113)
     step=-1
  }
@@ -455,6 +497,24 @@ export function acoustics(ctx,seed=453216){
        curve(motor.v,0,t,.082)
        cog=null;bar=0
     }
+    if(s.paws&&toe!=null&&s.paws.step===toe+1){
+       if(!clips.has('paws'))clips.set('paws',rustle(ctx,false))
+       one(clips.get('paws'),t+.003,.39*s.paws.gain,s.paws.pan,wildlife(.94,1.16))
+    }
+    toe=s.paws?.step
+    if(s.finch){
+       const {gain,pan}=s.finch
+       if(down===false&&s.finch.down){
+          if(!clips.has('wing'))clips.set('wing',rustle(ctx,true))
+          one(clips.get('wing'),t+.002,.71*gain,pan,wildlife(.92,1.08))
+       }
+       if(calling===false&&s.finch.call&&!s.quiet){
+          one(song(ctx,wildlife,true),t+.002,1.36*gain,pan)
+          next=max(next,t+2.8)
+       }
+    }
+    down=s.finch?.down
+    calling=s.finch?.call
     if(s.keeper){
        const {steps,d,pan}=s.keeper
        if(lastBoot!=null&&steps!==lastBoot&&steps>0){
@@ -503,7 +563,7 @@ export function acoustics(ctx,seed=453216){
        step=s.touch
     }
     if(next<0)next=t+random(1.837,4.783)
-    if(t>next&&s.trees&&s.wet<.762&&!s.submerged){
+    if(t>next&&!s.quiet&&s.trees&&s.wet<.762&&!s.submerged&&!s.finch){
        side=-side
        one(song(ctx,random),t+.018,.519,side*random(.347,.816))
        next=t+random(5.31,13.61)
@@ -567,8 +627,11 @@ export function listening(){
        return true
     }catch(e){if(key===version)close();throw e}
  }
- return {toggle,close,pause,cue(kind){if(!paused)sound?.cue(kind)},get active(){return enabled},advance(view){
+ return {toggle,close,pause,cue(kind){if(!paused)sound?.cue(kind)},get active(){return enabled},advance(view,climate){
     if(!enabled||paused||!view.hero)return
-    sound.mix(listen(view.hero,view.facing))
+    const guide=view.hero.nav?.room==='grove'?view.rooms.get('grove').guide:null
+    const s=listen(view.hero,view.facing,guide)
+    if(climate?.night>.45||climate?.rain>.43)s.quiet=true
+    sound.mix(s)
  }}
 }

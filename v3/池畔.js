@@ -10,14 +10,16 @@ const wrap=(t,n)=>t-n*Math.floor(t/n)
 // trails its tail over the side. Size is one nose-to-rump length.
 export const family=[
  //   x     z     size   bearing    phase   temperament
- [-.153,.016,.058, 2.89,  3.17,.62],
- [-.093,.028,.073,  .14,  6.37,.26],
- [-.036,.051,.053,-3.02,  1.89,.83],
- [ .019,.078,.061,  .11,  4.25,.48],
- [ .073,.025,.079,  .02,  0.37,.08],
- [ .134,.035,.043,-3.48,  8.31,.93]
+ [-.153,.016,.058, 2.77,  3.17,.62],
+ [-.093,.035,.073,  .25,  6.37,.26],
+ [-.036,.047,.053,-2.68,  1.89,.83],
+ [ .017,.084,.061, -.19,  4.25,.48],
+ [ .073,.025,.079, -.07,  0.37,.08],
+ [ .143,.042,.043,-3.57,  8.31,.93]
 ].map(([u,d,size,yaw,phase,shy],i)=>({
  x:sill.x+u,z:sill.z+d,size,yaw,phase,shy,i,
+ // Share the fitted coat width with the skin, shoulder contacts and tails.
+ breadth:.993+.119*(1-rise(size,.045,.076))-.116*sin(i*2.416+.531),
  nestX:sill.x+u*1.278+.004*sin(phase),nestZ:sill.z+.332+.018*cos(4*phase)
 }))
 
@@ -144,6 +146,12 @@ function gesture(a,m,t,quiet,fly){
  const thrum=sin(17.41*u)*whisk
  const free=(1-m.recoil)*(1-m.run)
  const curious=free*(1-rise(m.attention,.578,.94))
+ // A kit curls up on the warm stone. The other one wakes before
+ // its neighbour settles. Footsteps interrupt the doze before flight.
+ const nap=wrap(t*(1+.021*i)+p*.51,12.53)
+ const sleep=quiet?(i===2?1:0):rise(nap,.36,1.42)*(1-rise(nap,4.89,5.93))
+ const rest=back&&i!==0?sleep*(1-rise(m.attention,.013,.91))*free:0
+ const guard=i===0?rise(sin(.713*t-.53),.27,.97)*active*curious:0
  const lap=wrap(t,laps)
  const chase=quiet?0:i===1?2.617:i===4?9.208:0
  const track=back?0:(1-rise(hypot(fly.x-x,fly.z-z),.064,.189))*curious*active
@@ -163,7 +171,7 @@ function gesture(a,m,t,quiet,fly){
  const lean=thirsty?rise(cycle,.38,1.249)*(1-rise(cycle,2.726,3.64))*curious:0
  const sip=lean*(1-.176*bump(cycle,1.813,.202)-.053*bump(cycle,2.153,.091))
  const look=(.134*idle+.184*check*(i%2?-1:1))*active
- let heading=mix(yaw+look,max(-.734,min(.734,following)),track*.77)
+ let heading=mix(yaw+look*(1-.84*rest)+.22*rest-.318*guard,max(-.734,min(.734,following)),track*.77)
  heading=mix(heading+.37*m.turn,.019*cos(u),rise(lean,0,.532))
  const into=yaw>0?PI:-PI
  const turn=rise(m.cover,.012,.557)
@@ -173,11 +181,11 @@ function gesture(a,m,t,quiet,fly){
  heading=mix(heading,into*(1-smooth(m.home))-.13*sin(p),turn)+running*.126*sin(steps)
  const up=active*(.037+.289*check+.054*idle)+.324*m.attention
  const followUp=chase?.322*bump(lap,chase+.248,.195)*curious:0
- const pitch=mix(up*free+.352*m.surprise+.097*running-.095*stride,-.924,sip)+followUp-.126*launch
+ const pitch=mix(mix(up*free,-.156,rest)+.393*guard+.352*m.surprise+.097*running-.095*stride,-.924,sip)+followUp-.126*launch
  const crouch=rise(m.run,.67,.978)
- const inhale=1+.037*breath*active-.064*stride+.038*thrum*active+.049*press*shuffle-.218*crouch
- const stretch=1-.013*breath*active+.107*launch+.089*stride-.08*press*shuffle
- const bank=.066*idle*active+.107*running*sin(steps)+.024*thrum+.077*shuffle*sin(2*PI*near)
+ const inhale=1+.037*breath*active-.064*stride+.038*thrum*active+.049*press*shuffle-.218*crouch-.16*rest+.045*guard
+ const stretch=1-.013*breath*active+.107*launch+.089*stride-.08*press*shuffle-.132*rest
+ const bank=.066*idle*active+.107*running*sin(steps)+.024*thrum+.077*shuffle*sin(2*PI*near)-.203*rest
  const bearing=support(size,pitch,stretch,inhale,sip)
  const h=bearing.height+.036*stride+.032*m.surprise+.062*max(0,launch)
  const move=active*(.031*idle-.074*check)-.319*launch
@@ -186,14 +194,14 @@ function gesture(a,m,t,quiet,fly){
  const pz=mix(z+size*move,front,reach)
  const tail=sin(2.66*u)+.48*cos(4.87*u)
  return {x:mix(px,a.nestX,m.run),z:mix(pz,a.nestZ-m.shelter,m.run),
-    y:sill.y+size*h,size,heading,pitch,bank,inhale,stretch,
-    neck:(.133*idle+.197*whisk+.12*m.turn)*active*(1-lean)+.177*running*sin(steps+.65),
+    y:sill.y+size*h,size,heading,pitch,bank,inhale,stretch,breadth:a.breadth,
+    neck:(.133*idle+.197*whisk+.12*m.turn)*active*(1-lean)*(1-.86*rest)+.177*running*sin(steps+.65)+.314*rest-.19*guard,
     ripple:(.041*running*sin(steps*2-.7)+.024*breath*active)*(1-lean),
-    sway:(.094*tail+.162*whisk*sin(9.23*u))*active-.28*launch+.68*(m.run-m.follow)+.17*running*sin(steps-.78),
-    flick:active*(.046+.036*tail+.168*whisk)+.071*stride+.105*max(launch,0),
+    sway:(.132*tail+.162*whisk*sin(9.23*u))*active*(1-.914*rest)-.28*launch+.68*(m.run-m.follow)+.17*running*sin(steps-.78),
+    flick:active*(.046+.036*tail+.168*whisk)*(1-rest)+.071*stride+.105*max(launch,0)+.16*guard,
     twitch:active*(.16*sin(7*u)+.235*thrum),dive:sip,run:m.run,
     rustle:.33*m.run+.72*running+1.734*abs(m.run-m.follow),
-    eyes:1-.94*bump(fidget,3.141,.075)*active,
+    eyes:(1-.94*bump(fidget,3.141,.075)*active)*(1-.95*rise(rest,.16,.78)),
     lift:free*launch,shade:1-.418*rise(m.run,.53,.96)}
 }
 
@@ -201,12 +209,12 @@ function gesture(a,m,t,quiet,fly){
 // Three soft cross-sections per body let neighbours brush past each other
 // without pushing the drinking animal away from the waterline.
 function makeRoom(a,b){
- if(abs(b.z-a.z)>.082)return
+ if(abs(b.z-a.z)>.11)return
  let shift=0
- const ha=a.size*.239*cos(a.pitch),hb=b.size*.239*cos(b.pitch)
+ const ha=a.size*.239*cos(a.pitch)*a.stretch,hb=b.size*.239*cos(b.pitch)*b.stretch
  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
     const dz=b.z-a.z+j*hb*cos(b.heading)-i*ha*cos(a.heading)
-    const r=a.size*(.346-.049*abs(i))+b.size*(.346-.049*abs(j))
+    const r=a.size*(.368-.05*abs(i))*max(a.breadth,.979)+b.size*(.368-.05*abs(j))*max(b.breadth,.979)
     if(abs(dz)>=r)continue
     const dx=b.x-a.x-j*hb*sin(b.heading)+i*ha*sin(a.heading)
     shift=max(shift,Math.sqrt(r*r-dz*dz)-dx)
@@ -232,6 +240,9 @@ export function colony(){
        return gesture(a,m,t,quiet,fly)
     })
     for(let j=1;j<list.length;j++)makeRoom(list[j-1],list[j])
+    // When two kits pass a sleeping adult together, allow both sides
+    // of the group to yield before the tail simulation starts.
+    for(let j=list.length-2;j>0;j--)makeRoom(list[j-1],list[j])
     return list
  }
 }

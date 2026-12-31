@@ -1,7 +1,7 @@
 import * as T from 'three'
-import {wells} from './门厅.js'
+import {panes,leafGaps,facade,flags} from './投光.js'
 import {sight} from './野花.js'
-import {gate,shrine,memorial,groundM} from '../中轴.js'
+import {gate,shrine,memorial,groundM,corridor} from '../中轴.js'
 
 // The same pool of watercolour textures supplies both the gardens above
 // the shell and this sheltered clearing. Everything is anchored in metres.
@@ -20,15 +20,8 @@ const details=`
     float sun=smoothstep(.718,.942,h),gold=smoothstep(.96,1.08,h);
     return mix(vec3(.41,.55,.75),vec3(1.26,1.23,1.02),sun)+gold*vec3(.29,.22,.054);
  }
- vec3 canopy(vec3 p){
-    vec2 s=p.xz+p.y*vec2(1.04,-.23);
-    vec3 a=ink(s*.026+vec2(-.31,.4)),b=ink(s*.134+a.br*.117+.002*vec2(sin(.39*clock),cos(.43*clock)));
-    float sweep=.5+.5*sin(.42*s.y+.13*s.x+.72*cos(.37*s.x)+.45*a.g);
-    float breakUp=a.r*.32+a.g*.19+b.g*.31+.36*sweep;
-    float shaft=smoothstep(.56,.77,breakUp);
-    vec3 c=mix(vec3(.21,.38,.63),vec3(1.12,1.04,.94),shaft);
-    return c+vec3(.58,.31,.016)*smoothstep(.64,.85,breakUp+.18*(b.b-.53));
- }
+ ${leafGaps}
+ vec3 canopy(vec3 p){return leafGap(p,clock,wash);}
 `
 const grass=`
  varying float vTrail,vRoot;
@@ -54,12 +47,35 @@ const grass=`
     c*=key*mix(.69,1.24,tufts);
     // Small, broken strokes at ankle height. Fade the extra grain in
     // the distance so the green light under the tree still reads as one.
-    float nearGrass=1.-smoothstep(3.,19.,distance(cameraPosition.xz,s));
+    float foot=distance(cameraPosition.xz,s);
+    float nearGrass=1.-smoothstep(3.,19.,foot);
     vec3 moss=texture2D(paint,mat2(1.17,.47,-.47,1.17)*s+.126*wet.gb).rgb;
     float fleck=smoothstep(.06,.45,grain(moss));
+    vec3 tip=ink(mat2(.931,-.316,.128,.494)*s+wet.bg*.32);
+    float seed=smoothstep(.36,.573,tip.g*.83+.29*tip.r);
+    float scatter=seed*(.31+.69*smoothstep(.037,.31,grain(moss)));
+    c+=vec3(.048,.057,.009)*scatter*nearGrass*(.57+.35*opening);
     c*=mix(vec3(1.),mix(vec3(.79,.84,.87),vec3(1.36,1.22,1.07),fleck),nearGrass);
+    // Stipple the flattened shoots between clumps. The short strokes
+    // stay fixed to the earth and vanish before they become subpixel.
+    vec2 plot=mat2(3.267,1.581,-1.733,3.853)*s;
+    float aa=length(fwidth(plot));
+    float visible=1.-smoothstep(.037,.148,aa);
+    if(visible>.001){
+       vec3 jitter=fract(floor(plot).xyx*vec3(.1147,.1381,.1197));
+       jitter+=dot(jitter,jitter.yzx+17.36);
+       vec3 h=fract((jitter.xxy+jitter.yzz)*jitter.zyx);
+       vec2 q=fract(plot)-.31-.38*h.xy;
+       q.x+=q.y*(.36-.68*h.z);
+       float tuft=abs(q.x-.016)+abs(.43*q.y)-.073;
+       float nick=abs(q.x+.093+.59*q.y)+abs(.34*q.y)-.052;
+       float stroke=1.-smoothstep(-.009,.016+aa*.481,min(tuft,nick));
+       float dark=smoothstep(.34,.76,h.z+.27*(tip.g-.54));
+       vec3 bud=mix(c*vec3(.56,.63,.53),c*1.38+vec3(.041,.057,.013),dark);
+       c=mix(c,bud,.83*visible*stroke*smoothstep(.11,.36,h.y));
+    }
     float sun=smoothstep(.58,.78,wet.r*.45+stain.g*.21+stain.r*.52+.071*tufts);
-    c+=vec3(.11,.119,.019)*sun*lawn*tufts;
+    c+=vec3(.078,.092,.022)*sun*lawn*tufts;
     c*=mix(vec3(.39,.66,.86),vec3(1.),smoothstep(.21,.53,wet.g+.14*blade));
     c*=mix(vec3(.49,.99,1.18),vec3(1.04,.82,.94),evening)*canopy(p);
     c+=vec3(.002,.012,.017)*(1.-smoothstep(74.,96.,ring));
@@ -67,17 +83,20 @@ const grass=`
  }
 `
 const bark=`
- void colour(inout vec3 c,vec3 p){
-    vec3 blend=pow(abs(normalize(vPlane)),vec3(4.));
-    vec2 a=vec2(p.x+p.z*.071,p.y),b=vec2(p.z+p.x*.065,p.y);
-    vec3 stain=ink((a+b*.71)*vec2(.022,.013));
-    vec2 d=vec2(.23*sin(p.y*.31+p.z*.19+p.x*.15)+stain.g*.11,0.);
-    a+=d;b-=d;
-    vec2 unit=vec2(.14,.084);
-    vec3 l=texture2D(paint,a*unit).rgb,r=texture2D(paint,b*unit+vec2(.3,.55)).rgb;
-    vec3 ridge=mix(l,r,(blend.x+blend.y*.5)/(blend.x+blend.y+blend.z+.0001));
-    vec3 fleck=ink(vec2(a.x+b.x*.6,p.y)*vec2(.35,.09)+stain.rr*.21);
-    float vein=grain(ridge)+.088*(fleck.g-.5);
+ #define UNDERSTORY
+ varying vec2 alongStem;
+ void sapling(inout vec3 c,vec3 p){
+    // Carry the grain round each elbow instead of superimposing
+    // two wall projections on the underside of a horizontal bough.
+    vec2 axis=p.xy+p.z*vec2(.77,-.43);
+    vec3 stain=ink(axis*vec2(.024,.021));
+    vec2 slip=vec2(.037*sin(alongStem.y*.74+stain.r*3.1),.0)+.118*stain.gb;
+    vec2 sweep=alongStem*vec2(1.63,.057)+slip;
+    vec3 ridge=texture2D(paint,sweep).rgb;
+    vec3 fleck=ink(axis*vec2(.194,.156)+stain.rr*.21);
+    float lip=smoothstep(.029,.18,min(alongStem.x,1.-alongStem.x));
+    vec3 flakes=texture2D(paint,sweep*vec2(1.73,2.38)+fleck.gr*.181).rgb;
+    float vein=grain(mix(flakes,ridge,.41+.39*lip))+.088*(fleck.g-.5);
     float crevice=smoothstep(.009,.091,vein);
     vec3 dye=mix(vec3(.058,.068,.072),vec3(.54,.407,.273),smoothstep(.016,.33,vein));
     c=mix(c,dye,.67)*(.4+.6*crevice);
@@ -86,8 +105,8 @@ const bark=`
     moss=smoothstep(.86,1.22,moss-.3*max(0.,-vPlane.y)+.34*max(0.,vPlane.y));
     c=mix(c,mix(vec3(.012,.053,.036),vec3(.19,.35,.071),stain.g*.62+fleck.b*.64),.9*moss);
     c*=mix(vec3(.17,.28,.39),vec3(.89,.95,.95),smoothstep(45.,64.,length(p.xz)+3.*crevice+max(0.,p.y)*.41));
-    float flute=.89+.14*sin((p.x+p.z)*3.25+p.y*.16+stain.r*3.3)+.04*cos(p.z*5.1+p.x*2.5+fleck.g);
-    c*=vec3(.76,.92,.96)*flute;
+    float flute=.89+.14*sin(sweep.x*18.1+stain.r*2.9)+.09*(fleck.b-.5);
+    c*=vec3(.76,.89,.95)*flute;
     c*=mix(.26,1.,smoothstep(.0,3.,p.y+fleck.g*.61));
     c*=dappling(p)*vec3(.91,.95,.95);
  }
@@ -96,6 +115,12 @@ const oldBark=`
  varying float shade,coat;
  varying vec2 alongRoot;
  void colour(inout vec3 c,vec3 p){
+   #ifdef UNDERSTORY
+    if(p.y<35.){
+      sapling(c,p);
+      return;
+    }
+   #endif
    vec3 N=normalize(vPlane);
    vec2 trunk=vec2(p.x+.12*p.z,p.y);
    vec3 stain=ink(vec2(p.x-.71*p.z,p.y)*vec2(.034,.012));
@@ -191,14 +216,24 @@ const leaf=`
     c*=mix(vec3(.29,.68,.81),vec3(1.24,1.53,.91),bud);
     c*=mix(vec3(.32,.64,.83),vec3(1.),smoothstep(-.02,.88,vPlane.y));
     c*=.74+.62*t.b;
-    if(p.y<1.24){
+    // Scattered light from the arch catches the turned leaf faces.
+    // Mask to the little plants on the paving, leaving the canopy alone.
+    if(p.y>0.&&p.y<1.24){
+       float leaf=smoothstep(.011,.24,p.y)*(1.-smoothstep(.71,1.24,p.y));
+       float fold=smoothstep(-.43,.66,dot(vPlane,vec3(-.72,.48,.42)));
+       float face=smoothstep(-.074,.156,p.y);
+       c*=mix(vec3(1.),mix(vec3(.43,.589,.61),vec3(1.43,1.314,.893),fold)*(.67+.33*face),leaf);
+       c+=vec3(.046,.052,.011)*leaf*fold*smoothstep(.24,.73,t.g);
+    }
+    float detail=min(smoothstep(.72,1.24,p.y),smoothstep(8.,21.,distance(p,cameraPosition)));
+    if(detail<1.){
        vec2 q=p.xz+p.y*vec2(1.04,-.23);
        vec3 m=ink(q*.47+t.br*.03),dotting=ink(q*2.62+m.gr*.113);
        float d=smoothstep(.51,.83,.47*m.r+.36*t.g+.48*m.b);
        vec3 tone=mix(vec3(.39,.64,.91),vec3(1.18,1.14,.86),d);
        tone*=.83+.29*dotting.g+.29*smoothstep(.39,.7,m.r*.46+dotting.r*.54);
        tone*=mix(.54,1.,smoothstep(.0,.31,p.y));
-       c*=mix(tone,vec3(1.),smoothstep(.72,1.24,p.y));
+       c*=mix(tone,vec3(1.),detail);
     }
  }
 `
@@ -208,25 +243,45 @@ const blade=`
     vec3 pattern=dappling(p);
     c*=mix(vec3(.31,.53,.61),vec3(.68,1.17,1.54),light)*mix(vec3(.84),pattern,.61);
     c*=mix(vec3(1.),canopy(p),.76);
-    c*=mix(.53,1.,smoothstep(.0,.16,p.y));
+    c*=mix(.61,1.,smoothstep(.0,.14,p.y));
+    c+=vec3(.039,.063,.008)*light*smoothstep(.016,.127,p.y);
  }
 `
 const stone=`
  uniform vec3 lintel;
- float windowLight(vec2 floorPlan,float y,vec3 bay){
-    float span=4.15+floorPlan.x;
-    float u=floorPlan.y-bay.x-.308*span;
-    float b=y+.572*span;
-    float upper=bay.z+sqrt(max(.0,bay.y*bay.y-u*u));
-    float softness=.064+.058*abs(span);
-    float frame=1.-smoothstep(bay.y-softness,bay.y+softness,abs(u));
-    frame*=smoothstep(1.22-softness,1.22+softness,b)*(1.-smoothstep(upper-softness,upper+softness,b));
-    return frame*(1.-.61*step(1.,bay.y)*(1.-smoothstep(.0,.27+.037*span,abs(u))));
- }
+ ${panes}
  void colour(inout vec3 c,vec3 p){
-    vec2 along=mat2(.9992,.039989,-.039989,.9992)*(p.xz-lintel.xz);
+    vec2 along=passageAt(p.xz,lintel.xz);
+    float slabTint=c.r;
     vec3 n=abs(normalize(vPlane));
-    vec2 uv=mix(vec2(along.x*.72-along.y*.87,-p.y),along,smoothstep(.35,.78,n.y));
+    vec2 wall=vec2(along.x*.72-along.y*.87,-p.y);
+    // Keep one projection on each face. Blending two sets of distant
+    // coordinates with a rounded normal curls the grain around a bevel.
+    vec3 faceNormal=cross(dFdx(p),dFdy(p));
+    vec2 uv=faceNormal.y*faceNormal.y>.46*dot(faceNormal,faceNormal)?along:wall;
+    float cutStone=0.;
+    if(p.y>1.16&&abs(along.x)>2.78&&c.r<=3.){
+       // The window light has a lateral slant. Use the actual centre
+       // of the physical opening, before the light crosses the room.
+       vec3 opening=nearestPane(-4.15,-along.y);
+       vec2 frame=vec2(-along.y-opening.x,p.y-opening.z);
+       vec2 arc=vec2(frame.x,max(0.,frame.y));
+       float radius=length(arc);
+       if(abs(radius-opening.y)<.34){
+          // Unroll both jambs and the arch on a single continuous strip.
+          // Include radial depth so both the return and the front have grain.
+          float course=opening.y*atan(arc.x,max(.000001,arc.y))-sign(arc.x)*min(0.,frame.y);
+          uv=vec2(.93*along.x+.89*radius,opening.x+course);
+          // Bound the capital with a narrow lip and the soft shadow
+          // that its lower edge throws onto the shaft.
+          float waist=frame.y+.18;
+          float reveal=1.-smoothstep(.256,.352,abs(radius-opening.y));
+          float under=1.-smoothstep(0.,.089,-waist);
+          float lip=1.-smoothstep(.005,.029,abs(waist-.018));
+          cutStone=reveal;
+          c*=1.+reveal*(.195*lip-.314*(1.-under)*(1.-smoothstep(.012,.239,-waist)));
+       }
+    }
     vec3 paper=ink(uv*.037),speck=ink(uv*.181+paper.bg*.07);
     vec3 block=texture2D(paint,uv*.091+paper.gg*.018).rgb;
     float d=-along.y,u=abs(along.x);
@@ -238,26 +293,153 @@ const stone=`
     bool glass=c.r>3.;
     c=mix(c,vec3(.07,.181,.082),.8*green);
     c*=vec3(.47,.69,.91)+vec3(.69,.59,.29)*paper.g;
+    // A thin seam in perspective already defines the edges of a flag.
+    // Reserve the larger cracked blocks for the high courses.
+    block=mix(block,vec3(.257+.16*speck.g),nearFloor*face*.641);
     c*=pow(max(block,vec3(.01)),vec3(.417))*vec3(1.43,1.54,1.83);
     c*=mix(.74,.95,face);
+    if(n.y>.57){
+       // The diffuse wash runs through the whole hall. Cut the mica
+       // and flint on separate beds. Each slab has one baked pigment
+       // value across all its vertices, including the tapered courses.
+       vec2 mineral=uv;
+       if(abs(p.y+.006)<.002){
+          float stock=floor(slabTint*431.+.5);
+          vec2 cut=fract(stock*vec2(.31791,.75487));
+          mineral=mat2(1.,cut.y-.5,.5-cut.y,1.)*uv+cut*7.13;
+       }
+       vec3 rake=ink(mat2(.831,-.49,.29,.512)*mineral+speck.gr*.38);
+       vec3 chips=texture2D(paint,mat2(.296,.176,-.176,.296)*mineral+.113*rake.gb).rgb;
+       float vein=grain(chips)+.091*speck.b;
+       float grit=1.-smoothstep(2.1,14.,distance(cameraPosition.xz,p.xz));
+       float salt=smoothstep(.57,.682,rake.g+.213*rake.r);
+       c*=1.+grit*(.49*(vein-.325)+.188*(salt-.43));
+       vec3 flint=texture2D(paint,mineral*vec2(.956,1.361)+rake.gr*.074).rgb;
+       float pit=grain(flint);
+       c*=1.+grit*(.287*(pit-.29)-.27*(1.-smoothstep(.026,.093,pit)));
+       c+=grit*salt*vec3(.046,.038,.027);
+       if(abs(p.y+.006)<.002&&d>${flags.start.toFixed(4)}&&d<${facade.toFixed(5)}){
+          // The paving flares at the two ends. Match the actual course
+          // and its five stones so weathered edges never cross the joints.
+          float row=(d-${flags.start.toFixed(4)})/${flags.step.toFixed(6)};
+          float farEnd=(1.+floor(row))*${flags.step.toFixed(6)}+${flags.start.toFixed(4)};
+          float radius=5.38-1.19*smoothstep(7.,21.,farEnd)+2.63*smoothstep(${(corridor-15).toFixed(6)},${corridor.toFixed(6)},farEnd);
+          float width=radius*${(2/flags.n).toFixed(3)};
+          vec2 tile=fract(vec2(along.x/width+.5,row));
+          vec2 edge=min(tile,1.-tile)*vec2(width,${flags.step.toFixed(6)});
+          float dist=min(edge.x,edge.y);
+          float rim=1.-smoothstep(.0,.037+salt*.036,dist);
+          float bevel=1.-smoothstep(.003,.021,abs(dist-.037-.023*salt));
+          // A slow, independent colour wash per flag and broken flecks
+          // of lichen by the wall. Tie both to the flaring masonry grid.
+          vec2 cell=floor(vec2(along.x/width+.5,row));
+          // Vary which seams reach the surface independently of the mica.
+          vec3 bed=fract(cell.xyx*vec3(.1773,.2931,.3137)+vec3(.29,.43,.17));
+          bed+=dot(bed,bed.yzx+9.71);
+          bed=fract((bed.xxy+bed.yzz)*bed.zyx);
+          float lot=bed.x;
+          // Keep the bedding change across a joint quieter than the
+          // grain inside each flag. Soft limestone and dense flint now
+          // share a common range of light and dark inclusions.
+          float tint=.71*(lot-.5)+.31*(mix(rake.g,rake.r,bed.z)-.5);
+          vec3 wash=mix(vec3(.84,.958,1.077),vec3(1.141,1.014,.847),clamp(.5+tint,0.,1.));
+          c*=mix(vec3(1.),wash,.84*grit)*(1.+.214*tint);
+          // Abrasion follows the grain of each flag, with rubbed warm
+          // patches on the high points and cool pits along its edges.
+          float track=(1.-smoothstep(.78,2.08,u))*grit*(.73+.46*lot);
+          float powder=mix(rake.r,rake.b,smoothstep(.21,.79,bed.y));
+          float rub=smoothstep(.352,.68,.87*vein+.274*powder+.083*lot);
+          vec2 bedding=mix(tile.xy,tile.yx,step(.51,bed.y))-.5;
+          float cut=abs(bedding.y+(.91-1.82*bed.z)*bedding.x+.71*(bed.x-.5)+.18*(powder-.5));
+          float veinlet=(1.-smoothstep(.009,.066,cut))*smoothstep(.28,.651,flint.g+.35*rake.b)*grit;
+          // The chalk on a weathered face varies from dispersed dust
+          // to a narrow broken vein. Exclude the joint and its bevel.
+          float chalk=smoothstep(.52,.78,.44*powder+.34*flint.r+.29*rake.g+.17*lot);
+          float body=grit*smoothstep(.024,.146,dist);
+          c*=1.+.151*track*(rub-.39)+body*((.18+.187*bed.z)*(chalk-.26)-.207*veinlet);
+          c+=vec3(.027,.019,.009)*track*rub*(.38+.62*salt);
+          // The soft seams at the edge of a flag are unevenly
+          // bleached. A broken mineral vein follows one of the beds,
+          // ending at the cut face. Use the same settled stone samples.
+          float seamWear=smoothstep(.31,.69,.63*rake.r+.37*flint.g+.35*(bed.z-.5));
+          float seep=(1.-smoothstep(.014,.213+.154*seamWear,dist))*grit;
+          float fissure=cut+.081*(rake.g-.5)+.031*(flint.r-.47);
+          float split=smoothstep(.44,.72,bed.y)*body*(1.-smoothstep(.0,.016,abs(fissure-.067)));
+          vec3 oxide=mix(vec3(.67,.779,.825),vec3(1.31,1.163,1.019),seamWear);
+          c*=mix(vec3(1.),oxide,.46*seep)*(1.-.31*split);
+          c+=vec3(.088,.066,.035)*chalk*seep*seamWear;
+          float wet=smoothstep(.371,.725,.47*paper.g+.36*speck.r+.28*rake.b);
+          float edgeFern=smoothstep(1.62,4.36,u)*grit*wet*(.64*rim+.53*(1.-smoothstep(.03,.24,dist)));
+          c=mix(c,vec3(.047,.092,.033)+vec3(.099,.121,.033)*salt,.73*edgeFern);
+          c*=1.-rim*(.458-.272*seamWear*grit)-.064*(1.-smoothstep(.025,.157,dist));
+          c+=vec3(.129,.121,.071)*bevel*(.28+.6*salt)*(1.-.61*seep*seamWear);
+       }
+    }
     c*=mix(.36,1.,smoothstep(-.1,1.62,p.y+.22*paper.g)+face*.6);
     c*=mix(vec3(.49,.62,.86),vec3(1.42,1.48,1.07),outer);
     if(d>6.&&d<46.&&u<6.){
        float blend=smoothstep(6.,12.,d)*(1.-smoothstep(39.,46.,d))*(1.-smoothstep(5.54,6.,u));
        vec3 base=c;
-       float station=d-${wells[0].d.toFixed(4)};
-       float t=clamp(floor((station-.15*(4.15+along.x))/${(wells[1].d-wells[0].d).toFixed(4)}+.5),0.,2.);
-       float offset=station-t*${(wells[1].d-wells[0].d).toFixed(4)};
-       vec3 bay=vec3(d-offset,${wells[0].r.toFixed(3)},4.13);
-       if(t==1.)bay.yz=vec2(${wells[1].r.toFixed(3)},3.59);
+       vec3 bay=nearestPane(along.x,d);
+       float offset=d-bay.x;
        float wash=1.-smoothstep(.0,3.32,abs(offset-.15*(4.15+along.x))*.76+.24*abs(p.y-3.));
        float light=windowLight(vec2(along.x,d),p.y,bay);
        light*=.34+.66*smoothstep(.32,.73,.63*paper.r+.36*speck.g);
        vec3 sun=mix(vec3(1.,.91,.551),vec3(1.27,.58,.19),evening);
        c*=mix(vec3(.68,.85,1.),vec3(1.51,1.66,1.38),wash);
+       // At dusk keep the window spill warm and the stone farther
+       // from an opening in the cool fill of the vault.
+       c*=mix(vec3(1.),mix(vec3(.88,.941,1.076),vec3(1.19,1.011,.786),wash),evening);
+       // The paving picks up low, warm light through the last bay.
+       // Leave the joints and the unlit side of each reveal cool.
+       float bounce=evening*nearFloor*face*smoothstep(23.,35.,d);
+       c*=vec3(1.)+vec3(.49,.097,-.139)*bounce*(.57+.43*paper.g);
        c+=sun*(.066+c)*light*3.92;
        c=mix(base,c,blend);
-       if(glass)c=mix(vec3(.27,.82,.61),sun*1.72,smoothstep(1.2,4.5,p.y+1.89*speck.g-1.21*paper.r));
+       if(glass){
+          // The warm crown keeps the drifting colour of the glass even
+          // above the crossbar. Use the existing washes in pane space.
+          float cloud=smoothstep(.32,.69,.49*speck.b+.35*paper.g+.16*block.r);
+          // The deeper reveal colours the edges but leaves the clear
+          // upper pane warm. Reuse the glass wash in room space so it
+          // stays fixed to the arch as the keeper walks in front of it.
+          float reveal=smoothstep(.17,.97,abs(offset)/max(.29,bay.y));
+          vec3 crown=mix(vec3(.47,.81,.91),sun*1.36,.18+.71*cloud);
+          float height=smoothstep(1.21,5.57,p.y+1.67*speck.g-1.12*paper.r);
+          c=mix(vec3(.22,.69,.58),crown,height);
+          c*=mix(vec3(1.),vec3(.65,.807,.864),reveal*(.51+.44*paper.g));
+       }
+    }
+    if(cutStone>0.){
+       // Reuse the paper and pigment taps. Keep the reveal in shade
+       // and carry the chalk wash onto the small stone capitals.
+       float chalk=smoothstep(.31,.69,.61*speck.r+.39*paper.g);
+       float pits=1.-smoothstep(.064,.21,grain(block));
+       float rake=dot(normalize(vPlane),vec3(-.463,.706,.535));
+       float key=.81+.409*smoothstep(-.72,.869,rake);
+       vec3 tint=mix(vec3(.76,.854,.921),vec3(1.25,1.171,1.065),chalk);
+       c*=mix(vec3(1.),tint*key*(1.-.226*pits),cutStone);
+       c+=vec3(.024,.022,.014)*chalk*(1.-pits)*cutStone;
+    }
+    // Lichen overhangs the two low string courses. Break the glare
+    // on their narrow upper faces without darkening the path or sills.
+    if(n.y>.57&&u>3.8&&abs(abs(p.y-.597)-.2)<.024){
+       float cover=smoothstep(.31,.73,.58*paper.g+.42*speck.r);
+       c*=mix(vec3(.65,.718,.6),vec3(.243,.336,.279),cover);
+    }
+    // Lime blooms and damp seams on the sheltered courses. Reuse
+    // the local tile and paper samples so the stains stay registered
+    // in every view. Leave glass and horizontal paving alone.
+    if(!glass&&n.y<.48&&p.y<3.9&&u>2.9){
+       float damp=1.-smoothstep(.08,1.39,p.y+.58*(speck.r-.47)+.41*(paper.g-.55));
+       float lime=smoothstep(.17,.47,block.g+.084*speck.b);
+       float joints=1.-smoothstep(.062,.189,grain(block));
+       float growth=smoothstep(.466,.698,.48*speck.r+.321*speck.g+.28*paper.b+.24*joints);
+       float edge=(1.-smoothstep(1.31,3.9,p.y))*(1.-face);
+       vec3 patina=mix(vec3(.031,.073,.044),vec3(.169,.231,.076),speck.g);
+       c*=1.+edge*(.226*(lime-.45)-.181*joints-.16*damp);
+       c=mix(c,patina,edge*growth*(.72*damp+.22*joints));
+       c+=vec3(.065,.059,.033)*edge*lime*smoothstep(.48,.76,speck.g)*(1.-damp);
     }
     if(d>39.&&d<76.){
        vec3 exitTint=mix(vec3(.51,.72,.83),dappling(p),smoothstep(46.,57.,d));
@@ -285,6 +467,12 @@ const metal=`
     block=mix(block,patina*cut,.66*worn);
     block*=.62+.31*a.g+.39*b.b+.16*sin(.3*b.r+p.y*.29);
     block*=.43+.71*edge;
+    // A notch between the two roots directs one pool of warm light
+    // across the crest. Preserve the darkness of the carved lettering.
+    float ray=(1.-smoothstep(.24,2.84,abs(uv.x+.459*(p.y-7.1)-.96*a.r)))*edge;
+    ray*=smoothstep(2.,7.3,p.y)*(.45+.55*smoothstep(.19,.736,b.g));
+    block+=vec3(.236,.269,.173)*ray*(.338+.672*cut);
+    block+=vec3(.069,.11,.098)*edge*cut;
     block*=.67+.47*sun+sun*smoothstep(5.35,11.,p.y)*.33;
     block*=1.-.72*raised;
     block+=vec3(.016,.051,.076)*relief;
@@ -336,14 +524,16 @@ function clearSight(s){
  `)
 }
 export function pigments(room,tex,env){
- const uniforms={clock:env.uTime,evening:env.uHour,wash:{value:tex.field},
+ const runner=room.runner=new T.Vector4(0,-100,0,0)
+ const uniforms={clock:env.uTime,evening:env.uHour,wash:{value:tex.field},runner:{value:runner},
    lintel:{value:new T.Vector3(gate.x,0,gate.z)},rim:{value:new T.Vector3(...shrine(0,0,memorial.face))}}
  function layer(mesh,key,slab,detail,flex=''){
     const mat=mesh.material
     const plant=mesh.isInstancedMesh
     const luminous=key==='foliage'?`outgoingLight+=diffuseColor.rgb*(.18+.61*smoothstep(54.,174.,vSite.y));`:key==='bole'?
-      'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
-      'outgoingLight=outgoingLight*.41+diffuseColor.rgb*(.28+.14*smoothstep(4.3,9.,vSite.y));':
+      'outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='wood'?
+      'if(vSite.y>35.)outgoingLight=diffuseColor.rgb*.868+outgoingLight*.116;':key==='grass'?'outgoingLight=outgoingLight*.68+diffuseColor.rgb*.18;':plant?'outgoingLight+=diffuseColor.rgb*.41;':key==='memorial'?
+      'outgoingLight=outgoingLight*.427+diffuseColor.rgb*(.311+.222*smoothstep(4.3,9.,vSite.y));':
       key==='arch'?'if(vColor.r>3.)outgoingLight=diffuseColor.rgb;':key==='ivy'?'outgoingLight=diffuseColor.rgb*.44+outgoingLight*.79;':''
     mat.onBeforeCompile=s=>{
       Object.assign(s.uniforms,uniforms,{paint:{value:tex[slab]},walker:env.uWalker,walkingWith:env.uCompanion})
@@ -351,7 +541,8 @@ export function pigments(room,tex,env){
       s.vertexShader=`
         uniform float clock;
         ${key==='bole'?'attribute float shelter,lichen;attribute vec2 fibre;varying float shade,coat;varying vec2 alongRoot;':''}
-        uniform vec4 walker,walkingWith;
+        ${key==='wood'?'attribute vec2 fibre;varying vec2 alongStem,alongRoot;varying float shade,coat;':''}
+        uniform vec4 walker,walkingWith,runner;
         ${key==='ivy'?'uniform vec3 rim;':''}
         varying vec3 vSite,vPlane;
         ${trail?'attribute float trail,cover;varying float vTrail,vRoot;':''}
@@ -359,6 +550,7 @@ export function pigments(room,tex,env){
         #include <begin_vertex>
         vPlane=normal;
         ${key==='bole'?'shade=shelter;coat=lichen;alongRoot=fibre/vec2(65535.,32.);':''}
+        ${key==='wood'?'alongStem=fibre/vec2(65535.,32.);alongRoot=alongStem;shade=.18;coat=.09;':''}
         vSite=position;
         ${trail?'vTrail=trail;vRoot=cover;':''}
         #ifdef USE_INSTANCING
@@ -377,7 +569,7 @@ export function pigments(room,tex,env){
     mat.needsUpdate=true
  }
  layer(room.grass,'grass','meadow',grass)
- layer(room.stems,'wood','bark',bark)
+ layer(room.stems,'wood','bark',bark+oldBark)
  layer(room.trunk,'bole','bark',oldBark)
  for(const mesh of [room.aperture,room.arch,room.wall])layer(mesh,'arch','tile',stone)
  layer(room.tablet,'memorial','tile',metal)
@@ -421,6 +613,10 @@ export function pigments(room,tex,env){
       float away=(1.-smoothstep(.09,.76,length(sep)))*(1.-smoothstep(.17,.68,abs(at.y-nearest.y)));
       float lift=position.y*position.y;
       vec2 drift=(vec2(1.,.41)*.086*sweep+sep/max(.1,length(sep))*.61*away)*lift;
+      vec2 gap=u-runner.xz;
+      float brushed=(1.-smoothstep(.037,.342,length(gap)))*(1.-smoothstep(.06,.28,abs(vSite.y-runner.y)))*runner.w;
+      drift+=gap/max(.071,length(gap))*.38*brushed*lift;
+      transformed.y-=.21*brushed*lift;
       transformed.xz+=transpose(mat2(instanceMatrix[0].xz,instanceMatrix[2].xz))*drift/max(length(instanceMatrix[0].xyz),.01);
       transformed.y-=.44*away*lift;
       transformed*=1.-smoothstep(${end*.7},${end.toFixed(1)},distance(cameraPosition.xz,instanceMatrix[3].xz));
@@ -452,7 +648,14 @@ function sprays(m,tex,env){
       #include <color_fragment>
       vec2 falloff=abs(fract(vMapUv*2.)-.5);
       // The texture is an atlas. Keep a ragged edge, never its square.
-      diffuseColor.a*=1.-smoothstep(.437,.496,max(falloff.x,falloff.y));
+      // Preserve the fine silhouette after mip filtering above the roof.
+      diffuseColor.a=min(1.,diffuseColor.a*(1.+.67*smoothstep(99.,169.,vViewPosition.z)));
+      // Thin a fan only when it is seen along its crease. Use the face
+      // plane; interpolated vertex normals point across the centre fold.
+      vec3 blade=normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition)));
+      float facing=abs(dot(blade,normalize(vViewPosition)));
+      float border=max(length(falloff)*.923,max(falloff.x,falloff.y))+.041*sin(dot(vMapUv,vec2(117.,85.)))+.021*sin(dot(vMapUv,vec2(-93.,157.)));
+      diffuseColor.a*=(1.-smoothstep(.372,.469,border))*smoothstep(.036,.301,facing);
       diffuseColor.rgb*=vec3(.72,1.31,1.63);
    `).replace('#include <opaque_fragment>',`
       outgoingLight+=diffuseColor.rgb*(.184+.442*smoothstep(48.,174.,vViewPosition.z));

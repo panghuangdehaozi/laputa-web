@@ -22,42 +22,54 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  float a=abs(p.x);
  float aa=clamp(.58*length(fwidth(p)),.23,4.8);
  vec2 cheek=(vec2(a,p.y)-vec2(24.,32.))/vec2(10.,7.);
- c=mix(c,vec3(1.,.487,.382),(.14+breathLife.z)*exp(-dot(cheek,cheek)));
+ c=mix(c,vec3(1.,.487,.382),(.194+breathLife.z)*exp(-dot(cheek,cheek)));
  vec3 pen=vec3(.166,.096,.091),lip=vec3(.33,.147,.121);
  // Painted lids on the actual facial surface. The outer corner ends in a brush point.
  vec2 e=vec2(a-mix(18.9,18.78,boy),p.y-mix(43.36,45.87,boy));
  float t=e.x/(7.97-.481*boy);
  float opened=(1.-look.z)*(1.-.218*smoothstep(.51,2.419,-look.y));
  float arch=1.-clamp(t*t,0.,1.);
- float lo=-4.46*sqrt(arch)-.364*t-1.237,hi=(7.14-.38*boy)*pow(arch,.558)+.41*t-.29;
+ // The lower lid rises with the smile. The catchlight stays inside
+ // the opening as the upper lid descends.
+ float joy=smoothstep(.63,1.24,look.w);
+ float lo=(-4.46+.79*joy)*sqrt(arch)-.364*t-1.237,hi=(7.14-.38*boy)*pow(arch,.558)+.41*t-.29;
+ // When the lids meet, their two ink strokes become a single line.
+ // A softened edge alone still coats half a pixel in iris colour
+ // even when the geometric aperture has collapsed to zero.
+ float aperture=smoothstep(.03,.221,opened);
+ lo+=.919*arch*(1.-smoothstep(.0,.426,opened));
  hi=mix(lo,hi,opened);
  vec2 g=e-vec2(sg*look.x-.42,look.y+.462);
  float scl=max(max(lo-e.y,e.y-hi),(abs(t)-1.)*9.);
  vec3 eyeCol=mix(vec3(.844,.793,.743),vec3(1.,.976,.914),smoothstep(.1,4.32,hi-e.y));
  float iris=ovalAt(g,vec2(4.222-.346*boy,6.02-.744*boy));
- vec3 chestnut=mix(vec3(.155,.098,.081),vec3(.554,.392,.293),smoothstep(-1.36,5.117,-g.y));
+ vec3 chestnut=mix(vec3(.155,.098,.081),vec3(.651,.428,.238),smoothstep(-1.36,5.117,-g.y));
  chestnut=mix(chestnut,vec3(.101,.069,.059),cover(ovalAt(g-vec2(0.,.78),vec2(2.48,3.949)),aa));
  chestnut=mix(chestnut,vec3(.129,.084,.073),smoothstep(-1.127,-.473,iris));
+ float crescent=cover(abs(iris+1.22)-.48,aa)*smoothstep(1.,4.,-g.y);
+ chestnut+=vec3(.16,.105,.043)*crescent;
  chestnut+=vec3(.29,.204,.147)*cover(ovalAt(g-vec2(sg*1.88,-4.17),vec2(.86,.43)),aa);
- chestnut=mix(chestnut,vec3(1.,.996,.962),cover(ovalAt(g-vec2(-sg*1.55,2.12),vec2(.736,1.084)),aa));
- chestnut=mix(chestnut,vec3(.99,.862,.723),cover(length(g-vec2(2.25*sg,-1.14))-.316,aa)*.431);
+ chestnut=mix(chestnut,vec3(1.,.996,.962),cover(ovalAt(g-vec2(-sg*1.55,2.12),vec2(1.035,1.223)),aa));
+ chestnut=mix(chestnut,vec3(.99,.862,.723),cover(length(g-vec2(2.25*sg,-1.14))-.462,aa)*.596);
  eyeCol=mix(eyeCol,c,.532*(1.-smoothstep(.15,3.96,e.y-lo)));
  float reflection=smoothstep(.295,1.267,breathLife.w);
  chestnut+=reflection*vec3(.133,.41,.496)*cover(ovalAt(g-vec2(-.694,-2.402),vec2(1.49,.783)),aa);
  c+=reflection*vec3(.002,.019,.037)*exp(-.0021*(p.y-23.)*(p.y-23.));
  eyeCol=mix(eyeCol,chestnut,cover(iris,aa));
- c=mix(c,eyeCol*mix(.92,1.,sh),cover(scl,aa));
- float eyelid=abs(e.y-hi)-(.214+1.014*sqrt(arch)+t*.14+.29*smoothstep(.5,.924,t));
+ c=mix(c,eyeCol*mix(.92,1.,sh),cover(scl,aa)*aperture);
+ float eyelid=abs(e.y-hi)-(.214+(.856+.158*aperture)*sqrt(arch)+t*.14+.29*smoothstep(.5,.924,t));
  c=mix(c,pen,cover(max(eyelid,(abs(t)-1.)*9.),aa));
  float flick=dash(e,vec2(6.22,mix(-5.,4.82,opened)),vec2(9.62,mix(-2.1,3.44,opened)))-.617+.393*smoothstep(6.11,9.62,e.x);
  c=mix(c,pen,cover(flick,aa)*(1.-.79*boy));
- float under=max((abs(t)-.38)*7.,abs(e.y-lo)-.13);
- c=mix(c,lip,cover(under,aa)*.186);
+ float under=max((abs(t)-.54)*7.,abs(e.y-lo)-.226);
+ c=mix(c,lip,cover(under,aa)*.245*aperture);
+ float lowerLight=cover(abs(e.y-lo+.68)-.21,aa)*cover(abs(t+.06)*7.-2.7,aa);
+ c+=vec3(.062,.048,.036)*lowerLight*opened;
  float fold=max((abs(t+.03)-.69)*8.,abs(e.y-hi-2.15)-.32);
  c=mix(c,lip,cover(fold,aa)*.24*opened);
  // Tapering eyebrows: heavier, straighter at the bridge for the pilot.
  float b=(e.x-.36)/10.;
- float by=mix(12.73,10.82,boy)+breathLife.y-2.65*b*b+b*mix(-.63,.77,boy);
+ float by=mix(13.02,10.91,boy)+breathLife.y-mix(2.87,2.03,boy)*b*b+b*mix(-.76,1.22,boy);
  float w=(.819+boy*.673)*sqrt(max(0.,1.-b*b))*(1.-b*.36);
  c=mix(c,pen,cover(max(abs(e.y-by)-w,(abs(b)-1.)*9.),aa));
  if(boy>.5){
@@ -88,7 +100,9 @@ vec3 features(vec3 c, vec3 f, float boy, float sh){
  float sideOn=abs(dot(normalize(eye-place),normalize(portraitAxis)));
  float tip=smoothstep(.844,1.,sideOn);
  float u=a/(9.49+boy*3.53+tip*5.17);
- float arc=17.34+boy*1.164+(.046+(1.65+.61*boy)*look.w)*u*u+.343*sg*u*boy;
+ // A quiet curved smile, and the pilot's slightly one-sided grin.
+ float arc=17.34+boy*1.164+(.046+(1.53+1.17*boy)*look.w)*u*u;
+ arc+=boy*sg*u*(.40+.72*look.w*u);
  float open=breathLife.x*max(0.,1.-u*u);
  float stroke=.49+.094*(1.-u*u)+.047*tip;
  stroke*=mix(.691,1.,smoothstep(.013,.442,u)+boy*(1.-smoothstep(.013,.442,u)));
@@ -226,16 +240,25 @@ void main(){
  bool palmInk=m==1.5&&rest.y<337.;
  float key=dot(n,light);
  vec3 receiver=p+light*.055;
- float k=clamp(castShadow(receiver),0.,1.);
- float closeFabric=fabric*(1.-smoothstep(2.77,8.83,distance(p,eye)));
- if(closeFabric>.002){
-    // A wider penumbra on muslin and wool. The sampling basis is
-    // anchored to the sunlight, so the shadow holds during a pan.
-    vec3 a=normalize(cross(light,vec3(0.,1.,0.)))*.0228;
+ // A local depth texel can span several pixels in a close view. Filter
+ // the four depth tests at each tap, never the depths of unrelated parts.
+ float range=distance(p,eye);
+ float portrait=1.-smoothstep(2.56,6.2,range);
+ float closeSkin=(m>10.5||(m==1.5&&!palmInk))?portrait:0.;
+ float closeFabric=fabric*(1.-smoothstep(2.77,8.83,range));
+ float closeHand=(palmInk||m==1.)?portrait:0.;
+ float softness=max(closeFabric,max(closeSkin,closeHand));
+ float k=castShadow(receiver);
+ if(softness>.002){
+    // Orthonormal sun plane. Slightly rotate the footprint to break
+    // up the straight bands cast by a sleeve onto the lower garment.
+    vec3 a=normalize(cross(light,abs(light.y)<.99?vec3(0.,1.,0.):vec3(0.,0.,1.)));
     vec3 b=cross(light,a);
-    float filtered=.26*k+.185*(castShadow(receiver+a)+castShadow(receiver-a)+
-                         castShadow(receiver+b)+castShadow(receiver-b));
-    k=mix(k,filtered,closeFabric);
+    float radius=mix(.0138,.0089,max(closeSkin,closeHand));
+    vec3 u=(a+.43*b)*radius, v=(b-.43*a)*radius;
+    float penumbra=.25*(softCast(receiver+u)+softCast(receiver-u)+
+                    softCast(receiver+v)+softCast(receiver-v));
+    k=mix(k,(.32+.68*townLight(receiver))*penumbra,softness);
  }
  float sky=1.-clamp(shelterAt(p),0.,1.);
  float shade=.49*smoothstep(-.23,.36,key)+.31*smoothstep(.013,.133,key)+.2*max(0.,key);
@@ -256,8 +279,13 @@ void main(){
  float occ=smoothstep(.026,.865,patina);
  vec3 c=a*mix(vec3(.784,.74,.776)+.092*n.y,vec3(1.057,1.032,.986),lit);
  if(m==1.||m==1.5||m>10.5){
+   // Keep a broad cheek plane in shadow. Let the value turn round
+   // the nose before the ink edge, even under the brim of the cap.
+   float wrap=smoothstep(-.64,.72,key);
+   lit=mix(lit,wrap*(.56+.44*k),.83*closeSkin+.67*closeHand);
    c=mix(a*vec3(.935,.777,.73),a*vec3(1.04,1.039,1.018),.65*lit+.35*smoothstep(-.96,.56,key));
    c+=vec3(.054,.031,.019)*max(0.,n.y)+.015*(paper-.5);
+   c+=closeSkin*(vec3(.048,.056,.062)*(1.-wrap)+vec3(.066,.043,.023)*edge*edge);
    c*=mix(vec3(1.),vec3(.75,.542,.496),occ*(m==1.5?.429:.83));
    if((m==1.||palmInk)&&jewel.w>.54){
      // Blue light reaches the edges of the hand as it wraps around
@@ -290,7 +318,24 @@ void main(){
      c*=vec3(1.,1.-.089*warm,1.-.081*warm);
      c+=vec3(.041,.036,.023)*smoothstep(.523,1.,padForce);
    }
-   if(m>10.5&&localPt.z>.018)c=features(c,localPt*400.+vec3(0.,26.,0.),step(11.5,m),k);
+   if(m>10.5){
+      vec3 head=localPt*400.+vec3(0.,26.,0.);
+      if(roomLight>.5&&roomLight<1.5){
+         // A wash under the cheek and brow survives the warm roll-off
+         // of the gallery windows. Apply before the eye and lip ink.
+         float nose=exp(-abs(head.x)*.16)*smoothstep(19.,30.,head.y)*(1.-smoothstep(34.,41.,head.y));
+         vec2 orbit=(vec2(abs(head.x),head.y)-vec2(18.7,45.+2.*step(11.5,m)))/vec2(12.,9.);
+         float hollow=exp(-dot(orbit,orbit));
+         float fall=1.-smoothstep(-.51,.78,key+.38*n.y);
+         float wash=.064+.127*fall+.121*hollow+.135*nose*(1.-smoothstep(-.34,.24,n.y));
+         // Carry the pigment around the jaw into the earlobe. The
+         // frontal cut for the eye and lip decals left a light wedge
+         // on the side of the head when the window was behind it.
+         float temple=smoothstep(-.054,.046,localPt.z);
+         c*=1.-vec3(.62,1.,.925)*wash*temple*smoothstep(.32,.73,c.r);
+      }
+      if(localPt.z>.018)c=mix(c,features(c,head,step(11.5,m),k),smoothstep(.018,.037,localPt.z));
+   }
  }else if(m==2.){
    c=a*mix(vec3(.833,.743,.785)+vec3(.081,.074,.061)*n.y,vec3(1.092,1.059,1.015),lit);
    c+=vec3(.035,.023,.014)*pow(gleam,7.)*k;
@@ -344,6 +389,14 @@ void main(){
  }else if(m==3.){
    c+=vec3(.154,.129,.094)*smoothstep(.874,.986,gleam)*k+(.083*(paper-.5)+.028*pore);
    c*=1.-.398*occ;
+   // The flats have a narrow rolled top and a waxed sole. The
+   // lighter catch on the turned lip stays attached as the shoe rolls.
+   if(clothFlow.w<.5 && rest.y<24.){
+      float lip=smoothstep(12.,19.,rest.y)*smoothstep(.21,.83,n.y+.27);
+      c+=vec3(.122,.083,.049)*lip*(.52+.48*k);
+      c*=.77+.23*smoothstep(2.,5.,rest.y);
+      c+=vec3(.065,.044,.026)*(1.-smoothstep(.41,1.37,abs(rest.y-5.31)));
+   }
    if(rest.y<68. && rest.z>21.){
      // A worn polish on the rounded vamp, registered to the last. The
      // broad rubbed patch stays put as the smaller reflection travels.
@@ -361,19 +414,35 @@ void main(){
      c=mix(c,c*vec3(1.02,1.039,1.048),worn);
    }
  }else if(m==4.){
-   float accent=smoothstep(.72,.978,gleam)*(.69+.31*k);
-   float glint=smoothstep(.948,.974,gleam);
-   c+=vec3(.087,.064,.053)*accent+vec3(.095,.068,.052)*glint*(.68+.71*(paper-.5))+.035*(paper-.5);
+   float accent=smoothstep(.53,.979,gleam)*(.69+.31*k);
+   float glint=smoothstep(.874,.992,gleam);
+   float strands=noise(vec2(rest.x*.67+rest.z*.32,rest.y*.091));
+   // Taper the sheen into broken strands, with the broad reflection
+   // doing most of the work once strands are smaller than a pixel.
+   float lock=1.-smoothstep(.28,1.64,aaFold);
+   float fibre=mix(.48,strands,lock);
+   glint*=.25+.55*fibre;
+   // Broken ribbons of reflected sky run across the locks. Suppress
+   // the fine strokes as the camera recedes.
+   float silk=1.-smoothstep(.15,.44,abs(reflected.y-.414+.15*reflected.x));
+   c+=vec3(.064,.044,.026)*silk*(.62+.67*fibre)*(.26+.74*k)*(1.-.65*occ)*(.68+.32*paper);
+   c+=vec3(.065,.051,.046)*accent+vec3(.061,.043,.038)*glint*(.68+.71*(paper-.5))+.035*(paper-.5);
    c*=1.-.293*occ;
  }else if(m==5.){
    c=a*(.923+.093*shade);
+   // Soften only the brown seam ink along the rolled linen, keeping
+   // the face lines, leather edges and collar buttons distinct.
+   float sleeve=smoothstep(39.,56.,abs(rest.x))*(1.-smoothstep(376.,417.,rest.y))
+                 *smoothstep(271.,306.,rest.y)*clothFlow.w;
+   c=mix(c,vec3(.821,.701,.553),.28*sleeve*(1.-smoothstep(.71,.891,c.r)));
  }else if(m==6.){
    c=a*(.967+.058*shade);
  }else if(m==7.5||m==9.){
    vec3 tint=mix(vec3(.335,.257,.163),vec3(.678,.823,.903),smoothstep(-.09,.049,reflected.y));
    tint=mix(tint,vec3(.298,.459,.685),smoothstep(.12,.98,reflected.y));
    float streak=smoothstep(.15,.23,abs(reflected.x))*(1.-smoothstep(.33,.38,abs(reflected.x)));
-   float sheen=.33*streak+.14*smoothstep(.948,.963,gleam)+.34*pow(gleam,65.);
+   float metalAA=smoothstep(.093,1.47,aaFold);
+   float sheen=mix(.33,.251,metalAA)*streak+.14*smoothstep(.917,.985,gleam)+.31*pow(gleam,59.);
    if(m==9.){
       // A long pale reflection over smoke glass. The underside of the
       // rim shades the lens while a second, narrow reflection catches it.
@@ -420,6 +489,20 @@ void main(){
  if(m<5.||m>6.)c+=vec3(.147,.12,.077)*crest*k;
  c*=mix(vec3(.747,.804,.895),vec3(1.),.47*k+.53*sky);
  c*=wash;
+ // Retain the warm halftone below the nose and the raised stitching
+ // in direct sun. Roll the whole colour off together before adding
+ // the pendant light, leaving shadow tones and eye glints untouched.
+ if(m==1.5||m>10.5||m==2.){
+    float lightness=dot(c,vec3(.299,.587,.114));
+    float peak=max(0.,lightness-.679);
+    c*=1.-.388*peak*peak/(peak+.139);
+    if(palmInk){
+       // A softer turning edge on each digit. The printed outline
+       // is too thin to survive the long shot on its own.
+       float curve=smoothstep(.36,.968,edge);
+       c*=1.-vec3(.154,.207,.238)*curve;
+    }
+ }
  if(rising.w>.001){
    vec3 delta=p-jewel.xyz;
    float d2=dot(delta,delta);

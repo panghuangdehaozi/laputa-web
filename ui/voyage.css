@@ -1,10 +1,11 @@
 #stage{position:fixed;inset:0;isolation:isolate;touch-action:none}
 #model{display:block;outline:none}
+#model.assembling{visibility:hidden}
 #dissolve{pointer-events:none}
 #notice{z-index:3;bottom:13%;max-width:90vw;white-space:normal;text-align:center;font-size:13px}
 .hud>:is(header,footer,#rail,#panel,#hint),#statusBar,body:not(.walking) #swap,body.walking #walk,body[data-camera=orbit] #return,.boot #hud,body:is(.boot,.hidden) :is(.hud,#hud),body:not(.walking) #ride{display:none}
 .icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
-#hud,#returnBar,#ride,#stick,#jump,#dash{border:var(--edge);box-shadow:0 3px 16px #142f3730;backdrop-filter:blur(14px);background:var(--glass);color:#fff8df;transition:opacity .55s}
+#hud,#returnBar,#ride,#stick,#jump,#dash,#descend{border:var(--edge);box-shadow:0 3px 16px #142f3730;backdrop-filter:blur(14px);background:var(--glass);color:#fff8df;transition:opacity .55s}
 #hud,#returnBar{display:flex;align-items:center;gap:2px;padding:4px;border-radius:28px;z-index:3}
 #hud{top:var(--topHud);animation:none}
 /* Fully transparent layers are skipped by the compositor. Start the HUD's
@@ -28,9 +29,9 @@ body.boot.leaving #hud{display:flex}
 #returnBar button{padding-inline:13px}
 #returnBar kbd,#hud kbd{font:11px system-ui;color:#f9dda7;border-color:#edda9a70}
 #returnBar #helm{color:#ffdfa1}
-#ride,#jump,#dash,#stick{position:fixed;z-index:2}
+#ride,#jump,#dash,#descend,#stick{position:fixed;z-index:2}
 #ride{bottom:10%;left:50%;transform:translateX(-50%);height:43px;border-radius:25px;display:flex;align-items:center;gap:9px;padding:0 19px;background:#fff6dfeb;color:#183c3c;white-space:nowrap}
-#ride .icon,#ride:disabled kbd,#stick,#dash,#jump{display:none}
+#ride .icon,#ride:disabled kbd,#stick,#dash,#jump,#descend{display:none}
 #ride kbd{order:-1;border-color:#956e33;color:#775326}
 #atlas{max-width:calc(100vw - 24px);border-radius:22px;overscroll-behavior:contain}
 #atlas::backdrop{background:#0b2d4185}
@@ -46,7 +47,7 @@ body.boot.leaving #hud{display:flex}
  #hud>button,#returnBar button{font-size:12px;padding:0 6px;gap:3px;min-width:32px}
  #returnBar{top:calc(var(--topHud) + 49px);bottom:auto;max-width:calc(100vw - 150px)}
  #returnBar button{height:32px}
- #returnBar kbd,#guide kbd,#quality .icon,#weather span,#returnBar .icon{display:none}
+ #returnBar kbd,#guide kbd,#ride kbd,#quality .icon,#weather span,#returnBar .icon{display:none}
  #returnBar #helm{font-size:0}
  #returnBar #helm:after{font-size:12px;content:'驾驶'}
  [data-camera=pilot] #returnBar #helm:after{content:'下机'}
@@ -59,10 +60,22 @@ body.boot.leaving #hud{display:flex}
  #jump,#dash{font-size:12px;align-content:center;gap:2px;right:max(19px,env(safe-area-inset-right));width:72px;height:72px}
  #jump .icon,#dash .icon{width:24px;height:24px}
  #dash{width:56px;height:56px;right:calc(max(19px,env(safe-area-inset-right)) + 84px)}
- #dash[aria-pressed=true],#jump.pressed{color:#124041;background:#ffedbe}
+ /* Stack the flight controls in the same thumb zone. The walk button
+    keeps its full circular target outside the cockpit. */
+ [data-camera=pilot] #jump,[data-camera=pilot] #descend:not([hidden]){
+   display:flex;align-items:center;justify-content:center;gap:3px;pointer-events:auto;touch-action:none;
+   width:72px;height:52px;border-radius:28px;right:max(19px,env(safe-area-inset-right));padding:0;
+   font-size:12px;bottom:max(32px,env(safe-area-inset-bottom))
+ }
+ [data-camera=pilot] #jump{transform:translateY(-59px)}
+ [data-camera=pilot] :is(#jump,#descend) .icon{width:19px;height:19px}
+ #dash[aria-pressed=true],#jump.pressed,#descend.pressed{color:#124041;background:#ffedbe}
 }
 @media(max-width:355px){#hud #mixButton{min-width:16px}#hud>button{padding:0 3px;min-width:29px}#returnBar button{padding:0 4px}#returnBar{max-width:none}}
-@media(max-height:480px){#ride{bottom:14px}#jump,#dash,#stick{bottom:14px}#notice{bottom:19%}}
+@media(max-height:480px){
+ #ride,#jump,#dash,#stick,[data-camera=pilot] #jump,[data-camera=pilot] #descend:not([hidden]){bottom:14px}
+ #notice{bottom:19%}
+}
 @media(min-width:741px) and (max-width:1280px) and (min-height:561px) and (pointer:fine){
  #returnBar{bottom:14px;right:14px}
  #returnBar button{padding-inline:8px;gap:5px}
@@ -73,6 +86,45 @@ body.boot.leaving #hud{display:flex}
  #returnBar button{padding-inline:6px;font-size:12px}
  #returnBar kbd{display:none}
 }
+/* Keep the current walker on the control strip, even after a flight. */
+#returnBar>:is(#playerName,#flightPair){display:none;align-items:center;gap:7px;padding:0 12px 0 11px;margin-right:3px;border-right:1px solid #f4deaa66;color:var(--gold);font:600 14px/1.4 var(--serif);letter-spacing:.06em;white-space:nowrap}
+.walking #returnBar>#playerName,[data-camera=pilot] #returnBar>#flightPair{display:flex}
+#returnBar>:is(#playerName,#flightPair):before{content:"";width:5px;height:5px;transform:rotate(45deg);background:currentColor;box-shadow:0 0 0 2px #f4deaa20}
+@media(max-width:740px),(max-height:560px),(pointer:coarse){
+ #returnBar>:is(#playerName,#flightPair){font-size:12px;gap:6px;padding:0 8px;margin-right:1px}
+}
+@media(max-width:389px){
+ #returnBar>:is(#playerName,#flightPair){position:absolute;left:0;top:calc(100% + 4px);background:var(--glass);border:var(--edge);border-radius:16px;padding:4px 10px}
+}
+/* Narrow desktop windows also have keyboard shortcuts. On touch the
+   full area of each action remains available without the keycaps. */
+@media(pointer:fine) and (min-width:500px){
+ #returnBar button kbd{display:inline-block;min-width:17px;padding:0 3px;line-height:16px;border-radius:4px;color:#ffe1aa}
+ #returnBar #helm kbd{order:1}
+}
+@media(pointer:fine) and (max-width:740px),(pointer:fine) and (max-height:560px){
+ #returnBar #helmLabel{display:none}
+ #returnBar button{padding-inline:4px}
+ #returnBar>:is(#playerName,#flightPair){padding-inline:6px}
+}
+@media(pointer:fine) and (hover:hover){
+ /* Only shrink the painted face. Keep the full mouse and pen target. */
+ #stick:not(.steer):not(:hover){backdrop-filter:none;background:none;border-color:transparent;box-shadow:none}
+ #stick:not(.steer):not(:hover):before{inset:35px;border:1px solid #ffe8bccc;background:#12394126;box-shadow:0 0 0 1px #10333ad9,inset 0 0 0 1px #133e43b3}
+ #stick:not(.steer):not(:hover) #thumb{position:relative;width:24px;height:24px;border:1px solid #fff3d5d9;background:radial-gradient(circle,#fff1c8f5 4px,#113741e6 4.5px 5.5px,#11374133 6px);box-shadow:0 0 0 1px #113741e6,inset 0 0 0 1px #11374199}
+ /* A compact idle face leaves the moving crowd visible. Keep the entire
+    control live, including the transparent rim, and restore the pressed
+    state for hover, keyboard focus and a held flight command. */
+ :is(#jump,#dash,#descend):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true]){
+   backdrop-filter:none;background:none;border-color:transparent;box-shadow:none;
+   grid-auto-flow:column;justify-content:center;gap:3px;padding:0
+ }
+ :is(#jump,#dash,#descend):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true])::before{
+   content:"";position:absolute;z-index:-1;inset:calc(50% - 15px) 0;margin-inline:auto;
+   max-width:56px;border-radius:18px;background:#123c40e6;border:var(--edge);box-shadow:0 2px 5px #10333a4d
+ }
+ :is(#jump,#dash,#descend):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true]) .icon{width:15px;height:15px}
+}
 @media(max-width:740px),(pointer:coarse){
  #hud:has(#help:not([hidden]))~.hud #returnBar{visibility:hidden}
  #help{width:min(331px,calc(100vw - 22px));padding:12px 15px 13px;background:#0c3144f5;overscroll-behavior:contain}
@@ -81,8 +133,143 @@ body.boot.leaving #hud{display:flex}
  #help footer{padding-top:7px;margin-top:10px}
 }
 @media(max-width:740px) and (orientation:portrait){
+ #ride{left:auto;right:max(19px,env(safe-area-inset-right));bottom:calc(max(32px,env(safe-area-inset-bottom)) + 84px);height:44px;min-width:96px;justify-content:center;transform:none}
  #help{max-height:max(161px,calc(41dvh - var(--topHud) - 63px))}
 }
+/* Keep the status below the aircraft runners, clear of the two thumb
+   zones. A narrow portrait screen has more space above the controls. */
+#notice.action{bottom:max(18px,env(safe-area-inset-bottom));padding:8px 16px;background:#103c3ef5;border:1px solid #efda9d9e;color:#fff7de;line-height:1.5;box-shadow:0 3px 12px #0e27394d;transition:opacity .16s}
+@media(min-width:741px) and (min-height:561px) and (pointer:fine){
+ #notice.action{bottom:calc(max(20px,env(safe-area-inset-bottom)) + 56px)}
+}
+@media(min-width:600px) and (max-width:700px){
+ #notice.action{left:calc(50% - 15px);width:max-content;max-width:calc(100vw - 319px);padding:6px 10px;font-size:12px;text-wrap:balance}
+}
+@media(max-width:599px){
+ #notice.action{bottom:calc(max(32px,env(safe-area-inset-bottom)) + 123px)}
+}
+@media(max-width:599px) and (max-height:480px){
+ #notice.action{bottom:max(12px,env(safe-area-inset-bottom));left:calc(50% - 17px);max-width:calc(100vw - 319px);padding:5px 9px;font-size:12px;text-wrap:balance}
+}
+@media(max-width:436px) and (max-height:480px){
+ #notice.action{bottom:130px;left:50%;max-width:90vw}
+}
+/* Keep the short swap cue around the shoes. The open back of the
+   ellipse leaves both boot silhouettes visible against a crowded quay. */
+#leadMark{
+ position:absolute;pointer-events:none;z-index:1;aspect-ratio:3.6;
+ transform:translate(-50%,-40%);color:#ffe095;
+ filter:drop-shadow(0 1px 1px #102f34)
+}
+#leadMark::before{
+ content:"";position:absolute;inset:0;border:2px solid;
+ border-top-color:transparent;border-radius:50%
+}
+#leadMark::after{
+ content:"";position:absolute;left:50%;bottom:0;width:7px;height:7px;
+ transform:translate(-50%,36%) rotate(45deg);border-radius:1px;
+ background:currentColor;box-shadow:0 0 0 1px #153f42
+}
+body:not(.walking) #leadMark,body:is(.hidden,.quiet) #leadMark{display:none}
+/* Keep the roofline and the approach clear in shallow windows.
+   Leave room under the crew strip for the temporary lesson. */
+@media(min-width:700px) and (max-height:560px){
+ #hud{anchor-name:--instruments-bar}
+ /* Split the two strips around the axis of the gate and the helm.
+    Without the bar's filter the fixed name can anchor to the viewport. */
+ #returnBar{
+   top:calc(var(--topHud) + 2px);left:auto;
+   right:calc(max(14px,env(safe-area-inset-right)) + 118px);
+   backdrop-filter:none;background:#123c40f2
+ }
+ #returnBar>:is(#playerName,#flightPair){
+   position:fixed;top:calc(var(--topHud) + 2px);height:40px;
+   left:calc(max(9px,env(safe-area-inset-left)) + 210px);
+   left:calc(anchor(--instruments-bar right, max(211px,env(safe-area-inset-left))) + 8px);
+   padding-inline:10px;border:var(--edge);border-radius:22px;
+   background:#123c40f2;box-shadow:0 3px 16px #142f3730
+ }
+ #returnBar>button{padding-inline:3px;gap:2px}
+ @media(pointer:fine){
+   /* Preserve button targets but trim the surrounding glass in a
+      shallow mouse viewport. Touch controls keep their original size. */
+   #hud,#returnBar{padding-block:1px;box-shadow:0 2px 8px #142f3726}
+   #returnBar{top:var(--topHud);gap:clamp(1px,calc(1px + (100vw - 700px)*.14),5px)}
+   #returnBar>button{gap:1.5px}
+   #returnBar button kbd{font-size:12px;font-weight:600;line-height:17px;padding-inline:2px}
+   /* Group the current traveller with the instruments so the middle
+      of the view stays open above the gate and the central tower. */
+   body:is(.walking,[data-camera=pilot]) #hud{border-radius:24px 6px 6px 24px}
+   #returnBar>:is(#playerName,#flightPair){
+     left:calc(anchor(--instruments-bar right, max(211px,env(safe-area-inset-left))) + 2px);
+     border-radius:6px 23px 23px 6px;top:var(--topHud);height:36px
+   }
+   [data-camera=pilot] #returnBar #helm{gap:5px}
+   @media(min-height:380px){
+     /* Keep navigation beside its dial and the lesson on the same
+        baseline as walk / arrival. Leave the skyline under the toolbar
+        clear through the first take-off as well as return flights. */
+     #compass #mapZoom{
+       top:calc(100% + 5px);bottom:auto;right:-5px;height:27px;width:68px;
+       white-space:nowrap;border-radius:5px 15px 15px 5px;padding-inline:4px;
+       background:#123c40f2;box-shadow:0 2px 5px #081d2326
+     }
+     #compass #location{
+       top:calc(100% + 5px);right:65px;transform:none;
+       height:27px;display:flex;align-items:center;padding:0 8px;border-radius:15px 5px 5px 15px;
+       background:#123c40f2;box-shadow:0 2px 5px #081d2326
+     }
+     body[data-camera=pilot] #notice.action{
+       bottom:max(17px,env(safe-area-inset-bottom));padding:6px 9px;
+       max-width:calc(100vw - 333px);
+       background:#0b3036ed;border-color:#f6eac465;
+       backdrop-filter:none;box-shadow:0 2px 5px #081d2326;
+       white-space:pre-line;line-height:1.5;letter-spacing:.015em;border-radius:16px
+     }
+     /* Label the three existing on-screen flight controls instead of
+        listing the same keys in the centre. Keep the full lesson where
+        the buttons are absent, including after resize or input changes. */
+     @media(hover:hover){
+       /* Keep the complete flight instructions in the live region. */
+       body[data-camera=pilot] #notice.action .deckKeys{
+         position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap
+       }
+       [data-camera=pilot] #dash{
+         width:82px;height:56px;display:flex;align-items:center;justify-content:center;
+         padding:0;gap:3px;border-radius:26px
+       }
+       [data-camera=pilot] :is(#jump,#descend,#dash) .icon{display:none}
+       [data-camera=pilot] :is(#jump,#descend,#dash):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true])::before{
+         max-width:none;inset-inline:1px
+       }
+       [data-camera=pilot] :is(#jump,#descend,#dash)::after{
+         padding:0 3px;margin-left:1px;font:600 12px/17px system-ui;border:1px solid #ffe9bd99;
+         border-radius:4px;background:#fff0cc16;color:#ffe2a4
+       }
+       [data-camera=pilot] #jump::after{content:"E"}
+       [data-camera=pilot] #descend::after{content:"Q"}
+       [data-camera=pilot] #dash::after{content:"Shift"}
+       [data-camera=pilot] :is(#jump,#descend,#dash):is(.pressed,[aria-pressed=true])::after{
+         color:inherit;border-color:currentColor
+       }
+     }
+     /* Bring the mouse controller closer to the screen edge. Both
+        the travel radius and the 108px hit area stay intact. */
+     @media(hover:hover){#stick{left:max(1px,env(safe-area-inset-left))}}
+   }
+ }
+ #location{top:51px;right:calc(100% + 10px);width:max-content;font-size:12px;line-height:1.45}
+ [data-camera=pilot] #notice.action{width:max-content;max-width:calc(100vw - 360px);font-size:12px;padding:7px 12px}
+}
+@media(max-width:436px) and (max-height:360px){
+ #notice.action{width:max-content;max-width:calc(100vw - 16px);bottom:126px;padding:5px 8px;letter-spacing:.01em}
+}
+/* On a short mouse viewport the two-line lesson fits between the
+   location under the compass and the climb control. */
+@media(max-width:436px) and (max-height:336px) and (pointer:fine){
+ [data-camera=pilot] #notice.action{line-height:1.2;padding-block:1px;border-radius:12px}
+}
+@media(prefers-reduced-motion:reduce){#notice.action{transition:none}}
 @media(max-height:480px) and (orientation:landscape){
  #help{width:min(39vw,308px);max-height:calc(100dvh - var(--topHud) - 66px)}
 }

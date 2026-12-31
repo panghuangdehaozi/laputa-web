@@ -11,12 +11,6 @@ const voyage=window.voyage
 const blobs=new Set()
 const release=()=>{for(const url of blobs)URL.revokeObjectURL(url);blobs.clear()}
 
-async function unpack(bytes){
-  if(!globalThis.DecompressionStream)throw Error('请更新浏览器后重试')
-  const raw=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
-  return new Uint8Array(await new Response(raw).arrayBuffer())
-}
-
 const audioEye=new Vector3(),source=new Vector3()
 const keepers={family:[]}
 const basins=[{x:17.3,z:19.65,r:4.5},{x:24.35,z:-5.24,r:4.1},{x:20.2,z:-14,r:3.45}]
@@ -26,7 +20,7 @@ function soundscape(sound){
   const listener={position:audioEye,matrixWorld:null}
   let flight=null,onFoot=false
   const craft={root:{position:source},status:()=>flight}
-  return (dt,t,walking,cam,nav,traveller)=>{
+  return (dt,t,walking,cam,nav,traveller,climate,exposure)=>{
     if(onFoot!==walking){onFoot=walking;sound.setAmbienceScale(walking?.15:1)}
     // The new scene uses decametres. Keep the original engine distances
     // and velocities in metres while anchoring the pools to their new sites.
@@ -37,7 +31,9 @@ function soundscape(sound){
     source.copy(nav.plane.at).sub(cam.position).multiplyScalar(10).add(audioEye)
     flight=walking||nav.plane.parked?null:{phase:nav.plane.phase,speed:nav.speed*10}
     const submerged=(walking?traveller?.gaze:nav.diving)?Math.min(1,Math.max(0,(level-cam.position.y+.05)*3.6)):0
-    sound.tick({dt,t,mode,submerged,cam:listener,craft,keepers,basins,falls,boarding:walking?null:nav.plane.board})
+    const room=walking&&traveller?.nav?.room
+    const outside=room?room==='grove'?.21:0:exposure===0?audioEye.y<12?0:.29:1
+    sound.tick({dt,t,mode,submerged,climate,outside,cam:listener,craft,keepers,basins,falls,boarding:walking?null:nav.plane.board})
   }
 }
 
@@ -50,7 +46,7 @@ if(voyage){
     }else if(key==='banks'||key==='tufts'||key==='towers'){
       WEATHER[key]=entry?.predicted?{predicted:bytes}:bytes
     }else if(key==='aoA'||key==='aoB'){
-      const ao=await unpack(bytes)
+      const ao=await voyage.unpack(bytes)
       LOOMS[key==='aoA'?0:1]=entry?.predicted?predictLight(ao):ao
     }else{
       const url=URL.createObjectURL(new Blob([bytes],{type:'image/webp'}))

@@ -1,7 +1,8 @@
 import * as T from 'three'
 import {batch,mesh,sin,cos,PI} from './造型.js'
 import {longStair,stoneEngine,wheelRoom} from './机房.js'
-import {treasury,mint,facets,rings} from './宝库.js'
+import {treasury,mint,facets,rings,silkMask} from './宝库.js'
+import {miniature,windGlobe} from './浮城仪.js'
 import {rng} from '../../v2/造型.js'
 import {glints,sparks} from './浮尘.js'
 import {lampKit} from './铜灯.js'
@@ -149,7 +150,7 @@ function well(b){
 // can ship the instance arrays directly. Even then only near piles
 // enter the GPU, and neither the harbour nor collision survey duplicates
 // the relief. A local build without workers casts each heap on demand.
-function relief(palace,bank,material,purses,struck){
+function relief(palace,bank,material,purses,struck,veils){
  const {position:p,color:shade}=bank.attributes,index=bank.index.array
  const stride=facets*(rings+1),faces=6*facets*rings
  const layers=[],copies=[],at=new T.Vector3(),base=new T.Vector3()
@@ -165,7 +166,7 @@ function relief(palace,bank,material,purses,struck){
     const axis=new T.Vector3(0,1,0),n=new T.Vector3(),x=new T.Vector3(),z=x.clone(),a=x.clone()
     const spin=new T.Quaternion(),point=new T.Vector3(),rot=new T.Quaternion(),m=new T.Matrix4(),size=new T.Vector3()
     const tint=new T.Color()
-    const loose=purses[start/faces],occupied=new Set()
+    const loose=purses[start/faces],covered=silkMask(veils?.[start/faces]),occupied=new Set()
     function face(f){
        a.fromBufferAttribute(p,index[f])
        x.fromBufferAttribute(p,index[f+1]).sub(a)
@@ -221,7 +222,7 @@ function relief(palace,bank,material,purses,struck){
           const occlusion=shade.getX(index[f])*(1-u-v)+shade.getX(index[f+1])*u+shade.getX(index[f+2])*v
           const gain=T.MathUtils.smoothstep(occlusion,.12,.572)
           tint.multiplyScalar(random(.437,1.084)*(.114+.91*gain)*(.82+.166*lode))
-          place(r)
+          if(!covered?.(point.x,point.z,r))place(r)
        }
     }
     for(let i=0;i<loose.length;i+=8){
@@ -276,13 +277,15 @@ function relief(palace,bank,material,purses,struck){
  }
  return {impressions,scatter,coinPass}
 }
-export function lowerCity(scene,packet,soles){
+export function lowerCity(scene,packet,soles,onGallery){
  const palace=new T.Group()
  palace.position.y=crystal.y
  scene.add(palace)
  const solids=[],courses=[]
  const kit=lampKit(soles)
- let purses=packet?.purses
+ let purses=packet?.purses,veils=packet?.veils
+ let model,mirror
+ const globeName='港内回廊 · 浮城仪'
  function record(geometry,name,mode,wall){
     if(!packet?.courses){
        // Keep the collision surface untouched. Normals are unit vectors
@@ -300,6 +303,7 @@ export function lowerCity(scene,packet,soles){
     }
     const item=mesh(palace,geometry,kit.material(mode),false)
     item.name=name
+    if(name===globeName)model=item
     if(wall)solids.push([item,'stone'])
     if(wall===2)item.visible=false
     courses.push({item,name,mode,wall})
@@ -313,19 +317,37 @@ export function lowerCity(scene,packet,soles){
     const parts={}
     for(const k of ['stone','gold','lamp','mist','aged','moving','coins','script','shade','contact'])parts[k]=batch({bark:k==='moving'||k==='script'})
     finish(parts)
+    if(finish===treasury){
+       const city=batch()
+       miniature(city)
+       record(city.geometry(),globeName,1,0)
+    }
     purses??=parts.coins.purses
+    veils??=parts.coins.veils
     let key=0
     for(const [k,b] of Object.entries(parts)){
        if(b.faces.length)record(b.geometry(),name+' · '+k,k==='contact'?0:key,k==='contact'?2:k==='coins'?1:0)
        key++
     }
+    // The treasury, its miniature and all its materials are complete.
+    // A slow staircase or engine build can now be timed independently.
+    if(finish===treasury)onGallery?.()
  }
  const sunDust=glints(palace,kit.uniforms.hour,dock)
  const blueDust=sparks(palace,kit.uniforms.hour,engine)
- const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck)
+ const {impressions,scatter,coinPass}=relief(palace,courses.find(c=>c.mode===6).item.geometry,kit.material(1),purses,packet?.struck,veils)
  function updatePalace(state,friend,atlas,light,eye,facade){
     kit.update(state,friend,atlas,light)
+    if(model){
+       windGlobe(model,kit.uniforms.hour.value)
+       // Keep the view through the doorway on the same frame as the hall.
+       if(facade&&mirror?.parent!==facade)mirror=facade.getObjectByName(globeName)
+       if(mirror){
+          mirror.position.copy(model.position)
+          mirror.quaternion.copy(model.quaternion)
+       }
+    }
     scatter(eye,facade)
  }
- return {palace,solids,courses,purses,impressions,coinPass,sunDust,blueDust,updatePalace}
+ return {palace,solids,courses,purses,veils,impressions,coinPass,sunDust,blueDust,updatePalace}
 }

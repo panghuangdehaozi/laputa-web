@@ -3,6 +3,7 @@ import {bayDesign,stonePlan,carving} from './壁龛.js'
 import {wallRooms} from './深廊.js'
 import {laterWorks} from './棱堡.js'
 import {armature} from './穹壳.js'
+import {beacons} from './门灯.js'
 import {crenel,capStyle,patchBay,reinforce} from './望楼.js'
 import {fracture} from './残垣.js'
 import {finishBay} from './砌筑.js'
@@ -181,4 +182,5 @@ export function* fortress(W){
  yield [36,'修筑西垒']
  belt('outerWest','下城外墙 · 西段',48.3,20,0,12.5,2.48,1.57,0,
    {'-9':'highPair','-7':'cloister','-5':'gate','-4':'loggia','-3':'scar','-1':'store'})
+ beacons(W)
 }

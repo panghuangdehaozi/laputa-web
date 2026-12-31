@@ -91,7 +91,7 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
        if(g<84)shade++
      }
      console.log(name,{cyan,green,shade,gold})
-     if(name==='treasury')assert.ok(gold>42&&shade>1150,'Missing lamps, gold or vaulted shadows')
+     if(name.startsWith('treasury'))assert.ok(gold>42&&shade>1150,'Missing lamps, gold or vaulted shadows')
      if(name==='heart')assert.ok(cyan>35&&shade>1420,'Missing crystal or shaded branches')
      if(name==='meadow')assert.ok(green>220,'Missing forest')
    }
@@ -102,8 +102,9 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
    await page.waitForFunction(()=>!document.body.classList.contains('boot')&&document.body.dataset.camera==='walk',null,{timeout:60000})
    await page.evaluate(()=>{
       const tick=voyage.tick
-      voyage.tick=(dt,t,walking,cam,nav,w)=>{
-        tick(dt,t,walking,cam,nav,w)
+      voyage.tick=(dt,t,walking,cam,nav,w,...extra)=>{
+        tick(dt,t,walking,cam,nav,w,...extra)
+        window.weatherFrame=extra[0]
         if(!walking&&nav.mode==='pilot'){
            window.pickup??=nav.status()
            window.inside=null
@@ -211,6 +212,15 @@ for(const mobile of [false,true])test((mobile?'Touch':'Desktop')+' walks togethe
    const {companion,at}=await page.evaluate(()=>inside)
    assert.ok(companion&&Math.hypot(...at.map((v,i)=>v-companion[i]))<.53,'Partner left behind outside the gate')
    assert.ok(companion[2]>-26.8&&Math.abs(companion[1]-at[1])<.06,'Partner on another floor')
+   // The approach can end in any part of the automatic weather cycle.
+   // Verify the lamps under the roof at both extremes of the sky wash.
+   await tap('#weather') // dusk
+   for(const [mode,label] of [['night','星夜'],['rain','阵雨']]){
+      await tap('#weather')
+      assert.equal((await page.locator('#weather span').textContent()).trim(),label)
+      await page.waitForFunction(key=>window.weatherFrame?.[key]>.999,mode)
+      await save('treasury-'+mode,true)
+   }
    if(mobile)await tap('#compass')
    else await key('m')
    await page.locator('#atlas').waitFor()

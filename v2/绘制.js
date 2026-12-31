@@ -1,10 +1,14 @@
 import {windowLight} from '../v3/窗光.js'
+import {wetStone,moon} from '../v3/天象.js'
+import {signalWash} from './门灯.js'
+import {sillWash} from '../v3/内景/着地.js'
 import {skylights} from './叶隙.js'
 import {site} from './园丁.js'
 import {compass,foot} from './停机坪.js'
 import {woodTexture} from './根影.js'
 import {planTexture} from './静光.js'
 import {fansTexture} from './叶笔.js'
+import {crownBreeze} from './梢叶.js'
 import {skyField} from './日冠.js'
 import * as T from 'three'
 import {chime,swayAxis} from './旧渡.js'
@@ -61,6 +65,13 @@ export async function palettes(pack,onLoad,textures={field:fieldTexture()}){
 }
 const fragment=`
 uniform sampler2D uWashes;
+${wetStone}
+#if defined(PAINT_FIXED)
+${sillWash}
+#endif
+#if defined(PAINT_FIXED) || defined(PAINT_STONE)
+${signalWash}
+#endif
 uniform sampler2D uSward;
 uniform sampler2D uPlan;
 uniform sampler2D uMirror;
@@ -86,7 +97,7 @@ uniform sampler2D uStrideInk;
 uniform sampler2D uStudyFeet;
 uniform float uStudyOn;
 uniform vec4 uSkids,uKeel;
-uniform mat4 uStepMatrix;
+uniform mat4 uStepMatrix,uMateMatrix;
 ${skylights}
 float heelShade(vec3 p,vec3 sole){
   vec3 q=(p-sole)*vec3(1.,.95,1.);
@@ -106,12 +117,13 @@ float bootShade(vec3 p,vec3 N,vec4 bodyAt,vec3 bootA,vec3 bootB,float shade,floa
    }
    return touch;
 }
-float footfall(vec3 p){
-   vec3 uv=(uStepMatrix*vec4(p,1.)).xyz;
+float footfall(vec3 p,mat4 grid,float tile){
+   vec3 uv=(grid*vec4(p,1.)).xyz;
    if(any(lessThan(uv,vec3(.002)))||any(greaterThan(uv,vec3(.998))))return 0.;
    float s=0.;
    for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
-      float h=textureLod(uStrideInk,uv.xy+vec2(i,j)*.00236,0.).r;
+      vec2 tap=uv.xy+vec2(i,j)*.00236;
+      float h=textureLod(uStrideInk,vec2(.5*(tap.x+tile),tap.y),0.).r;
       s+=smoothstep(.0001,.0033,uv.z-h);
    }
    return .111111*s;
@@ -146,25 +158,25 @@ float skyMarks(vec2 xz,vec2 right,float chop){
    float pixel=length(fwidth(s))*.404;
    vec3 k=fract(vec3(tile.xyx)*vec3(.11369,.13787,.10937));
    k+=dot(k,k.yzx+19.19);k=fract((k.xxy+k.yzz)*k.zyx);
-   float strength=smoothstep(.697,.843,k.x)*(1.-smoothstep(.048,.169,pixel));
+   float strength=smoothstep(.557,.802,k.x)*(1.-smoothstep(.046,.163,pixel));
    if(strength<=0.)return 0.;
    vec2 q=fract(s)-.5-.293*(k.yz-.5);
    float t=uTime*(1.166+.93*k.y)+26.1*k.z;
    float drift=sin(t*.86)*.024;
    vec2 p=vec2(dot(q,right),dot(q,vec2(-right.y,right.x)));
    p+=vec2(drift,.4*drift+.013*(chop-.5));
-   float b=.0031+.0046*k.y+min(.014,.542*pixel);
+   float b=.0044+.0048*k.y+min(.016,.62*pixel);
    p.x+=.0055*sin(p.y*86.+t)*cos(p.x*27.+t*.5);
    p.y+=.0023*cos(p.x*29.+t*.7)+p.x*(.082*k.z-.041);
    // A quiet eddy can carry one stroke. A sharper crest breaks into
    // uneven flecks on either side, each with its own length and rhythm.
    vec3 glints=fract(k.yzx*vec3(31.83,23.48,41.57));
-   float m=glint(p,.62+.342*sin(t),.026+.043*k.y,b,pixel);
+   float m=glint(p,.667+.319*sin(t),.033+.062*k.y,b,pixel);
    p.y*=glints.z<.45?-1.:1.;
    float near=glints.x*.114+.041;
-   m+=glint(p+vec2(.046+.13*glints.z,near+drift),.52+.424*cos(t+1.),.012+.036*k.z,b*.87,pixel)
+   m+=glint(p+vec2(.046+.13*glints.z,near+drift),.52+.424*cos(t+1.),.019+.043*k.z,b*.87,pixel)
           *smoothstep(.14,.43,glints.y);
-   m+=glint(p-vec2(.093+.08*k.z,.129-.192*glints.y-drift),.48+.41*cos(t+6.*k.y),.018+.029*glints.x,b*.8,pixel)
+   m+=glint(p-vec2(.093+.08*k.z,.129-.192*glints.y-drift),.48+.41*cos(t+6.*k.y),.022+.039*glints.x,b*.8,pixel)
           *smoothstep(.28,.67,glints.x);
    m+=glint(p+vec2(.138*k.y,-.152+glints.z*.095),.39+.366*sin(t+1.2),.026,b*.7,pixel)
           *smoothstep(.51,.92,glints.z);
@@ -295,9 +307,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float front=dot(axis,rel.xz);
       if(front>mix(.293,-.103,uShelter)&&(rel.y>.008||uGlide.w>.03))discard;
    }
-   if(uWalker.w>.5&&abs(uKind-14.)<.5&&vInk.x>.001){
+   if(uWalker.w>.5&&abs(uKind-14.)<.5&&vInk.x>=1.){
       float ink=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-      if(vInk.x>ink)discard;
+      if(floor(vInk.x)>ink*512.)discard;
    }
    // A moving object that passes between the eye and the traveller is
    // screened as one silhouette. Its shadow and the sun are unchanged.
@@ -387,6 +399,9 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
    float s=dot(uSun,N);
    float up=N.y*.5+.5;
    float r=length(p.xz);
+#if defined(PAINT_FIXED)
+   float sillPixel=fwidth(r)*10.;
+#endif
    float a=atan(p.x,p.z);
    float sky=clamp((p.y+30.)*.011,0.,1.);
    vec3 c=pow(max(vertexColor,vec3(.0001)),vec3(.4545));
@@ -811,21 +826,16 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       }
       // A broad sky occlusion is still visible in the tree's shade.
       // Separate it from the small contact patch and the sunlit silhouette.
-      float ink=footfall(p);
+      float ink=footfall(p,uStepMatrix,0.);
       float shade=1.-shadow;
       shadow*=1.-.835*ink;
       touch=bootShade(p,N,uWalker,uLSole,uRSole,shade,ink);
    }
    vec3 mate=uCompanion.xyz-p;
-   if(uWalker.w>.5&&uCompanion.w>.5&&dot(mate,mate)<.179){
-      // The travelling partner shares the sun direction, but has two
-      // independent foot contacts. No second depth pass on the city.
-      vec2 ray=uSun.xz*(.13/max(uSun.y,.38));
-      float t=clamp(dot(mate.xz,ray)/max(.0001,dot(ray,ray)),.0,1.);
-      vec2 k=mate.xz-ray*t;
-      float penumbraBoot=exp(-dot(k,k)*1171.-24.*abs(mate.y))*smoothstep(.35,.74,N.y);
-      touch=max(touch,bootShade(p,N,uCompanion,uCompanionL,uCompanionR,1.-shadow,penumbraBoot));
-      shadow*=1.-.53*penumbraBoot;
+   if(uWalker.w>.5&&uCompanion.w>.5&&dot(mate,mate)<.476){
+      float ink=footfall(p,uMateMatrix,1.);
+      touch=max(touch,bootShade(p,N,uCompanion,uCompanionL,uCompanionR,1.-shadow,ink));
+      shadow*=1.-.835*ink;
    }
    float day=smoothstep(-.16,.78,s+.4*dither);
    float fill=smoothstep(-.7,.58,s);
@@ -956,6 +966,20 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
      float lap=smoothstep(.18,1.63,-p.y);
      float overlay=smoothstep(.452,.73,m*.54+big.g*.46);
      cool*=mix(vec3(1.),vec3(.742,.847,.921),lap*(.85-.46*overlay));
+     // The meridian plates reflect the bright cloud deck in a broken
+     // band. Patina gathers along the actual curved lips and riveted keys.
+     vec3 eye=normalize(cameraPosition-p);
+     float edgeView=1.-abs(dot(eye,N));
+     vec3 viewRay=reflect(-eye,N);
+     vec3 bank=washes(viewRay.xz*.598+viewRay.y*vec2(-.139,.652)+.039*big.bg);
+     float gleam=smoothstep(.423,.697,bank.g+.19*(bank.b-.5));
+     float horizon=1.-smoothstep(.054,.493,abs(viewRay.y+.156+.24*(bank.r-.5)));
+     float plate=smoothstep(.936,.999,abs(dot(normalize(p),N)));
+     float rainline=smoothstep(.57,.768,.56*detail.g+.44*big.r);
+     float lightDeck=(.25+.75*gleam)*(.361+.59*horizon)*(.298+edgeView);
+     cool+=mix(vec3(.054,.183,.224),vec3(.409,.211,.084),uHour)*lightDeck*exposed;
+     cool=mix(cool,cool*vec3(.428,.724,.97),plate*rainline*.69);
+     cool+=vec3(.284,.167,.073)*(1.-plate)*(.309+.811*overlay)*exposed*seam;
      final=mix(final,cool,.886)*mix(.574,.566+.434*exposed,seam);
    }
    // Light from the cloud deck enters the berth from below. The opening
@@ -1245,22 +1269,27 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
           float overhang=smoothstep(.234,3.484,arcHeight-p.y+.421*stem.g);
           float fade=clamp(.131+.723*quadrant+.241*fold-.379*overhang,.067,1.);
           float platform=nearTop*(.614*lamp+.386*shape.a)*(.486+.741*fade);
-          float ridgeLight=clamp(.177*high+.381*platform+.163*sun+.13*fold+.23*fade
-             + .133*(brush-.5)+.118*(stroke-.422)-.134,.0,1.);
-          vec3 leaf=mix(vec3(.043,.129,.218),vec3(.071,.353,.345),smoothstep(.015,.37,ridgeLight));
-          leaf=mix(leaf,vec3(.246,.529,.337),smoothstep(.255,.527,ridgeLight));
-          leaf=mix(leaf,vec3(.567,.71,.29),smoothstep(.419,.726,ridgeLight));
-          leaf=mix(leaf,vec3(.854,.856,.421),smoothstep(.739,.982,ridgeLight));
+          // Keep one readable band of light per branch. Reserve amber
+          // accents for the leaves which break that band's outline.
+          float shelf=smoothstep(.302,.76,.403*fold+.41*shape.a+.31*sun-.196*overhang);
+          float ridgeLight=clamp(.129*high+.319*platform+.139*sun+.088*fold+.239*fade+.182*shelf
+             + .093*(brush-.5)+.096*(stroke-.422)-.12,.0,1.);
+          vec3 leaf=mix(vec3(.025,.109,.18),vec3(.046,.332,.313),smoothstep(.015,.37,ridgeLight));
+          leaf=mix(leaf,vec3(.131,.501,.318),smoothstep(.255,.532,ridgeLight));
+          leaf=mix(leaf,vec3(.432,.664,.283),smoothstep(.464,.79,ridgeLight));
+          leaf=mix(leaf,vec3(.817,.848,.397),smoothstep(.716,.992,ridgeLight));
           leaf+=vec3(.059,.056,.031)*(brush-.426);
-          leaf+=vec3(.134,.145,.091)*(stroke-.43)*(.741+.449*sun);
-          leaf+=vec3(.185,.145,.124)*tip*(.453+.546*sun+.271*ridgeLight);
+          leaf+=vec3(.126,.131,.084)*(stroke-.43)*(.663+.429*sun);
+          leaf+=vec3(.152,.139,.096)*tip*(.364+.579*sun+.284*ridgeLight);
           leaf+=vec3(-.047,-.017,.062)*(1.-fold)*(.391+.609*high);
           leaf+=vec3(.061,.034,-.052)*fold*ridgeLight;
           float natural=abs(uKind-5.)<.5?1.:0.;
           float veil=(.49+.164*nearTop+.087*high)+.109*natural;
           final=mix(final*vec3(.853,.961,.972),leaf,veil)*(1.-.196*natural);
           final+=vec3(.027,.039,.059)*(1.-fade)*(.347+.762*high);
-          final+=vec3(.173,.115,.054)*tip*smoothstep(.573,.839,ridgeLight);
+          float gold=smoothstep(.612,.897,ridgeLight)*smoothstep(.45,.927,tip);
+          final+=vec3(.253,.161,.061)*gold;
+          final*=.937+.093*shelf;
           // Smaller leaf groups catch skylight under the dense crown.
           float inside=smoothstep(38.,45.,cameraPosition.y)*(1.-smoothstep(1.5,13.6,distance(cameraPosition,p)));
           if(inside>.001){
@@ -1333,15 +1362,32 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 stock=mix(c,vec3(.328,.556,.641),.14);
       final=stock*key+vec3(.023,.057,.098)*(.8+.2*up)+vec3(.081,.092,.062)*edge;
       if(uKind>13.5){
-         float skylight=dot(N,normalize(vec3(-.39,.74,.37)));
-         float soft=smoothstep(-.29,.18,skylight);
-         float broad=.6*soft+.4*max(skylight,0.);
-         vec3 fill=vec3(.693,.729,.807)*(.827+.214*up);
-         vec3 bounce=vec3(.91,.684,.518)*.112*(1.-up);
-         final=c*(fill+bounce+vec3(.564,.49,.389)*broad);
-         final+=vec3(.053,.07,.11)*(.34+.4*up);
-         final+=vec3(.097,.122,.151)*edge*edge*up;
-         final*=1.-.205*edge*edge;
+         // Two value groups like the travellers' coats. A warm reflected
+         // plane sits beside the cooler fold instead of a plastic rim.
+         float hall=smoothstep(-34.4,-31.37,p.z);
+         float turn=max(.0,N.z);
+         vec3 lightDir=normalize(vec3(-.57,.77,.17+.44*hall));
+         float key=dot(N,lightDir);
+         float high=smoothstep(-.085,.062,key);
+         float sheen=smoothstep(.44,.67,dot(N,normalize(vec3(.49,.69,-.73))));
+         float face=step(1.,vInk.y);
+         float feet=1.-smoothstep(1.274,1.367,p.y);
+         float sight=1.-smoothstep(.48,1.73,distance(cameraPosition,p));
+         vec2 cloth=vec2(fract(vInk.x),fract(vInk.y));
+         vec3 grain=washes(cloth*1.86+.014);
+         vec3 weave=washes(cloth*vec2(6.2,3.8)+.066*grain.gr);
+         float fiber=dot(grain-.5,vec3(.44,.38,.18))+.58*(weave.r-.5);
+         vec3 shade=mix(vec3(.421,.486,.614),vec3(.942,.901,.848),high);
+         shade+=vec3(.161,.156,.133)*max(key,0.)+vec3(.176,.091,.052)*turn*hall;
+         shade+=vec3(.136,.097,.087)*(1.-up);
+         vec3 reflection=mix(vec3(.426,.617,.805),vec3(.982,.689,.416),hall*turn);
+         final=c*shade+vec3(.014,.017,.029)+.077*reflection*sheen;
+         final+=c*face*vec3(.039,.063,.074);
+         final*=1.+fiber*sight*(.486-.271*face);
+         final*=1.-.22*feet;
+         float edgePaint=smoothstep(.493,.86,edge);
+         final=mix(final,vec3(.027,.019,.031)+.175*c,edgePaint*sight*.566);
+         final+=.063*mix(vec3(.347,.514,.748),vec3(.841,.605,.324),hall)*up*(1.-sight);
       }
    }
 #endif
@@ -1507,7 +1553,10 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          // keeps the sunken arch and silver shoals legible even at noon.
          float skim=uReflect*(1.-smoothstep(.012,.382,V.y));
          vec3 glass=echo*mix(vec3(.37,.674,.759),vec3(.519,.744,.786),skim);
-         float mirror=.069+.495*pow(1.-clamp(V.y,0.,1.),1.89)+.152*skim;
+         // The parting line between sky and stone rolls with the actual
+         // wave normal. Keep mirror and transmitted detail in balance.
+         float driftLine=clamp(V.y-.77*dot(displacement,V.xz),0.,1.);
+         float mirror=.042+.572*pow(1.-driftLine,1.82)+.179*skim;
          if(swimmer>.001&&uUnderwaterOn>.5&&uChannel>0.&&!isOrthographic&&distance(p.xz,shoreAt)<.32){
             // Refract only the near swimmer's silhouette, never the
             // hidden walking mesh behind this opening into the city.
@@ -1557,7 +1606,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          final=mix(final,reflected,ridge*(.62+.38*sun)*detailFade);
       }
       float flashes=skyMarks(p.xz,vec2(viewMatrix[0].x,viewMatrix[2].x),lace.g);
-      final=mix(final,mix(vec3(.842,.987,1.),gold,uHour),flashes*(.607+.418*sun));
+      float skyLight=(.78+.22*sun)*(1.-.45*uSeason.y);
+      final=mix(final,mix(vec3(.914,.987,1.),gold,uHour),flashes*skyLight);
       opacityOut=max(opacityOut,flashes);
    }
    if(uKind>19.5&&uKind<20.5&&uNoPaint<.5){
@@ -1770,20 +1820,91 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float patina=smoothstep(.431,.661,.53*fleck.b+.47*fleck2.g);
       float shade=.67+.23*smoothstep(.279,.768,big.g);
       float reflected=.18+.46*smoothstep(.388,.671,detail.r);
+      float traffic=.0;
+      vec3 chip=washes(vec2(14.714,12.222)*p.xz+p.y*.23);
+      vec3 dust=washes(37.86*p.xz+1.488*fleck2.rg);
       if(uKind<43.5){
          vec3 stone=mix(c,vec3(.251,.313,.32),.32);
          stone=mix(stone,vec3(.213,.246,.218),oxide*.63);
          float warm=smoothstep(.3,.65,abs(sin(.364*p.x-.16*p.z+.19)));
          final=mix(final,stone*vec3(.719,.829,1.05)*shade+.081+.126*vec3(.96,.673,.4)*warm,.72)*(.87+.29*fleck2.g);
+         if(abs(p.y-1.262)<.0017&&N.y>.73&&p.z> -33.11&&p.z< -30.481){
+            // These traces follow the three splayed approaches. The
+            // hammer marks match the one, two or three punches in each
+            // brass mooring plate. Old wheel ruts interrupt the colour.
+            float lane=clamp(floor(p.x/6.53+.5),-1.,1.);
+            float u=abs(p.x-lane*6.53*min(1.,-p.z/32.));
+            float z=p.z+32.254;
+            float aa=max(.0011,.53*fwidth(u)+.23*fwidth(z));
+            float bound=(1.-smoothstep(.719,.811,u))*smoothstep(-.851,-.746,z)
+               *(1.-smoothstep(1.04+.61*abs(lane),1.13+.61*abs(lane),z));
+            // Cart wheels polish the centre of each fan. Keep the joints,
+            // brass and green border crisp against the quieter walking stone.
+            traffic=bound*(1.-smoothstep(.468,.596,u));
+            float wear=smoothstep(.27,.687,.41*fleck.g+.28*fleck2.g+.31*detail.b);
+            float stria=washes(vec2(14.2*u,.317*p.z)+.054*fleck2.rg).g;
+            float rut=exp(-287.*pow(abs(u-.326),2.))*(.27+.68*stria);
+            vec3 faded=mix(vec3(.061,.183,.209),vec3(.166,.341,.35),wear);
+            vec3 gilt=mix(vec3(.386,.267,.172),vec3(.879,.614,.311),.31+.69*wear);
+            float rail=abs(u-.603);
+            float depth=1.-smoothstep(.047-aa,.051+aa,rail);
+            float line=1.-smoothstep(.003,.008+aa,abs(rail-.043));
+            float tooth=abs(mod(z+.1645,.329)-.1645);
+            float key=1.-smoothstep(.011,.019+aa,abs(rail+.392*tooth-.046));
+            float punch=1.-smoothstep(.0,.013+aa,abs(u-.613)+.682*abs(mod(z+.021,.042)-.021));
+            punch*=1.-smoothstep(.029+.021*lane,.047+.021*lane,abs(z));
+            float clean=1.-smoothstep(.01,.051,aa);
+            vec3 worn=mix(final,c*vec3(.687,.718,.731)*shade+vec3(.086,.078,.065),.32*traffic);
+            final=mix(final,worn*(1.-.17*rut)+vec3(.048,.043,.036)*wear,bound);
+            // Match the three- and four-stone courses in quayApron.
+            // Track the splay on the outer walks. Shade only the flag
+            // tops, before the brass trim and the reflected sky.
+            float rawRow=(p.z+33.105)/.329;
+            float course=floor(rawRow+.00003);
+            float halfSpan=.864+.241*(p.z+33.15)/3.34;
+            // A slab crossing the bend at z = -32 still has two
+            // straight sides. Interpolate its end centres exactly.
+            float row=max(0.,rawRow-course)*.329;
+            float run=clamp(row/.322,0.,1.);
+            float nearEnd=min(1.,-(p.z-row)/32.);
+            float farEnd=min(1.,-(p.z-row+.322)/32.);
+            float across=p.x-lane*6.53*mix(nearEnd,farEnd,run);
+            vec3 cuts=mod(course,2.)<.5 ? vec3(-.57,.046,.545):vec3(-.33,.351,1.);
+            vec3 gap=abs(vec3(across)-halfSpan*cuts);
+            float joint=min(min(gap.x,gap.y),min(gap.z,halfSpan-abs(across)))-.004;
+            float reach=min(joint,min(row,.322-row));
+            float closeUp=(1.-smoothstep(.0021,.012,aa))*step(0.,course)
+               *(1.-step(6.+2.*abs(lane),course))*step(0.,reach);
+            // The cut is dark only at the actual stone edge. Keep the
+            // soft stain outside it, with a single flecked plane towards
+            // the light. Broaden the cut by the same footprint as the rail.
+            float lip=.0049+.0057*chip.g+.0021*(dust.r-.5);
+            float recess=1.-smoothstep(.0,.026+.011*dust.g,reach);
+            float incision=1.-smoothstep(.0006,.0037+.93*aa,reach);
+            float plane=abs(reach-lip);
+            float bevel=1.-smoothstep(.0003,.0029+.87*aa,plane);
+            float grain=clamp(.51+1.62*(chip.g-.51)+1.38*(dust.r-.5),.0,1.);
+            float pits=1.-smoothstep(.248,.434,.51*dust.g+.49*chip.r);
+            float grit=.23*(chip.g-.46)+.27*(dust.b-.49)-.163*pits;
+            final*=1.+closeUp*((1.-.32*traffic)*grit-.167*recess-incision*(.351+.134*grain));
+            final+=closeUp*bevel*vec3(.127,.107,.074)*(.28+.61*wear+.55*grain);
+            // Tie the dark core to the existing animated soles. Let
+            // the light fall back in as either boot leaves the ground.
+            final*=1.-vec3(.318,.288,.215)*smoothstep(.041,.593,touch);
+            vec3 trim=mix(faded,gilt,clamp((line+.52*key+punch)*clean,0.,1.));
+            final=mix(final,trim*(.819+.333*stria),bound*depth*(.53+.404*wear));
+            // Reflected sky breaks up on the damp stones between rails.
+            float flash=pow(clamp(dot(reflect(normalize(p-cameraPosition),N),normalize(vec3(-.17,.337,-.91))),.0,1.),11.);
+            float pool=smoothstep(.379,.644,patina+.11*stria);
+            final+=bound*vec3(.079,.137,.181)*(.17+.83*flash)*mix(pool,.31+.36*pool,traffic);
+         }
       }else{
          vec3 bronze=mix(c*.788+vec3(.132,.094,.097),vec3(.161,.371,.33),.88*patina);
          final=bronze*(.86+.46*reflected)+vec3(.082,.074,.095)*edge;
       }
-      vec3 chip=washes(vec2(14.714,12.222)*p.xz+p.y*.23);
-      vec3 dust=washes(37.86*p.xz+1.488*fleck2.rg);
       float dry=smoothstep(.561,.698,.51*chip.g+.273*fleck.g+.217*dust.b);
-      final*=.982+.13*(dust.r-.481)+.171*(chip.b-.462);
-      final+=vec3(.099,.084,.043)*dry;
+      final*=.982+(1.-.41*traffic)*(.13*(dust.r-.481)+.171*(chip.b-.462));
+      final+=vec3(.099,.084,.043)*dry*(1.-.54*traffic);
       float damp=smoothstep(.574,.721,.354*chip.b+.294*fleck2.g+.352*dust.r);
       final=mix(final,vec3(.18,.266,.211),.387*damp*patina);
       final*=vec3(1.,1.-.18*uHour,1.-.26*uHour);
@@ -1848,9 +1969,28 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 pocks=washes((p.xy+vec2(.435,-.814)*p.z)*54.381);
       float worn=smoothstep(.581,.741,.23*nick.b+.31*nick.r+.24*rolling.g+.22*pocks.b);
       float rim=pow(edge,2.);
-      float sparkle=pow(max(.0,dot(gloss,N)),56.);
+      // The sun spot is narrower than a pixel on the brass rails and
+      // rivets. In the half-vector's tangent plane the original lobe
+      // is (1 + radius²)^-28. Integrate four Gauss nodes without
+      // taking additional samples of the surface textures.
+      float facing=dot(gloss,N);
+      vec3 slope=N/max(facing,.25)-gloss;
+      vec3 dx=dFdx(slope),dy=dFdy(slope);
+      float highlight=0.;
+      if(uKind<33.5&&facing>.25&&dot(dx,dx)+dot(dy,dy)>.000001){
+         vec3 a=.2886751*(dx+dy),b=.2886751*(dx-dy);
+         vec4 r2=vec4(dot(slope+a,slope+a),dot(slope-a,slope-a),
+                      dot(slope+b,slope+b),dot(slope-b,slope-b));
+         vec4 l=1./(1.+r2);
+         l*=l;
+         l*=l;
+         vec4 m=l*l,flash=l*m*m*m;
+         highlight=dot(vec4(.25),.46*smoothstep(.075,.224,flash)+flash*.57);
+      }else{
+         float sparkle=pow(max(.0,facing),56.);
+         highlight=.46*smoothstep(.075,.224,sparkle)+sparkle*.57;
+      }
       vec3 light=vec3(.047,.097,.159)*blue+vec3(.183,.091,.037)*(1.-blue);
-      float highlight=.46*smoothstep(.075,.224,sparkle)+sparkle*.57;
       vec3 trim=vec3(.07,.069,.073)*(1.-sun);
       final=(.413+.683*sun+.326*up)*c+trim;
       if(uKind<33.5){
@@ -2245,7 +2385,18 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
 #if defined(PAINT_GARDEN)
    if(uKind>13.5&&uKind<14.5){
       float daylight=smoothstep(-35.186,-34.976,p.z);
-      final=mix(final*vec3(.233,.284,.351),final,daylight);
+      // Paint the hatch light on upward-facing folds. Leave the shoes
+      // in contact shade and keep the doorway cooler than the apron.
+      float shoulder=smoothstep(1.304,1.394,p.y);
+      float bounce=shoulder*(.36+.64*up);
+      // The cabin ceiling is low. Let its warm strip graze hat brims
+      // and shoulders, and let the blue hatch reflect off fabric below.
+      // Leave the floor and shoes in the shadow of the doorway.
+      float coat=smoothstep(1.265,1.317,p.y);
+      vec3 cabin=final*(vec3(.372,.433,.513)+coat*vec3(.182,.158,.127));
+      cabin+=vec3(.041,.067,.087)*bounce+vec3(.029,.041,.058)*coat;
+      cabin+=vec3(.118,.093,.061)*bounce*(.29+.71*edge);
+      final=mix(cabin,final,daylight);
    }
 #endif
    if(p.y>=32.034&&p.y<=32.108&&uNoPaint<.5&&abs(uKind-7.)>.5&&(uKind<23.5||abs(uKind-43.)<.5)&&abs(uKind-20.)>.5){
@@ -2265,7 +2416,68 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          final=final*(1.-.24*wet)+vec3(.31,.37,.41)*wet*polish*sun;
       }
    }
-   return tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
+#if defined(PAINT_FIXED) || defined(PAINT_WATER) || defined(PAINT_STONE)
+   if(uSeason.x+uSeason.w>.001&&uNoPaint<.5)weatherStone(final,p,N,distance(p,cameraPosition),uKind,detail);
+#endif
+#if defined(PAINT_FIXED) || defined(PAINT_STONE)
+   if(uNoPaint<.5){
+      float watch=clamp(uSeason.x+.49*uHour,0.,1.);
+      if(watch>.002&&((p.y>.31&&p.y<7.96&&r>46.)||(p.y>22.62&&p.y<28.61&&r>31.2&&r<37.8))){
+         gateLight(final,p,N,watch);
+      }
+      if(uSeason.x>.002){
+         vec3 L=${moon};
+         vec3 radial=normalize(vec3(p.x,.1,p.z));
+         float higher=smoothstep(26.,49.,p.y);
+         float outward=smoothstep(-.39,.681,dot(radial,L));
+         float openSky=max(outward,smoothstep(30.,49.,r)*.53);
+         float rim=1.-abs(dot(normalize(cameraPosition-p),N));
+         float silver=max(0.,dot(N,L));
+         float light=silver*(.2+.8*openSky)+.37*rim*rim*(.471+.52*openSky);
+         float bright=smoothstep(.067,.471,final.g);
+         vec3 cool=vec3(.179,.296,.372)*light*(.376+.594*bright);
+         if(p.y>41.&&uKind>4.5&&uKind<5.5){
+            // A cooler band of skylight along the raised clusters. Keep
+            // the shaded leaves behind the towers dark enough to frame them.
+            cool+=vec3(.093,.182,.217)*higher*(.21+bright)*(.39+.67*rim);
+         }else if(abs(uKind-6.)<.5){
+            float arc=smoothstep(.058,.837,rim)*(.33+.71*outward);
+            cool+=vec3(.166,.294,.374)*arc*smoothstep(1.,11.,-p.y);
+         }
+         // Skylight grazes the upper arch stones. Cloudlight reaches
+         // the underside, but leaves the seam below the wall in shadow.
+         float reach=smoothstep(17.,39.,r);
+         float sideLight=outward*reach*smoothstep(.07,.64,silver)*(.36+.64*rim);
+         float bounce=(.49+.51*bright)*smoothstep(.094,.721,-N.y+.22*rim);
+         cool+=vec3(.217,.27,.235)*sideLight*smoothstep(-2.,13.,p.y);
+         cool+=vec3(.108,.139,.122)*bounce*(1.-smoothstep(-3.,4.,p.y));
+         final+=cool*uSeason.x;
+      }
+   }
+#endif
+#if defined(PAINT_FIXED)
+   if(p.z< -20.&&r>28.62&&r<30.22&&abs(p.y-1.25)<.015&&N.y>.88&&uNoPaint<.5)
+      final=returnedLight(final,p.xz*10.,r*10.,sillPixel);
+#endif
+   vec3 painted=tintAir(final*max(.517,1.-touch)+stoneLight,fog*uMist);
+#if defined(PAINT_GARDEN) || defined(PAINT_METAL)
+   if(abs(uKind-56.)<.5&&uNoPaint<.5){
+      painted=mix(painted,vec3(.179,.839,1.),.196+.183*uSeason.x);
+      painted+=vec3(.147,.256,.319)*(.37+.719*uSeason.x+.17*uHour);
+   }
+   if((abs(uKind-40.)<.5||abs(uKind-26.)<.5)&&uNoPaint<.5){
+      float wick=clamp(uSeason.x+.51*uHour,0.,1.);
+      painted=mix(painted,vec3(1.18,.729,.106),wick);
+   }
+#endif
+#if defined(PAINT_STONE)
+   if((abs(uKind-19.)<.5||abs(uKind-31.)<.5&&vertexColor.r>.014)&&uNoPaint<.5&&uSeason.x>.001){
+       float lamp=.5+.5*sin(2.362*p.x+1.213*p.y+.983*p.z+6.21*sin(p.y*.471));
+       float warmth=.598+.13*detail.b+.023*sin(lamp*29.+uSkyTime*1.23);
+       painted=mix(painted,vec3(1.18,warmth,.128),uSeason.x*smoothstep(.651,.819,lamp));
+   }
+#endif
+   return painted;
 }
 `
 // Each surface uses the same shadow, airborne mist and character
@@ -2395,7 +2607,7 @@ export function painter(root,TEX,env){
    mat.onBeforeCompile=shader=>{
      Object.assign(shader.uniforms,env,{uScreen:{value:kind},uWalkstone:{value:['walkstone','facing','honeyStone'].includes(mat.name)?1:0},uLeafVein:{value:mat.name==='frond'?1:0},uCluster:{value:mat.name==='bush'||mat.name==='fir'?1:0},uWashes:{value:TEX.field},uSward:{value:TEX.meadow},uPlan:{value:TEX.plan},uBower:{value:TEX.canopy},uFan:{value:TEX.fans},uWood:{value:TEX.wood},uKind:{value:mat.userData.kind}})
      shader.uniforms.uTarn={value:mat.name==='tarn'?1:0}
-     shader.vertexShader='attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker,uCompanion;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+     shader.vertexShader=crownBreeze+'attribute vec2 school;uniform float uBell;\n'+'varying vec2 vInk;varying vec3 vWorld;uniform vec4 uWalker,uCompanion;uniform float uTime,uKind;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
        #include <begin_vertex>
        bool wildflower=abs(uKind-47.)<.5&&uv.x< -80.;
        if(uKind>9.5&&uKind<12.5||abs(uKind-5.)<.5||abs(uKind-28.)<.5||wildflower){
@@ -2404,8 +2616,8 @@ export function painter(root,TEX,env){
            float canopy=smoothstep(42.,56.,position.y);
            float petals=abs(uKind-28.)<.5?1.:0.;
            float phase=dot(position.xz,vec2(.71,-.43))+.17*position.y;
-           float wind=.63*sin(phase-uTime*1.49)+.32*sin(1.617*phase-2.9*uTime)+.12*sin(7.23*phase+uTime*3.03);
-           float bend=wind*(.007+canopy*.052+twig*(.013+.036*canopy));
+           float wind=boughWind(phase,canopy,uTime);
+           float bend=leafBend(wind,canopy,twig);
            float w=sin(position.x*4.3+position.z*2.117-2.033*uTime);
            float pin=petals>.5&&uv.x<=-2.?(floor(-uv.x*.5)-1.)/512.:uv.x;
            bend=mix(bend,.012*pin*pin*(.59*w+wind),petals+blade);

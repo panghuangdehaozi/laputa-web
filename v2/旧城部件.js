@@ -95,7 +95,7 @@ export class Workshop{
  plaque(outline,z,depth,bevel,ink,segments=3){
    const shape=new T.Shape(outline.map(a=>new T.Vector2(...a)))
    const g=new T.ExtrudeGeometry(shape,{depth,steps:1,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:segments})
-   this.piece(g,ink,matrix([0,0,z]))
+   return this.piece(g,ink,matrix([0,0,z]))
  }
  finish(){
    const build=clear=>{
@@ -109,9 +109,13 @@ export class Workshop{
        let {position,normal}=g.attributes,n=position.count
        ps.set(position.array,off*3);ns.set(normal.array,off*3)
        let [c,k]=typeof ink==='number'?[ink,0]:ink
-       const r=(c>>16&255)/255,b=(c>>8&255)/255,a=(c&255)/255
+       // A painted patch can carry one sRGB swatch per vertex. It keeps
+       // its neighbours' continuous normals and the same material ID.
+       const varying=Array.isArray(c)
        for(let i=off;i<off+n;i++){
-         color[i*4]=r;color[i*4+1]=b;color[i*4+2]=a;color[i*4+3]=k
+         const tone=varying?c[i-off]:c
+         color[i*4]=(tone>>16&255)/255;color[i*4+1]=(tone>>8&255)/255
+         color[i*4+2]=(tone&255)/255;color[i*4+3]=k
          if(k===6&&n===12)color[i*4+3]+=.319*(Math.floor((i-off)/3)/3)**2
          links[i*2]=id;links[i*2+1]=hide
        }

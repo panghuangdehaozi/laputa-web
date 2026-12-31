@@ -57,6 +57,12 @@ async function city(parallel){
     assert.equal(parcels.length,pieces.length)
     assert.ok(walk.count&&walk.dock?.count&&walk.dock.berth&&flowers.length)
     assert.ok(walk.dock.shore?.byteLength>0)
+    // The resting keeper and its turn must fit the worn flags, not
+    // the nominal floor returned when the terrain is missing.
+    const rim=pieces.find(p=>p.data.source==='sentinel'&&p.data.surface==='keeper')?.data.rim
+    assert.equal(rim?.length,96)
+    assert.ok(rim.every(Number.isFinite)&&Math.max(...rim)>Math.min(...rim),
+       'the keeper did not sample its turning circle')
     const {recover}=await import('../v2/装箱.js')
     const signature=(group,routes=group.routes)=>digest(routes||[],...group.children.map(o=>
        digest(o.userData.surface,o.geometry.index.array,...Object.values(o.geometry.attributes).map(a=>a.array))))
@@ -70,6 +76,20 @@ async function city(parallel){
     // city. Compare with the compact position stream sent to the baker.
     let fields=model.wash
     if(!parallel){
+      // Check the fitted crown actually shipped to the player, after
+      // worker transfer and fitting to the walkable branch coordinates.
+      const crown=pieces.find(p=>p.data.source==='crown'&&p.data.surface==='leaves')
+      const leaves=crown.attributes.find(a=>a[0]==='position')[1]
+      let west=0,east=0,low=100,left=0,right=0
+      for(let j=0;j<leaves.length;j+=3){
+         const x=leaves[j],y=leaves[j+1],z=leaves[j+2]
+         assert(Number.isFinite(x+y+z))
+         if(x< -6)west=Math.max(west,y)
+         if(x>5)east=Math.max(east,y)
+         left=Math.min(left,x);right=Math.max(right,x);low=Math.min(low,y)
+      }
+      assert(west>60&&west<63.3&&east>54&&east<west-1.25,'the two leaders should not form a flat canopy')
+      assert(low>37&&left< -27&&right>20,'the spreading branches should stay clear of the garden')
       const {bake}=await import('../v2/静光.js')
       fields=bake(pieces.map(p=>[p.name,p.data.surface,p.data.source,
           p.attributes.find(a=>a[0]==='position')[1]]))
@@ -88,7 +108,7 @@ async function city(parallel){
     // Compare all original buffers without retaining two cities in memory.
     return {
       light:digest(fields.plan,fields.wood,fields.canopy,fields.fans),
-      galleries,
+      galleries,keeper:digest(rim),
       pieces:pieces.map(({name,box,attributes,order,cast,receive})=>[name,digest(
         box,order,cast,receive,...attributes.map(([id,a,n,normalized,half])=>
           digest([id,a.constructor.name,a.length,n,normalized,half],a)))]),

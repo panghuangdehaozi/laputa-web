@@ -1,4 +1,6 @@
+import {toCreasedNormals} from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {colored} from './彩绘.js'
+import {songbird} from './黄雀.js'
 import * as T from 'three'
 import {V,tau,Workshop,seeded,iron,cloth,lacquer,glow,moss,copper} from './旧城部件.js'
 const {sin,cos,abs,max,min,floor,sqrt,hypot,PI}=Math
@@ -62,7 +64,9 @@ function chestShell(b){
  b.shell([[.923,.093],[.948,.15],[.957,.145],[.962,.121],[1.006,.107],[1.078,.093],[1.113,.11]],shaft,25)
  for(let j=0;j<6;j++){
     let y=.961+j*.021
-    b.ring([0,y,0],.12-.004*j,.12-.004*j,.0044,groove,axis)
+    // Two retaining hoops bracket the flexible rings of the neck.
+    const hoop=j===1||j===4
+    b.ring([0,y,0],.12-.004*j,.12-.004*j,hoop ? .0061 : .0044,hoop?ochre:groove,axis)
  }
  for(let s of sides){
    // Raised oval plates, each following the transverse curve of the chest.
@@ -121,10 +125,19 @@ function head(b){
  b.ring([0,.013,-.015],.182,.182,.0048,dull,axis,34)
  // An off-axis double eyepiece. The two lenses differ in diameter, depth
  // and height, as on the supplied front and profile sheets.
- let mask=[[-.155,.193],[-.141,.204],[-.112,.215],[-.056,.227],[-.009,.241],[.044,.269],[.072,.274],
+ const mask=[[-.155,.193],[-.141,.204],[-.112,.215],[-.056,.227],[-.009,.241],[.044,.269],[.072,.274],
  [.105,.267],[.133,.253],[.153,.225],[.165,.19],[.166,.161],[.156,.13],[.141,.11],[.119,.092],[.09,.084],
  [.059,.086],[.039,.083],[.01,.066],[-.033,.063],[-.083,.068],[-.126,.081],[-.15,.102],[-.163,.136],[-.163,.169]]
- b.plaque(mask,.077,.117,.011,dull)
+ // Roll light around the sides of the pressed visor while leaving
+ // the bevels and the flat optical front as separate machined faces.
+ // Cut each corner on the same contour for all three laminations.
+ // The outer bevel then has a continuous arc across the high eyebrow.
+ const outline=mask.flatMap(([x,y],i)=>{
+    const [a,b]=mask[(i+1)%mask.length]
+    return [[.75*x+.25*a,.75*y+.25*b],[.25*x+.75*a,.25*y+.75*b]]
+ })
+ const plate=(...args)=>toCreasedNormals(b.plaque(outline,...args),.61)
+ plate(.077,.117,.011,dull)
  for(let s of sides){
    b.place([s*.133,.155,.083],[0,s*r90,0],()=>{
      b.ball(.023*s,.002,0,.093,.064,.047,old)
@@ -132,8 +145,8 @@ function head(b){
      b.bead([.047*s,0,.049],.012,ochre)
    })
  }
- b.plaque(mask,.19,.018,.011,groove)
- b.plaque(mask,.206,.018,.0056,maskAlloy)
+ plate(.19,.018,.011,groove)
+ plate(.206,.018,.0056,maskAlloy)
  for(let [x,y,r] of [[-.097,.146,.045],[.083,.187,.069]]){
    b.place([x,y,.226],null,()=>{
      b.rod([0,0,-.005],[0,0,.013],r*1.08,groove,r*1.06,26)
@@ -220,6 +233,76 @@ function forelimb(b,s){
    b.rod([0,.004,0],[0,-len-.031,0],r*.709,groove,r*.737)
    b.rod([0,-len+.04,0],[0,-len-.015,0],r*.788,shaft,r*.741)
    segment(b,j===0?-.111:-.009,-len+.014,r,.84*r,j%3===1?ochre:old)
+   // A burnished edge on the upper arm, a recessed service plate on
+   // the forearm. Keep both on their own casting as the sleeve bends.
+   if(j===1||j===4||j===5){
+      const worn=j===1
+      const centre=(worn?.78:.43)*s
+      const trim=(shift,start,finish,radius,depth,ink)=>{
+         b.patch(6,6,(u,t)=>{
+            const a=centre+shift+(2*u-1)*radius*(.79+.21*sin(PI*t))
+            const y=start+(finish-start)*t
+            // Follow the flared sleeve. The ends tuck into the casting.
+            const lip=depth+.003*sin(PI*t)-.012*abs(t-.5)**2
+            const round=x=>Math.sign(x)*abs(x)**.832
+            return [(r+lip)*round(sin(a)),y,(r*.84+lip)*round(cos(a))]
+         },ink,false)
+      }
+      if(worn){
+         trim(.07*s,-.18,-.035,.051,.0008,iron(0xc49963))
+      }else{
+         const width=j===4?.257:.185
+         trim(0,-len+.035,-.031,width,.002,groove)
+         trim(0,-len+.044,-.039,width*.78,.005,j===4?copper(0xb1845b):iron(0x86704b))
+         const x=Math.sign(centre)*abs(sin(centre))**.832,z=cos(centre)**.832
+         for(const y of [-len+.067,-.064]){
+            const stud=d=>[x*(r+d),y,z*(r*.84+d)]
+            b.rod(stud(.003),stud(.012),.012,shaft,.011,8)
+            b.rod(stud(.012),stud(.015),.0087,edge,.008,6)
+         }
+      }
+   }
+   // A flanged bearing at the elbow and a narrow ferrule at the
+   // wrist. They rotate with the existing joint, in the same mesh.
+   if(j===0){
+      // A vertical yoke turns with the arm under its moss-covered cap.
+      // Keep the bearing concentric with the actual shoulder pivot.
+      // A dark, worn bronze seat picks up a narrow reflected edge
+      // between the shoulder ball and the bright outer washer.
+      b.ring([0,-.127,0],.131,.112,.013,iron(0x584334),axis,22,5)
+      b.ring([0,-.142,0],.134,.113,.008,ochre,axis,22,5)
+      const pivot=z=>[0,0,z]
+      // A rounded copper seat picks up a different arc of sky as the
+      // joint rolls. Only a thin line of the recessed seat stays dark.
+      b.rod(pivot(.114),pivot(.151),.072,dull,.066,20)
+      // The pin polishes the high spots as it turns. Mark the bearing
+      // surfaces separately from the unworked, oxidised casting.
+      const turned=ink=>[ink,2.23]
+      b.ring(pivot(.149),.063,.063,.007,turned(0xdeae6b),null,24,6)
+      b.rod(pivot(.151),pivot(.159),.054,turned(0xbb8b56),.05,20)
+      // An unpolished bronze counterbore between the washer and bolt.
+      b.rod(pivot(.159),pivot(.163),.038,[0x5b4332,2.37],.036,12)
+      b.rod(pivot(.163),pivot(.166),.022,turned(0xc2965a),.02,6)
+   }else if(j===3){
+      // A split collar ties the outboard pin to a forward-facing
+      // keeper. Its dark inlay remains legible from the visitor side.
+      b.ring([0,-.113,0],r*1.011,r*.856,.022,groove,axis,24,5)
+      b.ring([0,-.113,0],r*1.078,r*.926,.013,copper(0xc79854),axis,24,6)
+      const pin=z=>[0,-.113,z]
+      b.rod(pin(.115),pin(.153),.046,groove,.043,12)
+      b.rod(pin(.153),pin(.162),.034,ochre,.031,12)
+      b.rod(pin(.162),pin(.166),.018,shaft,.016,6)
+      const cap=(d)=>[s*d,-.103,.012]
+      b.rod(cap(r*.77),cap(r+.009),.074,groove,.069,14)
+      b.rod(cap(r+.009),cap(r+.018),.061,ochre,.057,14)
+      b.rod(cap(r+.018),cap(r+.024),.036,shaft,.033,10)
+      b.rod(cap(r+.024),cap(r+.028),.021,edge,.019,6)
+   }else if(j===6){
+      // Recessed gasket against a rolled brass lip. Both sit just
+      // outside the sleeve, so the seam reads from the palm side.
+      b.ring([0,-len+.069,0],r*.994,r*.852,.011,groove,axis,20,5)
+      b.ring([0,-len+.046,0],r*.991,r*.838,.014,copper(0xc99959),axis,20,6)
+   }
    if(j===2+(s>0?1:0))b.fine(()=>{
      b.ball(.041*s,-.177,.094,.054,.023,.009,iron(0x83904b),[0,s*.306,0],9,5)
      b.ball(.029*s,-.146,.096,.033,.026,.006,iron(0x9b945b),[0,s*.304,0],8,5)
@@ -258,16 +341,29 @@ function mossGarden(b){
  const colors=[0x354d2a,0x536b32,0x708540,0x899f4f,0xabc15e,0xc7d674]
  // Unfurl the pinnae in decreasing pairs around a curved rachis. The
  // outer fronds fall over the seam, short sprouts grow towards the light.
- const frond=seeded(499247),creep=seeded(871749),carpet=[0x4b632f,6.48]
+ const frond=seeded(499247),creep=seeded(871749),carpet=[0x394e22,6.48]
+ // Ground each little fan in shadow. The two folded sides catch
+ // different light, baked into the existing vertex swatches.
+ function fanInk(color,rows,lean,finish=1){
+    const ink=[]
+    for(let j=0;j<=rows;j++)for(let side=-1;side<=1;side++){
+       const t=j/rows,k=(.536+.52*t**.64)*(1.+.126*side*lean*t)*finish
+       const channel=i=>min(255,Math.round((color>>i&255)*k))
+       ink.push(channel(16)<<16|channel(8)<<8|channel(0))
+    }
+    return ink
+ }
  // Tiny lobed leaves grow out of the lip of the cushion. The folded
  // centre, uneven shoulders and turned-down tips catch different light.
- function sorrel(p,a,l,shade){
-    const x=sin(a),z=cos(a),k=creep(-.9,.9),tilt=creep(-.84,.31)
+ function sorrel(p,a,l,shade,pick=creep){
+    const x=sin(a),z=cos(a),k=pick(-.9,.9),tilt=pick(-.84,.31)
     b.patch(4,2,(s,t)=>{
-       const w=(2*s-1)*sin(PI*t)**.53,d=l*(t+.139*w*w)
+       // Give the tip and stem a tiny width. A collapsed end row would
+       // leave one side with a zero normal in the light and outline passes.
+       const w=(2*s-1)*max(.042,sin(PI*t)**.53),d=l*(t+.139*w*w)
        const y=l*(.34*sin(t*PI)-.201*abs(w)+tilt*t+k*w*.32)
        return [p[0]+d*x+.479*l*w*z,p[1]+y,p[2]+d*z-.479*l*w*x]
-    },moss(colors[shade]),false)
+    },[fanInk(colors[shade],4,k),6.14+.063*shade],false)
  }
  function bracken(p,a,size,drop){
     const x=sin(a),z=cos(a),slant=frond(.44,1.28),arc=frond(.65,1.23)
@@ -286,11 +382,12 @@ function mossGarden(b){
  }
  function tuft(p,len,angle,color){
     let x=sin(angle),z=cos(angle),w=len*u(.073,.176),bend=u(.127,.952)
+    const lean=sin(3.173*angle+56*p[1]+9*p[0]),reach=.89+.317*lean
     b.patch(3,2,(f,t)=>{
-      let o=t*t*bend*len,dy=t*len*(1.-t*.26)
+      let o=t*t*bend*len*reach,dy=t*len*(1.-t*(.26+.134*lean))
       let s=w*(2*f-1)*(.03+sin(PI*(.153+.842*t)))
       return [p[0]+s*z+o*x,p[1]+dy+abs(s)*.33,p[2]-s*x+o*z]
-    },moss(color),false)
+    },moss(fanInk(color,3,lean,.93+.14*lean)),false)
  }
  b.at('trunk')
  for(let sign of sides){
@@ -299,7 +396,10 @@ function mossGarden(b){
       let a=s*PI,f=s*tau*3.3+sign*2.1
       const run=.214*Math.pow(max(0,sin(a)),.63)+.121*max(0,sin(f))**3
       const burst=.026*sin(f*3.7)+.014*cos(f*6.2)+.008*sin(337*s+sign)
-      return .928-(.069+run+burst)*min(1,17*s,24*(1.-s))
+      // A sliver of bare casting separates the collar from the arm
+      // sockets. Let the larger break fall on the side of the raised hand.
+      const notch=T.MathUtils.smoothstep(s,.133,.285)*(1-T.MathUtils.smoothstep(s,.315,.517))
+      return .928-(.069+run+burst)*min(1,17*s,24*(1.-s))*(1-(sign===1?.66:.45)*notch)
     }
     const anchor=(s,t,o=0)=>{
       let h=T.MathUtils.lerp(edge(s),.944+.006*cos(s*19.),t)
@@ -323,7 +423,8 @@ function mossGarden(b){
       for(let j=0;j<193;j++){
          let s=u(.01,.99),t=u(),p=anchor(s,t,.018)
          let tint=colors[floor(u(.7,5.97))]
-         for(let k=0;k<2;k++)tuft(p,u(.019,.053)*(t>.72?1.74:1.),u(0,tau),tint)
+         const height=(.71+.26*cos(28*s+sign*1.7))*(t>.72?1.39:1.)
+         for(let k=0;k<2;k++)tuft(p,u(.019,.053)*height,u(0,tau),tint)
       }
       for(let j=0;j<62;j++){
          let s=u(.011,.97),p=anchor(s,u(-.027,1),.013)
@@ -334,7 +435,7 @@ function mossGarden(b){
     // A mat of saxifrage spreads over the cap of each round shoulder.
     for(let j=0;j<28;j++){
        if(sign===-1&&j>=17)break
-       let a=u(0,tau),r=u(.009,sign===1?.11:.07)
+       let a=u(0,tau),r=u(.009,sign===1?.091:.069)
        let p=[.586*sign+r*cos(a),shoulderY+sqrt(.144**2-r*r),r*sin(a)]
        let tint=colors[floor(u(1,5.8))]
        b.ball(...p,.025,.008,.022,moss(tint),[sin(a)*.62,0,-cos(a)*.62],10,6)
@@ -347,24 +448,56 @@ function mossGarden(b){
  // softer clumps, joins the steep shell to the joint at arm's length.
  for(const s of sides){
     const edge=(f,t)=>{
-       const a=f*tau,r=(.144+.004*sin(11*a)+.003*sin(21*a))*(1-t)
+       const a=f*tau
+       // A shallow notch above the forward bearing keeps its lip clear
+       // when the gardener raises a shoulder to offer the bird.
+       const clear=T.MathUtils.smoothstep(cos(a),.18,.885)
+       const r=(.144+.004*sin(11*a)+.003*sin(21*a)-.064*clear)*(1-t)
        const x=.574*s+r*sin(a),z=r*cos(a)
        const k=.009*sin(7*a+2*t)+.006*cos(13*a-t)
-       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15,z]
+       return [x,.748+sqrt(max(.001,.156**2-r*r))+k+.019*t-.021*(1-t)**15*(1-clear),z]
     }
     b.patch(8,83,edge,carpet)
     for(let i=0;i<31;i++){
        const f=creep(),a=f*tau
        const p=edge(f,creep(.031,.206))
-       for(const j of sides)sorrel(p,a+j*creep(0,1.418),creep(.017,.048),floor(creep(0,4.28)))
+       const lip=1-.72*T.MathUtils.smoothstep(cos(a),.27,.872)
+       for(const j of sides)sorrel(p,a+j*creep(0,1.418),lip*creep(.017,.048),floor(creep(0,4.28)))
     }
     for(let j=0;j<23;j++){
        const p=edge(u(),u(.04,.69)),r=u(.012,.039)
        b.ball(...p,r*.82,r*.371,r*.72,moss(colors[floor(u(0,4))]),null,6,4)
-       if(j%4===1)bracken(p,frond(-1.29,1.59),frond(.047,.113),frond(.61,1.41))
-       for(let k=0;k<6;k++)tuft(p,frond(.012,.049),frond(0,tau),colors[k%5])
+       // Keep the leading edge of the socket open from below. Sprigs
+       // behind the lip still grow to their full length.
+       const trim=1-.68*T.MathUtils.smoothstep(p[2],.018,.083)
+       if(j%4===1)bracken(p,frond(-1.29,1.59),trim*frond(.047,.113),frond(.61,1.41))
+       for(let k=0;k<6;k++)tuft(p,trim*frond(.012,.049),frond(0,tau),colors[k%5])
     }
-    b.ball(.445*s,.849,0,.115,.056,.125,moss(0x47633a),[0,0,s*.16],17,8)
+    // A shaded, scalloped bed between the chest and the moving yoke.
+    // Pin the short fronds to the same surface, without displacing the
+    // sockets, flower stalks or the flight and landing points above.
+    const fringe=seeded(52748+s)
+    const bed=(a,t)=>{
+       const r=sin(PI*t),y=-cos(PI*t)
+       const fold=sin(6*a+.8*y+s)+.49*cos(9*a-1.56*y)
+       const lip=r*(1+.089*fold*r)
+       const x=.112*lip*sin(a)
+       return [.445*s+x,.849+.054*y+.16*s*x+.008*fold*r,.116*lip*cos(a)]
+    }
+    const tones=[]
+    b.patch(8,20,(f,t)=>{
+       const a=f*tau
+       const k=t+.125*sin(PI*t)*sin(6*a+s)
+       tones.push(k<.244?0x2d4229:k<.49?0x394f2a:k<.708?0x496333:0x698042)
+       return bed(a,t)
+    },moss(tones))
+    b.fine(()=>{
+       for(let k=0;k<7;k++){
+          const a=(k-3)*.35+fringe(-.116,.116)
+          const p=bed(a,fringe(.51,.687))
+          for(const side of sides)sorrel(p,a+side*fringe(.21,1.19),fringe(.017,.036),floor(fringe(1,5)),fringe)
+       }
+    })
     for(let k=0;k<5;k++){
        const x=s*(.428+k*.016),z=.087*cos(.72*k)
        bracken([x,.883+.009*sin(k),z],s*frond(.27,2.91),frond(.061,.115),.678)
@@ -406,72 +539,6 @@ function mossGarden(b){
    }
  })
 }
-function songbird(b){
- const plume=c=>[c,5.287]
- const yellow=plume(0xfacf50),amber=plume(0xe6a13d),chest=plume(0xffefb5),tail=plume(0x956132),wood=0x644838
- b.node('perch','trunk',.351,.888,.016)
- // Feet and hooked toes rest on a small cushion of moss.
- for(let s of sides){
-   let x=.022*s
-   b.rod([x,.001,0],[x,.064,-.009],.0056,wood,.0048)
-   for(let a of [-.85,.32,.86])b.tube([[x,-.002,0],[x+.009*a,.004,.017],[x+.018*a,-.004,.025]],.00262,wood,4,4)
- }
- b.node('finch','perch',0,.051,-.009)
- b.ball(0,.039,.006,.054,.056,.081,yellow,[-.39,0,0],22,15)
- b.ball(0,.029,.022,.051,.049,.069,chest,[-.291,0,0],22,14)
- for(let s of sides){
-   b.node('winglet'+s,'finch',.041*s,.057,.017)
-   b.ball(0,-.014,-.036,.021,.036,.075,plume(0xd88836),[-.302,s*.084,0],17,12)
-   // The outer primaries are longer and darker, with the short pale
-   // coverts overlapping their bases. They share the shoulder hinge.
-   for(let k=0;k<6;k++){
-     let x=.005+.011*sin(PI*k/5),y=-.037+.0081*k,z=-.071-.008*cos(k*.67)
-     const tone=[0x68482d,0x87512d,0xa57039,0xbb7b36,0xce8636,0xdb9748][k]
-     b.ball(x*s,y,z,.0063,.0094,.062-.00566*k,plume(tone),[-.25-k*.02,s*(.144-.064*k),0],11,6)
-     b.fine(()=>{
-       const length=.041-.0047*k
-       b.ball((x+.006)*s,y-.003,z-.007,.0017,.0014,length,plume(0xf2bb61),[-.211-.028*k,s*(.138-.061*k),0],7,4)
-     })
-   }
-   for(let k=0;k<5;k++){
-     let t=k/4
-     b.ball(s*(.017+.005*sin(t*PI)),-.027+t*.031,-.036+.014*t,.006,.009,.035-t*.008,plume([0xd08531,0xe09a36,0xefad3f,0xffc84f,0xffdf64][k]),[-.439+.13*t,s*-.054,0],11,6)
-   }
-   b.ball(.012*s,-.005,-.013,.014,.024,.041,yellow,[-.26,-s*.048,0],14,9)
-   b.fine(()=>{
-     for(let k=0;k<4;k++){
-       let i=k/3
-       b.ball((.022+.003*sin(i*PI))*s,-.019+.028*i,-.028+i*.017,.004,.0073,.02,plume([0xe6a435,0xf9bb47,0xffcf58,0xfedf78][k]),[-.54+.134*i,s*-.025,0],8,5)
-     }
-   })
-   b.at('finch')
-   b.ball(.012*s,-.003,-.095,.015,.009,.089,tail,[-.352,-.077*s,0],11,5)
-   b.ball(.012*s,.004,-.095,.011,.007,.079,amber,[-.355,-.052*s,0],11,5)
- }
- b.node('birdhead','finch',0,.079,.053)
- b.ball(0,.015,0,.046,.047,.047,yellow,null,24,16)
- for(let i=-2;i<=2;i++){
-    b.ball(i*.008,.052+.002*cos(i*1.6),-.004,.0086,.008,.031-.004*abs(i),
-       plume(i%2?0xfac049:0xffdf70),[.397,-.081*i,0],9,5)
- }
- b.ball(0,-.001,.017,.036,.032,.036,cloth(0xffdf71))
- for(let s of sides){
-   b.bead([.035*s,.022,.028],.0087,0x251b10)
-   b.bead([.038*s,.025,.034],.00291,glow(0xffffdf),6,4)
-   b.ball(.036*s,.004,.016,.0087,.0094,.012,plume(0xf2a139),[0,s*.26,0],15,8)
-   b.fine(()=>{
-     // Pale eyebrow, fine catch light and the three contour feathers.
-     b.ball(s*.031,.032,.029,.004,.003,.013,plume(0xffed9e),[-.41,s*.598,0],9,5)
-     b.ball(s*.0377,.018,.032,.00176,.00186,.00133,plume(0xc89140),null,7,5)
-     for(let k=0;k<3;k++)b.ball(s*.039,.001+.004*k,.011+k*.004,.0031,.0027,.007,plume(0xffbd39),[-.231,.147*s,0],7,4)
-   })
- }
- b.node('warble','birdhead',0,.012,.041)
- b.rod([0,0,0],[0,-.004,.034],.0113,plume(0x956333),.0006,11)
- b.at('birdhead')
- b.rod([0,.014,.041],[0,.009,.081],.011,amber,.0005,7)
-}
-
 export function gardenerSculpt(){
  const b=new Workshop()
  hip(b);chestShell(b);head(b);mossGarden(b);songbird(b)

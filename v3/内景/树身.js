@@ -175,7 +175,7 @@ export function wood(group){
  niche(wood)
  for(const [i,pts] of limbs.entries()){
    const r=R(.8,1.23)
-   wood.tube(pts,[13,11.4,8.4,6.7,5.1,3.5,.7].map(k=>k*r),i%2?0x77634c:0x766452,33,56,i,.098)
+   wood.tube(pts,[13,11.4,8.4,6.7,5.1,3.5,.7].map(k=>k*r),i%2?0x77634c:0x766452,33,61,i,.122,true)
    // Tall ribs fan out of the bole under each fork and curve into
    // its underside. Both ends disappear into the parent wood.
    const a=atan2(pts[1][0],pts[1][2])-M.angle,h=pts[1][1]
@@ -187,8 +187,8 @@ export function wood(group){
       const k=2.5+.92*cos(i*1.98+s*1.7)
       const path=[surface(a+s*.28,h-48+6*s,-4),surface(a+s*.214,h-24+4*s,.72),
          surface(a+s*.143,h-6,1.97),split(2,s?6.1:8.1,4.9*r),
-         split(3,s?5.2:6.3,3.66*r),split(4,2.21,1.12)]
-      wood.tube(path,[.23,k*.89,k*1.31,k,k*.57,.072],s?0x8d714c:0x72654d,14,33,i*3+s,.126)
+         split(3,s?5.2:6.3,3.66*r),split(4,s?3.8:4.68,2.47*r),split(5,1.2,1.31)]
+      wood.tube(path,[.23,k*.89,k*1.31,k,k*.62,k*.34,.072],s?0x8d714c:0x72654d,14,42,i*3+s,.126,true)
    }
  }
  const trunk=wood.put(group)

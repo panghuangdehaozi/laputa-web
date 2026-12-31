@@ -55,7 +55,6 @@ function waters(obj){
  rosette(obj)
  waterMeshes(obj)
  koi(obj)
- lilies(obj)
 }
 export function grow(kind){
  if(kind==='canopy'){
@@ -63,6 +62,11 @@ export function grow(kind){
     oldTree(w)
     const tree=w.finish()
     canopyAtDawn(tree)
+    // The terrace and its gardens need the same terrain samples.
+    // Independent pond details can use the shorter tree and street
+    // jobs. Record their boundaries before the transferable handoff.
+    tree.userData.pondStart=tree.children.length
+    waters(tree)
     return tree
  }
  const obj=new T.Group()
@@ -71,14 +75,15 @@ export function grow(kind){
     // The parked craft has no terrain dependencies. Build it on the
     // shorter street job, retaining its original slot after the ponds.
     land(obj)
+    obj.userData.pondStart=obj.children.length
+    lilies(obj)
  }else if(kind==='waters'){
-    // The pools, the terrace and the small garden beds share a height
-    // field. Build them here while the main worker lays out the streets.
+    // The keeper samples the actual paving under both feet and the
+    // turning circle. Keep it and the garden beds with the terrace.
     const w=workshop()
     terrace(w);highTurf(w)
     const court=w.finish()
     const end=court.children.length
-    waters(court)
     sentinel(court);gardens(court)
     court.userData={end,ferns:ferns.splice(0),cracks:cracks.splice(0),
        piers:piers.splice(0),origins:origins.splice(0),nectar:nectar.splice(0)}
@@ -122,17 +127,21 @@ export function* construct(parallel=false,deferPaint=false,dispatch=null){
  const obj=w.finish()
  yield [58,'铺开枝叶']
  const supply=parallel?yield null:null
- let planting,leaves
+ let planting,leaves,ponds
  if(supply){
     const wood=[],tree=supply.canopy
     leaves=[]
-    for(const o of tree.children)(o.userData.foliage?leaves:wood).push(o)
+    // Take the cuts before Group.add reparents the trees and houses.
+    // Restore the original order for export, parcels and collision IDs.
+    const street=supply.dwellings
+    ponds=tree.children.slice(tree.userData.pondStart).concat(street.children.slice(street.userData.pondStart))
+    for(const o of tree.children.slice(0,tree.userData.pondStart))(o.userData.foliage?leaves:wood).push(o)
     const junction=obj.children.findIndex(o=>o.userData.source==='gardenWork')
     if(junction<0||!leaves.length||!wood.length)throw Error('Could not place the canopy')
     const rest=obj.children.slice(junction)
     const court=supply.waters
     const anchors=court.userData
-    const houses=supply.dwellings.children.filter(o=>o.userData.source!=='flapter')
+    const houses=street.children.slice(0,street.userData.pondStart).filter(o=>o.userData.source!=='flapter')
     obj.add(...court.children.slice(0,anchors.end),...wood,...rest,...houses)
     // Structured cloning strips vector methods. Rebind just the two ends
     // of each crack and preserve the order of the street and garden joints.
@@ -150,8 +159,12 @@ export function* construct(parallel=false,deferPaint=false,dispatch=null){
  }else planting=dwellings(obj,lots)
  yield* plant(obj,runners,planting,flowers,cliff,leaves,beds)
  yield [79,'绘制光影']
- if(supply)obj.add(...supply.waters.children,...supply.dwellings.children)
- else{waters(obj);sentinel(obj);gardens(obj);land(obj)}
+ if(supply){
+    // Reparent the lilies first. Only the aircraft should
+    // still be in the street group when its children are enumerated.
+    obj.add(...ponds)
+    obj.add(...supply.waters.children,...supply.dwellings.children)
+ }else{waters(obj);lilies(obj);sentinel(obj);gardens(obj);land(obj)}
  cushions(obj)
  windfalls(obj)
  if(!deferPaint)pigment(obj)

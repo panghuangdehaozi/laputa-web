@@ -22,7 +22,7 @@ function footprintSheet(){
  const fixed=ink.slice()
  const table=new Uint8Array(1024)
  for(let i=0;i<table.length;i++)table[i]=Math.round(255*Math.exp(-i/128))
- function drop(x,z,w,d,c,s,power){
+ function paint(x,z,w,d,c,s,power){
     const u=(x+8)*scale,v=(z+35.42)*scale,r=Math.ceil(Math.max(w,d)*2.5)
     const x0=Math.max(0,Math.floor(u-r)),x1=Math.min(width,u+r)
     for(let y=Math.max(0,Math.floor(v-r));y<Math.min(height,v+r);y++){
@@ -39,7 +39,33 @@ function footprintSheet(){
  }
  const texture=new DataTexture(ink,width,height,RedFormat)
  texture.generateMipmaps=false;texture.minFilter=LinearFilter;texture.magFilter=LinearFilter
- return {drop,texture,freeze(){fixed.set(ink)},begin(live){if(live)ink.fill(0);else ink.set(fixed)},finish(){texture.needsUpdate=true}}
+ // While the gangways extend, heads and arms keep moving even when
+ // all the feet are still. Compare the exact ordered paint inputs, not
+ // just the traffic clock. A turn, a step aside or a fade also counts.
+ const stamps=[]
+ let frozen=false,live,used,same
+ function drop(x,z,w,d,c,s,power){
+    if(!frozen)return paint(x,z,w,d,c,s,power)
+    const i=used
+    used+=7
+    if(same&&stamps[i]===x&&stamps[i+1]===z&&stamps[i+2]===w&&stamps[i+3]===d&&
+       stamps[i+4]===c&&stamps[i+5]===s&&stamps[i+6]===power)return
+    same=false
+    stamps[i]=x;stamps[i+1]=z;stamps[i+2]=w;stamps[i+3]=d
+    stamps[i+4]=c;stamps[i+5]=s;stamps[i+6]=power
+ }
+ function begin(active){
+    used=0;same=live===!!active;live=!!active
+ }
+ function finish(){
+    if(same&&used===stamps.length)return
+    stamps.length=used
+    if(live)ink.fill(0)
+    else ink.set(fixed)
+    for(let i=0;i<used;i+=7)paint(stamps[i],stamps[i+1],stamps[i+2],stamps[i+3],stamps[i+4],stamps[i+5],stamps[i+6])
+    texture.needsUpdate=true
+ }
+ return {drop,texture,freeze(){fixed.set(ink);frozen=true},begin,finish}
 }
 export function harbourCrew(root,arrivals=false){
  const {floor,zInner}=berth
@@ -47,6 +73,16 @@ export function harbourCrew(root,arrivals=false){
  const {tube,sleeve,trunk}=tailoring(B,id,tint)
  const queue=rng(16227),rnd=rng(207),pose=rng(75148),form=rng(782951)
  const pick=a=>a[form(0,a.length)|0]
+ // The same small rings occur on every layer of every traveller.
+ // Cache only the azimuth terms, before applying the cut and pose.
+ const rings=[]
+ function section(n){
+    return rings[n]??=Array.from({length:n},(_,j)=>{
+       const a=TAU*j/n
+       return {a,dx:sin(a),dz:cos(a),light:.962+.048*cos(a+.6)}
+    })
+ }
+ const pt=v(),normal=v(),ink=[0,0,0]
  let personCount=0
  const rows=[],idle=rng(17371)
  function person(x,z,f,steer,path=null,talking=false,speaker=false){
@@ -69,25 +105,26 @@ export function harbourCrew(root,arrivals=false){
    const shade=worker?0x546576:variant===1?0xc79967:variant===0?sock:jacket
    const brass=0xc89252,cap=variant<4||variant===6||variant===7
    const at=(u,y,w)=>v(u*.001,y*.001,w*.001)
-   const from=B.get(id).ii.length
    const stitch=rng(41173+personCount*712141),bound=[],mark=()=>bound.push(B.get(id).ps.length)
    personCount++
    // A smooth radial section through each layer. Colour changes only at
    // sewn seams. Hem, toe and hat overhangs all have their own profiles.
-   const shell=(n,col,rows,ang=0)=>{
-     const ca=cos(ang),sa=sin(ang)
+   const shell=(n,col,rows,ang=0,wash)=>{
+     const ca=cos(ang),sa=sin(ang),ring=section(n),hue=tint(col)
      const shape=rows.map(([x0,y0,z0,w,d],i)=>{
        const p=rows[Math.max(0,i-1)],q=rows[Math.min(rows.length-1,i+1)]
        const slope=(p[3]+p[4]-q[3]-q[4])*.5/Math.max(1,Math.abs(p[1]-q[1]))
-       const hue=tint(col)
-       const start=B.get(id).ps.length/3
+       const start=B.get(id).ps.length/3,level=.739+.31*i/(rows.length-1)
        for(let j=0;j<n;j++){
-         const a=TAU*j/n,dx=sin(a),dz=cos(a)
+         const {a,dx,dz,light}=ring[j]
          const tr=dx*w*ca+dz*d*sa,fd=dz*d*ca-dx*w*sa
-         const pt=at(x0+tr,y0,z0+fd)
-         const normal=v(sin(ang+a),slope,cos(ang+a))
-         const val=(.739+.31*i/(rows.length-1))*(.962+.048*cos(a+.6))
-         B.vert(id,pt,normal,[hue[0]*val,hue[1]*val,hue[2]*val])
+         // Both wash and vert consume the current sample immediately.
+         pt.set((x0+tr)*.001,y0*.001,(z0+fd)*.001)
+         normal.set(ang?sin(ang+a):dx,slope,ang?cos(ang+a):dz)
+         const val=level*light
+         ink[0]=hue[0]*val;ink[1]=hue[1]*val;ink[2]=hue[2]*val
+         if(wash)wash(ink,i,dx,dz,pt,normal)
+         B.vert(id,pt,normal,ink)
        }
        return start
      })
@@ -133,13 +170,35 @@ export function harbourCrew(root,arrivals=false){
    // A box against the chest, a heavy case at one side, rolled charts,
    // a hand at the brow, friends in conversation, or loose arms in motion.
    const handed=pose()<.5?-1:1
-   const w=form(.861,1.116)*(lady?.898:worker?1.043:1)
+   // Fit the features, hair and frames to the same skull. Bone width,
+   // expression and posture vary separately from the coat pattern.
+   const age=.5+.5*cos(temper*29.87+variant*7.43)
+   const strong=worker||!lady&&age>.72
+   const browWeight=strong?1.48:lady?.71:1.07
+   const bulk=(worker?.63:lady?-.83:0)+.974*stanceShift
+   const w=form(.869,1.084)*(1+bulk*.072)
    const load=style===2?sock:jacket
-   const stamps=[]
+   const stamps=[],hands=[]
    const stamp=(...values)=>stamps.push(values)
    if(!path)stamp(x+.005,z-.002,5.36,6.4,cos(yaw),sin(yaw),.304)
    const stance=[-1,1].map(k=>[k,k*form(travelling?7.3:9.1,travelling?10.2:13.5),form(.067,.231)*k])
    const hem=coat?form(49,64):form(72,80)
+   const side=delta*.82
+   const swing=coat?28.71:23.154,length=coat?24.417:16.913
+   const coatRows=[
+      [0,hem,-.11*tilt,swing*w,length],[0,hem+1.72,0,(swing+.391)*w,length+.518],
+      [0,86,.711,20.42*w,14.693],[.33,90,1,18.265*w,13.317],
+      [.4,94,1,17.672*w,12.72],[.45,96,1.3,18.449*w,13.571],
+      [side*.571,98,1.13,18.72*w,13.616],[side,113,tilt*.68,20.87*w,15.48],
+      [side,124,tilt*.952,(23.871+bulk*.46)*w,15.24],[delta,128,tilt,(22.26+bulk*.791)*w,13.958],
+      [delta,132,tilt,18.416*w,11.84],[delta,134,tilt,13.442,10.371]
+   ]
+   // Lay out the leather and fingers in the same tangent frame. U is
+   // across the strap and V follows the seam up to the shoulder. The
+   // document uses a separate, tilted plane with the thumb behind it.
+   const card=(u,y,d=0)=>[handed*(11.551+u),118.93+y,tilt+28.435+.443*y+d]
+   const grip=style===10?(u,v,z)=>card(.36+.86*u+.401*v,-1.68-.51*u+.86*v,z)
+      :(u,v,z)=>chest(handed*(8.17+.839*u+.544*v),120.7-.544*u+.839*v,3.791+z)
    for(const [k,tx,toe] of stance){
       mark()
       const heel=stride*k
@@ -168,8 +227,8 @@ export function harbourCrew(root,arrivals=false){
          for(let i=0;i<2;i++)rod(bag,fore(-2.787,7.41+i*1.53,11.781-i*2.37),fore(2.787,7.372+i*1.54,11.792-i*2.37),.379,.468,4)
       }
       mark()
-      const dx=(k*20.819+delta)*w,ex=(k*25.33+.71*delta)*w,walk=-k*stride
-      const shoulder=[dx,125+stitch(-.71,.641),tilt+walk*.174]
+      const dx=k*19.94*w+delta,ex=(k*24.97+.71*delta)*w,walk=-k*stride
+      const shoulder=[dx,123.272+bulk+stitch(-.72,.781)+k*stanceShift+(style===11&&k===handed?1.14:0),tilt+walk*.174]
       let elbow=[ex,104+stitch(-1.34,1.12),tilt-3.27+walk*.587],hand=[ex+k*2.48,79+Math.abs(walk)*.317,tilt+walk*.896+stitch(3.4,10.764)]
       let end=[ex,hand[1]+7,hand[2]-1]
       const close=k===handed?1:-1
@@ -205,28 +264,33 @@ export function harbourCrew(root,arrivals=false){
             elbow=[k*27.171,103,tilt+4.31];end=[k*17,111.842,tilt+23.448];hand=[k*14.147,115.4,tilt+28.763]
          }
          if(style===11){
-            elbow=[k*28.581,106,tilt+11.34];end=[k*15.617,120.658,tilt+19.81];hand=[k*10.827,124.38,tilt+16.677]
+            elbow=[k*27.433,104.48,tilt+9.17]
+            end=[delta*.82+k*18.303,114.663,tilt+17.337];hand=[delta*.36+k*12.936,121.433,tilt+17.684]
          }
          if(style===13){
             elbow=[k*29.443,104,-5.88];end=[k*21.557,90.414,5.835];hand=[k*18.111,85.621,8.663]
          }
       }
       const first=B.get(id).ps.length
-      sleeve(k,style===2||style===12||k===handed?style:0,shoulder,elbow,end,hand,jacket,lining,skin,worker)
+      hands.push(sleeve(k,style===2||style===12||k===handed?style:0,shoulder,elbow,end,hand,load,lining,skin,worker,grip))
       if(k===handed&&style>=7&&style<=9)folding={first,elbow:elbow.map(z=>.001*z)}
    }
    mark()
-   const side=delta*.82
-   const swing=coat?28.71:23.154,length=coat?24.417:16.913
-   const coatRows=[
-      [0,hem,-.11*tilt,swing*w,length],[0,hem+1.72,0,(swing+.391)*w,length+.518],
-      [0,86,.711,20.42*w,14.693],[.33,90,1,18.265*w,13.317],
-      [.4,94,1,17.672*w,12.72],[.45,96,1.3,18.449*w,13.571],
-      [side*.571,98,1.13,18.72*w,13.616],[side,113,tilt*.68,20.87*w,15.48],
-      [side,124,tilt*.952,23.714*w,15.24],[delta,128,tilt,22.77*w,13.958],
-      [delta,132,tilt,18.416*w,11.84],[delta,134,tilt,13.442,10.371]
-   ]
-   shell(14,load,coatRows)
+
+   // Paint the folds into the fitted section. The breast stays flat
+   // under the straps. Ease behind the belt fans out towards the hem.
+   const shadeRow=[.87,.98,.654,.83,.65,1.088,.936,1.07,1,.952,.718,.497]
+   shell(14,load,coatRows,0,(ink,i,u,v,p)=>{
+      const cut=sin(9*u+1.4*v+.31*(i>1?i:0)+delta)
+      const fold=i<2?cut*(coat?.232:.187):i===5||i===6?.216*cut:i<10?.142*cut:0
+      const joint=Math.abs(u)**5*(i>=6?.36:.115)
+      const rail=shadeRow[i]*(1+fold-joint)
+      ink[0]*=rail;ink[1]*=rail;ink[2]*=rail+.14*joint
+      if(i<2&&!(worker||coat)){
+         p.y+=.00198*cut+.00211*u*stanceShift
+         p.z+=.0012*cut*v
+      }
+   })
    // Cut each lapel and strap on the chest itself. A straight strap
    // used to disappear into jackets with a broad shoulder or waist.
    function chest(x,y,l=.473){
@@ -242,12 +306,13 @@ export function harbourCrew(root,arrivals=false){
    function strip(color,row,l=.563){
       let last
       for(const [u,y,w,z=l] of row){
-         const line=[-1,0,1].map(k=>{
-            const lateral=u+k*w
-            const p=at(...chest(lateral,y,z+(k?0:.133)))
-            return B.vert(id,p,v(lateral*.043,y>125?.284:.012,1),tint(color))
+         const line=[-1,-.83,0,.83,1].map(k=>{
+            const lateral=u+k*w,edge=Math.abs(k)===1
+            const p=at(...chest(lateral,y,z+(edge?-.061:k?.131:.261)))
+            const dye=tint(color).map(c=>c*(edge?.317:k<0?1.19:k?.879:1.022))
+            return B.vert(id,p,v(lateral*.043+(edge?k*.53:0),y>125?.284:.012,1),dye)
          })
-         if(last)for(let i=0;i<2;i++){
+         if(last)for(let i=0;i<line.length-1;i++){
             B.tri(id,last[i],last[i+1],line[i+1])
             B.tri(id,last[i],line[i+1],line[i])
          }
@@ -258,8 +323,18 @@ export function harbourCrew(root,arrivals=false){
    shell(14,belt,[[.1,88,1,19.866*w,14.725],[.1,89,1,20.081*w,14.73],[.24,94,1,19.64*w,14.21],[.33,94.572,1,18.738*w,13.757]])
    trunk(brass,1,91.44,15.667,7.883,5.924,1.559,.513)
    trunk(belt,1,91.4,16.369,6.149,3.364,.416,.131)
-   shell(12,lining,[[delta,129,tilt,14.81,12.46],[delta,135.21,tilt,10.871,10.673],[delta,138.32,tilt,9.414,9.583]])
-   shell(9,skin,[[delta,135,tilt,6.46,6.39],[delta,143,tilt+2,6.47,6.22]])
+   shell(12,lining,[[delta,129,tilt,14.81,12.46],[delta,135.21,tilt,10.871,10.673],
+      [delta,137.516,tilt-.861,10.307,10.218],[delta,138.32,tilt-.894,9.414,9.583],
+      [delta,138.421,tilt-.391,7.716,8.057]],0,(ink,i,u,d,p)=>{
+      if(i>1)p.y-=.00236*d
+      if(i===4)for(let j=0;j<3;j++)ink[j]*=.401
+   })
+   shell(12,skin,[[delta,135,tilt,7.911,7.138],[delta,139,tilt+.415,6.226,6.644],
+      [delta,141.47,tilt+.762,5.81,6.515],[delta,144.123,tilt+1.517,6.831,7.14]],
+      0,(ink,i,u,d)=>{
+         const occlusion=[.41,.713,.537,.33][i]*(.875-.159*d)
+         for(let j=0;j<3;j++)ink[j]*=occlusion*(1-.053*j)
+      })
    if(!worker){
       strip(trim,[[.04,94.468,.427],[.29,96,.38],[.35,103,.416],[.23,113,.431],[0,124,.581],[0,129,.68]],.34)
       for(let i=0;i<3;i++)bead(brass,...chest(-1.039,100+i*7.711,.599),.863,.906,.697,5)
@@ -278,12 +353,22 @@ export function harbourCrew(root,arrivals=false){
          bead(brass,...chest(k*10.72,96.458,.991),1.018,1.091,.711)
       }
    }
-   const scarf=variant===4?0x982a4d:variant===1?0xb24931:0x326b72
-   if(variant===1||variant===4||variant===8){
-      shell(12,scarf,[[delta,128,tilt,14.984,13.83],[delta,132,tilt,15.33,13.413],
+   if(worker){
+      // The pennant of the harbour watch sits above both braces.
+      if(variant===3)strip(lining,[[0,118.4,.214],[0,125.7,.457],[0,131,.504]],.607)
+      if(variant===3)for(const y of [119.3,123.6])bead(brass,...chest(-1.057,y,.657),.714,.72,.487,5)
+      for(const k of [-1,1]){
+         strip(lining,[[k*3.48,122.85,.052],[k*5.647,125.16,1.963],[k*7.43,127.4,2.637],[k*8.11,129.823,2.963]],.791)
+         strip(belt,[[k*11.101,105.2,1.96],[k*11.24,108.28,1.97]],1.269)
+      }
+      shell(14,lining,[[0,hem+.32,0,(swing+.32)*w,length+.42],[0,hem+1.48,.02,(swing+.682)*w,length+.71]])
+   }
+   const scarf=variant===4?0x982a4d:variant===1?0xb24931:variant===7?0x973c2a:0x326b72
+   if(variant===1||variant===4||variant===8||variant===7){
+      shell(12,scarf,[[delta,127.24,tilt,14.917,15.233],[delta,129.2,tilt,15.461,14.894],[delta,132,tilt,15.02,13.411],
          [delta,134.71,tilt,13.121,11.84],[delta,137,tilt,10.6,10.9]])
-      strip(scarf,[[4.818,114.669,.134],[3.779,116,1.671],[1.486,123,2.612],[-2.107,128,2.558],[-3.17,131,2.842,1.47]],1.163)
-      bead(scarf,...chest(-2.492,130,1.382),3.162,2.98,2.171)
+      strip(scarf,[[4.818,114.669,.134],[3.779,116,1.671],[1.486,123,2.612],[-2.107,127.6,2.558,2.271],[-3.17,130,1.842,2.672]],1.37)
+      bead(scarf,...chest(-2.492,128.927,2.716),3.131,2.38,2.107,8)
    }else if(!worker){
       for(const k of [-1,1])strip(lining,[[k*1.7,117.1,.091],[k*4.73,121.8,1.429],
          [k*7.873,127,2.379],[k*7.308,128.343,1.538],[k*10.073,129.63,3.007],[k*9.15,133.271,2.869]],1.273)
@@ -295,53 +380,100 @@ export function harbourCrew(root,arrivals=false){
    mark()
    const hx=delta+.43*turn,hz=tilt+2.74,hy=style===10?turn*.31+handed*.139:turn
    const face=(u,t,d)=>[hx+u*cos(hy)+d*sin(hy),t,hz-u*sin(hy)+d*cos(hy)]
-   const chiselled=stitch()>.53&&!lady
-   const cheeks=1+.046*cos(variant*1.73+delta)+(chiselled?.027:0)
-   const jaw=chiselled?.863:.763
-   const head=(n,col,profile)=>shell(n,col,profile.map(([y,d,r,b,u=0])=>[...face(u,y,d),r,b]),hy)
+   const chiselled=stitch()>.643&&!lady||strong
+   const cheeks=1+.112*cos(variant*1.73+delta)+(strong?.038:0)
+   const jaw=strong?1.043:chiselled?.917:lady?.664+.1*temper:.729+.128*temper
+   const head=(n,col,profile,shade)=>shell(n,col,profile.map(([y,d,r,b,u=0])=>[...face(u,y,d),r,b]),hy,shade)
    const oval=(ink,u,y,d,w,h,r,n=6)=>shell(n,ink,[
       [...face(u,y-h,d),w*.33,r*.33],[...face(u,y-.34*h,d),w*.964,r*.968],
       [...face(u,y+.37*h,d),.935*w,r*.947],[...face(u,y+h,d),w*.332,r*.342]
    ],hy)
-   head(16,skin,[
-      [138.39,4.28,3.56,5.48],[140.73,3.34,7.89*jaw,8.25],[143.98,2.48,8.011*cheeks,9.491],
+   head(20,skin,[
+      [138.76+stanceShift*.48,5.03,3.938*jaw,5.227],[139.741,4.77,6.032*jaw,6.52],[141.25,3.34,7.711*jaw,8.17],[143.98,2.48,(chiselled?8.591:7.984)*cheeks,9.491],
       [147.92,1.69,9.12*cheeks,10.57],[151,1.197,9.594,10.718],[155,.671,9.89,10.776],[160,.24,9.572,9.62]
-   ])
-   head(12,hair,[
-      [143.641,-7,6.16,3.58],[146.02,-6.35,8.146,5.272],[151.7,-5.182,10.273,7.71],
-      [157.6,-2.14,10.673,10.121],[161,-.52,10.391,11.29],[164.3,-.73,7.141,8.30]
-   ])
+   ],(ink,i,u,v)=>{
+      // Warm cheeks and the cool occlusion beneath a cap or fringe.
+      const value=[.561,.811,.959,1.054,1.128,1.014,cap?.424:.657,.44][i]
+      const cheek=i===4&&v>0?(lady?.277:.196)*Math.abs(u*v)*2:0
+      ink[0]*=value+cheek*.31
+      ink[1]*=value-cheek
+      ink[2]*=value+.121*(1-value)-cheek*.64
+   })
+   // A single hairline follows the head turn. Sweep the lower rings
+   // into irregular points over the neck. The small value shifts die
+   // away towards the cap instead of outlining a separate set of locks.
+   head(38,hair,[
+      [143.513,-5.424,5.883,3.468],[144.962,-6.15,7.781,5.492],[147.887,-5.681,9.067,6.917],
+      [151.719,-4.37,10.337,8.713],[153.686,-4.104,10.461,9.12],[155.431,-3.817,10.569,9.171],
+      [158.557,-2.194,10.521,10.091],[161,-.52,10.391,11.29],[164.314,-.73,7.141,8.31]
+   ],(ink,i,u,d,p,N)=>{
+      const t=Math.max(0,1-i*.16),a=Math.atan2(u,-d)+.049*i*stanceShift
+      const tuft=.566*cos(9*a+turn)+.423*sin(5*a+delta)+.292*cos(14*a+2*temper)
+      const sheen=.8+.629*cos(10*a+delta)+.419*sin(4*a+.33*i)
+      const shine=[.517,.699,.867,1.057,1.271,.936,.731,.694,.714][i]*(1+.321*t*tuft+.088*cos(4*a)+.39*sheen*sin(.67*i))
+      const fall=.41+Math.max(0,1-Math.abs(i-3)*.271)
+      const wave=.534*cos(8*a+delta)+.27*sin(11*a+.274*i)
+      for(let j=0;j<3;j++)ink[j]*=Math.max(.25,shine*(1+wave*.431))
+      N.x+=.319*fall*wave*cos(hy)
+      N.z-=.319*fall*wave*sin(hy)
+      p.y+=.00093*fall*wave
+      p.z+=.000733*wave*d
+      p.y+=.001*t*(1.797*d-1.338*tuft+.551*u)
+      const lean=.001*t*(2.281*stanceShift+.862*sin(turn+1.179)+tuft*u*.645),rise=.00073*t*tuft*d
+      p.x+=lean*cos(hy)+rise*sin(hy)
+      p.z+=rise*cos(hy)-lean*sin(hy)
+   })
    // Protrude the nose from the bridge. Set mouth and eyes directly
    // on the curved face, including those looking over their shoulder.
-   head(8,skin,[[146.457,11.86,.568,.661],[147.47,12.338,1.41,1.31],
-      [148.21,12.461,1.062,chiselled?1.984:1.422],[150.61,11.31,.609,.51]])
-   const smile=(talking?.657:.198)+.346*sin(delta)
+   const size=strong?.923:lady?.627:.763
+   head(10,skin,[[146.574,11.812,.452,.416],[147.216,12.067,1.174*size,1.204*size],
+      [147.902,12.26,1.211*size,1.358*size],[148.539,12.028,.862*size,.897*size],
+      [150.03,11.437,.433,.496]])
+   const read=style===10,bright=talking||temper<.287
+   const smile=read?.283:bright?.947+.25*stanceShift:strong?-.33+.547*temper:.192+.531*stanceShift
+   const grin=read?.81:bright?1.203:strong?1.132:.962
    const eyes=[]
    const skinStart=()=>B.get(id).ps.length
-   const lashes=lady?0x4a2c2b:0x463331
-   const irisSpacing=3.90+.319*cos(delta)
+   const lips=speaker?skinStart():0
+   if(lips)oval(0x692a2a,0,143.613,12.052,1.611,.739,.322,8)
+   const rim=skinStart()
+   const lashes=lady?0x49252a:0x422927
+   const irisSpacing=3.877+.327*cos(delta)
    const specs=!worker&&variant!==9&&stitch()<.132
+   const aperture=read?.883:strong?.734+.16*temper:lady?1.089+.199*stanceShift:.99+.216*stanceShift
+   const slant=(temper-.47)*.87+(strong?.11:0)
    if(specs)rod(bag,face(-1.486,150.94,12.629),face(1.486,150.94,12.629),.181,.179,4)
    for(const k of [-1,1]){
       const iris=k*irisSpacing,high=151.067+stitch(-.085,.089)
-      const me=face(0,143.745,12.011),corner=face(k*1.988,143.856+smile,11.804)
-      rod(0x743832,me,corner,.231,.137,5)
-      const shade=0x382626
+      const me=face(0,143.671,12.227),corner=face(k*2.273*grin,143.695+smile,11.849-.49*(grin-1))
+      const lip=face(k*1.411*grin,143.596+.34*smile,12.103)
+      rod(0x692f28,me,lip,.201,.209,5)
+      rod(0x692f28,lip,corner,.232,.105,4)
+      const shade=age>.63?0x39252a:age>.31?0x24333a:0x55352c
       const startEye=skinStart()
-      oval(0xffedd8,iris,high,10.684,1.641,1.568,1.003,8)
-      oval(shade,iris,high+.217,11.261,1.012,1.433,.711)
-      oval(0xfffaea,iris-.298,high+.819,11.974,.303,.321,.159,5)
-      rod(lashes,face(iris-k*1.403,high+1.202,11.573),face(iris+.307*k,high+1.543,10.99),.146,.267,4)
-      rod(lashes,face(iris+.307*k,high+1.543,10.99),face(iris+1.746*k,high+.76,9.971),.291,.156,4)
-      eyes.push([startEye,skinStart(),high*.001])
-      const brow=154.533+.377*cos(delta+.22*k)+.448*stanceShift*k
-      rod(hair,face(k*2.09,brow-.689,11.48),face(k*4.137,brow,10.42),.295,.416,5)
-      rod(hair,face(k*4.137,brow,10.42),face(k*6.243,brow-.282,9.006),.429,.203,5)
+      const line=high+aperture*1.45
+      const radius=strong?1.738:1.841
+      const z=10.816-.414*(irisSpacing-3.842)
+      const u=iris+(read?handed*.251:.306*sin(.473+turn*3.5))
+      oval(0xfff6e4,iris,high,z,radius,1.582*aperture,1.045,10)
+      const pupil=skinStart(),lift=read?-.04:.021
+      oval(shade,u,high+lift,z+.621,strong?.941:1.146,1.268*aperture,.749,10)
+      oval(0xfffef4,u-.294,high+lift+.591*aperture,z+1.286,.319,.341,.217,5)
+      const fleck=skinStart()
+      const arc=face(iris+.215*k,line,z+.561)
+      rod(lashes,face(iris-k*1.431,line-.51-slant,11.664),arc,.162,.321,4)
+      rod(lashes,arc,face(iris+1.758*k,line-.637+slant,10.262),.314,.131,4)
+      eyes.push([startEye,skinStart(),pupil,fleck])
+      const brow=line+1.866+.296*cos(delta+.22*k)+.526*stanceShift*k
+      const slope=read?.081:strong?.58:bright?-.216:.213+slant
+      const tip=face(k*4.579,brow,10.426)
+      rod(hair,face(k*1.92,brow-slope,11.678),tip,.275*browWeight,.392*browWeight,5)
+      rod(hair,tip,face(k*6.464,brow-.543+.623*slant,9.089),.404*browWeight,.171,5)
       oval(skin,k*9.221,149.61,.682,1.912,3.035,2.045)
       oval(0xbf7352,k*10.012,149.718,1.322,1.192,1.805,1.185)
       head(6,hair,[[lady?147.77:149.04,6.727,.362,.539,k*8.261],
          [152.92,5.365,1.647,2.638,k*8.454],[157.422,3.418,2.712,4.033,k*8.109]])
-      if(worker||chiselled&&variant===0){
+      if((worker&&(temper>.43||variant===7))||chiselled&&variant===0){
          tube(6,hair,[[face(0,146.389,11.767),.768],[face(k*2.523,146.41,11.553),1.141],
             [face(k*4.447,145.142,10.783),.678],[face(k*4.59,144.327,10.621),.176]])
       }
@@ -355,6 +487,13 @@ export function harbourCrew(root,arrivals=false){
       }
    }
    if(cap){
+      // Small, uneven locks catch the warm edge beneath the visor.
+      if(!worker||temper<.36)for(let i=-1;i<=1;i++){
+         const u=4.76*i,tip=u+1.977*stanceShift+.942*sin(delta+i)
+         const z=11.59-.063*tip*tip,h=155.317+.872*cos(3*temper+i*.9)
+         head(6,hair,[[h,z,.217,.407,tip],[h+1.456,z-.014,1.417,1.147,tip-.888*stanceShift],
+            [158.52,10.512-.067*u*u,2.317,1.716,u]])
+      }
       const wide=variant===1,brim=wide?form(15.86,18.711):form(11.74,13.333)
       const peak=wide?1:variant===0?.964:worker?3.403:3.932
       const lean=stanceShift*(worker?1.009:2.673)
@@ -362,12 +501,17 @@ export function harbourCrew(root,arrivals=false){
          [158.37,peak,brim,brim*1.109],[158.82,0,11.997,12.404],[162.211,0,worker?12.81:11.845,12.833],
          [165.422,worker?1.37:-.632,worker?13.342:11.31,11.894,lean*.446],[167.437,-.207,11.398,11.651,lean*.648],
          [168.64,-.571,10.369,10.12,lean*.772],[169.918+temper,-.832,7.871,8.053,lean],[170.276+temper,-.854,4.389,4.69,lean]])
+      head(16,bag,[[157.395,peak,brim+.111,brim*1.143],[157.728,peak,brim+.099,brim*1.129]])
       head(14,worker?bag:lining,[[158.776,0,12.462,12.693],[159.714,0,12.533,13.062],[160.79,0,12.492,13.185]])
       if(worker)for(const k of [-1,1]){
          oval(bag,k*5.989,161.98,11.874,4.697,4.494,2.672,9)
          oval(0x75acb1,k*5.982,162.12,13.381,3.629,3.53,1.916,9)
          oval(0xc5f3eb,k*5.982-1.472,163.25,14.927,1.114,.579,.216)
-      }else if(!wide&&variant%2===0)oval(brass,0,162.651,12.972,1.821,2.04,.521,8)
+      }else if(!wide&&variant%2===0){
+         oval(brass,0,162.651,12.972,1.821,2.04,.521,8)
+         oval(belt,0,162.651,13.397,1.253,1.474,.268,8)
+         for(const k of [-1,1])rod(brass,face(0,162.421,13.626),face(k*.996,163.265,13.598),.282,.12)
+      }
    }else{
       head(15,hair,[[156.878,-.121,10.826,12.243],[159.365,-.833,11.602,12.498],
          [162.73,-1,11.724,12.691],[166.106,-1.14,9.74,10.791],[168.614,-1.11,6.78,7.819],
@@ -395,6 +539,19 @@ export function harbourCrew(root,arrivals=false){
          }
       }
    }
+   const width=(lady?.966:worker?1.052:1)+.106*sin(44.7*temper+variant)
+   const stretch=1+.086*stanceShift+(worker?-.032:0)
+   const ps=B.get(id).ps
+   for(let j=bound[5];j<ps.length;j+=3){
+      // Taper through the neck. Scaling across the local ear axis
+      // keeps ears, eyelashes and the lifted cap brim together at yaw.
+      const h=ps[j+1]*1000
+      const s=Math.min(1,Math.max(0,(h-137)*.13))
+      const u=(ps[j]-.001*hx)*cos(hy)-(ps[j+2]-.001*hz)*sin(hy)
+      const m=u*s*(width-1)
+      ps[j]+=m*cos(hy);ps[j+2]-=m*sin(hy)
+      ps[j+1]+=(stretch-1)*.001*(h-139)*s
+   }
    mark()
    if(style===2){
       const box=0xb37646
@@ -421,8 +578,10 @@ export function harbourCrew(root,arrivals=false){
       for(let t of [-12.8,9.96])rod(0xa85a34,map(t),map(t+1.541),3.932,3.946,12)
       for(let t of [-18.92,17.61])rod(0x9a7353,map(t),map(t+.134*Math.sign(t)),2.221,2.339,10)
    }else if(style===10){
-      // The stub of a boarding pass is pinched between thumb and fingers.
-      const ticket=(u,y,d=0)=>[handed*(11.551+u),118.93+y,tilt+28.435+.443*y+d]
+      // The lower corner clears the folded third finger, with thumb and
+      // fingertips on opposite faces of the card throughout the gesture.
+      const ticket=(u,y,d=0)=>card(u-2.18,y+.81,d-.017)
+
       for(const [ink,u,z,y] of [[0xf5dcaa,-5.1,5.1,10.5],[0x864137,-5.11,5.11,1.8]]){
          const a=ink===0xf5dcaa?-2.171:.411
          const n=B.get(id).ps.length/3
@@ -430,28 +589,56 @@ export function harbourCrew(root,arrivals=false){
             B.vert(id,at(...ticket(x,t,a>0?.103:0)),v(0,-.387,.922),tint(ink))
          B.tri(id,n,n+1,n+2);B.tri(id,n,n+2,n+3)
       }
-      rod(0x775644,ticket(-3,7.19,.096),ticket(2.941,7.19,.096),.277,.284,5)
+      rod(0x775644,ticket(-3,7.19,.096),ticket(2.941,7.19,.096),.267,.264,5)
+      for(let j=0;j<2;j++)rod(0xa27043,ticket(-3,5.419-j,.153),ticket(.41+j,5.419-j,.153),.142,.159,4)
+      bead(0x9a3727,...ticket(2.778,4.122,.248),1.173,1.143,.471,8)
    }else if(style!==4&&style!==8&&style!==12){
       const size=form()<.47?1:.626
       const x0=delta*.71+2
       shell(7,bag,[[x0,90,-12,13.27*size,6.1*size],[x0,94,-15,16*size,7.37*size],[x0,91+34*size,tilt-19,15.6*size,7.6*size],[x0,94+34*size,tilt-15,14*size,6.11*size]])
       shell(6,belt,[[x0,90+19*size,-17,15.51*size,7.14*size],[x0,90+30*size,tilt-18,16*size,7.77*size]])
       bead(brass,x0,92+19*size,-17-6.77*size,1.46,1.67,1.13)
-      strip(belt,[[-11.231,87.756,1.886,1.614],[-9.37,91.346,2.172,2.636],
+      const sideBag=style===11?handed:1
+      const over=row=>row.map(([u,...rest])=>[sideBag*u,...rest])
+      strip(belt,over([[-11.231,87.756,1.886,1.614],[-9.37,91.346,2.172,2.636],
          [-7.38,94.77,2.318,2.422],[-5.94,97,2.357],[-3.664,102,2.342],[1.571,110,2.303],
-         [6.416,118,2.231],[10.31,124,2.192],[12.316,128,2.021],[13.416,131,2.013],[12.319,133.681,1.94]],1.672)
-      strip(brass,[[8.742,121.59,2.498],[9.663,123.207,2.543]],2.143)
-      tube(6,belt,[[chest(12.319,133.681,1.94),2.091],[[delta+11.719,134,tilt],2.149],
-         [[delta+11.527,127.617,tilt-11.22],2.13],[[x0+10*size,87+32*size,tilt-17.39],2.161]])
+         ...style===11?[[4.665,115.32,2.28],[6.416,118,2.23,3.47],[8.17,120.7,2.21,3.69],[10.31,124,2.192,3.047],[11.46,126.2,2.14,1.89]]
+             :[[6.416,118,2.231],[10.31,124,2.192]],[12.316,128,2.021],[13.416,131,2.013],[12.319,133.681,1.94]]),1.672)
+      strip(brass,over(style===11?[[2.48,111.43,2.53],[3.316,112.777,2.53]]:[[8.742,121.59,2.498],[9.663,123.207,2.543]]),2.143)
+      tube(6,belt,[[chest(12.319*sideBag,133.681,1.94),2.091],[[delta+11.719*sideBag,134,tilt],2.149],
+         [[delta+11.527*sideBag,127.617,tilt-11.22],2.13],[[x0+10*size*sideBag,87+32*size,tilt-17.39],2.161]])
       for(const k of [-1,1]){
          const u=x0+k*8.523*size
          rod(belt,[u,92+10*size,-15.08-6.77*size],[u,93+29*size,tilt-17.184-7.741*size],1.41,1.43,6)
          bead(brass,u,92+14*size,-16.27-7.251*size,1.173,1.159,.647)
       }
-      if(size===1&&form()>.28)rod(lining,[x0-15,127,tilt-19],[x0+15,127,tilt-19],6.11,6.11,7)
+      if(size===1&&form()>.28){
+         const roll=(t,d=0,h=0)=>[x0+t,126.719+.386*sin(t*.51)+h,tilt-19.067-.047*t+d]
+         const blanket=[[-15.84,4.862],[-15.24,5.947],[-11,6.174],[-8,5.479],
+            [-5.09,6.272],[-4.26,6.067],[-3.93,6.311],[.51,6.113],[.928,6.432],[3.78,6.124],[8,5.479],[11,6.174],[15.28,5.961],[15.81,5.238]]
+         tube(10,lining,blanket.map(([t,r])=>[roll(t),r,r*.965]))
+         // Follow the same section as the edge of the roll under each buckle.
+         tube(5,bag,blanket.slice(1,-1).map(([t,r])=>[roll(t,-.957*r,-.298*r),.187]))
+         for(const k of [-1,1]){
+            rod(belt,roll(k*7.27),roll(k*9.682),6.046,6.018,10)
+            const clasp=(t,d,h)=>roll(k*8.456+t,d,h)
+            trunk(brass,...clasp(0,-5.879,0),3.32,2.499,.466,.298)
+            trunk(belt,...clasp(0,-6.132,0),2.415,1.541,.213,.179)
+            rod(brass,clasp(0,-6.259,1.074),clasp(0,-6.267,-.368),.173,.131)
+            bead(brass,...clasp(0,-5.153,-2.923),.339,.338,.381)
+            rod(bag,roll(k*15.73),roll(k*15.95),3.844,3.847,9)
+            rod(lining,roll(k*15.894),roll(k*16.023),2.832,2.814,8)
+         }
+      }
    }
    mark()
-   rows.push({x,z,y:f,path,stamps,from,to:B.get(id).ii.length,talking,speaker,variant,eyes,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
+   // Animation marks count position components, while draw ranges count
+   // indices. Rebase the marks once, preserving zero for a closed mouth.
+   const {base,from,to}=B.seal(id)
+   for(const marks of [bound,hands,...eyes])for(let j=0;j<marks.length;j++)marks[j]+=base
+   if(folding)folding.first+=base
+   rows.push({x,z,y:f,path,stamps,from,to,talking,speaker,variant,eyes,lips:lips?lips+base:0,rim:rim+base,
+      hands,height,folding,stanceShift,temper,phase:idle(0,TAU),yaw,bound,style,handed,tilt:tilt*.001})
  }
  // The outbound and returning passengers share a hatch. Wait for a
  // friend in the spaces to either side, never on the moving line.
@@ -462,7 +649,7 @@ export function harbourCrew(root,arrivals=false){
        let x,z,turn,free=false
        const gangway=n<bridge
        for(let pass=0;pass<600;pass++){
-          z=gangway?queue(-34.949,zInner-.079):queue(zInner+.107,-31.461+.213*Math.abs(j))
+          z=gangway?queue(-34.949,zInner-.079):queue(zInner+.107,-31.194-.047*Math.abs(j))
           const curve=sin((z+34.9)*3.57+1.63*j)
           const lane=j*6.53*Math.min(-z/32,1)
           const s=n%2===0?-1:1
@@ -473,10 +660,13 @@ export function harbourCrew(root,arrivals=false){
              const b=queue(.041,TAU),d=queue(.156,.219)
              const x0=lead.x+sin(b)*d,z0=lead.z+cos(b)*d
              const far=gangway?.476:.718
-             if(Math.abs(x0-lane)>far||z0<(gangway?-34.933:zInner+.112)||z0>(gangway?zInner-.084:-31.49+.192*Math.abs(j)))continue
+             if(Math.abs(x0-lane)>far||z0<(gangway?-34.933:zInner+.112)||z0>(gangway?zInner-.084:-31.194-.047*Math.abs(j)))continue
              x=x0;z=z0
           }
           if(arrivals&&Math.hypot(x,z+32.6)<.258)continue
+          // Keep the sight line from each gangway to the inner arch
+          // free for a pair. The travelling queues may cross the aisle.
+          if(!gangway&&Math.abs(x-j*6.53)<.285)continue
           if(!clear(x,z)||planted.some(q=>Math.hypot(q.x-x,q.z-z)<(pass<120?.153:.126)))continue
           if(!gangway){
              if(z< -32.74&&Math.abs(x-lane)>.526)continue

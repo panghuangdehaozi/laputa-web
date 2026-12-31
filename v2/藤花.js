@@ -125,6 +125,7 @@ export function garlands(root,S){
        }
        prev=pt
     }
+    B.finishPiece()
  }
  function fork(p,a,r,dye){
    const b=a+u(-.47,.47),tip=p.clone().add(radial(b,r*u(.455,.839),r*u(-.67,.384)))
@@ -141,6 +142,7 @@ export function garlands(root,S){
      }
      prev=point
    }
+   B.finishPiece()
  }
  function drape(f,a,x,y,z,length,width,flowering,s=1){
     const base=f(x,y,z)
@@ -202,6 +204,7 @@ export function garlands(root,S){
          const mid=R(.298,.714)*w
          drape(f1,theta+arc*.5,mid,H+.726,.501,R(.424,1.867),w*R(.464,.916),i!==2,.593)
       }
+      B.finishPiece()
    }
  }
  fine=false

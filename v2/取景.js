@@ -1,4 +1,5 @@
 import {nearParty,consoleBearing} from '../v3/内景/门径.js'
+import {gate,unitM} from '../v3/中轴.js'
 
 // Native framing in narrow windows. Offset in the camera plane, never
 // in world axes. Keep the subject between the upper and lower controls.
@@ -31,7 +32,10 @@ export function arrival(stop,w,h){
  if(stop.room==='grove')return {...stop,spawn:[x,z,bearing-12*s,y,pitch,distance+.14*s]}
  if(stop.room==='heart'){
    const aim=consoleBearing(x,z)
-   return {...stop,spawn:[x,z,bearing+(aim-bearing)*s,y,pitch,distance+.084*s]}
+   // From the short causeway, frame the blue stone between the two
+   // heads while keeping a straight approach to the inscription.
+   const narrow=stop.id==='heart'?blend(w/h,.89,.46):0
+   return {...stop,spawn:[x,z,bearing+(aim-bearing)*s*(1-.405*narrow),y,pitch,distance+.084*s+.05*narrow]}
  }
  return {...stop,spawn:[x,z,bearing-45*s,y,pitch+6*s,distance+.069*s]}
 }
@@ -47,15 +51,44 @@ export function reframe(state,w,h){
 // offset is preserved by both portal copies and the reflected camera.
 export function partyLens(cam,view,width,other){
  cam.filmOffset=0
- if(!other||!view.traveller||cam.aspect>=.94||view.distance<.15)return
+ if(cam.view)cam.view.enabled=false
+ if(!other||!view.traveller||view.distance<.15)return
+ if(cam.aspect>=.94){
+    // Frame the offered hand between the two figures. A shallow push
+    // along the film plane keeps the same eye and collision-tested boom.
+    // Ease to a stop at the lateral limit, even at an oblique approach.
+    if(view.keeperSide&&view.traveller.nav?.room==='grove'&&width>0){
+       const wide=1-blend(cam.aspect,1.71,1.14)
+       const amount=wide*(1-blend(view.distance,.404,.219))
+       const turn=Math.max(-Math.PI/2,Math.min(Math.PI/2,14.16*view.keeperSide/width))
+       const shift=.075*Math.sin(turn)*amount
+       if(Math.abs(shift)>1e-6){
+          const inset=.045*blend(Math.abs(shift),0,.075),scale=1-2*inset
+          cam.setViewOffset(cam.aspect,1,(inset+shift*scale)*cam.aspect,
+             inset-.39*Math.abs(shift)*scale,scale*cam.aspect,scale)
+       }
+    }
+    return
+ }
+ // Shift the vertical crop in portrait so the paving ends just under
+ // the heels. Keep the same eye, steering and reflection planes.
+ const actor=view.traveller
+ const into=actor.nav?.room==='grove'?blend(actor.at.z,gate.z/unitM-.09,gate.z/unitM-1.63):0
+ const lift=.071*into*blend(cam.aspect,.89,.569)*blend(Math.abs(view.el),31,12)
+    *(1-blend(view.distance,.407,.244))
+ if(lift>0)cam.setViewOffset(cam.aspect,1,0,-lift,cam.aspect,1)
  const a=view.az*Math.PI/180,b=view.el*Math.PI/180
  const x=other.at.x-view.focus[0],z=other.at.z-view.focus[2]
  const across=x*Math.cos(a)-z*Math.sin(a)
  const depth=view.distance-(x*Math.sin(a)+z*Math.cos(a))*Math.cos(b)
    -(other.at.y+.1-view.focus[1])*Math.sin(b)
  const half=width/(2*view.distance)
+ // When a running pair fans out again after passing the keeper, the
+ // trailing actor briefly fills more of a narrow frame. Shift along the
+ // film plane, leaving the horizontal field and steering axis intact.
+ const run=view.traveller.nav?.room==='grove'?(view.traveller.running||0)*blend(view.distance,.73,.52)*(1-blend(view.distance,.418,.261)):0
  const shift=Math.max(0,Math.abs(across)-.62*half*depth)/Math.max(depth,.12)
- cam.filmOffset=cam.getFilmWidth()*Math.sign(across)*Math.min(shift,.268*half)
+ cam.filmOffset=cam.getFilmWidth()*Math.sign(across)*Math.min(shift,(.268+.309*run)*half)
    *blend(cam.aspect,.94,.54)*(1-blend(depth,.21,.05))*nearParty(view.traveller)
 }
 export function framing(state,w,h){
@@ -66,7 +99,12 @@ export function framing(state,w,h){
    // Keep the two walkers in a single frame without altering the lens
    // in landscape or making the camera boom clip into a wall.
    const lift=state.traveller.nav?.room==='heart'?0:blend(aspect,.94,.54)
-   const extra=Math.min(.81+.09*lift,aspect*(2.16+.25*lift))-native
+   // Ease open as the pair approaches a tall patrol. Distance to the
+   // keeper varies smoothly, unlike the instantaneous gap between feet.
+   const actor=state.traveller,k=actor.nav?.keeper
+   const pass=k&&lift&&actor.nav.room==='grove'?lift*(actor.running||0)*
+      blend(Math.hypot(actor.at.x-.1*k.x,actor.at.z-.1*k.z),.976,.406):0
+   const extra=Math.min(.81+.09*lift+.169*pass,aspect*(2.16+.25*lift+.438*pass))-native
    return extra>0?native+extra*nearParty(state.traveller):native
  }
  if(i===18)return Math.min(1.69,Math.max(1,1.737/Math.max(1,aspect)))

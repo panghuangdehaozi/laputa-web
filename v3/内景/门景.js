@@ -48,6 +48,11 @@ export function passage(w){
 const sx=Math.sin(gate.angle),sz=Math.cos(gate.angle)
 const wall=new T.Frustum(),project=new T.Matrix4()
 const opening=new T.Sphere(new T.Vector3(...world(portal(0,7.63,0))),.961)
+// Keep sunlight from the bridge until the lintel passes overhead. Its
+// footprint turns toward the high windows throughout the first arch bay.
+export function hallLight(at){
+ return T.MathUtils.smoothstep(inPortal(at.x*unitM,at.z*unitM)[1],-1.32,7.47)
+}
 export function portalView(cam,room){
  if(!cam.isPerspectiveCamera||room==='heart')return 0
  const p=cam.position
@@ -113,7 +118,12 @@ const clouds=`varying vec3 stone;
    vec3 blue=mix(vec3(.71,.904,.979),vec3(.055,.426,.691),y);
    vec3 dawn=mix(vec3(.376,.32,.581),vec3(1.,.745,.548),smoothstep(.35,.89,wash.r));
    dawn=mix(dawn,vec3(1.,.911,.719),smoothstep(.846,.986,wash.r));
-   return mix(mix(blue,wash,.76-.33*y),dawn,hour);
+   // Far inside the arcade keep detail in the pale cloud bank. The
+   // foreground leaves, the city and the actual crossing stay untouched.
+   vec3 skyLight=mix(mix(blue,wash,.76-.33*y),dawn,hour);
+   float deep=smoothstep(8.,26.,distance(stone,cameraPosition));
+   float pearl=smoothstep(.571,.917,min(skyLight.r,min(skyLight.g,skyLight.b)));
+   return skyLight*(1.-vec3(.143,.105,.071)*deep*pearl);
  }`
 function screen(parent,inner,texture,vistaBox,sky){
  const point=(x,y)=>{

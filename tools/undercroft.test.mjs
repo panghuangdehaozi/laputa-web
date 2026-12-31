@@ -26,6 +26,11 @@ const entry=(j,boy=false)=>{
 }
 const label=w=>w.at.toArray().map(n=>n.toFixed(3)).join(',')+' '+(w.nav.room||'harbour')
 
+test('A bare northern dock spawn prepares the room visible through the arch',async()=>{
+ await entry(0)
+ assert.ok(travel.rooms.ready('heart'))
+})
+
 test('Every airship arch admits an aircraft called on that quay and lets it return',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
@@ -447,6 +452,29 @@ test('The opaque engine floor and stair portals conceal whole rooms for one pass
  assert.deepEqual(view(deck+1.7,46,-1,.4),[false,false,true,true])
 })
 
+test('The small floating city clears its meridian through a full turn, leaving the central aisle open',async()=>{
+ const {globe,miniature,windGlobe}=await import('../v3/内景/浮城仪.js')
+ const {batch}=await import('../v3/内景/造型.js')
+ const {Mesh}=await import('three')
+ const b=batch()
+ miniature(b)
+ const body=new Mesh(b.geometry()),a=body.geometry.attributes.position
+ const axis=new Vector3(globe.x,dock+globe.height,globe.z)
+ const p=new Vector3()
+ let outer=0
+ for(let i=0;i<a.count;i++)outer=Math.max(outer,p.fromBufferAttribute(a,i).distanceTo(axis))
+ assert.ok(outer>1.18&&outer<1.48)
+ assert.ok(Math.abs(globe.x)-outer>3.28)
+ for(let i=0;i<=24;i++){
+    windGlobe(body,i*Math.PI/(12*.145));body.updateMatrix()
+    assert.ok(p.copy(axis).applyMatrix4(body.matrix).distanceTo(axis)<1e-6)
+    p.copy(axis);p.x+=1;p.applyMatrix4(body.matrix).sub(axis)
+    assert.ok(Math.abs(p.x-Math.cos(i*Math.PI/12))<1e-6)
+    assert.ok(Math.abs(p.z+Math.sin(i*Math.PI/12))<1e-6)
+ }
+ body.geometry.dispose();body.material.dispose()
+})
+
 test('Palace transfer keeps full precision stair positions and compact colours and normals',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {transport}=await import('../v3/内景/转运.js')
@@ -468,6 +496,9 @@ test('Palace transfer keeps full precision stair positions and compact colours a
  }
  for(const room of [original,revived]){
     assert.ok(room.courses.length>20)
+    const city=room.courses.find(c=>c.name==='港内回廊 · 浮城仪')
+    assert.equal(city.wall,0)
+    assert.equal(city.item.material,room.courses.find(c=>c.name==='港内回廊 · gold').item.material)
     for(const {item,wall} of room.courses){
        const {position,color,normal}=item.geometry.attributes
        assert.ok(position.array instanceof Float32Array)
@@ -628,6 +659,52 @@ test('Gilt slopes use the visible coins as their walking surface and chests bloc
  assert.ok(Number.isFinite(lid),'closed coffer has no top')
 })
 
+test('Silk clears coins, and the three compasses and both seaward bands are flush',async()=>{
+ const {assembleRoom}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const {naveZ}=await import('../v3/内景/地脉.js')
+ const room=assembleRoom('heart')
+ const [packet,buffers]=transport(room)
+ assert.equal(packet.veils.filter(Boolean).length,6)
+ const struck=assembleRoom('heart',packet).impressions()
+ for(const [i,rows] of packet.veils.entries()){
+    if(!rows)continue
+    assert.ok(buffers.includes(rows.buffer))
+    const {matrix}=struck[i]
+    const loose=packet.purses[i].length/8
+    assert.ok(matrix.length/16>loose+1000)
+    // Probe the real cloth at intermediate points across all 57 rows.
+    // The tape rises as it rolls. No bank coin should pierce its underside.
+    const cells=new Set()
+    const cell=(x,z)=>Math.round(x*12)+','+Math.round(z*12)
+    for(let j=0;j<rows.length;j+=4){
+       for(let k=0;k<=28;k++){
+          const t=k/28,x=rows[j]*(1-t)+rows[j+2]*t,z=rows[j+1]*(1-t)+rows[j+3]*t
+          cells.add(cell(x,z))
+       }
+    }
+    for(let k=0;k<matrix.length;k+=16){
+       const x=matrix[k+12],z=matrix[k+14]
+       assert.ok(!cells.has(cell(x,z)),'coin inside silk on bank '+i)
+    }
+ }
+ for(const {name,item} of room.courses){
+    if(!name.startsWith('港内回廊 · '))continue
+    const p=item.geometry.attributes.position
+    for(let i=0;i<p.count;i++){
+       const dy=p.getY(i)-dock
+       if(Math.abs(p.getX(i))<=2.9&&dy>-.025&&dy<.163){
+          const r=Math.hypot(p.getX(i),p.getZ(i))
+          for(const d of [279,282.77])assert.ok(Math.abs(r-d)>.18,'raised band across the arcade at '+r+' m, '+name)
+       }
+       if(Math.abs(p.getX(i))>2.3||dy<.002||dy>.163)continue
+       for(let j=1;j<=3;j++){
+          assert.ok(Math.hypot(p.getX(i),p.getZ(i)-naveZ(j))>2.23,'raised trim in the walking strip '+name)
+       }
+    }
+ }
+})
+
 test('Compressed stack locations travel with the floor and expand only at the matching heap',async()=>{
  const {assembleRoom}=await import('../v3/内景/筑室.js')
  const {transport}=await import('../v3/内景/转运.js')
@@ -753,8 +830,19 @@ test('The real quay camera also sees struck coins before the hall switches to th
  const eye=new Vector3(...world([1.7,crystal.y+114,-266.3]))
  const w={at:new Vector3(1.65,1.25,-23.93),nav:room.nav}
  assert.equal(passage(w),0)
- const show=()=>room.updatePalace({time:0},null,null,0,eye,outside)
+ const globe=room.palace.getObjectByName('港内回廊 · 浮城仪')
+ const mirror=globe.clone()
+ outside.add(mirror)
+ const show=(time=0,reduceMotion=false)=>room.updatePalace({time,reduceMotion},null,null,0,eye,outside)
  show()
+ const start=globe.quaternion.clone()
+ for(const t of [3.5,9.25,15]){
+    show(t)
+    assert.ok(!globe.quaternion.equals(start))
+    assert.ok(mirror.quaternion.equals(globe.quaternion)&&mirror.position.equals(globe.position))
+ }
+ show(15,true)
+ assert.ok(mirror.quaternion.equals(start))
  const active=o=>o.children.filter(t=>t.visible&&t.isInstancedMesh)
  const main=active(room.palace),port=active(outside)
  assert.ok(main.length>0)
@@ -805,8 +893,18 @@ test('A suspended register has a single motion phase and separate coordinates on
  const {item}=assembleRoom('heart').courses.find(o=>o.mode===5)
  const {position,fibre}=item.geometry.attributes
  assert.equal(position.count,fibre.count)
- const figures=new Set()
- for(let i=0;i<position.count;i+=48){
+ const figures=new Set(),turned=new Map()
+ for(let i=0;i<position.count;){
+    // Curved sleeves share this draw and use face 12. Check both
+    // coordinates around the bearing before resuming the six flat faces.
+    if((fibre.getY(i)>>12)===12){
+       const id=fibre.getX(i)>>12,uv=turned.get(id)??[new Set(),new Set()]
+       turned.set(id,uv)
+       uv[0].add(fibre.getX(i)&4095)
+       uv[1].add(fibre.getY(i)&4095)
+       i++
+       continue
+    }
     const codes=new Set(),sides=new Set()
     for(let j=i;j<i+48;j++){
        const id=fibre.getX(j)>>12,side=fibre.getY(j)>>12
@@ -815,6 +913,13 @@ test('A suspended register has a single motion phase and separate coordinates on
     }
     assert.equal(codes.size,1,'a moving block can split across phases')
     assert.equal(sides.size,6,'the same emblem repeats on all faces')
+    assert.ok(Math.max(...sides)<12,'a flat panel tears into a curved sleeve')
+    i+=48
+ }
+ assert.equal(turned.size,3)
+ for(const [id,[u,v]] of turned){
+    assert.ok(figures.has(id),'the metal shoe must belong to a carved stone')
+    assert.ok(u.size>=9&&v.size>=12&&!u.has(0)&&!v.has(0),'bearing surface needs a full, seam-safe UV range')
  }
  assert.ok(figures.size>=10)
 })

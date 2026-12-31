@@ -41,6 +41,11 @@ test('The front page and guide share one dated journal, latest entry first',()=>
   const journal=html.match(/<dialog id="updates"[\s\S]*?<\/dialog>/)[0]
   const notes=[...journal.matchAll(/<details( open)?>\s*<summary>\s*<time datetime="([\d-]+)">([^<]+)<\/time>/g)]
   assert.ok(notes.length>=2)
+  const release='V'+require('../package.json').version.replace(/\.0$/,'')
+  assert.ok(html.includes('<title>天空之城 · 拉普达 '+release+'</title>'))
+  assert.equal(journal.match(/<details open>[\s\S]*?<small>([^<]+)<\/small>/)[1],release)
+  assert.match(journal,/V3\.1/)
+  assert.match(journal,/狐松鼠/)
   assert.equal(notes.length,(journal.match(/<details\b/g)||[]).length)
   for(const [i,[,open,date,label]] of notes.entries()){
     assert.equal(!!open,i===0)
@@ -90,7 +95,7 @@ test('A blocked optional script cannot abort startup, but missing scene code doe
   const elements={world,manifest:{textContent:'{}'}}
   const document={currentScript:boot,body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
   const window={addEventListener(type,listener){if(type==='error')this.report=listener}}
-  runInNewContext(load(scripts[0]).toString(),{window,document,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  runInNewContext(load(scripts[0]).toString(),{window,document,Event,clearTimeout,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
   const analytics={src:'https://static.cloudflareinsights.com/beacon.min.js'}
   window.report({target:analytics})
   window.report({target:window,filename:analytics.src,error:new Error('third party')})
@@ -110,7 +115,7 @@ test('Load progress counts overlapping requests and build milestones exactly onc
   const document={currentScript:{src},body:node,getElementById:id=>elements[id]||node,dispatchEvent(){}}
   const window={addEventListener(){}},pending={}
   const fetch=url=>new Promise(resolve=>{pending[url]=()=>resolve(new Response(new Uint8Array(4)))})
-  runInNewContext(load(src).toString(),{window,document,fetch,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  runInNewContext(load(src).toString(),{window,document,fetch,Event,AbortController,clearTimeout,setTimeout:(...args)=>setTimeout(...args).unref(),navigator:{userAgent:''},matchMedia:()=>({matches:false})})
   const {load:request,growth}=window.voyage
   const finish=request(k=>decodes.push(k))
   growth(20)
@@ -144,7 +149,7 @@ test('Interrupted texture packs retry once without recounting bytes or releasing
     assert.equal(opts.cache,attempts?'reload':'default')
     return new Response(++attempts===1?'half':'pigment')
   }
-  runInNewContext(load(src).toString(),{window,document,fetch,Event,navigator:{userAgent:''},matchMedia:()=>({matches:false})})
+  runInNewContext(load(src).toString(),{window,document,fetch,Event,AbortController,clearTimeout,setTimeout:(...args)=>setTimeout(...args).unref(),navigator:{userAgent:''},matchMedia:()=>({matches:false})})
   const voyage=window.voyage
   const complete=voyage.load((id,bytes)=>{pictures[id]=Buffer.from(bytes).toString()}).then(()=>{ready=true})
   voyage.growth(100,'接通下城')
@@ -159,6 +164,156 @@ test('Interrupted texture packs retry once without recounting bytes or releasing
   assert.equal(pictures.theme,'mp3')
   assert.equal(levels.at(-1),99)
 })
+
+// Drive the compiled Pages entry. Time only advances on tick(), so neither
+// a stuck reader nor the module watchdog has to sleep in the test process.
+function mobileBoot(input,fetch){
+  const src=html.match(/<script [^>]*defer src="([^"]+)"/)[1]
+  const levels=[],timers=new Map(),events=new EventTarget()
+  let now=0
+  const nodes=new Map()
+  function find(id){
+    if(!nodes.has(id))nodes.set(id,{hidden:true,textContent:'',style:{setProperty(){}},
+      classList:{toggle(){},remove(){}},dataset:{downloadShare:'19'},
+      querySelector:s=>find(id+s),setAttribute(k,v){if(k==='aria-valuenow')levels.push(v)},decode(){}})
+    return nodes.get(id)
+  }
+  find('world').src='world'
+  find('manifest').textContent=JSON.stringify(input)
+  const document={currentScript:{src},getElementById:find,body:find('body'),dispatchEvent(){}}
+  const window={document,navigator:{userAgent:'Android',onLine:true},Event,AbortController,Response,Blob,
+    Uint8Array,TextDecoder,fetch,matchMedia:()=>({matches:true}),addEventListener:events.addEventListener.bind(events),
+    removeEventListener:events.removeEventListener.bind(events),
+    setTimeout(fn,ms){const handle={fn,at:now+ms};timers.set(handle,handle);return handle},
+    clearTimeout(id){timers.delete(id)}}
+  window.window=window
+  runInNewContext(load(src).toString(),window)
+  const flush=()=>new Promise(done=>setImmediate(done))
+  async function tick(ms){
+    await flush()
+    const end=now+ms
+    for(;;){
+      const due=[...timers.keys()].sort((a,b)=>a.at-b.at)[0]
+      if(!due||due.at>end)break
+      now=due.at
+      timers.delete(due)
+      due.fn()
+      await flush()
+    }
+    now=end
+  }
+  return {window,find,levels,tick,events}
+}
+
+test('Mobile boot retries a silent partial stream without crediting its prefix twice',async()=>{
+  let attempts=0
+  const {window,levels,tick}=mobileBoot({paint:{url:'ink',bytes:4}},(url,{signal})=>{
+    if(++attempts>1)return new Response('abcd')
+    return new Response(new ReadableStream({start(c){
+      c.enqueue(new Uint8Array([97,98]))
+      signal?.addEventListener('abort',()=>c.error(signal.reason))
+    }}))
+  })
+  const out=[]
+  const done=window.voyage.load((key,bytes)=>out.push(Buffer.from(bytes).toString()))
+  await tick(60000)
+  assert.deepEqual(out,['abcd'])
+  await done
+  assert.equal(attempts,2)
+  assert.deepEqual(levels,[9,19])
+})
+
+test('Mobile boot bounds a silent request and exposes a usable retry after two attempts',async()=>{
+  let attempts=0
+  const {window,tick,find}=mobileBoot({paint:{url:'ink',bytes:2}},(url,{signal})=>{
+    attempts++
+    return new Promise((_,reject)=>signal?.addEventListener('abort',()=>reject(signal.reason)))
+  })
+  const done=window.voyage.load(()=>assert.fail('no bytes received')).catch(e=>e)
+  await tick(90000)
+  assert.equal(find('failure').hidden,false)
+  assert.match(find('failurespan').textContent,/超时/)
+  assert.equal(typeof find('retry').onclick,'function')
+  assert.equal(attempts,2)
+  assert.ok(await done)
+})
+
+test('Mobile boot gives a slow stream a fresh idle interval on each chunk',async()=>{
+  let controller,attempts=0
+  const {window,tick,find}=mobileBoot({paint:{url:'ink',bytes:6}},()=>{
+    attempts++
+    return new Response(new ReadableStream({start(c){controller=c}}))
+  })
+  const done=window.voyage.load(()=>{})
+  for(let i=0;i<6;i++){await tick(10000);controller.enqueue(new Uint8Array([i]))}
+  controller.close()
+  await done
+  assert.equal(find('failure').hidden,true)
+  assert.equal(attempts,1)
+})
+
+test('Mobile boot recovers when a connection returns before the retry',async()=>{
+  let attempts=0
+  const {window,tick,events}=mobileBoot({paint:{url:'ink',bytes:3}},()=>{
+    attempts++
+    if(attempts===1)return Promise.reject(new TypeError('disconnected'))
+    return window.navigator.onLine?new Response('ink'):Promise.reject(new TypeError('still offline'))
+  })
+  window.navigator.onLine=false
+  const out=[]
+  const done=window.voyage.load((k,v)=>out.push(v.byteLength)).catch(()=>{})
+  await tick(1000)
+  window.navigator.onLine=true
+  events.dispatchEvent(new Event('online'))
+  await tick(2000)
+  assert.deepEqual(out,[3])
+  await done
+  assert.equal(attempts,2)
+})
+
+test('Mobile boot accepts complete responses without a stream reader but rejects a short body',async()=>{
+  let attempts=0
+  const {window,tick}=mobileBoot({paint:{url:'ink',bytes:3}},()=>({
+    ok:true,body:null,arrayBuffer:async()=>new Uint8Array(++attempts===1?[1]:[1,2,3]).buffer
+  }))
+  const out=[]
+  const done=window.voyage.load((k,b)=>out.push(...new Uint8Array(b))).catch(()=>{})
+  await tick(5000)
+  assert.deepEqual(out,[1,2,3])
+  assert.equal(attempts,2)
+  await done
+})
+
+test('Mobile boot offers recovery for a silent module or builder without aborting late progress',async()=>{
+  const {window,tick,find}=mobileBoot({paint:{url:'ink',bytes:3}},()=>new Response('ink'))
+  await tick(60000)
+  const slow=find('slowRetry')
+  assert.equal(slow.hidden,false)
+  assert.equal(typeof slow.onclick,'function')
+  assert.match(find('step').textContent,/程序/)
+  await window.voyage.load(()=>{})
+  window.voyage.growth(10,'砌筑城垣')
+  assert.equal(slow.hidden,true)
+  await tick(60000)
+  assert.equal(slow.hidden,false)
+  assert.match(find('step').textContent,/场景/)
+  window.voyage.growth(60,'架设泊位')
+  assert.equal(find('failure').hidden,true)
+  assert.equal(slow.hidden,true)
+  assert.equal(find('step').textContent,'架设泊位')
+})
+
+test('Mobile boot unpacks the real shader table without native gzip streams',async()=>{
+  const input={palette:manifest.palette}
+  const archive=load(input.palette.url)
+  const {window}=mobileBoot(input,()=>new Response(archive))
+  const expected=JSON.parse(gunzipSync(archive))
+  const source='uniform vec3 view;\n#include <opaque_fragment>\n'.repeat(52)
+  const body=require('./shader-pack.cjs').entry('return '+JSON.stringify(source),()=>input.palette.url)
+  const palette=await runInNewContext('(async()=>{'+body+'})()',window)
+  assert.equal(palette,expected[0])
+})
+
 test('The two runners share a preloaded transparent eight-frame strip per character',()=>{
   const sprites=Array.from(html.matchAll(/<span class="(?:sheeta|pazu)"><img src="([^"]+)"/g),m=>m[1])
   assert.equal(sprites.length,2)
@@ -203,6 +358,10 @@ test('Full-size resources survive packing and decompression',async()=>{
     if(url.endsWith('.webp'))assert.equal(data.toString('ascii',8,12),'WEBP')
   }
   assert.deepEqual(Object.keys(originals),[])
+  const glsl=JSON.parse(gunzipSync(load(manifest.palette.url)))
+  assert.ok(glsl.length>10&&glsl.every(s=>typeof s==='string'&&s.includes('\n')))
+  assert.ok(readdirSync(join(root,'dist/assets')).filter(f=>f.endsWith('.js'))
+    .some(f=>load('assets/'+f).includes(manifest.palette.url)))
   assert.ok(manifest.theme.url.endsWith('.mp3'))
 })
 test('Classic regression — a continuous tandem flight can be taken over and released without teleporting',()=>{
@@ -710,6 +869,43 @@ test('Keyboard taps, held jumps and a standard gamepad take a single stride inpu
   assert.equal(swaps,2)
   assert(!poll(true).jump&&!sample.run&&sample.y===0)
 })
+test('Touch flight holds a vertical axis and clears it on capture loss, blur and exit',()=>{
+  const source=buildSync({entryPoints:[join(root,'v2/旅人/行走.js')],
+    bundle:true,write:false,format:'iife',globalName:'controls',platform:'browser'}).outputFiles[0].text
+  const widgets={},keys={}
+  const env={navigator:{},document:{addEventListener(){},getElementById:id=>widgets[id]??={
+     style:{},classList:{add(){},remove(){}},setAttribute(){},setPointerCapture(){}}},
+    window:{addEventListener:(event,fn)=>keys[event]=fn}}
+  runInNewContext(source,env)
+  const input=env.controls.motionInput({resume(){}})
+  const {jump,descend}=widgets
+  const finger=pointerId=>({pointerId})
+  input.activate(true)
+  // A hidden flight control must not turn a walking press into a jump.
+  descend.onpointerdown(finger(7))
+  assert.equal(input.flight.climb,0)
+  input.activate(true,true)
+  descend.onpointerdown(finger(7))
+  assert.equal(input.flight.climb,-1)
+  descend.onpointerup(finger(8))
+  assert.equal(input.flight.climb,-1)
+  jump.onpointerdown(finger(8))
+  assert.equal(input.flight.climb,0)
+  descend.onlostpointercapture(finger(7))
+  assert.equal(input.flight.climb,1)
+  jump.onpointercancel(finger(8))
+  assert.equal(input.flight.climb,0)
+  descend.onpointerdown(finger(9))
+  keys.blur()
+  assert.equal(input.flight.climb,0)
+  descend.onpointerdown(finger(10))
+  input.activate(true)
+  assert.equal(input.flight.climb,0)
+  input.poll({step:(_,s)=>assert.ok(!s.jump&&!s.jumpTap)},1/60)
+  input.activate(false)
+  descend.onpointerdown(finger(11))
+  assert.equal(input.flight.climb,0)
+})
 test('Pages contains V2 navigation, both original light maps, and the launch screen',async()=>{
   assert.match(html,/id="go"/)
   const classic=readFileSync(join(root,'ui/index.html'),'utf8')
@@ -717,7 +913,7 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
      .replace(/(?:src="[^"]+"|@@PENDANT@@|<svg[\s\S]*?<\/svg>)/g,'').replace(/\s+/g,' ')
   assert.equal(cover(html),cover(classic))
   assert.doesNotMatch(html,/<div hidden inert><div class="hud">/)
-  for(const id of ['minimap','north','qualityPanel','drs','fpsToggle','weather','stick','jump','dash','progressText','travelTo'])
+  for(const id of ['minimap','north','qualityPanel','drs','fpsToggle','weather','stick','jump','descend','dash','progressText','travelTo'])
      assert.ok(html.includes('id="'+id+'"'),id)
   assert.equal((html.match(/data-preset=/g)||[]).length,4)
   assert.doesNotMatch(html,/(?:href|src)="https?:/)
@@ -1037,6 +1233,192 @@ test('Exploration only records nearby discoveries and tolerates unavailable stor
   assert.equal(blocked.resonate(crystals[0]),crystals[0])
 })
 
+test('Readers of either handedness keep the paper between their fingertips as they raise it',async()=>{
+  const {Vector3}=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {body,rows}=buildPort(true)
+  const {attributes:{position},index}=body.children.find(o=>o.userData.source==='figures').geometry
+  const at=i=>new Vector3().fromArray(position.array,i)
+  const readers=rows.filter(e=>e.style===10)
+  assert.deepEqual(new Set(readers.map(e=>e.handed)),new Set([-1,1]))
+  const probes=readers.map(e=>{
+    const first=e.hands[e.handed>0?1:0],end=e.bound[e.handed>0?4:2],paper=e.bound[6]
+    const project=()=>{
+      const origin=at(paper),u=at(paper+3).sub(origin),v=at(paper+9).sub(origin)
+      const w=u.length(),h=v.length(),n=new Vector3().crossVectors(u.normalize(),v.normalize())
+      const points=Array.from({length:(end-first)/3},(_,i)=>{
+        const p=at(first+3*i).sub(origin)
+        return new Vector3(p.dot(u),p.dot(v),p.dot(n))
+      })
+      return {w,h,points}
+    }
+    const {w,h,points}=project()
+    const within=p=>p.x>=0&&p.x<=w&&p.y>=0&&p.y<=h
+    // Contact on both faces, with no triangle edge cutting through the paper.
+    for(const side of [-1,1])
+      assert.ok(points.some(p=>within(p)&&side*p.z>0&&side*p.z<.00036))
+    for(let i=e.from;i<e.to;i+=3){
+      const j=index.getX(i)-first/3
+      if(j<0||j>=points.length)continue
+      const vertex=k=>points[index.getX(i+k)-first/3]
+      for(let k=0;k<3;k++){
+        const a=vertex(k),b=vertex((k+1)%3)
+        if(a.z*b.z<0)assert.ok(!within(a.clone().lerp(b,a.z/(a.z-b.z))),'finger through ticket')
+      }
+    }
+    return ()=>{
+      const live=project().points
+      assert.ok(points.every((p,i)=>p.distanceTo(live[i])<.000025),'paper slipped out of the grip')
+    }
+  })
+  const port=greet(body,rows)
+  for(const t of [.12,1.73,3.9,6.4]){
+    port.tide(t,null,null,null,0)
+    for(const check of probes)check()
+  }
+})
+
+test('The arrivals leave room for two walkers and an obscured passenger takes their shadow with them',async()=>{
+  const {Vector3}=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {body,rows}=buildPort(true)
+  const port=greet(body,rows)
+  const planted=rows.filter(p=>!p.path)
+  for(const p of planted)
+    assert.ok(Math.abs(p.x-6.53*Math.round(p.x/6.53))>=.285,'blocked arrival')
+  const {data,width}=port.footholds.image
+  for(const p of planted.filter(p=>Math.abs(p.x)<1).slice(0,3)){
+    // Test full occlusion on the sightline, outside the yielding range.
+    const mate=new Vector3(p.x,1.262,p.z+.369),lead=mate.clone()
+    lead.x+=.377
+    const eye=new Vector3(p.x,1.398,p.z-.268)
+    const u=Math.floor(128*(p.x+8)),v=Math.floor(128*(p.z+35.42))
+    const at=()=>data[u+width*v]
+    port.tide(2.5,lead,eye,null,0)
+    const before=at()
+    assert.ok(before>60)
+    port.tide(2.5,lead,eye,null,0,mate)
+    assert.equal(p.veil,1)
+    assert.equal(at(),0)
+    port.tide(2.5,mate,eye,null,0,lead)
+    assert.equal(at(),0,'visibility changed on switching control')
+    port.tide(2.5,null,null,null,0)
+    assert.equal(at(),before)
+  }
+  // Cross a stationary passenger broadside. Changing sides must not warp
+  // either the legs or their contact shadow by a body width in one frame.
+  const person=planted.find(p=>Math.abs(p.x)<1&&p.bound[0]<p.bound[1])
+  const {x,z,yaw,bound:[a,,c]}=person
+  const mesh=port.children.find(o=>o.userData.source==='figures')
+  const xyz=mesh.geometry.attributes.position.array
+  // Foreground outlines draw a contiguous prefix of the very same stream.
+  // UV paint must survive dithering a person completely out of the way.
+  const line=mesh.children.find(o=>o.name==='北港 · 衣缘')
+  const {index,attributes}=mesh.geometry
+  assert.equal(line.geometry.index,index)
+  for(const [k,v] of Object.entries(attributes))assert.equal(line.geometry.attributes[k],v)
+  const paint=attributes.uv.array
+  for(let j=0;j<paint.length;j+=2)if(!(paint[j]>.011&&paint[j]<.989))assert.fail('paint overflows coverage at '+j)
+  for(const p of rows){
+    const [a,b,c,d,f,g,h]=p.bound
+    assert.ok(b<p.hands[0]&&p.hands[0]<c&&d<p.hands[1]&&p.hands[1]<f)
+    for(const j of p.hands)assert.equal(Math.floor(paint[j/3*2+1]),2)
+    assert.equal(Math.floor(paint[g/3*2+1]),1)
+    assert.ok(g<h&&paint[a/3*2+1]<1)
+  }
+  const seed=paint[a/3*2]
+  const partner=new Vector3(x,1.262,z+.369),observer=new Vector3(x,1.398,z-.268)
+  const leader=partner.clone();leader.x+=.377
+  port.tide(2,leader,observer,null,0)
+  assert.ok(line.visible&&line.geometry.drawRange.count>0&&line.geometry.drawRange.count<index.count)
+  const count=()=>rows.reduce((n,p)=>n+(p.drawEdges&&p.inView?p.to-p.from:0),0)
+  assert.equal(count(),line.geometry.drawRange.count)
+  port.tide(2,leader,observer,null,0,partner)
+  assert.equal(person.drawEdges,false)
+  assert.equal(count(),line.geometry.drawRange.count)
+  assert.ok(Math.abs(paint[a/3*2]-512-seed)<4e-5)
+  port.tide(2,null,new Vector3(3,33,0),null,0)
+  assert.equal(paint[a/3*2],seed)
+  assert.ok(!line.visible&&line.geometry.drawRange.count===0)
+  const slice={intersectsSphere:({center:q})=>Math.hypot(q.x-x,q.z-z)<.001}
+  // An oblique bystander can face the companion even though the path
+  // misses by 1.45 m. Turning the body mustn't invent a crossing.
+  const forward=yaw+.529
+  for(let n=0;n<=90;n++){
+    const along=(n-45)*.0104
+    const guest=new Vector3(x+.145*Math.cos(forward)+along*Math.sin(forward),1.262,
+      z-.145*Math.sin(forward)+along*Math.cos(forward))
+    port.tide(n/60,guest,null,slice,0)
+    assert.equal(person.shift,0,'scissor step on a clear path')
+  }
+  // Once a shoulder clears the closer end of the sight cone, the face
+  // should be solid. An unobstructed, very close hand is not a cutout.
+  const viewer=new Vector3(x+.037,1.369,z+.133)
+  const walker=new Vector3(x+.037,1.262,z-.335)
+  port.tide(2,walker,viewer,slice,0)
+  assert.equal(person.veil||0,0,'unneeded screen-door pattern')
+  let prev,peak=0,excursion=0,first,lift=0,otherLift=0
+  for(let n=0;n<=116;n++){
+    const pos=Math.min(.414,n*.008-.414)
+    const hero=new Vector3(x+pos*Math.cos(yaw),1.262,z-pos*Math.sin(yaw))
+    port.tide(3+n/60,hero,null,slice,0)
+    const foot=[xyz[a],xyz[a+2]]
+    if(prev)peak=Math.max(peak,Math.hypot(foot[0]-prev[0],foot[1]-prev[1]))
+    first??=foot
+    lift=Math.max(lift,xyz[a+1]-person.y)
+    otherLift=Math.max(otherLift,xyz[c+1]-person.y)
+    excursion=Math.max(excursion,Math.hypot(foot[0]-first[0],foot[1]-first[1]))
+    prev=foot
+  }
+  assert.ok(excursion>.067,'visitor did not step aside '+excursion)
+  assert.ok(Math.min(lift,otherLift)>.005,'stationary feet '+[lift,otherLift])
+  assert.ok(peak<.014,'foot jumped in a frame '+peak)
+  assert.ok(Math.hypot(prev[0]-first[0],prev[1]-first[1])<.002)
+})
+
+test('The arriving pair can run between the queues without clipping or a flash of disappearing passengers',async()=>{
+  const {Vector3}=await import('three')
+  const {buildPort}=await import('../v2/尺度.js')
+  const {greet}=await import('../v2/港客.js')
+  const {body,rows}=buildPort(true),port=greet(body,rows)
+  const xyz=port.children.find(o=>o.userData.source==='figures').geometry.attributes.position.array
+  const eye=new Vector3(),mate=new Vector3(),hero=new Vector3()
+  const slice={intersectsSphere:({center:q})=>Math.abs(q.x-hero.x)<.71&&Math.abs(q.z-hero.z)<.91}
+  const short=(x,z,v)=>Math.hypot(x-v.x,z-v.z)
+  for(const lane of [0,6.53,-6.53]){
+    const seen=new Map()
+    port.tide(0,null,null,slice)
+    for(let n=0;n<=172;n++){
+      // At 6.46 m/s the leader steps into the first cross-current after
+      // the initial acceleration. The follower runs 1.7 m behind.
+      const s=n/60,d=.646*(s-.2*(1-Math.exp(-5*s)))
+      hero.set(lane,1.262,-32.43+d)
+      mate.set(lane+.145,1.262,-32.43+Math.max(-.026,d-.173))
+      eye.set(lane,1.344,hero.z-.521)
+      port.tide(s+3.75,hero,eye,slice,null,mate)
+      for(const p of rows){
+        if(!p.inView)continue
+        const before=seen.get(p)
+        if(before)assert.ok(Math.abs((p.veil||0)-before.opacity)<.101,'single-frame cutout')
+        seen.set(p,{opacity:p.veil||0})
+        const a=p.bound[4],b=p.bound[5]
+        let x=0,z=0,count=0
+        for(let k=a;k<b;k+=12){
+          if(xyz[k+1]<1.344||xyz[k+1]>1.412)continue
+          x+=xyz[k];z+=xyz[k+2];count++
+        }
+        assert.ok(count>0)
+        const gap=Math.min(short(x/count,z/count,hero),short(x/count,z/count,mate))
+        assert.ok(gap>.071,'overlap at '+[lane,n,gap])
+        if(lane===0)assert.ok(!p.veil,'unneeded cutout in the main aisle')
+      }
+    }
+    assert.ok(seen.size>10)
+  }
+})
+
 test('North port lifts the ship, docks three walkable bridges and only then releases the queues',async()=>{
   const T=await import('three')
   const {buildPort}=await import('../v2/尺度.js')
@@ -1102,9 +1484,18 @@ test('North port lifts the ship, docks three walkable bridges and only then rele
     assert.ok(Math.abs(sea.traffic-.5*(i/60)**2)<1e-10)
   }
   sea.advance(122,visitor)
-  port.tide(sea.elapsed,visitor,null,{intersectsSphere:()=>false},sea.traffic)
-  assert.equal(crowd.geometry.drawRange.count,0)
-  port.tide(sea.elapsed,visitor,null,null,sea.traffic)
+  // The quay box can cross the lens while every actual person is out
+  // of frame. Marking an empty update range dirty uploads a full buffer.
+  const {index,attributes:{position,normal,uv}}=crowd.geometry
+  const uploads=()=>[position,normal,index,uv,port.footholds].map(a=>a.version)
+  const before=uploads()
+  for(let i=0;i<2;i++){
+    port.tide(sea.elapsed+i/60,visitor,null,{intersectsSphere:()=>false},sea.traffic)
+    assert.equal(crowd.geometry.drawRange.count,0)
+    assert.deepEqual(uploads(),before,'hidden crowds queued a full upload')
+  }
+  port.tide(sea.elapsed+.1,visitor,null,null,sea.traffic)
+  assert.ok(uploads().every((n,i)=>i===3||n>before[i]),'on re-entry the crowd must refresh')
   assert.equal(crowd.geometry.drawRange.count,crowd.geometry.index.count)
   assert.ok(rows.every(e=>e.inView))
   dock.setShip(null)
@@ -1120,6 +1511,17 @@ test('Survey compression preserves unsigned triangle IDs after the worker transf
     structuredClone(a,{transfer:[a.buffer]})
     assert.deepEqual([...await expandGrid(await pending)],ids)
   }
+  // The live view can start after a prefix and end in a partial chunk.
+  // Include unsigned wraps at both boundaries, then detach immediately.
+  const n=512*1024/4,store=new Uint32Array(2*n+17)
+  store.fill(0xabcdef00)
+  const view=store.subarray(4,2*n+9)
+  for(let i=0;i<view.length;i++)view[i]=(i*1337)^(i%5?0x80000000:0)
+  view.set([0xffffffff,0,0,1],n-1)
+  view.set([1,0xffffffff,0x80000000,7],2*n-1)
+  const expected=view.slice(),pending=compressGrid(view)
+  structuredClone(store,{transfer:[store.buffer]})
+  assert.deepEqual(await expandGrid(await pending),expected)
   await assert.rejects(expandGrid(new Uint8Array([1,2,3])))
   assert.equal(await loadSurvey('no-indexeddb'),undefined)
 })

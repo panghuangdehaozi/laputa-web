@@ -29,7 +29,9 @@ export const landmarks=[
  ['lamps','引灯道','每一盏灯，都认得回家的路。',-33.95,1.259,-13.03,2.08],
  ['arches','三联港门','从第三道拱门看出去，天又宽了一些。',-3.15,1.258,-44.624,2.81]
 ].map(([id,name,subtitle,x,y,z,radius,az])=>({id,name,subtitle,x,y,z,radius,
-   layer:y<10?'dock':'upper',fastTravel:az!=null,spawn:id==='dock'?[x,z,az,y,14,.62]:[x,z,az??0,y]}))
+   // Start below the gate crest. Keep the original radius and bearing
+   // so the queue and the first step onto the bridge stay together.
+   layer:y<10?'dock':'upper',fastTravel:az!=null,spawn:id==='dock'?[x,z,az,y,7,.69]:[x,z,az??0,y]}))
 
 export const crystals=[
  ['star',20.2,32.042,-14],['keeper',8.89,32.03875,18.2],

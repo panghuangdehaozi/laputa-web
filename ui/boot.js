@@ -1,3 +1,5 @@
+import {gunzipSync} from 'three/addons/libs/fflate.module.js'
+
 const byId=id=>document.getElementById(id)
 const panel=byId('start'), go=byId('go'), loading=byId('loading'), failure=byId('failure')
 const rail=loading.querySelector('.rail')
@@ -5,6 +7,9 @@ const mobile=matchMedia('(pointer:coarse)').matches || (/Android|iPhone|iPad|iPo
 document.body.classList.toggle('mobile',mobile)
 const lowMotion=matchMedia('(prefers-reduced-motion:reduce)').matches
 let failed=false,entered=false,level=0
+const slowRetry=byId('slowRetry')
+const transfers=new Set()
+let slowTimer,decoding=false
 // The journal must work before the world module (or WebGL) is available.
 // Both entrances use one dialog. Its departure button follows the normal
 // readiness gate, so finishing a download never interrupts the reader.
@@ -59,6 +64,8 @@ if(updates?.showModal){
 function fail(message){
   if(failed)return
   failed=true
+  clearTimeout(slowTimer)
+  for(const request of transfers)request.abort()
   document.body.classList.remove('leaving')
   panel.hidden=false
   loading.hidden=go.hidden=byId('hud').hidden=true
@@ -67,7 +74,19 @@ function fail(message){
   syncUpdates()
   document.dispatchEvent(new Event('voyage-end'))
 }
-byId('retry').onclick=()=>location.reload()
+slowRetry.onclick=byId('retry').onclick=()=>location.reload()
+// A module import or a worker can stay pending with no error event. Offer
+// recovery without killing a slow phone that is still preparing the scene.
+function watchScene(){
+  clearTimeout(slowTimer)
+  slowRetry.hidden=true
+  if(failed||pending.size||level>=100)return
+  slowTimer=setTimeout(()=>{
+    byId('step').textContent=decoding?'场景准备时间较长':'3D 程序仍未响应'
+    slowRetry.hidden=false
+    syncUpdates()
+  },30000)
+}
 // A CDN or extension can insert additional scripts. Only our own entry points
 // are required to start the scene, even if an injected script violates CSP.
 const world=byId('world')
@@ -89,6 +108,7 @@ function progress(value,caption){
     rail.setAttribute('aria-valuenow',p)
     byId('number').textContent=p+'%'
   }
+  watchScene()
   syncUpdates()
 }
 const nextPaint=()=>new Promise(resolve=>{
@@ -143,24 +163,43 @@ function growth(percent,caption){
   }
   progress((total?received/total:1)*downloadShare+(99-downloadShare)*built/100,label)
 }
+function waitForNetwork(){
+  return new Promise(resolve=>{
+    const timer=setTimeout(resume,15000)
+    function resume(){
+      clearTimeout(timer)
+      window.removeEventListener('online',resume)
+      resolve()
+    }
+    window.addEventListener('online',resume)
+  })
+}
 // Retry only the failed asset once. Count its high water mark so a dropped
 // stream followed by a successful retry never advances the bar twice.
 async function read(key,{url,bytes}){
   const output=new Uint8Array(bytes)
   let counted=0
   for(let retry=0;;retry++){
-    let reader,permanent=false
+    let reader,permanent=false,timer
+    const request=new AbortController()
+    transfers.add(request)
+    // Bound silence, not total download time. This also covers waiting for
+    // headers and a stream that never delivers its final chunk.
+    function arm(){
+      clearTimeout(timer)
+      timer=setTimeout(()=>request.abort(),15000)
+    }
     try{
-      const response=await fetch(url,{credentials:'omit',cache:retry?'reload':'default'})
+      arm()
+      const response=await fetch(url,{credentials:'omit',cache:retry?'reload':'default',signal:request.signal})
       if(!response.ok){
-        permanent=response.status<500
+        permanent=response.status<500&&response.status!==408&&response.status!==429
         throw Error('Resource unavailable: '+url)
       }
-      reader=response.body.getReader()
+      arm()
+      reader=response.body?.getReader?.()
       let offset=0
-      for(;;){
-        const {value,done}=await reader.read()
-        if(done)break
+      function append(value){
         output.set(value,offset)
         offset+=value.byteLength
         if(offset>counted){
@@ -169,13 +208,36 @@ async function read(key,{url,bytes}){
           growth(0)
         }
       }
-      if(offset!==bytes)throw Error('Incomplete resource: '+url)
+      if(reader){
+        for(;;){
+          const {value,done}=await reader.read()
+          if(done)break
+          if(value.byteLength){arm();append(value)}
+        }
+      }else append(new Uint8Array(await response.arrayBuffer()))
+      if(request.signal.aborted||offset!==bytes)throw Error('Incomplete resource: '+url)
       pending.delete(key)
+      // The final chunk may have advanced the meter before EOF arrived.
+      if(!pending.size)watchScene()
       growth(0)
       return output.buffer
     }catch(e){
       reader?.cancel().catch(()=>{})
-      if(permanent||retry||failed)throw e
+      if(failed)throw e
+      if(permanent||retry){
+        if(request.signal.aborted)fail('资源载入超时，请检查网络后重新加载。')
+        throw e
+      }
+      clearTimeout(timer)
+      if(navigator.onLine===false){
+        progress(level,'网络已断开，等待重新连接')
+        await waitForNetwork()
+        if(failed)throw e
+      }
+      progress(level,'正在重试未完成的资源')
+    }finally{
+      clearTimeout(timer)
+      transfers.delete(request)
     }
   }
 }
@@ -184,7 +246,26 @@ const downloads=new Map(Object.entries(manifest).map(([key,entry])=>[key,read(ke
   fail('云端资源没有载入完整，请检查网络后重试。')
   return null
 })]))
-window.voyage={stage,progress,growth,ready,fail,mobile,lowMotion,load:async decode=>{
+// The renderer needs the palette before it can register image decoders.
+// Share the in-flight download, retries and progress with the asset loader.
+async function palette(url){
+  const data=downloads.get('palette')
+  if(!data||manifest.palette.url!==url)throw Error('Mismatched material archive')
+  downloads.delete('palette')
+  const bytes=await data
+  if(!bytes)throw Error('Missing material archive')
+  return bytes
+}
+// Older WebKit has WebGL 2 and module workers but no gzip stream API.
+// Reuse the inflater already shipped with the pinned Three distribution.
+async function unpack(bytes){
+  if(!globalThis.DecompressionStream)return gunzipSync(new Uint8Array(bytes))
+  const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+window.voyage={stage,progress,growth,ready,fail,mobile,lowMotion,palette,unpack,load:async decode=>{
+  decoding=true
+  watchScene()
   const data=new Map()
   async function deliver(key,download){
     const bytes=await download

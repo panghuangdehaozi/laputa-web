@@ -1,0 +1,93 @@
+<dialog id="finder" aria-label="摄影与自动游览" aria-keyshortcuts="V O">
+  <svg width="0" height="0" aria-hidden="true" class="vf-defs">
+    <symbol id="vf-x" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+    <symbol id="vf-eye" viewBox="0 0 24 24"><path d="M2 12q10-15 20 0-10 15-20 0Z"/><circle cx="12" cy="12" r="3.25"/></symbol>
+    <symbol id="vf-send" viewBox="0 0 24 24"><path d="m7 6 5-4 5 4m-5 8V2M7 10H4v11h16V10h-3"/></symbol>
+    <symbol id="vf-box" viewBox="0 0 24 24"><path d="M2 5h20v14H2ZM8 5v14m8-14v14"/></symbol>
+    <symbol id="vf-focus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><path d="M9 12q.25-2.6 3-3"/></symbol>
+    <symbol id="vf-sliders" viewBox="0 0 24 24"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></symbol>
+    <symbol id="vf-sun" viewBox="0 0 24 24"><path d="M2 15h20M4 19h16M12 2v3m-7-1 2 3m12-3-2 3M2 9l2 1m18-1-2 1M7 15a5.04 5.04 0 1 1 10 0"/></symbol>
+    <symbol id="vf-play" viewBox="0 0 24 24"><path d="M6 4v16l13-8Z" fill="currentColor"/></symbol>
+    <symbol id="vf-pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+    <symbol id="vf-next" viewBox="0 0 24 24"><path d="m7 6 8 6-8 6Zm11 0v12"/></symbol>
+    <symbol id="vf-retry" viewBox="0 0 24 24"><path d="M5 8a8.5 8.5 0 1 1-1 7M4 3v6h6"/></symbol>
+    <symbol id="vf-file" viewBox="0 0 24 24"><path d="M4 16v5h16v-5M12 2v13m-5-5 5 5 5-5"/></symbol>
+    <symbol id="vf-route" viewBox="0 0 24 24"><path d="m2 6 7-3 6 3 7-3v15l-7 3-6-3-7 3ZM9 3v15m6-12v15"/></symbol>
+    <symbol id="vf-link" viewBox="0 0 24 24"><path d="M10 15 15 10M7 10l-3 3a5 5 0 0 0 7 7l3-3m-4-10 3-3a5 5 0 1 1 7 7l-3 3"/></symbol>
+    <symbol id="vf-camera" viewBox="0 0 24 24"><path d="M2 7h5l2-3h6l2 3h5v13H2Z"/><circle cx="12" cy="13" r="4"/></symbol>
+  </svg>
+  <div id="vf-field" aria-hidden="true"></div>
+  <div id="vf-matte" aria-hidden="true"><canvas id="vf-cut"></canvas><i></i><i></i><i></i><i></i><div id="vf-grid" hidden></div></div>
+  <div id="vf-top">
+    <button id="vf-exit" class="vf-glass vf-round" title="退出 · Esc" aria-label="退出取景"><svg><use href="#vf-x"/></svg></button>
+    <div class="vf-glass vf-tabs">
+      <button id="vf-photo" aria-pressed="true" title="摄影模式 · V" autofocus><svg><use href="#vf-camera"/></svg>摄影</button>
+      <button id="vf-tour" aria-pressed="false" title="自动游览 · O"><svg><use href="#vf-route"/></svg>自动游览</button>
+    </div>
+    <div class="vf-end">
+      <button id="vf-clean" class="vf-glass vf-round" title="隐藏界面 · I" aria-label="隐藏界面"><svg><use href="#vf-eye"/></svg></button>
+      <button id="vf-share" class="vf-glass vf-round" aria-label="分享风景" title="分享风景"><svg><use href="#vf-send"/></svg></button>
+    </div>
+  </div>
+  <div id="vf-dock">
+    <div id="vf-settings" class="vf-glass" hidden>
+      <div id="vf-ratios" class="vf-choices" aria-label="照片画幅" role="group" hidden>
+        <button data-size="0">原幅</button><button data-size="16:9">16:9</button><button data-size="4:3">4:3</button><button data-size="1:1">1:1</button><button data-size="3:4">3:4</button><button data-size="9:16">9:16</button>
+      </div>
+      <div id="vf-skies" class="vf-choices" aria-label="时间与天气" role="group" hidden></div>
+      <div id="vf-lens" hidden>
+        <label for="vf-zoom">变焦</label><input id="vf-zoom" type="range" min="-100" max="200" value="0" step="1">
+        <output for="vf-zoom">1.0×</output>
+        <button id="vf-reset" title="还原机位"><svg><use href="#vf-retry"/></svg>还原</button>
+      </div>
+      <div id="vf-aids" hidden>
+        <div class="vf-choices">
+          <button id="vf-lines" aria-pressed="false">九宫格</button>
+          <button id="vf-people" aria-pressed="true">人物</button>
+          <button id="vf-pan" aria-pressed="false">平移</button>
+          <button id="vf-enter">取景码</button>
+        </div>
+        <p class="desktop">拖动环顾，右键平移，滚轮变焦。WASD 移动，Q / E 升降，K 快速保存。</p>
+        <p class="touch">单指环顾，双指平移或缩放。开启平移后，单指也能移动镜头。</p>
+      </div>
+      <form id="vf-import" hidden>
+        <label for="vf-address">打开朋友分享的风景</label>
+        <div><input id="vf-address" type="text" placeholder="粘贴取景码或风景链接" maxlength="2048" autocomplete="off" spellcheck="false" required><button>打开</button></div>
+      </form>
+    </div>
+    <div id="vf-tools" class="vf-glass">
+      <button aria-controls="vf-ratios" aria-expanded="false"><svg><use href="#vf-box"/></svg><span>画幅</span></button>
+      <button aria-controls="vf-skies" aria-expanded="false"><svg><use href="#vf-sun"/></svg><span>光线</span></button>
+      <button id="vf-shutter" aria-label="拍照" title="拍照 · K 快速保存"></button>
+      <button aria-controls="vf-lens" aria-expanded="false"><svg><use href="#vf-focus"/></svg><span>镜头</span></button>
+      <button aria-controls="vf-aids" aria-expanded="false"><svg><use href="#vf-sliders"/></svg><span>辅助</span></button>
+    </div>
+    <div id="vf-route-list" class="vf-glass" aria-label="游览地点" hidden></div>
+    <div id="vf-flight" class="vf-glass" hidden>
+      <button id="vf-places" aria-controls="vf-route-list" aria-expanded="false"><small></small><strong></strong><span>⌃</span></button>
+      <div class="vf-transport">
+        <button id="vf-prev" aria-label="上一景" title="上一景 · ←"><svg><use href="#vf-next"/></svg></button>
+        <button id="vf-playback" aria-label="暂停"><svg><use href="#vf-pause"/></svg></button>
+        <button id="vf-next-stop" aria-label="下一景" title="下一景 · →"><svg><use href="#vf-next"/></svg></button>
+      </div>
+      <button id="vf-instant"><svg><use href="#vf-camera"/></svg>取景</button>
+      <input id="vf-progress" aria-label="游览进度" min="0" step="0.05" type="range" value="0">
+    </div>
+  </div>
+  <div id="vf-print" hidden>
+    <section aria-labelledby="vf-photo-title">
+      <button id="vf-back" class="vf-round" aria-label="返回取景"><svg><use href="#vf-x"/></svg></button>
+      <div class="vf-heading"><small>拉普达　/　风景手记</small><h2 id="vf-photo-title"></h2></div>
+      <img alt="无界面的风景照片" id="vf-image">
+      <p id="vf-pixels"></p>
+      <div class="vf-deliver">
+        <button id="vf-download"><svg><use href="#vf-file"/></svg>保存原图</button>
+        <button id="vf-copy"><svg><use href="#vf-link"/></svg><span>复制风景链接</span></button>
+        <button id="vf-send-image" hidden><svg><use href="#vf-send"/></svg><span>分享图片</span></button>
+      </div>
+      <p id="vf-caption" role="status"></p>
+      <input id="vf-manual" type="text" readonly hidden aria-label="手动复制风景地址">
+    </section>
+  </div>
+  <div id="vf-feedback" role="status" hidden></div>
+</dialog>

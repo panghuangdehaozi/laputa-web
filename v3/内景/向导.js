@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {gardenerSculpt,anchorLeg} from '../../v2/园丁.js'
+import {companionBird} from './黄鸟.js'
 import {route,lengths,stations,stepAt,shrine,portal,memorial,unitM,groundM} from '../中轴.js'
 const {cos,sin,abs,min,max,PI,hypot,atan2,sqrt,exp}=Math
 const tau=PI*2
@@ -27,20 +28,23 @@ export function station(at){
 }
 // A measured out-and-back route. Its clock belongs to the keeper, never
 // to an arrival point, a selected player, or the opening of a door.
+// Follow the outer arc of the path before the grove. Turning later
+// crosses the runners' line; turning wider catches the raised paver.
 const patrol=new T.CatmullRomCurve3([
-  portal(2.32,0,21.6),portal(2.48,0,36),portal(2,0,52),portal(2.58,0,60.8),
+  portal(2.32,0,21.6),portal(2.48,0,36),portal(2.47,0,50),portal(3.72,0,57.06),
   shrine(-38.2,0,108.8),shrine(-28,0,94.3),shrine(-15,0,84.6),
   shrine(-5,0,77.8),shrine(2.08,0,73.36),shrine(4.34,0,66.58)
 ].map(p=>v(...p)))
 patrol.arcLengthDivisions=2048
 const finish=patrol.getLength()
+const bank=finish-9.51
 function track(s){
  const p=patrol.getPointAt(clamp(s/finish,0,1))
  const d=patrol.getPointAt(min(1,(s+.65)/finish)).sub(patrol.getPointAt(max(0,(s-.65)/finish)))
  return {p,axis:atan2(d.x,d.z)}
 }
 
-function assemble(group,packet,asleep=false){
+function assemble(group,packet,asleep=false,weather=null){
  // Workshop positions are already expressed in the local frame of each
  // joint. Identity inverse binds preserve the sculpt's metal panel seams.
  const {body,joints}=packet?{joints:packet.joints,body:{geometry:packet.rig?.geometry||revive(packet.body)}}:gardenerSculpt()
@@ -77,9 +81,20 @@ function assemble(group,packet,asleep=false){
  // A spot of verdigris moves with its plate, even when the arm curls.
  mat.defines={HUSK:+asleep}
  mat.onBeforeCompile=s=>{
-    s.vertexShader='attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n'+s.vertexShader.replace('#include <project_vertex>',`
-      #if HUSK == 1
-         keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+    s.uniforms.plumeNight={get value(){return weather?.night||0}}
+    if(!asleep){
+       s.uniforms.opticFocus={get value(){return weather.focus}}
+       s.uniforms.claws={value:weather.claws}
+       s.uniforms.paws={value:weather.paws}
+       s.uniforms.toes={value:weather.toes}
+    }
+    s.vertexShader=`attribute vec4 glaze; varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;\n#if HUSK == 0\nuniform vec3 claws;\n#endif\n`+s.vertexShader.replace('#include <project_vertex>',`
+      keeperPoint=(modelMatrix*vec4(transformed,1.)).xyz;
+      #if HUSK == 0
+        if(glaze.w>5.9){
+           vec3 press=(keeperPoint-claws)*vec3(6.3,11.,6.3);
+           transformed.y-=.019*(1.-smoothstep(.02,1.,dot(press,press)));
+        }
       #endif
       #include <project_vertex>
     `).replace('#include <begin_vertex>',`
@@ -91,6 +106,11 @@ function assemble(group,packet,asleep=false){
         transformed.y+=.005*sin(position.x*14.+position.z*9.)+.004;
       }`)
     s.fragmentShader=`
+      uniform float plumeNight;
+      #if HUSK == 0
+         uniform vec3 claws,paws,toes[2];
+         uniform float opticFocus;
+      #endif
       varying vec4 ox;varying float plateSeed;varying vec3 keeperPoint;
       float crust(vec2 p){
         vec2 f=fract(p),i=floor(p); f=f*f*(3.-2.*f);
@@ -118,8 +138,12 @@ function assemble(group,packet,asleep=false){
       plate.yz=mat2(.8,.6,-.6,.8)*plate.yz;
       vec3 block=plate+mod(vec3(plateSeed,-plateSeed*.49,.731*plateSeed),19.);
       vec2 uvStone=block.xy+.41*block.z;
-      float chips=scaleOx(block*10.);
-      float grain=scaleOx(block*2.22);
+      // Match the patina to the projected casting, including the
+      // reflected view. Fine pits fade before the broad oxidation does.
+      float footprint=length(fwidth(plate));
+      float finePaint=1.-smoothstep(.054,.217,footprint);
+      float chips=mix(.5,scaleOx(block*10.),.18+.82*finePaint);
+      float grain=mix(.5,scaleOx(block*2.22),1.-.57*smoothstep(.29,.94,footprint));
       float wear=.49*scaleOx(block*.663)+.279*grain+.135*scaleOx(block*4.86)+.096*chips;
       if(ox.w>5.9){
          float tip=smoothstep(.51,.99,q.y+.061*sin(18.*q.x+q.z*27.));
@@ -132,11 +156,12 @@ function assemble(group,packet,asleep=false){
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.071,.112,.039)*(.66+.803*grain),.293);
       }else if(ox.w<2.9){
          float metal=step(.019,diffuseColor.g);
+         vec3 stock=diffuseColor.rgb;
          float foundry=.5+.5*sin(plateSeed*2.491+.27);
          // The edge of a spot breaks first. Follow the curved casting
          // in part space, with less high frequency contrast at distance.
          float nearMetal=1.-smoothstep(.45,1.86,length(vViewPosition));
-         float pits=scaleOx(block*22.3+grain*.47);
+         float pits=mix(.5,scaleOx(block*22.3+grain*.47),.12+.88*finePaint);
          float scuff=scaleOx((block+vec3(0.,block.x*.14,0.))*vec3(2.74,21.,3.1));
          float bite=wear+.137*(foundry-.52)+(.095+.121*nearMetal)*(pits-.5)+.103*(chips-.5);
          float rust=smoothstep(.55,.628,bite)*metal;
@@ -188,6 +213,11 @@ function assemble(group,packet,asleep=false){
          float spring=metal*smoothstep(.063,.329,abs(q.x))*smoothstep(.937,1.063,seam);
          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.062,.092,.025)*(.437+.931*wear+.466*chips),spring*.776);
          diffuseColor.rgb+=metal*(vec3(.028,.032,.022)*lip+vec3(.12,.084,.044)*fleck);
+         // Burnished copper still catches the window as the arm rolls.
+         // Dampen isolated pinpricks at the ordinary walking distance.
+         float spun=1.-step(.061,abs(ox.w-2.23));
+         vec3 brassTone=stock*(.75+.14*wear+.17*grain);
+         diffuseColor.rgb=mix(diffuseColor.rgb,brassTone,max(.84*spun,.31*smoothstep(.34,.85,footprint)));
       }
       #if HUSK == 1
          if(abs(ox.w-4.)<.11)diffuseColor.rgb=vec3(.012,.006,.006);
@@ -237,18 +267,162 @@ function assemble(group,packet,asleep=false){
             outgoingLight+=bronze*sheen*(vec3(.051,.057,.069)*vault
               +vec3(.213,.172,.087)*flash+vec3(.295,.234,.151)*smoothstep(.91,1.,key));
             outgoingLight+=vec3(.069,.105,.122)*rim*(.54+.46*vault);
-            outgoingLight*=.875+.194*max(vault,rim);
+            // Old armour reflects a broad gold sky on its shoulders
+            // and the green floor under the raised rings of each cuff.
+            vec3 upward=inverseTransformDirection(normal,viewMatrix);
+            float direct=dot(upward,normalize(vec3(-1.04,1.,.23)));
+            float sky=smoothstep(-.56,.67,direct+.08*grain);
+            float ridge=smoothstep(.48,.73,direct+.18*(wear-.54))*smoothstep(.09,.48,upward.y);
+            float reflected=polished.y+.372*polished.x+.276*(wear-.52);
+            float band=smoothstep(-.18,.34,reflected)*(1.-smoothstep(.36,.77,reflected));
+            vec3 bank=mix(vec3(.556,.665,.791),vec3(1.17,1.03,.884),sky);
+            outgoingLight*=bank*(.832+.218*max(vault,rim));
+            outgoingLight+=bronze*sheen*(vec3(.186,.106,.04)*ridge+vec3(.052,.082,.102)*band);
+            outgoingLight+=bronze*vec3(.023,.041,.017)*max(0.,-upward.y);
+            // Cool light from the arcade outlines the dark flanks and
+            // reads across the shell as the shoulder swings past a pier.
+            outgoingLight+=bronze*vec3(.088,.117,.102)*rim*(.34+.66*sky);
+            float flank=abs(upward.x)*(.58+.42*wear);
+            outgoingLight+=vec3(.059,.088,.103)*flank*rim*(.57+.43*sheen);
+            outgoingLight+=diffuseColor.rgb*(.085+.17*rim)*(1.-bronze)*(.46+.54*vault);
+            // Catch the rolled edges of the segmented sleeves without
+            // painting over the verdigris between ribs.
+            float glint=smoothstep(.82,.996,key+.039*(chips-.5));
+            float brass=step(1.14,ox.w)*(1.-smoothstep(.39,.68,wear));
+            outgoingLight+=bronze*(vec3(.17,.133,.071)*glint+
+               brass*vec3(.158,.112,.056)*(.25+.75*sky)*(.61+.39*grain));
+            outgoingLight+=vec3(.028,.039,.049)*rim*bronze*(1.-sky);
+            // Give the two bearings a broken, satin arc. Their edges
+            // should roll with the sleeve, below the clear eye glass.
+            if(ox.w>2.16&&ox.w<2.43){
+               float polish=smoothstep(.27,.79,.63*wear+.37*grain);
+               float shade=step(2.31,ox.w);
+               float openFace=.41+.12*polish+.14*sky;
+               // The bore collects oil and shows just a worn inner lip.
+               vec3 stain=vec3(.049,.033,.019)*(.48+.65*polish);
+               float lip=smoothstep(.031,.036,length(q.xy));
+               outgoingLight=mix(outgoingLight*openFace,stain+
+                  outgoingLight*(.063+.049*polish+.071*lip),shade);
+               // The pin turns inside a brushed washer. Pick out the
+               // upper quadrant facing the window, not the oiled bore.
+               vec2 radial=q.xy/max(length(q.xy),.021);
+               float crescent=smoothstep(.22,.94,dot(radial,vec2(-.6,.8))+.23*reflected);
+               outgoingLight+=vec3(.19,.149,.091)*crescent*(.49+.38*polish+.43*sky)*(1.-shade);
+            }
+         #endif
+      }else if(abs(ox.w-3.)<.09){
+         #if HUSK == 0
+            // A reflected arch and its mullion travel over the convex
+            // glass with the eye. Leave the centre of the lens dark.
+            vec2 uv=polished.xy-vec2(-.241,.54);
+            float pane=max(abs(uv.x)-.346,length(vec2(uv.x,max(0.,uv.y)))-.36);
+            float opening=(1.-smoothstep(-.038,.064,pane))*smoothstep(-.33,-.1,uv.y);
+            opening*=.31+.69*smoothstep(.021,.086,abs(uv.x));
+            // The sill bows across the lower hemisphere instead of
+            // cutting straight through both pupils at the same height.
+            float bow=polished.x*(.24*polished.x+.108);
+            float low=1.-smoothstep(.018,.332,abs(polished.y+.448-bow));
+            float clear=1.-smoothstep(.014,.063,diffuseColor.r);
+            outgoingLight+=clear*(vec3(.011,.061,.064)*vault+vec3(.19,.449,.52)*opening);
+            outgoingLight+=vec3(.108,.059,.03)*low*(.29+.63*clear);
+            // Both objectives are machined in head space. A narrow
+            // amber diaphragm contracts when the visitor holds still.
+            // Keep the central pupil, the enamel and dead lenses dark.
+            vec3 socket=q.x<0.?vec3(-.097,.146,.045):vec3(.083,.187,.069);
+            vec2 lens=(q.xy-socket.xy)/socket.z;
+            // When the fine rings share a pixel, keep a single warm
+            // iris and the cool window reflection clear of one another.
+            float r=length(lens),pixel=fwidth(r);
+            float width=clamp(pixel*.57,.032,.119);
+            float distant=smoothstep(.104,.302,pixel);
+            float glass=clear*step(.236,q.z)*(1.-smoothstep(.53,.65,r));
+            float arc=smoothstep(.037,.14,r)*(1.-smoothstep(width,2.2*width,abs(r-(.321-.081*opticFocus))));
+            float pool=smoothstep(.036,.426,-lens.y+.61*lens.x*lens.x-.16*lens.x);
+            float gleam=1.-smoothstep(.016,.123+width,length(lens-vec2(-.19,.236)));
+            float iris=smoothstep(.06,.21,r)*(1.-smoothstep(.34,.53,r));
+            arc=mix(arc,iris,distant);
+            outgoingLight*=1.-.36*glass*distant;
+            outgoingLight+=glass*(vec3(.063,.211,.205)*pool*(1.-.61*distant)+
+               vec3(.461,.222,.063)*arc*(.29+.71*opticFocus)+vec3(.64,.8,.81)*gleam*(1.-.48*distant));
+         #endif
+      }else if(abs(ox.w-4.)<.09){
+         #if HUSK == 0
+            // Coordinates on the inset chest plaque and the two small
+            // pips above the speaker. Preserve the clear lens catches.
+            bool chest=q.y>.6;
+            float signalY=q.y<.1465?.119:.174;
+            vec2 lens=chest?vec2(q.x,dot(q.yz-vec2(.702,.403),vec2(.97633,-.21628)))/.032
+                            :vec2(q.x+.021,q.y-signalY)/.01;
+            float lip=chest?min(.89-lens.y,.57+.59*lens.y-.81*abs(lens.x)):1.-length(lens);
+            float red=smoothstep(.118,.29,diffuseColor.r-diffuseColor.g);
+            float shade=(1.-smoothstep(-.057,.281,lip))*red;
+            float roll=1.-smoothstep(.039,.161,abs(lip-.158));
+            float pane=1.-smoothstep(.02,.179,abs(lens.y-.403+.29*lens.x+.19*lens.x*lens.x));
+            outgoingLight*=1.-.51*shade;
+            outgoingLight+=red*(vec3(.267,.08,.021)*roll*(.44+.56*max(0.,-lens.y))+
+               vec3(.201,.13,.093)*pane*smoothstep(.126,.34,lip)*(.49+.51*vault));
          #endif
       }else if(ox.w>5.9){
          float furrow=smoothstep(.292,.756,.63*wear+.37*grain);
          outgoingLight=mix(outgoingLight,diffuseColor.rgb*.724,.413)*(.763+.424*furrow);
          outgoingLight+=vec3(.054,.071,.024)*rim*(.192+wear);
+         // Folded sorrel leaves have a cool underside. Keep the roots
+         // in the shade of the cushion, with warmer ochre at the tips.
+         float leaf=smoothstep(6.07,6.14,ox.w)*(1.-step(6.4,ox.w));
+         float tone=smoothstep(6.14,6.39,ox.w);
+         outgoingLight=mix(outgoingLight,outgoingLight*mix(vec3(.59,.86,.93),
+            vec3(1.39,1.16,.78),tone),leaf);
+         outgoingLight*=1.-.213*step(6.4,ox.w);
+         #if HUSK == 0
+            // Sky rim on upward leaf tips separates the cushion from
+            // the shaded masonry without lifting its dark underside.
+            float tips=smoothstep(-.09,.71,inverseTransformDirection(normal,viewMatrix).y);
+            outgoingLight+=vec3(.103,.137,.051)*tips*(.36+.64*grain)*(.37+.63*rim);
+         #endif
       }else if(ox.w>5.18&&ox.w<5.4){
          float vane=crust(vec2(q.x+q.z*.33,q.y-.327*q.z)*vec2(262.,106.));
          float down=scaleOx(q*vec3(268.,231.,245.));
-         outgoingLight*=vec3(1.,.924,.771)*(.728+.28*vane+.26*(down-.5)+.14*vault);
-         outgoingLight+=vec3(.15,.097,.032)*rim;
+         float sky=smoothstep(-.55,.27,dot(inverseTransformDirection(normal,viewMatrix),vec3(-.54,.81,.23)));
+         vec3 warm=diffuseColor.rgb*mix(vec3(.354,.413,.512),vec3(.916,.907,.88),sky);
+         outgoingLight=mix(outgoingLight,warm,.51)*(.823+.108*vane+.12*(down-.5)+.047*vault);
+         outgoingLight=outgoingLight*vec3(.799,.872,.881)+vec3(.0,.028,.023)*(1.-sky)*diffuseColor.g;
+         // Keep the sunlit cap out of the gold lamp range in moonlight.
+         outgoingLight.b=mix(outgoingLight.b,max(outgoingLight.g*.466,outgoingLight.b),plumeNight);
+         outgoingLight+=vec3(.062,.048,.019)*rim*sky;
+         outgoingLight*=1.-.61*smoothstep(.28,.93,rim);
       }
+      #if HUSK == 0
+         // Follow both passengers on the deformed surface. The same
+         // little occlusion follows the bird to the outstretched hand.
+         // Shade the upper cap just underneath the mat of moss.
+         // Both caps are authored in the local frame of the trunk.
+         if(ox.w<2.9&&q.y>.742){
+            vec3 socket=vec3(abs(q.x)-.586,q.y-.747,q.z);
+            float crown=1.-smoothstep(.023,.038,dot(socket,socket));
+            outgoingLight*=1.-.48*crown*smoothstep(.002,.093,socket.y);
+         }
+         if(ox.w<5.18||ox.w>5.4){
+            vec3 d=(keeperPoint-claws)*vec3(7.7,11.,7.7);
+            vec3 e=(keeperPoint-paws)*vec3(5.3,7.8,5.3);
+            float contact=max(.57*(1.-smoothstep(.01,1.,dot(d,d))),
+                              .6*(1.-smoothstep(.04,1.,dot(e,e))));
+            // A tight penumbra under either foot, independent of the soft
+            // shadow of the entire bird. It lifts with each turning step.
+            if(dot(d,d)<1.){
+               vec3 a=(keeperPoint-toes[0])*vec3(26.,43.,26.);
+               vec3 b=(keeperPoint-toes[1])*vec3(26.,43.,26.);
+               float reach=min(dot(a,a),dot(b,b));
+               // Separate the narrow imprint of each foot from the
+               // larger body shadow. Let the tufts between them catch
+               // diffuse light, including when one foot lifts in a turn.
+               float leaf=step(5.9,ox.w);
+               float heel=1.-smoothstep(.016,mix(1.,.58,leaf),reach);
+               contact+=.331*heel;
+               contact*=1.-leaf*.32*(1.-heel)*(1.-smoothstep(.12,.55,dot(d,d)));
+            }
+            outgoingLight*=1.-vec3(.98,1.,.84)*contact;
+         }
+      #endif
       #include <opaque_fragment>`)
  }
  const rig=new T.SkinnedMesh(g,mat)
@@ -274,6 +448,10 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  const assent=smoothstep(idle,1.68,2.295)*(1.-smoothstep(idle,2.38,3.239))
  const nod=drive[12]=chase(drive[12],assent,8.3,dt)
  const grip=drive[11]=chase(drive[11],hold,5.72,dt)
+ // Two independent dampers. The optical head holds the visitor in
+ // sight through heel contact. Finger weight settles after the palm.
+ const finger=drive[15]=chase(drive[15],grip,5.28,dt)
+ const focus=drive[16]=chase(drive[16],look,8.6,dt)
  // The long shell rides the waist bearing. Its weight follows the heel,
  // then rolls over the planted leg while the optical housing stays level.
  const press=drive[13]=chase(drive[13],load,17.85,dt)
@@ -283,7 +461,8 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
  trunk.rotation.set(.057+lift*.007+tilt*.216+.042*pace+compress,
     .263*look+.224*shift+.081*turn,-step*.054+.012*sin(t*.81)-.031*turn,'YXZ')
  head.rotation.set(.066+tilt*.612+.012*sin(.64*t)-.627*compress+.174*nod,
-    .81*look-.076*shift+.078*turn+.017*sin(.396*t),.044*look+.033*step+.019*cos(t*.84)+.037*nod,'YXZ')
+    .81*look+.24*(look-focus)-.076*shift+.078*turn+.017*sin(.396*t),
+    .044*look+.041*step+.019*cos(t*.84)+.037*nod+.046*grip,'YXZ')
  // Damped motion propagates down the seven linked cuffs. Integrating
  // the absolute angles avoids amplifying a small twitch at the shoulder.
  // Integrate the midpoint of the upstream cuff over a frame. This
@@ -308,42 +487,83 @@ function pose(bones,t,yaw,look,tilt,pace,shift,step,hold,drive,load,turn,dt,idle
        // The short inner links point down until the three heavier
        // distal plates sweep up under the palm.
        const aim=-.036-.304*k+swing-reach*(.691+1.009*smoothstep(k,.134,.877))
-       const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s
+       // Give the fingertips clearance from the advancing boot.
+       const away=(.059*pace+.021*Math.abs(drive[4]-drive[10])+.042*hold*(s<0?1:0))*(1.-reach)*(.36+.64*k)
+       const lift=.292-.362*k+.039*balance+reach*(.272-.226*k)-.031*step*s+away
        bones['sleeve'+s+'_'+j].rotation.set(aim-a,s*.009,(lift-b)*s,'ZXY')
-       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.204*reach)
+       // Aim a little farther across the body before the palm opens.
+       // The landing point follows the wrist in the bird's local frame.
+       if(invite&&j===0)bones.sleeve1_0.rotateOnWorldAxis(vertical,.144*reach)
        a=aim;b=lift
     }
     const drag=drive[8]-drive[4],rest=1.-invite
     const offer=s===1?grip:0,recoil=s===1?nod:0
-    bones['hand'+s].rotation.set(-.141+(s*(.139*drive[8]+.084*drag)+.18*(press-heave))*rest-.346*offer+.141*recoil,
-       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil,
+    // Separate the rotation of the palm from the settling of the
+    // fingertips. Grip lags the shoulder, finger lags grip.
+    const roll=s===1?.47*(grip-finger):0
+    bones['hand'+s].rotation.set(-.141+roll+(s*(.139*drive[8]+.084*drag)+.18*(press-heave))*rest-.346*offer+.141*recoil,
+       .22*s-.654*s*offer+.082*drive[7]*rest+.11*recoil+(s===1?.43*(grip-finger):0),
        -.1*s-.135*s*offer+.086*drag*rest+.107*recoil,'ZXY')
     for(let j=0;j<4;j++){
-       const flex=.035*drive[7+j]+(.097+.014*j)*(drive[4]-drive[10])
+       const flex=.051*drive[7+j]+(.124+.018*j)*(drive[4]-drive[10])
        const curl=-.129-.044*j+rest*(flex*s-.033*load)
-       const extend=smoothstep(offer,.06+.047*j,.799+.051*j)
-       const settle=(.113+.055*j)*recoil
-       bones['digit'+s+'_'+j].rotation.set(curl+.439*extend-settle,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
+       const extension=s===1?lerp(offer,finger,.46+.18*j):0
+       const extend=smoothstep(extension,.112+.076*j,.843+.046*j)
+       const settle=(.124+.058*j)*recoil
+       bones['digit'+s+'_'+j].rotation.set(curl+.49*extend-settle-.68*roll,-.018*s,extend*(j-1.5)*(.115-.052*recoil)*s)
     }
     bones['thumb'+s].rotation.set(-.163-.17*offer+rest*s*.088*drive[10],-s*.29*offer,s*(.024-.246*offer+.075*recoil))
-    bones['winglet'+s].rotation.z=.041*s*sin(t*2.11)
  }
- bones.perch.rotation.set(-.043*pace-.027*load,.374,.036*step)
- bones.finch.rotation.set(-.09+.034*sin(4.37*t),.11,.012*step)
- bones.birdhead.rotation.set(.19*sin(2.24*t),.46*Math.tanh(sin(1.42*t)*6.1),.063*cos(3.11*t))
- bones.warble.rotation.x=.08*(1.-cos(35*t))*exp(-(((t%8)-4)**2))
  bones.root.rotation.y=yaw
 }
 
+// Both hands keep their seven hinges. The left wrist carries the
+// flowers so the right one can still greet an approaching visitor.
+function tend(b,task,t){
+   const {reach,carry,watch,palm}=task
+   if(reach+carry+watch<=0)return
+   const {hip,trunk,head}=b
+   hip.position.y-=.169*reach
+   trunk.rotation.x=lerp(trunk.rotation.x,1.068,reach)+.105*watch
+   trunk.rotation.y=lerp(trunk.rotation.y,-.065,reach)
+   head.rotation.x=lerp(head.rotation.x,-.114+.047*sin(t*2.08),reach)+.148*watch
+   head.rotation.y=lerp(head.rotation.y,-.239,reach)
+   const grip=clamp(carry*(1-reach)+palm,0,1)
+   for(let j=0;j<7;j++){
+      const k=j/6
+      const link=b['sleeve-1_'+j].rotation
+      const lift=j===0?-.23:-.086*smoothstep(k,.18,.82)
+      link.x=lerp(link.x,lift,carry*.881)
+      link.x=lerp(link.x,j===0?-1.327:-.018+.026*k,reach)
+      link.z=lerp(link.z,j===0?-.092:.004,reach)
+      const free=b['sleeve1_'+j].rotation
+      free.x=lerp(free.x,j===0?-1.39:-.029,reach)
+      free.z+=j===0?.159*reach:0
+   }
+   b['hand-1'].rotation.x=lerp(b['hand-1'].rotation.x,-.192,reach+carry*.64*(1-reach))
+   b['hand-1'].rotation.y+=.384*grip
+   b['thumb-1'].rotation.y+=.48*grip
+   for(let j=0;j<4;j++)b['digit-1_'+j].rotation.x-=(.213+.072*j)*grip
+}
+
 export function gardener(group,nav,packet){
- const {bones,rig,joints}=assemble(group,packet)
+ const duty={focus:0,reach:0,carry:0,watch:0,palm:0,held:false,laid:false,pickedAt:-100,laidAt:-100,night:0,showers:0,age:0,
+   claws:v(),paws:v(0,-100,0),toes:[v(),v()]}
+ const {bones,rig,joints}=assemble(group,packet,false,duty)
  const {root,hip}=bones
- const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(15)
+ const ankle=v(),horizontal=v(1,0,0),socket=v(),drive=new Float32Array(17)
  let pause=0,impact=0,settle=1
  const feet=[-1,1].map(side=>({side,p:v(),yaw:0,angle:0}))
- const api={bones,rig,joints,update,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
- let s=4.8,goal=finish,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
- let greet=false,waiting=0,shoulder=1
+ // The active keeper walks in hall metres. Do not reuse the bind-pose
+ // sphere of a sleeping copy. Allow the outstretched palm, flying bird
+ // and the full bow to move inside the same conservative envelope.
+ rig.boundingSphere=new T.Sphere(v(),4.9)
+ rig.frustumCulled=true
+ const bird=companionBird(bones)
+ const api={bones,rig,joints,duty,update,bird,sleep:()=>assemble(group,{rig,joints},true),get speed(){return speed},get station(){return s}}
+ let s=4.8,goal=bank,speed=0,yaw=track(s).axis,turn=0,t=0,look=0,tilt=0,idle=0
+ let greet=false,waiting=0,shoulder=1,showing=0
+ let tending=false,collect=false
  let next=0,swing=null,strength=0,shift=0,lean=0,signal=0
  const atHeight=(x,z)=>{
    const h=nav.probe(x/unitM,z/unitM,groundM/unitM,.046,.1)
@@ -367,17 +587,40 @@ export function gardener(group,nav,packet){
    const range=p=>!p||p.nav&&p.nav.room!=='grove'||abs(p.at.y*unitM-groundM)>4?Infinity:hypot(dx(p),dz(p))
    const visitor=range(other)<range(w)?other:w
    const distance=range(visitor)
-   if(distance<4.86)greet=true
-   if(distance>7.25)greet=false
+   // Finish the current bend over the flower patch before turning.
+   // Starting a conversation mid-bend would swing the hand through
+   // the children and dislodge the little animal on its shoulder.
+   if(distance<4.86&&!tending)greet=true
+   if(distance>7.25||tending)greet=false
    const gap=abs(goal-s)
    if(gap<.016&&!greet){
+      if(waiting===0&&goal){
+         tending=true
+         if(goal===bank)collect=duty.night<.52&&duty.showers<.56
+      }
       waiting+=dt
-      if(waiting>(goal?7.8:3.6)){goal=goal?0:finish;waiting=0}
+      if(waiting>(goal===bank?4.96:goal?8.81:3.6)){
+         goal=goal===bank?finish:goal?0:bank
+         waiting=0;tending=false
+      }
    }
+   const picking=goal===bank,laying=goal===finish&&collect
+   const beat=waiting-(picking?0:2.367)
+   const bow=tending?smoothstep(beat,.631,2.059)*(1-smoothstep(beat,2.711,4.375)):0
+   const contact=smoothstep(beat,2.119,2.621)
+   if(bow>.01&&beat>=2.392){
+      if(picking&&collect&&!duty.held){duty.held=true;duty.pickedAt=t}
+      else if(laying&&duty.held){duty.held=false;duty.laid=true;duty.laidAt=t}
+   }
+   duty.age=t
+   duty.reach=bow*(picking||laying?1:.23)
+   duty.palm=(picking&&collect?contact:laying?1-contact:0)*duty.reach
+   duty.carry=chase(duty.carry,+duty.held,5.69,dt)
+   duty.watch=tending&&!picking?smoothstep(waiting,2.2,3.97)*(1-smoothstep(waiting,6.08,8.17))*(1-bow*(laying?1:.3)):0
    const direction=goal?1:-1
    const axis0=track(s).axis+(goal?0:PI)
    const forward=1-smoothstep(abs(wrap(axis0-yaw)),.3,1.04)
-   const pace=(1.405+.124*sin(s*.29)+.071*sin(s*.91))*forward
+   const pace=(1.405+.124*sin(s*.29)+.071*sin(s*.91))*forward*(1-.136*duty.night)
    const desired=greet?0:min(pace,gap*2.45)
    speed=toward(speed,desired,dt*(desired>speed?1.94:3.34))
    // Never pull the stance leg behind a departing body when the last
@@ -388,7 +631,7 @@ export function gardener(group,nav,packet){
    const {p,axis}=track(s)
    const straight=axis+(goal?0:PI)
    const a=visitor?atan2(dx(visitor),dz(visitor)):straight
-   const end=smoothstep(waiting,.56,2.32)
+   const end=picking?0:smoothstep(waiting,.56,2.32)
    const target0=straight+end*wrap((goal?memorial.angle-2.6:PI*.48)-straight)
    // A planted foot anchors a turn. Keep the same shoulder leading if
    // a visitor circles behind the keeper during the turn.
@@ -404,9 +647,14 @@ export function gardener(group,nav,packet){
    // Only time spent at rest with a visitor counts towards this beat.
    idle=greet&&speed<.11?idle+dt:0
    look=chase(look,greet?clamp(gaze,-1.16,1.16):.28*sin(.49*t)+turn*.24,3.61,dt)
+   duty.focus=chase(duty.focus,greet?.48+.52*attend:0,greet?6.2:3.7,dt)
    const sight=aloft&&visitor?3.09-(visitor.at.y*unitM-groundM)-.94:1.7
    tilt=chase(tilt,greet?clamp(atan2(sight,max(1.2,distance)),-.671,.923):end*.27,2.7,dt)
-   const greeting=attend*smoothstep(idle,.579,1.67)*(1-smoothstep(idle,2.381,5.21))
+   // Eye contact starts at once. Wait for enough clearance before
+   // offering the perch, even if the visitor first came too close.
+   if(!greet||showing<1.56&&(aloft||distance<=2.96||distance>5.2))showing=0
+   else if(speed<.11)showing+=dt
+   const greeting=attend*smoothstep(showing,.579,1.67)*(1-smoothstep(showing,3.668,5.21))
    // A low pilot should get a dip of the lens without a palm
    // extending into a passing wing.
    // Fold the hand back before a visitor steps underneath it.
@@ -414,7 +662,7 @@ export function gardener(group,nav,packet){
    signal=chase(signal,aloft&&greet?0:room*(.973*greeting+.28*end),room<.63?4.5:3.037,dt)
    // Reserve the wave once the keeper opens its hand. Don't swap
    // speakers halfway through a gesture if the two children trade places.
-   if(!greet||aloft||idle>5.39)nav.keeperOffer=null
+   if(!greet||aloft||showing===0||showing>5.39)nav.keeperOffer=null
    else if(greeting>.102&&nav.keeperOffer==null){
       // Beside a fallen sentinel the nearer child may have no elbow
       // room. Let the other answer before committing either gesture.
@@ -480,6 +728,7 @@ export function gardener(group,nav,packet){
       }
    }
    root.position.copy(p)
+   rig.boundingSphere.center.copy(p).y+=1.65
    root.rotation.y=yaw
    for(const f of feet){
       f.local??=v()
@@ -491,6 +740,7 @@ export function gardener(group,nav,packet){
    const load=impact*exp(-settle*10.3)*sin(settle*17.43)
    hip.position.set(.122*lean,1.481-.102*strength+.094*min(1,.31+.79*strength)*lean*lean-.089*load+.003*sin(t),.016)
    pose(bones,t,yaw,look,tilt,strength,shift,lean,signal,drive,load,turn,dt,idle)
+   tend(bones,duty,t)
    // Limit the pelvis against the *rolled* ankle line before solving IK.
    for(const f of feet){
       const ball=ankle.set(0,.212,0).applyAxisAngle(horizontal,f.angle)
@@ -500,6 +750,10 @@ export function gardener(group,nav,packet){
       hip.position.y=min(hip.position.y,ball.y-h.y+sqrt(max(0,1.319**2-l)))
    }
    for(const f of feet)anchorLeg(bones,f.side,f.local,wrap(f.yaw-yaw),f.angle)
+   bird.draw(t,dt,strength,shift,load,look,greet&&!aloft,showing,signal,distance,duty)
+   bones.perch.getWorldPosition(duty.claws)
+   bones['toes-1'].localToWorld(duty.toes[0].set(0,0,.008))
+   bones.toes1.localToWorld(duty.toes[1].set(0,0,.008))
    return api
  }
  root.position.copy(track(s).p)

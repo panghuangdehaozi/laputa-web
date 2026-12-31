@@ -7,13 +7,19 @@ import {batch,tau,sin,cos,PI,min,max} from './造型.js'
 import {basalLeaf,offering} from './碑前.js'
 
 // Place each small frond around its stalk, not on camera-facing cards.
-function spray(plant,origin,R,scale,shade=false,near=false){
+function spray(plant,origin,R,scale,shade=false,near=false,onFlags=false,light=1){
  const count=4+Math.floor(R(0,4))
  const [x,y,z]=origin
  const green=shade?[0x237054,0x337346,0x4a8339,0x4c914b]:[0x428540,0x91ac42,0x73a840,0x3b8c4b,0x60993b]
  const key=R(0,tau)
+ // Patch-scale variation without changing the seeded sequence. A tight
+ // upright tuft and a spreading rosette have different blade proportions.
+ // Narrow grasses stand above spreading leaves. Spoon-shaped blades
+ // broaden towards the tip, heart-shaped ones near the stem.
+ const habit=onFlags ? .5+.5*sin(4.37*x+1.87*z+1.64*key) : 0
+ const grass=habit>.72,spoon=habit<.29
  for(let i=0;i<count;i++){
-   const a=key+i*2.38,da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
+   const a=key+i*2.38+(onFlags?.42*sin(2.77*i+key):0),da=R(-.5,.5),rise=R(.06,.69),fall=R(.17,.78)
    const l=scale*R(.44,1.09),w=l*R(.125,.29)
    const k=green[Math.floor(R(0,green.length))]
    if(near&&l>.218){
@@ -21,6 +27,52 @@ function spray(plant,origin,R,scale,shade=false,near=false){
       continue
    }
    const n=4
+   if(onFlags){
+      // A heavy leaf loses height near its tip, but cannot grow through
+      // the stone. The two fans free up a fourth section through
+      // the blade at the original sixteen triangles per leaf.
+      const curl=sin(3.57*a+.73*i)
+      const erect=habit*habit*(.64+.36*cos(a-key))
+      // Fan each cluster toward its own patch of daylight.
+      const lean=.33*sin(1.61*z+.79*x+key)
+      // Lay the older outer blades near the stone. Vary their bearing
+      // with each seed so they overlap the upright shoots at the crown.
+      const basal=i===0||(count>=5&&i===3)
+      const tip=basal?.039+.035*(1.+curl):max(.017+.082*(.5+.5*curl),rise-fall)+(grass?.714:.353)*erect
+      const bend=basal?.069+.106*rise:.074+.205*rise+.061*cos(2.83*a)+.042*erect
+      const span=l*(basal?.883:1.-.36*erect),breadth=w*(basal?1.16:grass?.375:spoon?1.11:1.019)
+      const tint=light*(.778+.134*habit+.092*sin(3.71*key+1.41*i))
+      // One point at the stalk and one at the tip. Three coincident
+      // vertices there used to form slivers with unreliable normals.
+      const stalk=plant.point(origin,k,tint*.174)
+      const twist=.38*curl+.17*sin(3.1*a)
+      const turn=da+lean
+      for(let j=1;j<=4;j++){
+         const t=j===1?.146:j===2?.393:j===3?.681:.884
+         const h=a+t*turn,u=span*t,arc=sin(PI*t)
+         const width=basal?.89+.14*curl:grass?1.24-.61*t:spoon?.286+1.32*t:1.53-1.1*t
+         const r=breadth*arc**(grass&&!basal?.77:.574)*width
+         const px=x+u*sin(h),pz=z+u*cos(h)
+         const height=l*(tip*t+bend*arc)
+         // The section follows the tangent of the curved stem. Roll
+         // the two edges in opposite directions around the midrib.
+         const tangent=h+Math.atan(t*turn)
+         const roll=twist*(t-.29)
+         const value=tint*(basal?.84:1)*(.304+.476*arc+.437*t)*(j===1?.64:1)
+         for(const s of [-1,0,1]){
+            const wing=s*r*(1.+.154*s*curl*arc)
+            const fold=s?(.11*cos(PI*t)+s*roll)*r:.213*r
+            const lift=max(.009,height+fold)
+            const tone=value*(s?(.923+s*(.182+.42*roll)+.086*curl):1.536)
+            plant.point([px+cos(tangent)*wing,y+lift,pz-sin(tangent)*wing],k,tone)
+         }
+         if(j===1)plant.faces.push(stalk+2,stalk,stalk+1,stalk+3,stalk,stalk+2)
+         else plant.strip(3,false,true)
+      }
+      const end=plant.point([x+span*sin(a+turn),y+max(.009,l*tip),z+span*cos(a+turn)],k,tint*.769)
+      plant.faces.push(end-3,end,end-2,end-2,end,end-1)
+      continue
+   }
    for(let j=0;j<=n;j++){
       const t=j/n,h=a+t*da,u=l*t,r=w*(.001+sin(t*PI)**.76)*(j%2===0?.67:1)
       const px=x+u*sin(h),py=y+u*(rise-t*fall),pz=z+u*cos(h)
@@ -138,8 +190,15 @@ function galleryPlants(p){
        const d=R(20,facade)
        if(d<36&&R(0,1)<.68)continue
        const t=(d-20)/(facade-20)
-       const u=width(d)-R(.03,.61)*(.63+t)
-       spray(p,portal(s*u,-.003,d),R,R(.23,.87)*(.32+t),i%4===0)
+       // Leave pockets of bare stone between clumps. Deeply recessed
+       // leaves catch less skylight than the ones beside a window.
+       const z=d+.499*sin(2.81*d+.93*s)+.109*sin(4.13*d)
+       const gap=R(.03,.61)*(.63+t)
+       const u=width(z)-gap
+       const reveal=wells.reduce((v,w)=>max(v,1-Math.abs(z-w.d)/(w.r+2.8)),0)
+       const light=.493+.204*min(1,gap*1.4)+.225*reveal+.104*t*t
+       const patch=.826+.254*cos(1.479*z-.641*s)+.138*sin(.587*z+1.38*i)
+       spray(p,portal(s*u,-.006,z),R,R(.23,.87)*(.32+t)*patch,i%4===0||reveal<.13,false,true,light)
     }
     for(const [d,x,y] of [[38,3.98,7.47],[46,4.4,7.3],[facade-.42,6.1,10.82]]){
        if(d<42&&s===1)continue

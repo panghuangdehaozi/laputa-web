@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {rng} from '../../v2/造型.js'
 import {sanctum,deckWidth,pathX} from '../中轴.js'
+import {stoneBeam} from './投光.js'
 import {cos,sin,PI,tau,v} from './造型.js'
 
 // Each tuft contains curved, tapering blades. Broad, low blades and
@@ -59,6 +60,7 @@ function tuft(kind){
 function meadowMaterial({active:powerUp,airTime,foot,companion,stone}){
  return new T.ShaderMaterial({side:T.DoubleSide,vertexColors:true,uniforms:{powerUp,airTime,foot,companion,origin:stone.uniforms.origin},
    vertexShader:`
+    ${stoneBeam}
     uniform float powerUp,airTime;
     uniform vec3 foot,companion,origin;
     varying vec3 paint;
@@ -93,6 +95,9 @@ function meadowMaterial({active:powerUp,airTime,foot,companion,stone}){
       c*=.81+.174*color.g+.14*ripple+.34*airy;
       c+=vec3(.051,.186,.28)*t*t*light*(.66+.37*color.g);
       if(color.b>1.)c=mix(vec3(.46,.51,.218),vec3(1.,.877,.524),tint)*color.r;
+      float bleed=rootGap(p,airTime)*stonePulse(airTime)*t*t*(.44+.56*powerUp);
+      float lit=smoothstep(.66,1.,light)*(.21+.79*smoothstep(-.63,.931,color.g));
+      c+=vec3(.141,.475,.601)*bleed*lit;
       vec3 world=(modelMatrix*vec4(p,1.)).xyz;
       float d=length(cameraPosition-world);
       float gold=powerUp*exp(-.28*length(base.xz-vec2(${sanctum.console.x.toFixed(2)},${sanctum.console.z.toFixed(2)})));

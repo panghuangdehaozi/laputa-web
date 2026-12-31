@@ -26,43 +26,71 @@ function instances(group,name,shape,items){
 // The shade mass and the fine sprays use the same axes. All the sprays
 // have fixed bearings, including those seen from directly underneath.
 const lathe=[[-.975,.21],[-.57,.87],[.04,1],[.58,.79],[1,.19]]
+const lobes=[[-.99,.125],[-.83,.54],[-.48,.876],[-.049,1],[.386,.919],[.77,.613],[.983,.163]]
 export function canopy(group){
- const q=batch(),R=rng(5031),under=rng(137),clusters=[],spray=[],wisps=[]
+ const q=batch(),R=rng(5031),under=rng(137),drape=rng(6032),clusters=[],spray=[],wisps=[]
  function mass([x,y,z],[w,h,d],color,seed){
    const outside=y>134
-   const over=y>66&&!outside
-   const n=outside?15:over?13:9
-   const jolt=w*(y>16?.212:.16)
-   for(let j=0;j<lathe.length;j++){
-     const [b,r]=lathe[j]
+   const over=y>66&&!outside,near=y>46&&!outside
+   const low=y>6&&y<=46&&w>=2
+   // Spend the facets under the walking line. Distant sprays and very
+   // narrow pendants supply their silhouette through the leaf fans.
+   const small=w<=1.264,far=outside&&w<12
+   const n=small?6:far?8:outside?11:over||low?12:9
+   const jolt=near?h*.153:outside?h*.239:low?h*.17:w*(y>16?.212:.16)
+   const rings=(y>46||low)&&!small&&!far?lobes:lathe
+   for(let j=0;j<rings.length;j++){
+     const [b,r]=rings[j]
      for(let k=0;k<n;k++){
-       const a=k*tau/n+seed+.34*(j%2)
-       const m=r*(1+.097*sin(4*a+j+seed)+.08*cos(5*a+1.63*j))
+       const a=k*tau/n+seed+(y>46?.146:.34)*(j%2)
+       const lobe=rings===lobes?b:j
+       const m=(outside?.863:1)*r*(1+.097*sin(4*a+lobe+seed)+.08*cos(5*a+1.63*lobe))
        const tint=1+.19*sin(a*3-j+seed)
-       q.point([x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)],color,(.81+b*.43)*tint)
+       const p=[x+w*m*sin(a),y+h*b+jolt*sin(a*3+seed)*r,z+d*m*cos(a)]
+       q.point(p,color,(.81+b*.43)*tint)
+       // Tufts at real points on the lower lip break the long facets of
+       // each shaded mass. Their stems stay inside the same crown.
+       if(low&&(j===1||j===2&&k%2||j===0&&y<25&&k%3!==0)){
+          const u=a*4.71+j*1.92,xs=w*(j?.48+.12*cos(u):.39+.124*sin(u))
+          wisps.push([p[0],p[1]-.102*xs,p[2],xs,xs*.81,xs,
+             a,(j?.94:1.42)+.68*sin(u),new T.Color(color).multiplyScalar(1.113+.474*sin(u+2)),cos(u)])
+       }
      }
      if(j)q.strip(n)
    }
    const end=q.point([x,y+h,z],color,1.32)
    const lo=q.point([x,y-h,z],color,.36)
    for(let i=0;i<n;i++){
-     q.faces.push(end,end-n+i,end-n+(i+1)%n,lo,end-n*5+(i+1)%n,end-n*5+i)
+     q.faces.push(end,end-n+i,end-n+(i+1)%n,lo,end-n*rings.length+(i+1)%n,end-n*rings.length+i)
    }
    // Gold-green cups on top, cool drooping shoots on the shaded edge.
    const list=w>4.7?spray:wisps
    const N=outside?9:over?17:w>3.5?12:8
    for(let i=0;i<N;i++){
      const a=tau*i/N+seed+R(-.21,.21),t=over&&i%2?R(-1.08,-.78):R(-.66,.74)
-     const rad=.918-.39*t*t,reach=R(1.18,2.09)*w*(outside?.51:over?.741:.852)
+     const rad=.918-.39*t*t,reach=R(1.18,2.09)*w*(outside?.746:over?.741:.852)
      const dye=new T.Color(color).lerp(new T.Color(0xcfe9b2),.36+.22*t)
      const b=over?R(1.1,1.96):outside?R(.82,1.71):i%3?R(-.11,.61):R(.7,1.14)
      list.push([x+sin(a)*w*rad,y+h*t,z+cos(a)*d*rad,reach,reach*R(.56,.86),reach,a,b,dye,R(-.36,.36)])
+   }
+   if(y<2&&w<2)for(let j=0;j<9;j++){
+      const a=j*2.39+seed,t=.77+.21*sin(a*5),span=w*(.64+.19*cos(a))
+      const tint=new T.Color(color).multiplyScalar(1.27+.71*cos(3*a))
+      wisps.push([x+w*t*sin(a),y+h*(1.33-t),z+d*t*cos(a),span,span,span,
+         a,.48+.301*cos(a+seed),tint,.35*sin(a*4.)])
+   }
+   // Smaller side shoots soften the joints in the pendant ropes of
+   // foliage. Leave an exposed twig between neighbouring tufts.
+   if(near&&w<=1.264)for(let j=0;j<4;j++){
+      const a=seed+j*2.39,bend=drape(.23,1.49),scale=w*drape(1.32,2.14)
+      wisps.push([x+.69*w*sin(a),y-h*drape(.21,.73),z+.68*d*cos(a),
+         scale,scale*.89,scale,a,bend,new T.Color(color).multiplyScalar(1.64),drape(-.7,.52)])
    }
    // The flat side of a spray vanishes when seen from below. Anchor
    // smaller, tilted fans right under the low boughs and fold their
    // outer edges back into the wood, leaving gaps between the shoots.
    if(y-h>4&&w>1.264){
-      const seen=y>129?4:7
+      const seen=y>129?6:7
       for(let j=0;j<seen;j++){
          const a=seed+2.398*j+under(-.37,.37)
          const t=j?under(.239,.866):.07
@@ -75,6 +103,19 @@ export function canopy(group){
       }
    }
  }
+ // Overlapping, folded sprays follow the wood instead of drawing
+ // separate balls around a dangling root. The same instances as the crown
+ // carry the leaves right out to the fine tips, with no extra render pass.
+ function fringe(path,width,seed,span){
+    for(let j=0;j<span;j++){
+       const u=j/span,t=(j+.41)/span,a=seed+2.398*j
+       const [x,y,z]=path(u)
+       const w=width*(1-.68*t)*(.92+.32*cos(4*a))
+       const c=new T.Color(j%3?0x3b703b:0x809849).multiplyScalar(1.5+.61*cos(a*3.14))
+       wisps.push([x+w*.151*sin(a),y-w*.13,z+w*.149*cos(a),w,w*(.71+.27*sin(a*.71)),w,
+          a,(j%3?.47:1.16)+.61*sin(a*1.64+.56),c,.538*cos(1.74*a)])
+    }
+ }
  function finish(){
    const leaves=q.put(group)
    leaves.name='foliage'
@@ -83,7 +124,7 @@ export function canopy(group){
      // A slight fold catches the flank of the tree when the traveller turns.
      const g=new T.PlaneGeometry(1,1,2,1)
      const p=g.attributes.position
-     for(let i=0;i<p.count;i++)if(i%3===1)p.setZ(i,.18)
+     for(let i=0;i<p.count;i++)if(i%3===1)p.setZ(i,.103)
      g.computeVertexNormals()
      const cluster=instances(group,name,g,items)
      cluster.visible=false
@@ -91,7 +132,7 @@ export function canopy(group){
    }
    return {shade:leaves,spray:clusters}
  }
- return {mass,finish}
+ return {mass,fringe,finish}
 }
 
 // Sample the rendered radial mesh, including its diagonal, rather than
@@ -228,6 +269,21 @@ export function glade(group,meadow,n){
         flowers.push([x,y,z,q,q,q,spread(0,tau),spread(-.21,.2),light])
       }
    }
+ }
+ // The first few metres of grass after the arcade are often seen
+ // beneath the camera. Break the rim with a succession of shallow drifts.
+ const spring=rng(68291)
+ for(let i=0;i<102;i++){
+    const s=stations.forest+spring(.67,36),r=spring(-4.17,4.17)
+    const [x,,z]=stepAt(s),[a,,b]=stepAt(s-.41)
+    const h=atan2(x-a,z-b),light=i%3?0xd2e3ad:0xffdda7
+    for(let j=0;j<6;j++){
+       const u=x+r*cos(h)+spring(-.46,.46),v=z-r*sin(h)+spring(-.38,.38)
+       const y=at(u,v),w=spring(.061,.138)*(.613+.551*clamp(abs(r)-.38,0,1))
+       stalks.push([u,y,v,w*1.784,w,w*1.478,spring(0,tau),0,light])
+       if(j<2&&i%4===2&&abs(r)>1.53)
+          flowers.push([u,y,v,w,w*1.234,w,spring(0,tau),.05,0xfff6c2])
+    }
  }
  // Soft masks at the foot of each buttress break up the junction
  // between bark and soil. Do not fill the space occupied by the guide.

@@ -15,7 +15,7 @@ export function tailoring(B,id,tint){
  }
  // Each ring transports the sleeve seam through a bend. Broad normals
  // keep the cotton highlight continuous across the outside of an elbow.
- function tube(n,ink,sections,width,round=true){
+ function tube(n,ink,sections,width,round=true,pleats=0){
     let X=width,start=rings.ps.length/3
     const rgb=tint(ink)
     for(let i=0;i<sections.length;i++){
@@ -31,9 +31,13 @@ export function tailoring(B,id,tint){
        const q=v(),N=v()
        for(let j=0;j<n;j++){
           const a=j*TAU/n,s=sin(a),c=cos(a)
-          q.copy(p).addScaledVector(X,r*s).addScaledVector(Z,h*c).multiplyScalar(.001)
-          N.copy(Z).multiplyScalar(c*r/h).addScaledVector(X,s).addScaledVector(d,slope)
-          B.vert(id,q,N,col)
+          const pucker=pleats&&i>2?.83*cos(3*a+.38*i)+.511*sin(5*a-.31*i):0
+          const fall=pucker*(i>5?.69:.38)
+          q.copy(p).addScaledVector(X,(r+.42*fall)*s).addScaledVector(Z,(h+.49*fall)*c)
+          if(pleats&&i>2)q.addScaledVector(d,pleats*(.96*s+.45*c)*sin(i*.463))
+          q.multiplyScalar(.001)
+          N.copy(Z).multiplyScalar(c*r/h).addScaledVector(X,s).addScaledVector(d,slope-.23*fall)
+          B.vert(id,q,N,fall?col.map(v=>v*(1+.24*fall)):col)
           if(i){
              const k=start+j,l=start+(j+1)%n
              B.tri(id,k-n,l-n,k)
@@ -50,6 +54,31 @@ export function tailoring(B,id,tint){
  }
  // Shape a palm along the forearm. The thumb always stays on the
  // leading edge and the fingers close towards the object being carried.
+ function pinch(skin,end,F,strap){
+    const wide=axis(F(0,-1,0),F(0,1,0))
+    const palm=F(4.742,0,1.328)
+    tube(10,skin,[[mix(end,palm,-.16),2.69,2.317,.75],[end,2.801,2.428,.886],
+       [mix(end,palm,.5),2.929,2.423],[mix(end,palm,.81),3.292,2.238],
+       [palm,3.672,2.051],[F(3.313,.022,1.325),3.627,1.787],
+       [F(2.117,.064,1.038),3.162,1.192,.876]],wide)
+    for(let j=0;j<4;j++){
+       const v=2.37-1.577*j,t=j?2.581:2.022
+       const q=(u,x,z,r,light=1)=>[F(u,v+x,z),r,r*1.09,light]
+       const a=j-1
+       const lead=f=>[q(3.764,-v*.197,1.343,.937,.876),q(2.412+.204*a,.067,1.707+.217*f,.929,1.163),
+                       q(.4+.193*a,.107,1.287+f,.803,.987)]
+       tube(6,skin,strap?[...lead(.467),
+          q(-1.341+.211*a,.054,1.091-.11*a,.759,.977),q(-2.243+.097*a,.047,.389-.091*a,.703,.974),
+          q(-2.454+.085*a,-.099,-.64-.18*a,.621,.835),q(-1.846+.102*a,-.196,-1.478-.152*a,.417,.662)]
+          :j<2?[...lead(0),q(-1.61,-.246,.981,.747,.894),q(-t-.468,-.388,.776,.673,.887),
+          q(-t-1.143,-.41,.689,.519,.865),q(-t-1.42,-.461,.646,.248,.813)]
+          :[...lead(.146),q(.04+.397*a,.069,.213,.729,.96),q(.391+.39*a,.044,-1.13,.649,.77),
+          q(1.443+.549*a,.137,-1.53,.512,.683),q(1.897+.51*a,.181,-1.427,.344,.63)],wide)
+    }
+    tube(6,skin,[[F(6.246,1.58,.14),1.483],[F(4.238,2.702,.046),1.535],
+       [F(2.817,3.656,-.943),1.307,1.12,.888],[F(1.333,3.957,-1.187),1.018,1.01,.867],
+       [F(-.129,3.915,-.972),.846,.811,.81],[F(-.739,3.636,-.785),.526,.639,.774]])
+ }
  function palm(skin,k,style,end,hand){
     const d=axis(end,hand)
     const grips=style===1||style===2||style===6
@@ -59,66 +88,84 @@ export function tailoring(B,id,tint){
     const X=normal(forward,d),Z=cross(X,d)
     const sign=style===6?-k:style===2?(Z.y<0?-1:1):(-k*Z.x>0?1:-1)
     const pos=(x,y,z=0)=>point(hand).addScaledVector(X,x).addScaledVector(d,y).addScaledVector(Z,z*sign).toArray()
-    const bend=style===6?.85:grips?1.23:style===9||style===8||style===5?.24:.68
-    const len=style===6?.915:grips?.79:.966
+    const bend=style===6?.89:grips?1.13:style===9||style===8||style===5?.238:.725
+    const len=style===6?.91:grips?.77:.936
     tube(8,skin,[
-       [mix(end,hand,-.24),2.96,2.51,.81],
-       [mix(end,hand,.19),2.81,2.29,.92],
-       [pos(.03,-.82),3.71,2.08],
-       [pos(-.213,1.82),3.62,1.84],
-       [pos(-.311,2.77,.137),3.18,1.15,.92]
+       [mix(end,hand,-.155),2.79,2.414,.928],
+       [mix(end,hand,.19),2.933,2.479,.829],
+       [mix(end,hand,.514),3.029,2.298,.963],
+       [pos(.04,-.62),3.61,2.036],
+       [pos(-.24,1.427),3.599,1.86,1.02],
+       [pos(-.294,2.862,.137),3.232,1.106,.856]
     ],X)
     // A relaxed little finger trails its neighbour. Only the fingertips
     // fan out when waving. Packages use a close grip over the corner.
     for(let j=0;j<4;j++){
-       const x=2.418-j*1.674,l=[5.54,6.14,5.72,4.59][j]*len
-       const t=bend*(.82+j*.086),spread=grips?1.041:style>=7?1.453:1.173
-       const dx=style===1||style===6?.81:1
+       const x=2.42-j*1.64,l=[5.62,6.34,5.76,4.48][j]*len
+       const t=bend*(.768+j*.102),spread=grips?1.014:style===9?1.372:1.087
+       const dx=style===1||style===6?.88:1
+       const root=2.16-.083*(j-1)**2
+       // Two knuckles turn in succession. A relaxed index still reaches
+       // forward as the ring and little fingers roll into the palm.
+       const m=.416*t-.137,b=t*1.41,c=t*2.04
+       let u=root,z=-.194
+       const joint=(portion,angle,s,width,hue)=>{
+          u+=l*portion*cos(angle);z+=l*portion*sin(angle)
+          return [pos(x*s,u,z),width,width*1.092,hue]
+       }
        tube(5,skin,[
-          [pos(x*dx,1.33,-.11),.892,1.18,.954],
-          [pos(x*(dx+.047),1.61+l*.451,.273*t),.81,.946,1.03],
-          [pos(x*spread,1.83+l*(.857-.406*t*t),t*l*.641),.723,.811],
-          [pos(x*spread,1.95+l*(1-.681*t*t),t*l*.829),.446,.429,.918]
+          [pos(x*dx,root-.694,-.085),.931,1.053,.786],
+          joint(.189,m,dx,.944,1.03),
+          joint(.281,m,spread,.833,1.01),
+          joint(.296,b,spread,.736,.86),
+          joint(.182,c,spread,.65,.87),
+          joint(.06,c,spread,.379,.69)
        ],X)
     }
     tube(6,skin,[
        [pos(1.57,-2.797,.48),1.63,1.495],
-       [pos(3.463,-.585,1.33),1.398,1.29],
-       [pos(4.284-.942*bend,1.574,1.91+1.021*bend),1.136,1.08],
-       [pos(4.017-1.33*bend,3.41,2.244+1.383*bend),.55,.548]
+       [pos(3.574,-.759,1.33),1.412,1.29,.971],
+       [pos(4.518-.843*bend,1.447,1.781+1.021*bend),1.165,1.08,.921],
+       [pos(4.537-1.177*bend,3.117,1.973+1.283*bend),.871,.778,.861],
+       [pos(4.227-1.29*bend,3.789,2.321+1.329*bend),.462,.492,.706]
     ],X)
  }
- function sleeve(k,style,shoulder,elbow,end,hand,jacket,lining,skin,worker){
-    const roll=worker?.242:.816
+ function sleeve(k,style,shoulder,elbow,end,hand,jacket,lining,skin,worker,grip){
+    const roll=worker?.242:.839
     const above=t=>mix(shoulder,elbow,t),below=t=>mix(elbow,end,t)
     // Roll the shoulder into the coat. The line of the sleeve rounds
     // the elbow even where the traveller has folded an arm against a bag.
-    const cap=above(-.259)
-    cap[0]-=k*4.26
+    const cap=above(-.316),crest=above(-.201),turn=above(-.081)
+    cap[0]-=k*3.313;crest[0]-=k*1.536;turn[0]-=k*.439
     const bend=1-axis(shoulder,elbow).dot(axis(elbow,end))
     const curve=t=>{
        const start=above(.681-.052*bend),stop=below(.328+.061*bend)
        return mix(mix(start,elbow,t),mix(elbow,stop,t),t)
     }
     tube(10,jacket,[
-       [cap,4.25,4.96,.912],[above(-.161),6.543,6.42,1.044],
-       [above(-.065),7.56,7.44,1.057],[above(.064),7.89,7.94],
-       [above(.279),7.62,7.438],[above(.552),6.861,6.74,.984],
-       [curve(.04),6.717,6.814,.914],[curve(.171),6.979,7.052,1.052],
-       [curve(.369),6.55,6.42,.92],[curve(.56),6.271,6.34,.904],
-       [curve(.788),6.603,6.564,1.021],
+       [cap,3.163,3.593,.782],[crest,5.643,6.176,.992],
+       [turn,7.266,7.427,1.068],[above(.064),7.619,7.826,1.062],
+       [above(.279),7.549,7.491],[above(.552),6.411,6.346,.918],
+       [curve(.04),6.691,6.799,.765],[curve(.171),7.064,7.104,1.057],
+       [curve(.369),6.339,6.246,.878],[curve(.56),6.113,6.41,.76],
+       [curve(.788),worker?5.71:6.739,worker?5.83:6.685,1.027],
        ...worker?[]:[[curve(1),6.079,6.156],[below(.649),5.67,5.23],
           [below(.736),5.981,5.623,1.045],[below(.847),4.83,4.892,.836]]
-    ])
-    if(worker)tube(9,skin,[[curve(.688),5.37,4.963,.789],[below(.389),5.29,4.737,.944],
-       [below(.617),4.45,4.101],[below(.922),3.23,3.229],[mix(end,hand,.075),2.871,2.66,.923]])
-    const r=worker?7.11:5.682
+    ],null,true,k)
+    if(worker)tube(9,skin,[[curve(.688),4.85,4.613,.429],[below(.389),4.97,4.648,.54],
+       [below(.519),4.698,4.279,.99],[below(.677),4.103,3.877,1.06],
+       [below(.911),3.115,3.036,.964],[mix(end,hand,.024),2.725,2.491,.964]])
+    const r=worker?7.081:5.682
     tube(10,lining,[
-       [below(roll-.061),r*.864,r*.881,.826],[below(roll-.026),r*.965,r*.962,.976],
-       [below(roll),r,r,1.059],[below(roll+.094),r*.982,r*.99],
-       [below(roll+.147),r*.917,r*.94,.964],[below(roll+.168),r*.818,r*.831,.845]
+       [below(roll-.113),r*.863,r*.872,.745],[below(roll-.066),r*.979,r*.962,.951],
+       [below(roll),r,r,1.133],[below(roll+.071),r*.94,r*.967,.775],
+       [below(roll+.118),r*.993,r*.979,1.116],[below(roll+.161),r*.924,r*.912,.774],
+       [below(roll+.182),r*.709,r*.736,.362]
     ])
-    palm(skin,k,style,end,hand)
+    const start=rings.ps.length
+    if(style===10||style===11)pinch(skin,end,grip,style===11)
+    else palm(skin,k,style,end,hand)
+    return start
  }
  function trunk(color,x,y,z,w,h,d,corner){
     const a=w/2,b=d/2,c=corner

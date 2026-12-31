@@ -17,6 +17,13 @@ function height(nav,x,z,plane,range=.054){
    const y=nav.land(x,z,plane,range,range+.018)
    return isFinite(y)?y:plane
 }
+// A narrow joint is not a change of grade if the sole is supported
+// 18 mm to either side. Missing ground must never count as support.
+function spansJoint(nav,x,z,dx,dz,y){
+   const fore=nav.probe(x+.0018*dx,z+.0018*dz,y,.004,.004)
+   const aft=nav.probe(x-.0018*dx,z-.0018*dz,y,.004,.004)
+   return abs(fore-y)<.00035&&abs(aft-y)<.00035
+}
 // The nominal step is measured at the ankle with the sole flat. On steep
 // flights slide the intended mark a few centimetres to find a whole tread.
 // Once weight is on that foot, the mark is immutable until the next toe-off.
@@ -30,8 +37,12 @@ function foothold(w,point,yaw,rough){
       const y=nav.land(x,z,point.y,.042,.056)
       if(!Number.isFinite(y))continue
       const length=w.boy?.01742:.01385
-      const front=height(nav,x+length*dx,z+length*dz,y),back=height(nav,x-.00655*dx,z-.00655*dz,y)
+      let front=height(nav,x+length*dx,z+length*dz,y),back=height(nav,x-.00655*dx,z-.00655*dz,y)
       const middle=height(nav,x+.0031*dx,z+.0031*dz,y)
+      if(abs(middle-y)<.00035){
+         if(front<y-.0009&&abs(back-y)<.00035&&spansJoint(nav,x+length*dx,z+length*dz,dx,dz,y))front=y
+         else if(back<y-.0009&&abs(front-y)<.00035&&spansJoint(nav,x-.00655*dx,z-.00655*dz,dx,dz,y))back=y
+      }
       const peak=max(front,back,middle,y),low=min(front,back,y,middle)
       let penalty=abs(d)*.614+(peak-low)+.49*abs(y-middle)+.307*abs(y-point.y)
       if(penalty>=loss)continue
@@ -46,6 +57,12 @@ function foothold(w,point,yaw,rough){
       const l=height(nav,x+.0037*dz,z-.0037*dx,y)
       const r=height(nav,x-.0037*dz,z+.0037*dx,y)
       roll=abs(l-r)<.0035?clamp(atan2(l-r,.0074),-.261,.261):0
+      // Check the outside edge too before banking the whole boot.
+      if(roll&&peak-low<.0004&&abs(max(l,r)-y)<.00035&&min(l,r)<y-.0009){
+         const side=l<r ? .0037 : -.0037
+         const u=x+side*dz,v=z-side*dx
+         if(spansJoint(nav,u,v,dx,dz,y))roll=0
+      }
       const slope=max(y,middle+.0031*sin(pitch),front+length*sin(pitch),back-.00655*sin(pitch))
       mark.set(x,slope,z)
       if(loss<.0031)break
@@ -759,6 +776,10 @@ function swing(w,f,motion,dt){
    // on the landing mark, the stride frequency or the length of a step.
    const clear=ascent*(.025+.009*running-.016*bound)*smooth(.527,.759,t)*(1.-smooth(.782,.994,t))
    f.lift=clear+shock*(stepHeight+.014*w.inWater+.013*climb*smooth(.403,.738,rise))+tipUp*climbing+sprint*(.073*recoil+.049*unfold)
+   // The heel is still descending as the shin swings out. Leave
+   // clearance until the last part of the arc, before the heel plants.
+   const reachHeel=followThrough*(1-running)*(1-rough)*smooth(.63,.894,t)*(1-smooth(.894,1,t))
+   f.lift+=.0063*reachHeel
    const travel=ahead(w.heading),side=across(w.heading)
    f.mark.addScaledVector(side,s*shock*(.00053+.00019*(1.-step)+.00042*running))
    // A foot leaving the ground folds behind the thigh. Keep a live arc
@@ -827,9 +848,16 @@ function swing(w,f,motion,dt){
    // The rear boot can leave a landing almost flat. A fast pop onto
    // its toe would throw the knee forward in one frame. Allow time
    // to roll before the heel reaches the top of its arc.
-   const flat=smooth(.123,.686,release-a.toe)*(1.-sprint)
-   const high=lerp(.194,.269,running)+.071*flat
+   const level=smooth(.398,.602,release)*(1.-smooth(.035,.183,a.toe))*(1.-rough)*(1.-running)*(1.-smooth(.40,.65,t))
+   const flat=a.gather?1.-rough:max(level,smooth(.123,.686,release-a.toe)*(1.-sprint))
+   const high=lerp(.194,.269,running)+(.071+.044*(1-running)*(1-rough))*flat+(a.gather?0:.052*level)
    f.rock=lerp(a.toe,release,smooth(-.056+.056*flat,high,t))-(release+heel)*smooth(high,.807+.052*running,t)
+   // Keep the heel turning across release. On a level stride the
+   // tangent is still moving as the forefoot leaves the stone.
+   if(!w.boy&&!a.gather&&!a.first&&t<.16){
+      const roll=smooth(.48,.69,a.toe)*(1.-smooth(.81,.958,a.toe))*(1.-rough)*(1.-running)
+      f.rock+=2.06*t*(1.-smooth(.004,.16,t))*roll
+   }
    if(t>=1){
       f.air=null;f.rock=-heel;f.strike=-heel;f.age=0;f.lift=0
       w.jolt=min(1,w.jolt+.28*step+.13*running)
@@ -884,7 +912,17 @@ function ground(w,f,dt){
    const incline=smooth(.058,.471,w.slope)
    const carrying=w.riser*incline*smooth(.66,1.53,w.pace)
    const extend=smooth(.175-.079*incline-.103*w.running-.064*fast+.035*carrying,elbow-.055*incline,dist)*(.793+.112*w.running+.163*incline-.183*carrying)
-   const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+extend*(.897+.103*load)*
+   // Let a long, level stride finish rolling over the toe as the pelvis
+   // passes the planted mark. Keep the sole tangent to the same stone.
+   // At walking speed a short first stance ends before the usual
+   // toe roll has started. Raise the heel gradually with acceleration.
+   const push=w.order===1 ? .18*smooth(.073,.193,dist)*(1.-smooth(.68,1.05,w.pace))*(1.-smooth(.04,.28,w.brake)) : 0
+   // Carry the roll beyond the end of the ankle's first extension.
+   // Slowing it there lets the hip pull the knee straight for one
+   // frame immediately before the rear toe lifts.
+   const roll=(.218*smooth(.329,.437,dist)+(w.boy?0:.087*smooth(.37,.438,dist))+push)*w.strength*(1-w.running)*(1-w.riser)*
+      (1-smooth(.041,.269,abs(w.slope)))
+   const toe=f.strike*(1-smooth(0,.105-.043*w.running,f.age))+(extend*(.897+.103*load)+roll)*
       (1.-.419*smooth(.119,.472,-w.ramp))*
       (1.-smooth(.012,.264,w.idle))
    f.rock+=clamp(toe-f.rock,-12.6*dt,13.77*dt)

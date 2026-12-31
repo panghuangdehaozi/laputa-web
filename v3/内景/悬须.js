@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {v,batch,mesh,PI,cos,sin,tau} from './造型.js'
+import {v,batch,mesh,PI,cos,sin,tau,easeRoots} from './造型.js'
 import {sanctum,coreLevel,crystal} from '../中轴.js'
 import {rng} from '../../v2/造型.js'
 
@@ -31,10 +31,10 @@ export function runners(group,kit,primary){
      if(j)shadow.strip(2,false)
    }
  }
- function trail(path,widths,n,seed,atFloor=false){
+ function trail(path,widths,n,seed,atFloor=false,curtain=false){
    const hue=pick(colors),phase=R(0,tau)
    const N=path.length
-   b.tube(path,widths,hue,n,(n<8?3:5)*N,seed,.105)
+   b.tube(path,widths,hue,n,(curtain?8:n<8?3:5)*N,seed,.105,curtain)
    const companions=n<8?0:Math.max(...widths)>1?3:1
    for(let i=0;i<companions;i++){
      const width=R(.095,.34)
@@ -43,7 +43,8 @@ export function runners(group,kit,primary){
        const r=widths[k]*(.86+R(-.11,.41))
        return [x+cos(a)*r,y+(atFloor?.38:.91)*r*sin(a+.74),z+sin(a)*r]
      })
-     b.tube(branches,widths.map(t=>t*width),pick(colors),5,3*N,seed+i)
+     b.tube(curtain?easeRoots(branches,.24):branches,widths.map(t=>t*width),pick(colors),
+       curtain?6:5,(curtain?6:3)*N,seed+i,.092,curtain)
    }
    if(!atFloor)return
    for(let i=1;i<N;i++){
@@ -95,11 +96,14 @@ export function runners(group,kit,primary){
        q[1]+=R(-.9,.9)
        q[2]+=R(-2.1,2.1)
      }
-     curtain.push(pts)
      pts.unshift(tie(pts[0],33))
      pts.push(tie(pts.at(-1),-43))
-     trail(pts,pts.map((_,k)=>width*R(.61,1.16)*(k===0||k===pts.length-1?.25:1)),11,j+9*s)
-     for(let k=0;k<3;k++)hang(pts[Math.floor(R(1,6))],R(2.4,16),R(.07,.35),k+j)
+     // Lateral roots and aerial fibres must start inside the smoothed
+     // parent, not where an old, sharp control point used to be.
+     const spine=easeRoots(easeRoots(pts,.51),.39)
+     curtain.push(spine)
+     trail(spine,spine.map((_,k)=>width*R(.61,1.16)*(k===0||k===spine.length-1?.25:1)),11,j+9*s,false,true)
+     for(let k=0;k<3;k++)hang(spine[Math.floor(R(1,6))],R(2.4,16),R(.07,.35),k+j)
    }
    // Lateral roots from the shoulders find the paved platform.
    for(let j=0;j<8;j++){

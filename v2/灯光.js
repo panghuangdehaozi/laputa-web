@@ -6,12 +6,17 @@ import {winding} from './潮盘.js'
 import {atPad,padShadow,aircraftRange} from './停机坪.js'
 import {berthShadow} from './机坪日影.js'
 import {wingWake} from './航行/翼流.js'
+import {firmament,cityLight} from '../v3/天象.js'
+import {windows} from '../v3/灯盏.js'
+import {towerGuest} from '../v3/塔畔.js'
+import {furAlpha} from '../v3/狐松鼠.js'
+import {showers,openAir} from '../v3/雨幕.js'
 import {clockwork} from './星廊.js'
 import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
 import {hoistRig} from './云梯.js'
 import {keeper} from './凝望.js'
-import {partitions} from './分区.js'
+import {partitions,detailRange,waterOverlay} from './分区.js'
 import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
 import {basins,level as poolLevel,mirrorRadius,steadyMirror} from '../v3/水系.js'
@@ -35,6 +40,7 @@ import {airspace} from './航行/空域.js'
 import {framing,reframe,partyLens} from './取景.js'
 import {comparison} from './尺度.js'
 import {arrival} from './北港.js'
+import {boardPassengers} from './预热.js'
 import {retirePaint} from './装箱.js'
 import {painter} from './绘制.js'
 import * as T from 'three'
@@ -127,6 +133,7 @@ export function lighting(gl,TEX,hi){
  const scene=new T.Scene()
  const env={...shadowKit(),uShelter:{value:0},uSkids:{value:new T.Vector4(0,0,0,1)},uStudyOn:{value:0},uStudyFeet:{value:null},uPx:{value:960},uTime:{value:0},uTree:{value:1},uSun:{value:v(1,.89,.6).normalize()},uHour:{value:0},uMist:{value:1},uFine:{value:1},uNoPaint:{value:0}}
  env.uScurry={value:family.map(()=>new T.Vector3())}
+ Object.assign(env,{uSeason:{value:new T.Vector4(0,0,0,0)},uSkyTime:{value:0},uStill:{value:0},uExposure:{value:1}})
  env.uKeel={value:new T.Vector4(0,0,0,9)}
  const wake=wingWake()
  env.uWingJets={value:wake.jets}
@@ -172,11 +179,12 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  const u={front:{value:updraft?.texture??TEX.aerial},cloudFront:{value:0},horizon:{value:skyVolume?.texture??TEX.aerial},cloudiness:{value:0},skytex:{value:TEX.aerial},field:{value:TEX.field},info:{value:new T.Vector4()},current:{value:new T.Vector4()},src:{value:target.texture},depthBuf:{value:target.depthTexture},pixel:{value:new T.Vector2()},persp:{value:0},unit:{value:1},style:{value:0}}
  Object.assign(u,{groveEye:{value:v()},groveTime:env.uTime,groveSun:env.uSun,groveCone:{value:new T.Vector2()},
    groveWorld:{value:new T.Matrix4()},groveDepth:{value:empty},groveGain:{value:0},groveShadow:{value:key.shadow.matrix}})
+ Object.assign(u,{uSeason:env.uSeason,uBow:{value:0},uSkyTime:env.uSkyTime,scoutAt:{value:v()}})
  const halfTarget=new T.WebGLRenderTarget(2,2,{depthBuffer:false,minFilter:T.NearestFilter,magFilter:T.NearestFilter})
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
     meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
     doorMix:{value:0},doorImage:{value:empty},
-   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false}})
+   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false},uEdgeResolve:{value:false},uInbound:{value:false}})
  const vertexShader=`varying vec2 uv0;
  void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
  const shared=`varying vec2 uv0;
@@ -258,16 +266,19 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  const sh=new T.ShaderMaterial({depthTest:false,depthWrite:false,uniforms:u,vertexShader,
  fragmentShader:`${shared}
  uniform sampler2D src,skytex,horizon,front,halfTex;
- uniform float cloudiness,cloudFront;
+ uniform float cloudiness,cloudFront,arcade;
+ uniform vec3 scoutAt;
  uniform int uCloudMode;
  uniform float uRush,uFlightTime;
  uniform float meniscus;
  uniform sampler2D belowLens;
  uniform float doorMix;
  uniform sampler2D doorImage;
- uniform bool useHalf;
+ uniform bool useHalf,uEdgeResolve,uInbound;
  uniform vec2 halfPixel;
  ${valleyMist}
+ ${firmament}
+ ${cityLight}
  void tap(vec2 p,float z,float spatial,inout vec4 sum,inout float weights){
    float dz=abs(depth(depthCenter(p))-z)/max(.015,unit*(persp>.5?z:1.)*3.);
    float w=spatial/(1.+dz*dz);
@@ -395,6 +406,51 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
    float trail=axis*smoothstep(.01,.403,1.-pos*2.87)*cover*.11*hero;
    return mix(first,billow,min(.986,density+trail));
  }
+ // On a single-sample, pixel-aligned view use exact neighbour texels.
+ // Avoid a second linear filter on the one-pixel rigging and leaves.
+ float edgeValue(vec4 d,vec4 ink){return dot(d,ink);}
+ vec4 softenCorner(vec4 p,vec3 skyColor){
+    ivec2 extent=textureSize(src,0);
+    ivec2 pos=clamp(ivec2(uv0*vec2(extent)),ivec2(0),extent-1);
+    ivec2 lo=max(pos-1,ivec2(0)),hi=min(pos+1,extent-1);
+    vec4 l=texelFetch(src,ivec2(lo.x,pos.y),0)-p,r=texelFetch(src,ivec2(hi.x,pos.y),0)-p;
+    vec4 b=texelFetch(src,ivec2(pos.x,lo.y),0)-p,t=texelFetch(src,ivec2(pos.x,hi.y),0)-p;
+    // Exact for flat colour. Even with maximum corner weights the
+    // omitted contribution here is below a quarter of one 8-bit step.
+    vec4 span=max(max(abs(l),abs(r)),max(abs(t),abs(b)));
+    if(max(max(span.x,span.y),max(span.z,span.w))<.0016)return p;
+    vec3 weights=vec3(.25,.625,.125);
+    vec4 ink=vec4(weights,-dot(weights,skyColor));
+    // Each 2x2 corner has a common weight at both ends of a stroke.
+    vec4 bend=vec4(edgeValue(texelFetch(src,lo,0)-p-l-b,ink),
+                   edgeValue(texelFetch(src,ivec2(hi.x,lo.y),0)-p-r-b,ink),
+                   edgeValue(texelFetch(src,ivec2(lo.x,hi.y),0)-p-l-t,ink),
+                   edgeValue(texelFetch(src,hi,0)-p-r-t,ink));
+    // Fine railings on the distant gates have less contrast as
+    // they cross the atmospheric wash. Start resolving their edges
+    // earlier without widening the filter on stronger silhouettes.
+    vec4 strength=abs(bend);
+    // Where two strokes cross within a texel, the difference across
+    // the edge reverses on the adjacent row. Spread the isolated end
+    // of a thin rail, but keep more of a continuous diagonal intact.
+    // Both pixels see the same two corners and the same edge contrast.
+    vec4 across=abs(vec4(edgeValue(l,ink),edgeValue(r,ink),edgeValue(b,ink),edgeValue(t,ink)));
+    vec4 first=strength.xyxz,last=strength.zwyw;
+    vec4 flip=clamp(7.*(max(first,last)-1.48*across)-.13,0.,1.);
+    vec4 other=clamp(8.*min(first,last),0.,1.);
+    vec4 amount=.102+flip*(.031-.039*other);
+    if(uInbound)strength+=clamp(.231-strength,0.,.088);
+    // On a staircase the edge can end at just one of the two corners.
+    // Use the larger response there instead of halving it. A true
+    // diagonal retains both the same footprint and the same weight.
+    // Each pair of adjacent pixels transfers the same amount either way.
+    vec4 w=max(strength.xyxz,strength.zwyw);
+    // Low-contrast leaves and dark hair lose their subpixel corners
+    // before bright stonework. Keep the peak and the exact response on
+    // straight strokes; resolve the smaller bends with the same samples.
+    w=amount*smoothstep(uInbound?.102:.039,uInbound?.308:.173,w);
+    return p+l*w.x+r*w.y+b*w.z+t*w.w;
+ }
  void main(){
    vec2 r=(uv0-.5)*vec2(1.18,1.);
    vec3 bg=sky(uv0);
@@ -418,7 +474,14 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
       bg=mix(bg,strat,noon*.853);
    }
    if(style>.5)bg=mix(vec3(.954,.939,.881),vec3(.722,.773,.757),dot(r,r)*.87);
+   if(uSeason.x+uSeason.y+uBow>.001){
+      vec2 cone=persp>.5?groveCone:vec2(info.x*.551,.551);
+      vec3 ray=normalize(mat3(groveWorld)*vec3((2.*uv0-1.)*cone,-1.));
+      bg=eveningSky(bg,ray,2.*pixel.y*cone.y,-groveWorld[2].xyz);
+   }
    vec4 c=texture2D(src,uv0);
+   float tag=c.a;
+   if(uEdgeResolve&&style<.5&&meniscus==0.)c=softenCorner(c,bg);
    vec4 indirect=useHalf?bilateral(depth(uv0)):vec4(0.,0.,0.,1.);
    vec3 outColor=bg;
    if(c.a>.0){
@@ -438,12 +501,26 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
        float rim=smoothstep(.311,.746,lit.r-.084*lit.b)*smoothstep(.473,.853,uv0.y);
        lit+=vec3(.1,.077,.032)*rim*fade;
      }
+     if(uSeason.x+uSeason.y>.001){
+        float z=depth(uv0);
+        // Amber fur has its own moonlight. A depth check prevents
+        // partially covered leaves or spray from sharing the same tag.
+        bool coat=uSeason.x>.001&&abs(255.*tag-${furAlpha}.)<.48&&z<3.62&&scoutAt.y>0.;
+        float skyShare=1.;
+        if(coat||(arcade>.5&&persp>.5)){
+           vec3 point=groveEye+z*(mat3(groveWorld)*vec3((2.*uv0-1.)*groveCone,-1.));
+           if(coat&&distance(point,scoutAt)<.115){c.a=1.;skyShare=0.;}
+           else if(arcade>.5)skyShare=gallerySky(point);
+        }
+        if(skyShare>.001)lit=airLight(lit,z,skyShare);
+     }
      outColor=mix(bg,lit,c.a);
    }
    if(mistGain>0.)outColor=driftAtBridge(outColor);
-   if(style<.5)outColor=banks(uv0,outColor);
+   if(style<.5)outColor=mix(outColor,banks(uv0,outColor),1.-.982*uSeason.x-.36*uSeason.y);
    if(cloudFront>.001){
       vec4 mist=texture2D(front,uv0)*cloudFront;
+      if(uSeason.x+uSeason.y>.001)mist.rgb=airLight(mist.rgb/max(mist.a,.001),80.,1.)*mist.a;
       outColor=outColor*(1.-mist.a)+mist.rgb;
    }
    float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
@@ -485,7 +562,10 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  // Link their real materials while the city workers are still busy.
  // Keep them out of the city mesh, walk survey and culling index.
  const effects=new T.Group()
+ const weather=showers(effects,env),foxDen=new T.Group(),fox=towerGuest(foxDen)
+ effects.add(foxDen)
  const depthHaze=twilight(effects,env,TEX.field)
+ u.arcade=env.uArcade
  const creatures=visitors(effects,env),littleOnes=shoreLife(effects,env,field)
  const motes=seeds(effects,env),streams=streamPaint(effects,TEX,env)
  const leafInk=leafPaint(env)
@@ -498,6 +578,9 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     try{
        gl.setRenderTarget(target)
        gl.compile(effects,lens,stage.scene)
+       // A dismount can light the stone and its ground reflection on
+       // consecutive frames. Link those hidden materials with the cast.
+       gl.compile(stage.cast,lens,stage.scene)
        gl.compile(new T.Mesh(planeGeometry,[...streams.materials,leafInk]),lens,stage.scene)
        // Side channels first come into view at full speed over the
        // causeway. Warm them with the submerged street, in both the
@@ -514,14 +597,14 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     }finally{gl.setRenderTarget(previous)}
  }
  return {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
-    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather,fox,foxDen}
 }
 export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,hi),capture=hi){
  let quality
  const {scene,env,key,rim,wardrobe,wake}=stage
  const reflected=new T.WebGLRenderTarget(8,8,{minFilter:T.LinearFilter,magFilter:T.LinearFilter})
  const {empty,field,target,quad,lens,skyVolume,updraft,u,halfTarget,underwater,copyScene,halfScene,
-    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk}=stage.screens??screens(gl,TEX,stage,hi)
+    effects,depthHaze,creatures,littleOnes,motes,streams,book,lights,echo,splash,openings,street,leafInk,weather,fox,foxDen}=stage.screens??screens(gl,TEX,stage,hi)
  const gust=turnWindGauge(object),dial=clockwork(object),hands=winding(object)
  const nod=keeper(object)
  const lift=hoistRig(object)
@@ -558,6 +641,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  const walk=new T.PerspectiveCamera(65,1,.028,210)
  const ortho=new T.OrthographicCamera(-60,60,60,-60,5,385)
  painter(object,TEX,env)
+ const windowsAtDusk=windows(object,quad,u,env)
  const orthoRef=ortho.clone(),walkRef=walk.clone(),vp=new T.Matrix4()
  // Throttle only animation in a stationary view. The image and its projection
  // must always describe the same camera, light and visible layers.
@@ -678,7 +762,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  streams.apply(object)
  const {mist}=streams
  mist.layers.set(sprayLayer)
- omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower)
+ omit.push(blades.group,motes,mist,creatures.group,splash.points,lights.mesh,echo.bell,echo.flower,weather.shower,foxDen)
  const visibilityBefore=new Array(omit.length)
  gl.shadowMap.enabled=true
  gl.shadowMap.type=T.PCFSoftShadowMap
@@ -692,7 +776,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  // The city's single texel covers a whole paving slab at ground level.
  // A second camera follows close views. Quantised centres keep the local
  // shadow stable through a slow drag, and the large map stays cached.
- pick.shadow(rim.shadow.camera)
+ pick.shadow(rim.shadow.camera,key.shadow.camera)
  const berth=berthShadow(object,key.shadow)
  for(const light of [key,rim])light.shadow.autoUpdate=false
  const detailTarget=v()
@@ -774,19 +858,13 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
        env.uUnderwaterTex.value=underwater.texture
     }
     gl.setRenderTarget(target)
-    const clear=gl.autoClear
-    try{
-       gl.autoClear=false;cam.layers.set(1);cam.layers.enable(sprayLayer)
-       gl.render(scene,cam)
-    }finally{
-       cam.layers.set(0);gl.autoClear=clear
-    }
+    waterOverlay(gl,scene,cam,sprayLayer)
  }
  const center=v(0,17,0)
  const playable=typeof PAGES!=='undefined'&&!!PAGES
  let anchorStudy,skyway,passengers
- function mooredShip(){
-    if(!anchorStudy){
+ function mooredShip(create=true){
+    if(!anchorStudy&&create){
        anchorStudy=object.harbour||comparison(playable)
        delete object.harbour
        passengers=anchorStudy.children.find(m=>m.userData.source==='figures')
@@ -798,6 +876,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return anchorStudy
  }
  const service=playable?arrival(mooredShip(),matchMedia('(prefers-reduced-motion: reduce)').matches):null
+ const board=service&&!capture?boardPassengers(gl,passengers.geometry):null
  function air(){
     if(!skyway){
        skyway=airspace(object,pick.parcels)
@@ -807,10 +886,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     return skyway
  }
  const travel=routesIn(object,wardrobe,mooredShip)
- const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy,showPlane)
+ const roomPass=interiorLight(gl,stage,travel,target,lens,TEX,u,pick,street,object,()=>anchorStudy,showPlane,()=>quality)
  let currentCamera=ortho
  let oldX=-1,oldY=-1,lastFlags=-1,lastSun,lastShip
- const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces'])
+ const crown=new Set(['crown','boughs','canopy']),wall=new Set(['outerEast','outerWest','middle','ties','terraces','waylights'])
  let composed=false
  function replay(){
    if(!composed||gl.getRenderTarget()||gl.shadowMap.needsUpdate)return false
@@ -819,7 +898,10 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  function draw(state,w,h,quick=false){
    composed=false
-   state=reframe(state,w,h)
+   if(!state.optics)state=reframe(state,w,h)
+   const shipPose=service?.present(state.berthTime)
+   if(board&&shipPose===service&&!state.rehearsal)board(service)
+   u.uInbound.value=!!shipPose?.watching
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
       oldX=w;oldY=h
@@ -827,14 +909,21 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       else gl.setSize(w,h,false)
       resizeTarget(target,w,h);u.pixel.value.set(1/w,1/h)
    }
-   const extent=span*framing(state,w,h)
+   const extent=state.optics?span:span*framing(state,w,h)
    const width=extent*Math.max(1,w/h),height=extent*Math.max(1,h/w)
    const cam=currentCamera=state.distance?walk:ortho
    u.persp.value=state.distance?1:0
    if(state.distance){
       walk.fov=2*Math.atan(height/(2*state.distance))/D
       walk.aspect=w/h
-      partyLens(walk,state,width,travel.friend)
+      if(state.optics){
+         // Already framed on the sender's camera. A second application of
+         // the portrait chase bias would move both people in the print.
+         const [x,y]=state.optics
+         walk.filmOffset=0
+         if(x||y)walk.setViewOffset(w/h,1,x*w/(2*h),-y/2,w/h,1)
+         else if(walk.view)walk.view.enabled=false
+      }else partyLens(walk,state,width,travel.friend)
    }
    cam.left=-width*.5+moveX;cam.right=width*.5+moveX;cam.top=height*.5+moveY;cam.bottom=-height*.5+moveY
    u.unit.value=width/w/(state.distance||1);u.style.value=state.isolate?2:+state.plain
@@ -846,14 +935,24 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    cam.lookAt(center)
    if(state.distance){cam.translateX(moveX);cam.translateY(moveY)}
    cam.updateProjectionMatrix()
-   const hour=state.dusk?1:0,sun=state.sun??48
+   const sky=state.climate
+   const hour=sky?.hour??(state.dusk?1:0),sun=state.sun??48
+   env.uSeason.value.set(sky?.night??0,sky?.cloud??0,sky?.rain??0,sky?.wet??0)
+   env.uSkyTime.value=state.reduceMotion?0:(state.skyTime??state.time??0)
+   env.uStill.value=+!!state.reduceMotion
+   u.uBow.value=sky?.arc??0
+   const wader=state.traveller
+   env.uExposure.value=sky?.wet||sky?.rain?+openAir(wader?.at||cam.position,wader?.nav):1
    // The water can be the first frame of an export, and the visitor can
    // change the hour below the surface. Aim its light before the dry
    // pass is skipped. lastSun still refers to the baked shadow map.
-   const lightChanged=hour!==env.uHour.value||sun*D!==u.current.value.w
+   // Atmospheric colour is continuous. Swap the long-shadow atlas only
+   // at dusk, never once per frame while the sky is turning.
+   const lowSun=hour>.67
+   const lightChanged=lowSun!==(env.uHour.value>.67)||sun*D!==u.current.value.w
    if(lightChanged||lastSun===undefined){
-      const radius=hour?182:124
-      key.position.set(radius*Math.sin(sun*D),hour?62:146,radius*Math.cos(sun*D)).add(key.target.position)
+      const radius=lowSun?182:124
+      key.position.set(radius*Math.sin(sun*D),lowSun?62:146,radius*Math.cos(sun*D)).add(key.target.position)
       env.uSun.value.copy(key.position).sub(key.target.position).normalize()
    }
    u.info.value.set(w/h,az*D,el*D,span)
@@ -863,6 +962,20 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    env.uPx.value=h
    wardrobe.lens(cam,h)
    env.uShelter.value=0
+   if(travel.rooms.ready('grove')){
+      const duty=travel.rooms.get('grove').guide.duty
+      duty.night=sky?.night||0
+      duty.showers=sky?.rain||0
+   }
+   if(wader){
+      for(const person of [wader,travel.friend]){
+         if(!person)continue
+         person.squirrel=null
+         person.patter=null
+         person.rain=sky?.rain&&(person===wader?env.uExposure.value:openAir(person.at,person.nav))?sky.rain:0
+         person.stars=person.nav.room?0:sky?.night||0
+      }
+   }
    if(roomPass(state,cam,quality))return
    const realY=cam.position.y
    const immersion=state.diving&&cam===walk?T.MathUtils.smoothstep(poolLevel-realY,-.101,.106):0
@@ -915,26 +1028,24 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    const live=!!state.live||quick
    const close=cam===walk
    const away=close?0:height
-   for(let o of object.children){
-     let block=o.userData.source
-     if(block==='flapter'&&parked){
-        const dist=live?(away||o.geometry.boundingBox.distanceToPoint(cam.position)):0
-        aircraftRange(o,dist)
-     }
-     o.visible=!(block==='flapter'&&!parked)&&!(hideCrown&&crown.has(block))&&!(hideWall&&wall.has(block))
-   }
-   if(live){
-     for(const o of object.children){
-        if(!o.visible)continue
-        const key=o.userData.surface,owner=o.userData.source
-        const d=away||(o.geometry.boundingBox?.distanceToPoint(cam.position)??0)
-        if((d>19&&key==='fallen')||(d>33&&(key==='carp'||key==='pad'&&owner?.startsWith('shallows'))))o.visible=false
-        if((d>82&&(owner==='sentinel'||owner==='flapter'))||(d>32&&key==='corolla'))o.visible=false
-        if(d>33&&(key==='tuft'||key==='pollen'||key==='twigs'))o.visible=false
-        if(d>73&&(key==='frond'||key==='moor'||key==='sash')&&owner!=='terraces')o.visible=false
-        if(quick&&d>115&&key==='frond')o.visible=false
-        if(!close&&state.span>45&&state.el<-18&&(owner==='garden'||owner==='arboretum'||owner==='gardenWork'))o.visible=false
-     }
+   const underside=live&&!close&&state.span>45&&state.el<-18
+   for(const o of object.children){
+      const {source,surface}=o.userData
+      let distance=away
+      if(source==='flapter'&&parked){
+         distance=live?(away||o.geometry.boundingBox.distanceToPoint(cam.position)):0
+         aircraftRange(o,distance)
+      }
+      o.visible=!(source==='flapter'&&!parked)&&!(hideCrown&&crown.has(source))&&!(hideWall&&wall.has(source))
+      if(!live||!o.visible)continue
+      if(underside&&(source==='garden'||source==='arboretum'||source==='gardenWork')){
+         o.visible=false
+         continue
+      }
+      // Only a handful of surfaces have a distance limit. The rest of
+      // the city does not need a point-to-box lookup on every step.
+      const limit=detailRange(source,surface,quick)
+      if(limit!==Infinity&&(distance||(o.geometry.boundingBox?.distanceToPoint(cam.position)??0))>limit)o.visible=false
    }
    const withScale=!!service||!!state.scaleStudy
    if(withScale)mooredShip()
@@ -953,8 +1064,8 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    skyway?.layers(withScale?anchorStudy:null,withScale?(state.shipY||0):0,!!hideCrown)
    // A 24-million triangle sunlight pass cannot be redrawn on each inch
    // of ascent. Track motion in the local map and rebake once on docking.
-   const ferry=state.traveller?.ferry,ship=service?(service.dz===0?0:-1):state.shipY||0
-   const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(hour<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
+   const ferry=state.traveller?.ferry,ship=service?(shipPose.dz===0?0:-1):state.shipY||0
+   const flags=live|(quick<<1)|(hideCrown<<2)|(hideWall<<3)|(lowSun<<4)|(withScale<<5)|(ferry?.ride?64:ferry?.height>10?128:0)|(parked?256:0)
    const stableSun=!lightChanged&&sun===lastSun&&ship===lastShip
    const changed=flags!==lastFlags||!stableSun
    const onlyPad=live&&stableSun&&(flags^lastFlags)===256&&!key.shadow.needsUpdate
@@ -964,7 +1075,15 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    }
    cam.updateMatrixWorld()
    bounds.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
-   const nave=(hero||state.pilot)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
+   weather.draw(cam,state,quality)
+   const visitor=fox.draw(cam,state,hero,hero&&travel.friend,travel.ground)
+   if(visitor)u.scoutAt.value.copy(visitor)
+   else u.scoutAt.value.y=-1
+   if(hero){
+      hero.squirrel=visitor
+      if(travel.friend)travel.friend.squirrel=visitor
+   }
+   const nave=(hero||state.pilot||state.observer)?.nav?.room==='heart'&&sheltered(cam.position,bounds,env.uArcade.value>0)
    if(quality.rimShadow||detailSide!==0||lightChanged)highShadow(state,cam,changed||!!ferry?.ride,nave)
    if(!showPlane(state,cam,flying)&&!u.doorMix.value){
       wardrobe.display(state.traveller,state.dt)
@@ -988,11 +1107,14 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       // The whole port is hidden below the gardens. The distant ship
       // remains in view from underneath, independently of its crew.
       const box=passengers.geometry.boundingBox
-      passengers.visible=!service||!service.watching&&bounds.intersectsBox(box)&&
+      passengers.visible=!service||!shipPose.watching&&bounds.intersectsBox(box)&&
          (close?cam.position.y<13&&box.distanceToPoint(cam.position)<49&&
-            !service.conceals(cam.position,box):height<65)
-      if(passengers.visible)anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,service?.traffic)
-      else env.uStudyOn.value=0
+            !service.conceals(cam.position,box,shipPose.dy):height<65)
+      if(passengers.visible){
+         anchorStudy.tide(env.uTime.value,state.traveller?.at,cam.position,bounds,shipPose?.traffic,state.traveller?.companion)
+         passengers.visible=passengers.geometry.drawRange.count>0
+      }
+      if(!passengers.visible)env.uStudyOn.value=0
    }
    canopyDetail(cam,quality.particleScale,hideCrown||state.clay||state.isolate,bounds)
    const visibleWater=field.update(cam,state,bounds,wake)
@@ -1001,7 +1123,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    try{
       poolMirror(cam,state,w,h,quick)
       env.uShelter.value=state.shelter||0
-      pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave)
+      pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave,state.rehearsal)
       gl.setRenderTarget(target)
       if(!visibleWater)cam.layers.enable(sprayLayer)
       gl.render(scene,cam)
@@ -1010,14 +1132,22 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       if(onlyPad)berth.end()
       cam.layers.disable(sprayLayer)
       pick(null)
+      // The covered views bind the sun map but don't fill every texel.
+      // Force the next full bake even if its camera and sun coincide or
+      // a rehearsal was interrupted. Never reuse its pool reflection.
+      if(state.rehearsal){
+         lastFlags=-1;mirrorLive=false
+         key.shadow.needsUpdate=gl.shadowMap.needsUpdate=true
+      }
    }
    // Resolve the multisample colour before testing coverage. The wing film,
    // thin vegetation and every partially covered edge still need the sky.
    if(u.cloudiness.value>0)skyVolume.render(cam,state,w,h,quick,target.texture)
    u.groveDepth.value=key.shadow.map?.texture??empty
-   u.groveGain.value=bosque?(state.shafts??1):0
-   u.mistGain.value=quality.cloudMode?vapourGain(cam,bounds,state):0
-   if(bosque||u.mistGain.value>0){
+   const clear=1.-Math.max(env.uSeason.value.x,env.uSeason.value.y)
+   u.groveGain.value=bosque?(state.shafts??1)*clear:0
+   u.mistGain.value=quality.cloudMode?vapourGain(cam,bounds,state)*(1.-.93*env.uSeason.value.x):0
+   if(bosque||u.mistGain.value>0||sky){
       u.groveEye.value.copy(cam.position);u.groveWorld.value.copy(cam.matrixWorld)
       u.groveCone.value.set(1/cam.projectionMatrix.elements[0],1/cam.projectionMatrix.elements[5])
    }
@@ -1036,8 +1166,9 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
       cam.updateMatrixWorld()
       u.belowLens.value=street.crossing(cam,w,h,quality)
    }
+   windowsAtDusk(cam,!hideWall&&!state.isolate&&!state.clay&&!state.plain&&!u.doorMix.value&&!immersion)
    gl.setRenderTarget(null);gl.render(quad,lens)
-   composed=state.live
+   composed=state.live&&!state.rehearsal
  }
  function resizeShadow(light,size){
     const shadow=light.shadow
@@ -1054,6 +1185,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
     if(quality?.rimShadow!==q.rimShadow)detailSide=-1
     quality=q
     field.quality(q)
+    u.uEdgeResolve.value=q.msaa===0
     if(q.preset==='low'){env.uUnderwaterTex.value=null;underwater.dispose()}
     resizeTarget(target,target.width,target.height,Math.min(q.msaa,gl.capabilities.maxSamples))
     resizeShadow(key,q.keyShadow)
@@ -1082,5 +1214,6 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
  }
  applyQuality(capture?resolveQuality('ultra'):loadQuality(gl.getContext()))
  if(playable)retirePaint(object)
- return {draw,replay,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},travel}
+ const primeLamps=()=>windowsAtDusk(currentCamera,false,points=>gl.compile(points,lens,quad))
+ return {draw,replay,primeLamps,gl,field,wardrobe,book,object,outfit,air,arrival:service,setQuality,getQuality:()=>quality,get camera(){return currentCamera},get exposure(){return env.uExposure.value},travel}
 }

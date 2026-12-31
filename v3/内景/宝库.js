@@ -1,7 +1,8 @@
 import {alcove} from './六龛.js'
+import {meridian,globe} from './浮城仪.js'
 import {rng} from '../../v2/造型.js'
 import {sin,cos,PI,tau,abs,max,min} from './造型.js'
-import {dock as y,spoke,rim} from './地脉.js'
+import {dock as y,spoke,rim,naveZ} from './地脉.js'
 import {stone,lathe,arch,hoop,shaft} from './铸件.js'
 const sides=[-1,1],gold=0xf7be56,leaf=0xffe776,patina=0x8b742f,red=0xb02716
 const slate=0x475857,rose=0x926145,ivory=0xb5a379,green=0x2c7664
@@ -174,21 +175,15 @@ function galleries(p,R){
        }
     }
  }
- for(let i=-56;i<56;i++){
-    const ang=i*spoke/16,mid=ang+spoke/32
-    for(const d of [279,282.77]){
-       const point=t=>rim(t,d,y+.016)
-       a.beam(point(ang),point(ang+spoke/16),.076,patina,.077,5)
-       if(i%2===0)l.beam(point(mid),point(ang+spoke/16),.037,vein,.038,5)
-    }
- }
+ // Bands at radii 279 and 282.77 are engraved into the walkable floor
+ // by the material. Raised polygon rods left a lip under every stride.
  // Ribbed portico, then an abruptly taller nave.
  arch(q,0,y,-268.81,13.48,2.79,15.86,3.62,ivory)
  spandrel(q,0,-268.81,14.32,15.86,41.98,0)
  for(const s of sides){
     const x=14.61*s
     for(let j=0;j<5;j++){
-       const z=-269.86+j*18
+       const z=naveZ(j)
        column(p,x,z,j+2*s)
        if(j<4)arch(q,x,y+18.24,z+9,7.54,2.42,2.88,3.13,0x9e9273,PI*.5,17)
        column(p,34.47*s,z,12+j,true)
@@ -205,20 +200,11 @@ function galleries(p,R){
     }
  }
  for(let i=1;i<=3;i++){
-    const z=-269.86+i*18
+    const z=naveZ(i)
     arch(a,0,y+20.96,z,13.29,2.16,8.1,2.38,0x6d7869)
     for(let k=0;k<3;k++)
        shaft(mist,[R(-12,-4),y+43,z+2*k],[R(-1,13),y-.13,z-6.1+k],1.78+k,5.7+k,0x110e08)
-    for(const r of [1.53,2.02,2.18])hoop(a,[0,y+.036,z],r,.043,patina,40,true)
-    for(let j=0;j<8;j++){
-       const t=j*PI/4
-       for(const s of sides){
-          const k=q.point([sin(t)*1.44,y+.037,z+1.44*cos(t)],0xffd064)
-          q.point([sin(t+.39*s)*.41,y+.037,z+.41*cos(t+.39*s)],s===1?0xd5954f:0xb87938)
-          q.point([0,y+.037,z],0x97754a)
-          q.faces.push(k,k+1,k+2)
-       }
-    }
+    // The compass and its metal rings are inlaid in the walking slab (lapidary).
  }
  arch(q,0,y,-202.5,7.39,1.67,11.72,2.63,slate)
  spandrel(q,0,-202.16,7.71,11.72,9.93,0)
@@ -571,6 +557,28 @@ export function mint(q,[x,h,z],r,c,dx=0,dz=0,angle=0,n=9){
  }
 }
 
+// A change of distance can add thousands of loose coins. Share the actual
+// warped edges with both the close relief and the small static stacks.
+export function silkMask(rows){
+ if(!rows)return
+ let l=Infinity,r=-Infinity,b=l,f=r
+ for(let i=0;i<rows.length;i+=2){
+    l=min(l,rows[i]);r=max(r,rows[i])
+    b=min(b,rows[i+1]);f=max(f,rows[i+1])
+ }
+ return (x,z,coin=.115)=>{
+    const margin=coin+.083
+    if(x<l-margin||x>r+margin||z<b-margin||z>f+margin)return false
+    for(let i=0;i<rows.length;i+=4){
+       const u=x-rows[i],v=z-rows[i+1]
+       const a=rows[i+2]-rows[i],c=rows[i+3]-rows[i+1]
+       const t=min(1,max(0,(a*u+c*v)/(a*a+c*c)))
+       if((u-a*t)**2+(v-c*t)**2<margin*margin)return true
+    }
+    return false
+ }
+}
+
 // A folded sash winds from the shoulder of a heap to its foot. Search
 // for a clear route past the vessels before cutting it to the gold below.
 // The border and the tassels use the same height samples as the silk.
@@ -580,7 +588,7 @@ function brocade(p,seed,at,surface,wares){
  if(!azimuth)return
  const start=seed%2?.264:.408,end=seed%3?.912:.829
  const wine=seed===1||seed===6
- const palette=wine?[0x321520,0x74232a,0xa23637]:[0x121e34,0x134759,0x307b7b]
+ const palette=wine?[0x330f21,0x842333,0xb43637]:[0x121e34,0x134759,0x307b7b]
  const mid=(a,t)=>at(a+.092*sin(t*6.04+seed)+.134*t,start+(end-start)*t)
  const span=wine?.556:.682
  let best=azimuth,cost=Infinity
@@ -598,11 +606,13 @@ function brocade(p,seed,at,surface,wares){
  }
  const C=cos(best),S=sin(best)
  const loom=(t,u)=>{
-    const [X,,Z]=mid(best,t),s=span*(1+.099*sin(13*t+seed)+.09*t)*u
-    const x=X+C*s,z=Z-S*s
-    const f=.5+.5*sin(9.47*u+2.42*sin(5*t+.42+u)+2*t)
+    const [X,,Z]=mid(best,t),s=span*(1+.131*sin(13*t+seed)+.121*t)*u
+    const drag=.041*sin(11*t+5*u+seed)+.047*t*u
+    const x=X+C*s+S*drag,z=Z-S*s+C*drag
+    const f=.5+.5*sin(9.47*u+2.42*sin(5*t+.42+u)+2*t+.63*sin(13*t-3*u))
     const k=sin(t*16.+u*2.+seed)*.5+.5
-    const lift=.019+.058*(1-u**4)+(.032+.061*k)*f**1.7
+    const lift=.037+.039*(1-u**4)+(.028+.097*k)*f**1.7+
+       .038*(1+cos(36*t-4*u+seed))*(.37+.63*t)+.035*u*u*sin(21*t+6*u)
     return [x,surface(x,z)+lift,z,f]
  }
  const uvs=[-1,-.961,-.913,-.889,-.81,-.768,-.69,-.643,-.535,-.4,-.241,-.11,0,.11,.241,.4,.535,.643,.69,.768,.81,.889,.913,.961,1]
@@ -610,21 +620,43 @@ function brocade(p,seed,at,surface,wares){
     for(const u of uvs){
        const t=k/56+(k===0?.014*cos(8*u):k===56?.016*sin(4*u):0)
        const [x,h,z,f]=loom(t,u),v=abs(u)
-       const trim=v>.92||v>.69&&v<.8||k===52||k===54
+       const trim=v>.927||v>.69&&v<.8||k===52||k===54
        const pattern=abs(v-.42)+.099*abs(k%8-4)
        const ink=trim?0xc29754:pattern<.096?0xffd882:palette[f>.81?2:f<.25?0:1]
        b.point([x,h,z],ink,.461+.724*f)
     }
     if(k)b.strip(uvs.length,false)
  }
+ // Rolled edges and a few twisted gilt threads sit on the same
+ // moving cross-section as the velvet, even over the tight folds.
+ const stitch=(u,t,h)=>{
+    const [x,y,z]=loom(t,u)
+    return [x,y+h,z]
+ }
+ for(const s of [-1,1]){
+    const hem=Array.from({length:57},(_,i)=>stitch(s,i/56,-.007))
+    b.tube(hem,[.032,.042,.037],palette[0],6,59,seed,.073)
+    const braid=Array.from({length:65},(_,i)=>stitch(s*(.827+.036*cos(i*1.56)),i/64,.009))
+    g.tube(braid,[.012,.014],leaf,5,72,s,0)
+ }
+ for(const t of [.123,.342,.556,.816]){
+    for(const s of [-1,1]){
+       const points=Array.from({length:19},(_,i)=>{
+          const a=i*PI/18
+          return stitch(s*.429*sin(a)**1.47,t+.078*cos(a),.015)
+       })
+       g.tube(points,[.011,.019,.011],gold,5,19,seed,.023)
+    }
+    pearl(g,stitch(0,t,.042),.043,1)
+ }
  for(let j=0;j<=19;j++){
     const u=j/9.5-1
     const path=[]
     for(let k=0;k<7;k++){
-       const t=1+.016*sin(4*u)+k*(.012+.002*sin(5*j))
-       path.push(loom(t,u+.029*sin(k*.72+j)).slice(0,3))
+       const t=1+.016*sin(4*u)+k*(.015+.004*sin(5*j))
+       path.push(stitch(u+.048*sin(k*.72+j),t,.006))
     }
-    g.tube(path,[.017,.012,.021,.004],j%4?gold:leaf,4,8,j,0)
+    g.tube(path,[.019,.012,.024,.005],j%4?gold:leaf,5,8,j,0)
  }
  // A few seed pearls on top of the folds draw the contour from the
  // front, where the coins underneath are entirely covered.
@@ -637,8 +669,12 @@ function brocade(p,seed,at,surface,wares){
     else pearl(g,[x,h+r*.94,z],r,j%7===3)
  }
  g.tube(onCloth,[.011,.011],gold,4,36,0,0)
- const fold=Array.from({length:29},(_,j)=>mid(best,j/28))
- return (x,z)=>fold.some(([u,,v])=>abs(x-u)<span+.16&&(x-u)**2+(z-v)**2<(span+.08)**2)
+ const rows=p.coins.veils[seed]=new Float32Array(57*4)
+ for(let i=0;i<=56;i++){
+    const [x,,z]=loom(i/56,-1),[u,,v]=loom(i/56,1)
+    rows.set([x,z,u,v],4*i)
+ }
+ return silkMask(rows)
 }
 
 // A tarnished orrery, half sunk in the bank. Its rolling hoops meet at
@@ -818,7 +854,7 @@ function mound(p,x,z,w,H,d,R,seed){
     for(let i=0;i<9;i++){
        const u=i/9
        const [X,Y,Z,dx,dz]=face((a+tau+.247*sin(u*4.2+seed)+spill(-.15,.15))%tau,t+.377*u)
-       if(contact(X,Z)<.62||Y<y+.051||covered?.(X,Z))continue
+       if(contact(X,Z)<.62||Y<y+.051||covered?.(X,Z,i?.124:.268))continue
        const r=i===0?.184:spill(.043,.114)
        const settle=g.onSlope([X,Y,Z],dx,dz)
        if(!i){
@@ -938,9 +974,12 @@ function spill(p,x,z,angle,seed){
 
 export function treasury(p){
  p.coins.purses=[]
+ p.coins.veils=[]
  for(const [j,[x,z,a]] of [[3.92,-264.5,-.73],[-4.09,-239,.14],[4.31,-252,.86],[-5.11,-231,.58]].entries())spill(p,x,z,a,j)
  const R=rng(4321)
  galleries(p,R)
+ meridian(p)
+ stain(p,globe.x,globe.z,2.39,2.05,.37,1.13)
  for(const [i,[x,z,w,h,d]] of [
    [-11.71,-264,6.63,2.6,5.64],[12.57,-260,6.34,3.24,6.7],
    [11.91,-244,7.57,2.76,7.42],[-15.71,-243,8.98,4.21,8.04],

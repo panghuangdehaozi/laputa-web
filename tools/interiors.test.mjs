@@ -81,6 +81,41 @@ test('Both sides of the enlarged tree gate are traversable at the shoulder and i
  assert.ok(gate.width>=9.3&&gate.height>=9.95)
 })
 
+test('The two southern arch keys follow the summit of the opening',()=>{
+ const up=new Vector3(0,1,0)
+ // At the opening and the outer archivolt the keystone should sit
+ // above the two flanks of the ellipse, even at the deepest return.
+ for(const d of [-1.98,-2.93]){
+    const height=x=>{
+       const foot=new Vector3(...world(portal(x,14,d)))
+       const hit=new Raycaster(foot,up,0,.4).intersectObjects(city.children)[0]
+       assert.ok(hit,'uncovered summit at '+x+'/'+d)
+       return hit.distance*unitM
+    }
+    const crown=height(0)
+    for(const s of [-1,1])assert.ok(crown>height(s*.52),'lowered keystone at '+d)
+ }
+ // Check the silhouette at standing eye height, including the relief
+ // on the front. A square lip on the outer edge would still show up
+ // from the far side of the gallery with a level arch underneath.
+ const face=city.children.filter(o=>o.userData.source==='tower12')
+ const slope=x=>{
+    const eye=new Vector3(...world(portal(x,1.32,40.8)))
+    const axis=new Vector3(...world(portal(x,1.32,30.8))).sub(eye)
+    let a=.29,b=.35
+    for(let j=0;j<14;j++){
+       const s=(a+b)/2
+       const ray=new Raycaster(eye,axis.clone().setY(s).normalize(),4.21,4.87)
+       if(ray.intersectObjects(face).length)b=s
+       else a=s
+    }
+    return a
+ }
+ const summit=slope(0)
+ assert.ok(summit>.32&&summit<.346)
+ for(const sign of [-1,1])assert.ok(summit>=slope(sign*.52),'arch key protrudes beyond the soffit')
+})
+
 test('A summoned flapter can fly the south arch both ways while the patrol keeps moving',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
@@ -429,6 +464,16 @@ test('Weathering follows the hollows of the old tree, including in the transferr
  }
  assert.ok(open>450&&dark>450,'no recesses or ridges in lower bole')
  assert.ok(flat>0&&bends>400,'no grain followed the downward turn at the root')
+ const limbs=revive(body.garden.stems.g).attributes
+ assert.equal(limbs.fibre?.count,limbs.position.count)
+ assert.ok(limbs.fibre.array instanceof Uint16Array&&limbs.fibre.itemSize===2)
+ let limbTips=0,edges=0
+ for(let i=0;i<limbs.position.count;i++){
+    if(limbs.position.getY(i)<55)continue
+    if(limbs.fibre.getY(i)>28*32)limbTips++
+    if(limbs.fibre.getX(i)>61000)edges++
+ }
+ assert.ok(limbTips>100&&edges>150,'missing length or width on the crown branches')
 })
 
 test('Root shadows follow the feet of the tree beyond the memorial and miss the sunlit path',async()=>{
@@ -641,6 +686,27 @@ test('The vaulted passage has deep, enclosed light wells and a clear centre aisl
  }
 })
 
+test('The paired inner arches bear on the central mullion and both jambs',async()=>{
+ const {arch}=travel.rooms.get('grove')
+ const {width,wells}=await import('../v3/内景/门厅.js')
+ const {d,r,h}=wells.find(w=>w.r>1.4)
+ const ray=new Raycaster()
+ for(const s of [-1,1])for(const j of [-1,0,1]){
+    // The two small arches share the centre shaft. From either side of
+    // the bay their spring should land on a capital above the sill.
+    const start=new Vector3(...portal(s*(width(d+j*r)+.39),h+.102,d+j*r))
+    ray.set(start,new Vector3(0,-1,0))
+    const hits=ray.intersectObject(arch,false)
+    assert.ok(hits.some(hit=>hit.point.y<h+.04&&hit.point.y>h-.14),'no stone under the arch at '+s+'/'+j)
+    const z=d+j*r
+    const inward=new Vector3(...portal(0,2.21,z))
+    const outward=new Vector3(...portal(s,2.21,z)).sub(inward).normalize()
+    ray.set(inward,outward)
+    const faces=ray.intersectObject(arch,false)
+    assert.ok(faces.some(hit=>Math.abs(hit.distance-width(z)-.29)<.08),'missing shaft at '+s+'/'+j)
+ }
+})
+
 test('The tapered hall wall meets every window shoulder without a slit up to the vault',async()=>{
  const {arch}=travel.rooms.get('grove')
  const {width,wells}=await import('../v3/内景/门厅.js')
@@ -707,7 +773,9 @@ test('The three resting guardians share plates but have independent, motionless 
 })
 
 test('The keeper patrols both ways, yields to either child, waits with planted feet and never respawns on handoff',()=>{
- const {guide,nav}=travel.rooms.get('grove')
+ // The staged encounter at frame 200 is relative to the start of the patrol.
+ // Earlier travel.step calls also advance the shared guide outside the grove.
+ const {guide,nav}=routesIn(city,wardrobe).rooms.get('grove')
  assert.ok(guide?.rig?.isSkinnedMesh,'missing articulated gardener')
  const far={at:new Vector3(...world(stepAt(stations.door))),nav,clock:0}
  const root=guide.bones.root,dt=1/60
@@ -752,8 +820,38 @@ test('The keeper patrols both ways, yields to either child, waits with planted f
       assert.ok(!contact||contact.wall==='keeper','patrol intersects '+contact?.wall+' at '+pos.toArray())
    }
  }
- assert.ok(moving>930&&gaze>.23&&standing>11900,'no stop or articulated walk')
+ assert.ok(moving>930&&gaze>.23&&standing>11900,`no stop or articulated walk (${moving} lifts, ${gaze} gaze, ${standing} planted)`)
  assert.ok(home&&highest>86&&lowest>3&&lowest<13,'missed return journey '+[highest,lowest])
+})
+
+test('A moving culling sphere follows the whole keeper, its bird, and the greeting at rest',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const {rig,bones,duty}=g
+ assert.ok(rig.frustumCulled&&rig.boundingSphere)
+ // Each plate is rigid, so a sphere for every joint is sufficient to
+ // enclose every transformed vertex, including the tips of the wings.
+ const {position,skinIndex}=rig.geometry.attributes
+ const v=new Vector3(),radii=rig.skeleton.bones.map(()=>0)
+ for(let j=0;j<position.count;j++){
+    const slot=skinIndex.getX(j)
+    radii[slot]=Math.max(radii[slot],v.fromBufferAttribute(position,j).length())
+ }
+ const guest={at:new Vector3()}
+ let focus=0,lit=0
+ for(let i=0;i<630;i++){
+    guest.at.copy(bones.root.position).divideScalar(unitM);guest.at.y+=groundM/unitM;guest.at.z-=.38
+    g.update(i>=123&&i<446?guest:null,1/60)
+    assert.ok(Math.abs(duty.focus-focus)<.06,'abrupt lens adjustment')
+    focus=duty.focus;lit=Math.max(lit,focus)
+    rig.updateMatrixWorld(true)
+    const {center,radius}=rig.boundingSphere
+    for(const [j,joint] of rig.skeleton.bones.entries()){
+       const reach=v.setFromMatrixPosition(joint.matrixWorld).distanceTo(center)+radii[j]
+       assert.ok(reach+.04<radius,'keeper envelope misses '+joint.name+' at '+i)
+    }
+ }
+ assert.ok(lit>.96&&focus<.01)
 })
 
 test('A heavy patrol transfers weight, counter-rotates the shoulders and lets the distal cuffs follow',async()=>{
@@ -793,6 +891,35 @@ test('A heavy patrol transfers weight, counter-rotates the shoulders and lets th
  assert.ok(contrast<-6.2,'shoulder follows same-side leg '+contrast)
  assert.ok(lag>.092&&lag<.444,'sleeves move as a bar '+lag)
  assert.ok(heel>.075&&toe>.185,'heel and toe do not roll')
+})
+
+test('A trailing heel keeps rolling as the sole leaves the flagstones',async()=>{
+ const path=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[tx,,tz]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(tx-x,tz-z),dt=1/60
+ const w=await path.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ const frames=[]
+ for(let i=0;i<270;i++){
+    path.step(dt,i<15?{}:{heading,amount:1})
+    path.frame(dt,48,false,i===0)
+    frames.push(w.feet.map((f,j)=>({
+       knee:w.actor.link['knee'+(j?1:-1)].rotation.x,air:!!f.air,
+       mark:f.mark.clone(),walking:w.pace>1.03&&w.brake<.105
+    })))
+ }
+ let departures=0,peak=0
+ for(let i=2;i<frames.length-2;i++)for(let j=0;j<2;j++){
+    const a=frames[i-1][j],b=frames[i][j]
+    if(!a.air&&!b.air)assert.ok(a.mark.distanceTo(b.mark)<1e-8)
+    if(a.air||!b.air||!b.walking)continue
+    departures++
+    for(let n=i-1;n<=i+1;n++){
+       const change=frames[n-1][j].knee+frames[n+1][j].knee-2*frames[n][j].knee
+       peak=Math.max(peak,Math.abs(change))
+    }
+ }
+ assert.ok(departures>=9,'not enough walking steps')
+ assert.ok(peak<.14,'knee snapped at toe-off: '+peak)
 })
 
 test('The leading heel takes the load before toe closure and the long fingers follow a settled wrist',async()=>{
@@ -958,10 +1085,77 @@ test('Leaving the dry flags deliberately still lets the pair cross the shallows 
  assert.ok(deep&&back,'the water and bank must both be accessible to the pair')
 })
 
-test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',async()=>{
+test('An uninterrupted forward run from the real bridge reaches the memorial with both walkers',()=>runToStone(travel))
+
+test('Portrait framing keeps both runners in view while passing the keeper and rejoining',async()=>{
+ // The guide has its own continuous clock, independent of map travel.
+ const trip=routesIn(city,wardrobe)
+ await trip.rooms.prepare('grove')
+ const keeper=trip.rooms.get('grove').guide
+ for(let j=0;j<1512;j++)keeper.update(null,1/120,null)
+ await runToStone(trip,true)
+})
+
+test('A wide greeting shares the frame, preserves the camera boom and releases its crop',()=>{
+ const camera=new PerspectiveCamera(48,16/9,.01,200)
+ const actor={at:new Vector3(0,32,12),nav:{room:'grove'}}
+ const view={traveller:actor,distance:.62,az:0,el:6,focus:[0,32,12],keeperSide:-.08}
+ const eye=camera.position.clone(),mate={at:new Vector3(.07,32,12)}
+ function centre(){
+    partyLens(camera,view,.93,mate)
+    camera.updateProjectionMatrix()
+    assert.deepEqual(camera.position,eye)
+    return new Vector3(0,0,-1).project(camera)
+ }
+ const left=centre()
+ assert.ok(left.x>.09&&left.x<.16&&left.y<-.04&&left.y>-.09)
+ assert.ok(camera.view.height>=.91&&camera.view.height<.95,'favour the hand without cropping the keeper')
+ view.keeperSide=.08
+ const right=centre()
+ assert.ok(Math.abs(left.x+right.x)<1e-8&&right.y===left.y)
+ view.keeperSide=0
+ assert.equal(centre().x,0)
+ assert.equal(camera.view.enabled,false)
+ assert.equal(centre().y,0)
+ view.keeperSide=-.08
+ camera.aspect=1
+ assert.equal(centre().x,0)
+ camera.aspect=16/9
+ actor.nav.room='heart'
+ assert.equal(centre().y,0)
+ assert.equal(centre().x,0)
+})
+
+test('Only a portrait walk inside the grove shifts the vertical crop and it clears on exit',()=>{
+ const cam=new PerspectiveCamera(72,390/844,.01,200),point=new Vector3(0,0,-1)
+ const traveller={at:new Vector3(0,32,gate.z/unitM-2),nav:{room:'grove'}}
+ const view={traveller,distance:.61,az:0,el:6,focus:[0,32,12]}
+ const measure=()=>{
+    partyLens(cam,view,.624,{at:new Vector3(0,32,12)})
+    cam.updateProjectionMatrix()
+    return point.clone().project(cam).y
+ }
+ const inside=measure()
+ assert.ok(inside<-.09&&inside>-.17,'too much paving or too little room at the heels')
+ traveller.at.z=gate.z/unitM-.86
+ assert.ok(measure()>inside&&measure()<0,'approach did not ease in')
+ traveller.at.z=gate.z/unitM
+ assert.equal(measure(),0)
+ traveller.at.z=gate.z/unitM-2
+ view.el=42
+ assert.equal(measure(),0)
+ view.el=6;cam.aspect=16/9
+ assert.equal(measure(),0)
+ cam.aspect=390/844
+ assert.equal(measure(),inside)
+ traveller.nav.room='heart'
+ assert.equal(measure(),0)
+})
+
+async function runToStone(travel,crossing=false){
  const w=await travel.teleportTo(doorway.destinations[0],false)
  const camera=new PerspectiveCamera(),focus=new Vector3(),p=new Vector3()
- let edge=0
+ let edge=0,leader=0,closest=Infinity,apart=Infinity,pan=0,oldX
  let minimum=9,maximum=0,paired=0
  for(let i=0;i<1090&&!doorway.actionAt(w);i++){
     travel.step(1/30,{y:1,run:true})
@@ -976,7 +1170,7 @@ test('An uninterrupted forward run from the real bridge reaches the memorial wit
     assert.ok(!other.leap&&!other.swim,'the other walker left the path')
     if(other.speed>.8&&d<.46)paired++
     const view=travel.frame(1/30,48,false)
-    if(i%8===0){
+    if(crossing||i%8===0){
        const D=Math.PI/180,yaw=view.az*D,el=view.el*D
        const span=view.span*framing(view,390,844)
        focus.fromArray(view.focus)
@@ -989,19 +1183,37 @@ test('An uninterrupted forward run from the real bridge reaches the memorial wit
        partyLens(camera,view,span,other)
        camera.updateProjectionMatrix()
        p.copy(other.at);p.y+=.1
-       edge=Math.max(edge,Math.abs(p.project(camera).x))
+       const buddyX=p.project(camera).x
+       edge=Math.max(edge,Math.abs(buddyX))
+       p.copy(w.at);p.y+=.1
+       const x=p.project(camera).x
+       leader=Math.max(leader,Math.abs(x))
+       apart=Math.min(apart,Math.abs(x-buddyX))
+       if(oldX!==undefined)pan=Math.max(pan,Math.abs(x-oldX))
+       oldX=x
+       const keeper=w.nav.keeper
+       if(keeper)for(const {at} of [w,other])
+          closest=Math.min(closest,Math.hypot(keeper.x*.1-at.x,keeper.z*.1-at.z))
     }
  }
  assert.ok(edge<.83,'portrait sprint crops the companion at '+edge)
  assert.equal(doorway.actionAt(w),'descend','missed the tree at '+w.at.toArray())
  assert.ok(paired>240&&minimum>.064&&maximum<1.2,'follow distance '+[paired,minimum,maximum])
+ if(crossing){
+    assert.ok(leader<.62&&edge<.76,'portrait shoulder clearance '+[leader,edge])
+    // The keeper must still be close enough to greet the pair (.486),
+    // with room for both shoulders between the bent path and the paver.
+    assert.ok(closest>.126&&closest<.39&&maximum<.28,'keeper encounter '+[closest,maximum])
+    assert.ok(apart>.43&&pan<.052,'the two runners merge or the lens lurches '+[apart,pan])
+    return
+ }
  const other=travel.friend,old=other.at.clone()
  travel.change(await travel.load(true))
  travel.step(1/60)
  assert.ok(travel.hero.boy&&travel.friend===w&&!w.boy&&travel.hero.at.distanceTo(old)<.04,'swap should keep both travellers in place')
  await travel.teleportTo(doorway.toBridge)
  assert.ok(travel.friend&&!travel.friend.boy&&travel.friend.nav.room==='heart')
-})
+}
 test('Turning the view by hand leaves full control in the forest',async()=>{
  const w=await travel.teleportTo(doorway.destinations[0],true)
  for(let i=0;i<600&&w.at.z>9.85;i++)travel.step(1/30,{y:1,run:true})
@@ -1014,7 +1226,9 @@ test('Turning the view by hand leaves full control in the forest',async()=>{
 
 for(const id of ['grove','heart'])test('Transferable '+id+' geometry keeps the same collision, materials and animation',async()=>{
  const {prebuild,assembleRoom}=await import('../v3/内景/筑室.js')
- const [data,transfer]=prebuild(id)
+ const stages=[]
+ const [data,transfer]=prebuild(id,step=>stages.push(step))
+ assert.deepEqual(stages,id==='heart'?[1,2,3,4]:[1,2,3])
  const packet=structuredClone(data,{transfer})
  assert.ok(transfer.length>7&&transfer.every(b=>b.byteLength===0),'geometry was copied instead of transferred')
  const room=assembleRoom(id,packet),before=travel.rooms.get(id)
@@ -1166,6 +1380,47 @@ test('The reverse gate has a recessed pair of leaves and a wheel beyond the arri
  const back=(x,y)=>new Raycaster(new Vector3(x,crystal.y+sanctum.deck+y,115),new Vector3(0,0,-1),0,13)
     .intersectObject(seal,false)[0]?.distance
  assert.ok(back(0,5.3)+.41<back(2.28,3.62),'the lower bridge should see a recessed lock as well')
+})
+
+test('Every counterweight carries its shoe, rails and teeth through its lifting cycle',()=>{
+ const {palace}=travel.rooms.get('heart')
+ const mesh=palace.getObjectByName('机房 · moving')
+ const {position,fibre}=mesh.geometry.attributes,index=mesh.geometry.index
+ const phase=i=>Math.floor(fibre.getX(i)/4096)
+ const turned=new Set()
+ const foot=palace.getObjectByName('机房 · contact').geometry.attributes.position
+ const piers=[]
+ // The survey boxes use 24 face vertices each. Allow for the metal
+ // cap and the indicator bars just above their walkable envelope.
+ for(let i=0;i<foot.count;i+=24){
+    let x=0,z=0,top=-Infinity
+    for(let n=i;n<i+24;n++){
+       x+=foot.getX(n)/24;z+=foot.getZ(n)/24;top=Math.max(top,foot.getY(n))
+    }
+    const r=Math.hypot(x,z)
+    if(r>15&&r<22)piers.push({x,z,top,s:x/r,c:z/r})
+ }
+ assert.equal(piers.length,10)
+ for(let i=0;i<index.count;i+=3){
+    const code=phase(index.getX(i))
+    assert(code>0&&code===phase(index.getX(i+1))&&code===phase(index.getX(i+2)),
+       'parts of one face received different displacements')
+ }
+ for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i),code=phase(i)
+    if(code===14)continue // The square lens has an independent drive.
+    const sector=Math.round((Math.atan2(x,z)-.24)*5/Math.PI)
+    assert.equal(code,1+(sector+10)%10,'an attachment moves with the adjacent stone')
+    assert.ok(position.getY(i)-.31>machinery.floor-crystal.y+8,'shoe descends into the gallery')
+    for(const q of piers){
+       if(position.getY(i)-.31>q.top+.51)continue
+       const dx=x-q.x,dz=z-q.z
+       assert(Math.abs(dx*q.c-dz*q.s)>3.43||Math.abs(dx*q.s+dz*q.c)>3.49,
+          'shoe reaches through pier cap on drive '+code)
+    }
+    if(fibre.getY(i)>>12===12)turned.add(code)
+ }
+ assert.equal(turned.size,3)
 })
 
 test('Looking up from the bridge always sees the machine floor or the recessed shell',()=>{
@@ -1545,6 +1800,9 @@ test('The giant limbs sweep in both directions and their tips disappear inside t
 
 test('Overhead foliage has hanging leaf clusters underneath the near woodland as well as around it',()=>{
  const {leaves}=travel.rooms.get('grove')
+ // Near branches share their silhouette detail with two instanced fans.
+ const faces=leaves.shade.geometry.index.count/3+leaves.spray.reduce((n,m)=>n+m.geometry.index.count/3*m.count,0)
+ assert.ok(faces<1100000,'the fine canopy should not require a second solid layer')
  let down=0,total=0
  for(const spray of leaves.spray){
     const m=spray.instanceMatrix.array
@@ -1577,6 +1835,54 @@ test('Overhanging boughs show broken sprays of leaves when viewed straight up',(
  assert.ok(down>all*.2,'looking up reveals only the rounded backs of leaves')
 })
 
+test('A parallel start on the bridge and in the treasury never calls for a sideways pivot',async()=>{
+ const entry={room:'heart',spawn:[0,-24.41,0,1.25,1,.61]}
+ for(const boy of [false,true])for(const stop of [doorway.destinations[0],entry]){
+    const w=await travel.teleportTo(stop,boy,2.5),mate=travel.friend
+    let offset=0,tip=0
+    for(let i=0;i<54;i++){
+       travel.step(1/60,{y:1,run:true})
+       const heading=mate.heading-w.heading
+       offset=Math.max(offset,Math.abs(Math.atan2(Math.sin(heading),Math.cos(heading))))
+       tip=Math.max(tip,Math.abs(mate.actor.link.waist.rotation.z))
+    }
+    assert.ok(offset<.144,'facing across the path at takeoff '+offset)
+    assert.ok(tip<.107,'excessive initial roll '+tip)
+    assert.ok(mate.pace>5.4&&w.at.distanceTo(mate.at)<.28,'companion left behind')
+ }
+})
+
+test('The south bridge follow lens clears each riser without bouncing or fighting a small turn',async()=>{
+ const {southStairs}=await import('../v3/水系.js')
+ for(const boy of [false,true]){
+   const w=await travel.teleportTo(doorway.destinations[0],boy)
+   let last,crossed=0
+   for(let i=0;i<530&&w.at.z>14.8;i++){
+      if(boy&&i===225)travel.orbit(.023,0)
+      travel.step(1/60,{y:1,run:true})
+      const view=travel.frame(1/60),d=Math.PI/180
+      const az=view.az*d,b=view.el*d
+      const eye=new Vector3(Math.sin(az)*Math.cos(b),Math.sin(b),Math.cos(az)*Math.cos(b))
+        .multiplyScalar(view.distance).add(new Vector3(...view.focus))
+      if(last!=null)assert.ok(Math.abs(view.el-last)<.55,'abrupt lift on bridge')
+      last=view.el
+      if(w.at.z>16.34||w.at.z<15.82)continue
+      // Project both ankles towards the eye. A near nosing should not
+      // hide the feet as the hikers run down the far side of the span.
+      for(const actor of [w,travel.friend]){
+        const {y,z}=actor.at
+        for(const step of southStairs){
+           const t=(step.z-step.d*.5-z)/(eye.z-z)
+           if(t<=0||t>=1)continue
+           crossed++
+           assert.ok(y+.027+(eye.y-y-.027)*t>step.y,'riser obscures the lower leg at '+z)
+        }
+      }
+   }
+   assert.ok(crossed>30&&w.at.z<14.8,'did not cross bridge')
+ }
+})
+
 test('The same two children arrive on the bridge and cross the sill without a pop',async()=>{
  for(const boy of [false,true]){
    const w=await travel.teleportTo(doorway.destinations[0],boy)
@@ -1600,6 +1906,81 @@ test('The same two children arrive on the bridge and cross the sill without a po
    assert.equal(crossings,2)
    await travel.teleportTo(doorway.destinations[1],boy)
    assert.ok(travel.friend&&travel.friend.nav.room==='heart'&&travel.friend.boy!==boy)
+ }
+})
+
+test('Slow rooms renew the watchdog only for completed stages, with a hard limit',async t=>{
+ const {interiors}=await import('../v3/内景/筑室.js')
+ const {transport}=await import('../v3/内景/转运.js')
+ const [packet]=transport(travel.rooms.get('heart'))
+ const cache=interiors(),jobs=new Map()
+ let worker,closed=0,seq=0,now=0
+ const saved=[globalThis.Worker,globalThis.WORKSHOP]
+ try{
+    globalThis.WORKSHOP=''
+    let request
+    globalThis.Worker=class {
+       postMessage(data){request=data;worker=this}
+       terminate(){closed++}
+    }
+    t.mock.method(performance,'now',()=>now)
+    t.mock.method(globalThis,'setTimeout',(fn,delay)=>{
+       jobs.set(++seq,{fn,due:now+delay})
+       return seq
+    })
+    t.mock.method(globalThis,'clearTimeout',id=>jobs.delete(id))
+    const work=cache.prepare('heart')
+    assert.equal(request.checkpoints,true)
+    assert.equal(cache.prepare('heart'),work)
+    function due(){
+       assert.equal(jobs.size,1)
+       return jobs.values().next().value.due
+    }
+    function report(at,roomStep){
+       now=at
+       worker.onmessage({data:{roomStep}})
+       assert.equal(closed,0)
+       return due()
+    }
+    assert.equal(due(),16000)
+    assert.equal(report(600,2),16000)
+    assert.equal(report(900,1),16900)
+    assert.equal(report(1100,1),16900)
+    // A map preview can use committed progress. A door, a short
+    // opening and a return visit still need the actual packet.
+    let wide=false,short=false
+    const first=cache.prepare('heart',8.66).then(()=>{wide=true})
+    const other=cache.prepare('heart',3).then(()=>{short=true})
+    await Promise.resolve()
+    assert.ok(!wide&&!short&&!cache.ready('heart'))
+    assert.equal(report(3200,2),19200)
+    await new Promise(done=>setImmediate(done))
+    assert.ok(wide&&!short&&!cache.ready('heart'))
+    assert.equal(cache.prepare('heart'),work)
+    await first
+    // The first two stages can be quick. A complete gallery renews
+    // the deadline while the other floors are still being built.
+    assert.equal(report(12000,4),19200)
+    assert.equal(report(12700,3),28700)
+    assert.equal(report(20200,3),28700)
+    assert.equal(report(24700,4),32000)
+    assert.equal(report(28100,5),32000)
+    now=29500
+    worker.onmessage({data:packet})
+    const room=await work
+    await other
+    assert.ok(short&&cache.ready('heart'))
+    assert.equal(closed,1)
+    assert.equal(jobs.size,0)
+    assert.equal(room.source.roots.geometry.attributes.position.array,
+       packet.root.attributes.find(([k])=>k==='position')[1])
+    worker.onmessage({data:{roomStep:3}})
+    assert.equal(jobs.size,0)
+ }finally{
+    for(const [i,k] of ['Worker','WORKSHOP'].entries()){
+       if(saved[i]===undefined)delete globalThis[k]
+       else globalThis[k]=saved[i]
+    }
  }
 })
 
@@ -1677,6 +2058,66 @@ test('The entire south sill and its first dry flags stand clear of the old moat'
  for(const x of [-6.16,-7.81])assert.equal(reservoir(x,16.54)?.id,1,'lost canal beside the bridge')
 })
 
+test('A bridge map arrival waits for the view through the door and can be cancelled mid-link',async()=>{
+ const rooms=travel.rooms
+ assert.equal(rooms.primeGrove,undefined)
+ const from=await travel.teleportTo(doorway.toMeadow,false)
+ let started=0
+ rooms.primeGrove=async active=>{
+    started++
+    assert.equal(travel.hero,from)
+    assert.ok(rooms.ready('grove')&&active())
+    if(started===1){
+       await travel.teleportTo(doorway.toMeadow,true)
+       assert.ok(!active())
+    }
+ }
+ try{
+    assert.ok((await travel.teleportTo(doorway.destinations[0],false))===null)
+    assert.ok(travel.hero.boy)
+    assert.equal(started,1)
+ }finally{delete rooms.primeGrove}
+})
+
+test('The sun changes direction over the length of the first bay at running speed',async()=>{
+ const {hallLight}=await import('../v3/内景/门景.js')
+ for(const sign of [-1,1]){
+    let prev=sign<0?1:0
+    for(let j=0;j<=100;j++){
+       const d=sign>0?-2+j*.107:8.7-j*.107
+       const at=new Vector3(...world(portal(0,0,d)))
+       const f=hallLight(at)
+       assert.ok((f-prev)*sign>=0&&Math.abs(prev-f)<.021,'sun rushed across the floor at '+d)
+       if(Math.abs(d)<.1)assert.ok(f>0&&f<.15,'keep the sun at the entrance')
+       prev=f
+    }
+    assert.equal(prev,sign>0?1:0)
+ }
+})
+
+test('Crossing either threshold sweeps the shared shadow continuously across the paving',async()=>{
+ const {doorwayLight}=await import('../v3/内景/天光.js')
+ const {passage}=await import('../v3/内景/门景.js')
+ const project=ray=>ray.clone().divideScalar(ray.y)
+ for(const dark of [false,true])for(const y of [.39,1.18]){
+    const outdoor=new Vector3(1,y,.52).normalize()
+    const indoors=doorwayLight(outdoor.clone(),dark,1)
+    let prior=project(outdoor)
+    for(let i=0;i<=160;i++){
+       const d=(i-80)*.025
+       const at=dark?new Vector3(0,1.25,-20.92+d*.54):new Vector3(...world(portal(0,0,d)))
+       const f=passage({at,nav:{room:dark?'heart':d>0?'grove':null}})
+       const light=doorwayLight(outdoor.clone(),dark,f)
+       const tip=project(light)
+       assert.ok(Math.abs(light.length()-1)<1e-7&&light.y>.19)
+       assert.ok(tip.distanceTo(prior)<.085,'projected feet changed sides in one step')
+       assert.ok(tip.distanceTo(project(outdoor).lerp(project(indoors),f))<1e-6)
+       prior=tip
+    }
+    assert.ok(prior.distanceTo(project(indoors))<.00001)
+ }
+})
+
 test('The two cameras fade by the same amount in both directions across the south door',async()=>{
  const {passage}=await import('../v3/内景/门景.js')
  const at=(d,u=0,h=0,room)=>passage({at:new Vector3(...world(portal(u,h,d))),nav:{room}})
@@ -1723,6 +2164,13 @@ for(const [width,height] of windows)test(`Interior arrival keeps the party and b
    assert.equal(arrival(stop,1920,1080),stop)
    const w=await travel.teleportTo(arrival(stop,width,height),false)
    const {x,z,width:size,angle}=sanctum.console
+   if(stop===heart&&width/height<.6){
+      const gem=screen(new Vector3(0,groundM/10+crystal.y/10,0))
+      const stone=screen(new Vector3(x/10,w.at.y+.23,z/10))
+      const mate=screen(travel.friend.at)
+      assert.ok(Math.abs(gem.x)<.4&&gem.x>mate.x&&gem.y>0,'jewel off to the side at '+gem.x)
+      assert.ok(stone.x>.04&&stone.x<.76&&mate.x>-.8,'party or inscription cropped')
+   }
    for(let t=0;t<1750&&doorway.actionAt(w)!=='console';t++)travel.step(1/30,{y:1})
    assert.equal(doorway.actionAt(w),'console')
    for(let i=0;i<16;i++)travel.step(1/30)
@@ -1827,15 +2275,17 @@ test('The keeper offers an open silhouette, then lowers the palm around a close 
 })
 
 test('A stationary pair answers a moving keeper once with different gestures and can walk away mid-wave',async()=>{
+ const travel=routesIn(city,wardrobe)
+ await travel.rooms.prepare('grove')
+ const {guide}=travel.rooms.get('grove')
  for(const boy of [true,false]){
-    await travel.rooms.prepare('grove')
-    const {guide}=travel.rooms.get('grove')
-    guide.update(null,0)
+    for(let frame=0;frame<145;frame++)guide.update(null,1/60)
+    assert.ok(guide.speed>.8,'arrive while the keeper is walking')
     const [x,,z]=world(guide.bones.root.position.toArray())
     const w=await travel.teleportTo({room:'grove',spawn:[x,z-.35,0,32.06,7,.456]},boy,0)
     const pair=[w,travel.friend]
     const waved=new Set(),nodded=new Set()
-    let firstWave=0,firstNod=0,turn=0
+    let firstWave=0,firstNod=0,turn=0,engaged=0
     for(let j=0;j<210;j++){
        if(j===95)travel.change(pair[1].actor)
        travel.step(1/60)
@@ -1843,8 +2293,11 @@ test('A stationary pair answers a moving keeper once with different gestures and
           if(q.wave&&q.settle>.67){waved.add(q.boy);firstWave||=q.clock}
           if(q.keeperNod>.63){nodded.add(q.boy);firstNod||=q.clock}
           turn=Math.max(turn,Math.abs(q.keeperTurn||0))
+          engaged=Math.max(engaged,q.recognition||0)
+          assert.ok(q.actor.look.toArray().every(Number.isFinite))
        }
     }
+    assert.ok(engaged>.7,'the visitors never acquired the keeper')
     assert.equal(waved.size,1,'one visitor should wave')
     assert.equal(nodded.size,1,'the second visitor should nod')
     assert.ok(!nodded.has([...waved][0])&&firstNod>firstWave+.21&&turn>.04)
@@ -1900,4 +2353,612 @@ test('A pink butterfly settles on the old shoulder and lifts when either travell
  }
  for(const w of [{at:human},{at:new Vector3(),companion:human}])
    assert.ok(flight(0,w).distanceTo(spot)>.45)
+})
+
+test('The yellow bird follows a moving palm, greets once and draws the cub’s gaze',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {treetop}=await import('../v3/内景/树梢.js')
+ const {nav,guide:source}=travel.rooms.get('grove')
+ for(const fps of [30,60,120]){
+    const scene=new Scene(),guide=gardener(scene,{probe:()=>groundM/unitM},source)
+    const {bones:b,bird}=guide,dt=1/fps
+    const {draw,cub}=treetop({scene,guide,nav})
+    const guest={nav:{room:'grove'},at:new Vector3(...world(b.root.position.toArray())).add(new Vector3(-.1,0,-.435))}
+    const states=[],normal=new Vector3(),toe=new Vector3(),palm=new Vector3()
+    const rest=b.perch.position.clone(),before=rest.clone()
+    let land=0,turn=0,beat=0,front=0,open=0
+    const tip=[new Vector3(),new Vector3()],tail=new Vector3()
+    const pads=[new Vector3(),new Vector3()],lastPad=[null,null],steps=[]
+    let raised=-1,fanLow=0,fanHigh=0,grip=1,stretch=1,dip=1,settle=0
+    let span=0,folded=0,reply=0,called=false
+    for(let i=0;i<fps*10;i++){
+       guide.update(guest,dt)
+       draw(b.root.position,{dt},guest)
+       assert.ok(guide.duty.claws.distanceTo(b.perch.getWorldPosition(toe))<1e-5)
+       assert.ok(guide.duty.paws.distanceTo(cub.root.position)<1e-5)
+       if(bird.state!==states.at(-1))states.push(bird.state)
+       assert.ok(before.distanceTo(b.perch.position)<4.5*dt,'sudden change of perch')
+       if(bird.state==='back'){
+          const velocity=toe.subVectors(b.perch.position,before)
+          velocity.y=0
+          if(velocity.length()>.72*dt){
+             const heading=normal.set(0,0,1).applyQuaternion(b.perch.quaternion)
+             assert.ok(velocity.normalize().dot(heading)>.75,'bird turned away before alighting at '+fps+' fps, frame '+i)
+          }
+       }
+       before.copy(b.perch.position)
+       if(i===fps)front=cub.root.quaternion.clone()
+       for(let j=0;j<2;j++){
+          const side=j?1:-1
+          b['primaries'+side].localToWorld(tip[j].set(.004*side,-.016,-.113))
+       }
+       const spread=tip[0].distanceTo(tip[1])
+       if(bird.reply>.8){
+          assert.ok(bird.state==='rest'&&states.includes('back'))
+          if(bird.voice>.2)called=true
+          // Both animals must face across the shoulders, even as the
+          // gardener turns. Compare the two gaze vectors in world space.
+          const bill=b.birdhead.getWorldDirection(toe)
+          const face=cub.rig.children[0].children[0]
+          const gaze=normal.set(0,0,1).transformDirection(face.matrixWorld).applyQuaternion(cub.root.quaternion)
+          if(bill.dot(gaze)<-.7)reply+=dt
+       }
+       if(bird.state==='out'||bird.state==='back'){
+          if(bird.open>.76&&bird.beat>.62)beat++
+          const flex=b.pin10.rotation.y-b.pin18.rotation.y
+          fanLow=Math.min(fanLow,flex)
+          fanHigh=Math.max(fanHigh,flex)
+          stretch=Math.max(stretch,b.toes1.scale.x)
+          // A bank rolls the back over one tucked leg. Test the upper
+          // end of each tarsus against the descending mantle in body space.
+          for(const s of [-1,1]){
+             const end=b.finch.worldToLocal(b['footlet'+s].localToWorld(toe.set(0,.075,.007)))
+             if(end.z<-.027)assert.ok(end.y<.054+.52*(end.z+.027),'leg broke through the back in flight')
+          }
+          open=Math.max(open,bird.open)
+          span=Math.max(span,spread)
+       }
+       if(bird.state==='hand'){
+          if(!land)assert.ok(bird.open>.34,'the flight feathers folded before the feet landed')
+          if(land<.16)dip=Math.min(dip,b.finch.position.y)
+          if(land>.16&&land<.36)settle=Math.max(settle,b.finch.position.y)
+          grip=Math.min(grip,b.toes1.scale.x)
+          let lifted=-1
+          for(const [j,side] of [-1,1].entries()){
+             const joint=b['footlet'+side],pos=pads[j]
+             const patch=b['toes'+side].localToWorld(toe.set(0,0,.008))
+             assert.ok(guide.duty.toes[j].distanceTo(patch)<1e-5,'shadow lagged behind the turning foot')
+             // The hand itself moves. A loaded foot must be still in
+             // its coordinates throughout the turn before takeoff.
+             b.hand1.worldToLocal(joint.getWorldPosition(pos))
+             if(joint.position.y>1e-5){
+                assert.equal(lifted,-1)
+                lifted=j
+                lastPad[j]=null
+             }else{
+                if(lastPad[j])assert.ok(lastPad[j].distanceTo(pos)<.0002,'a planted foot slid on the palm')
+                lastPad[j]??=pos.clone()
+             }
+          }
+          if(lifted!==-1&&raised!==lifted)steps.push(lifted)
+          raised=lifted
+          for(const s of [-1,1]){
+             b.fanTail.localToWorld(tail.set(s*.0234,-.019,-.114))
+             assert.ok(b.perch.worldToLocal(tail).y>0,'the braking fan cut through the palm')
+          }
+          if(bird.open<.05)folded=Math.max(folded,spread)
+          b.perch.getWorldPosition(toe)
+          b.hand1.localToWorld(palm.set(.006,-.16,.082))
+          assert.ok(toe.distanceTo(palm)<1e-5,'feet should travel with the wrist')
+          normal.set(0,0,1).transformDirection(b.hand1.matrixWorld)
+          assert.ok(normal.y>.95,'palm should be up')
+          turn=Math.max(turn,cub.root.quaternion.angleTo(front))
+          land+=dt
+       }
+    }
+    assert.deepEqual(states,['rest','gather','out','hand','back','rest'])
+    assert.deepEqual(steps,[1,0,1,0])
+    assert.ok(dip+.01<settle&&stretch>1.11&&grip<.83,'reach, land and yield before balancing')
+    assert.ok(fanLow<-.18&&fanHigh>.18,'the leading quills must flex both ways relative to the inner row')
+    assert.ok(land>1.47&&land<1.61&&open>.95&&beat>1)
+    assert.ok(span>.4&&folded>0&&folded<.12,'wings must spread in flight and fold against the back on landing')
+    assert.ok(called&&reply>.28,'the cub and finch should meet each other’s gaze on the shoulder')
+    assert.ok(turn>.31,'the cub watches the flight')
+    assert.ok(b.perch.position.distanceTo(rest)<1e-4&&bird.open<.01)
+ }
+})
+
+test('Backing away from the keeper starts the flight without leaving the garden, with positional calls',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {listen}=await import('../v2/旅人/耳畔.js')
+ const g=gardener(new Scene(),{probe:()=>groundM/unitM},travel.rooms.get('grove').guide)
+ const start=new Vector3(...world(g.bones.root.position.toArray()))
+ const w={nav:{room:'grove'},at:start.clone(),running:0,clock:0,touch:0,speed:0,heading:0}
+ let calls=0,flaps=0,was=null
+ for(let i=0;i<720;i++){
+    w.clock=i/60
+    w.at.z=start.z-(i<360?.186:.384)
+    g.update(w,1/60)
+    if(i<360)assert.equal(g.bird.state,'rest')
+    const a=listen(w,0,g).finch,b=listen(w,Math.PI,g).finch
+    assert.ok(a.gain>0&&a.gain<=1&&Math.abs(a.pan+b.pan)<1e-6)
+    if(a.down&&!was?.down)flaps++
+    if(a.call&&!was?.call&&g.bird.state==='hand')calls++
+    was=a
+ }
+ assert.ok(flaps>=8&&calls===2)
+ w.nav.room='heart'
+ assert.equal(listen(w,0,g).finch,null)
+})
+
+test('Startling the finch at takeoff or landing gives it room to turn, and fly-bys never summon it',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const source=travel.rooms.get('grove').guide
+ for(const fps of [30,60,120]){
+    for(const cut of [1.41,1.61,1.87,2.43,3.57,Infinity]){
+       const g=gardener(new Scene(),{probe:()=>groundM/unitM},source)
+       const {perch,root}=g.bones,dt=1/fps,aloft=cut===Infinity
+       const at=new Vector3(...world(root.position.toArray()))
+       const guest={nav:{room:'grove'},at:at.clone().add(new Vector3(-.1,0,-.435))}
+       const rest=perch.position.clone(),last=rest.clone(),before=perch.quaternion.clone()
+       let returning=false
+       for(let i=0;i<fps*5.8;i++){
+          const close=cut===2.43&&i/fps>=cut
+          if(close)guest.at.copy(at).z-=.194
+          g.update(i/fps<cut||close?guest:null,dt,null,aloft)
+          if(aloft)assert.equal(g.bird.state,'rest')
+          if(g.bird.state==='back')returning=true
+          if(i>1)assert.ok(before.angleTo(perch.quaternion)<11.2*dt,'bird spun in place')
+          assert.ok(last.distanceTo(perch.position)<5.38*dt,'jump in return flight')
+          last.copy(perch.position)
+          before.copy(perch.quaternion)
+       }
+       assert.equal(returning,!aloft&&cut>1.55)
+       assert.equal(g.bird.state,'rest')
+       assert.ok(perch.position.distanceTo(rest)<.001)
+    }
+ }
+})
+
+test('A fox squirrel descends the real buttress, visits the clearing and runs back. The cub follows the living shoulder',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {treetop,foxTrail}=await import('../v3/内景/树梢.js')
+ const {nav,guide:source}=travel.rooms.get('grove')
+ const scene=new Scene(),guide=gardener(scene,{probe:()=>groundM/unitM},source)
+ const path=foxTrail(nav)
+ const start=path.getPointAt(.01),end=path.getPointAt(.993)
+ assert.ok(start.y-end.y>2.61&&start.distanceTo(end)>8)
+ const {draw,adult,cub}=treetop({scene,guide,nav})
+ const w={at:new Vector3(...world(shrine(0,0,71))),nav:{room:'grove'}}
+ const eye=new Vector3(...shrine(0,1.41,71))
+ let low=30,up=false,close=99
+ const hind=adult.rig.children[0].children.slice(1,5).filter((_,i)=>i%2).map(node=>node.children[0].children[0])
+ const pad=new Vector3()
+ let peak=0,lastBound=0,settling=0,strides=0,halt=0,replant=0
+ const pose=adult.pose
+ adult.pose=state=>{
+    if(state.trot>.96&&state.run>.65){
+       strides++
+       assert.ok(state.air<.06,'high bound during the short turning strides')
+    }
+    if(state.run>.78)peak=Math.max(peak,state.air)
+    if(state.brace>.5&&state.run>.15){
+       settling++
+       lastBound=Math.max(lastBound,state.air)
+       assert.equal(state.listen,0,'sitting up before the last landing')
+    }
+    pose(state)
+ }
+ const at=new Vector3(),facing=new Vector3(),delta=new Vector3()
+ for(let i=0;i<60*25;i++){
+    draw(eye,{dt:1/60},w)
+    assert.ok(adult.root.visible&&!cub.root.visible)
+    const p=adult.root.position
+    if(i>0){
+       delta.subVectors(p,at);delta.y=0
+       assert.ok(p.distanceTo(at)<.086,'squirrel jumped at '+i)
+       // Sample the visible hind paws as the animal comes to its
+       // first stop in the clearing, before it sits up to listen.
+       if(p.y<.01&&p.distanceToSquared(at)<1e-8&&halt<11){
+          halt++
+          for(const paw of hind)replant=Math.max(replant,pad.setFromMatrixPosition(paw.matrixWorld).y)
+       }
+       facing.set(0,0,1).applyQuaternion(adult.root.quaternion)
+       assert.ok(delta.dot(facing)>=-.00001,'backwards slide at '+i)
+    }
+    at.copy(p)
+    close=Math.min(close,p.distanceTo(eye))
+    low=Math.min(low,p.y)
+    if(low<.06&&p.y>1.72)up=true
+ }
+ assert.ok(low<.04&&up&&close<2.82)
+ assert.ok(strides>4,'missing the change of gait on the bend')
+ assert.ok(halt>=10&&replant>.02,'rear foot dragged under the hips at the end of the run')
+ assert.ok(settling>=5&&peak>.75&&lastBound<.38*peak,'missing the shorter, low settling step')
+ adult.pose=pose
+ // Approach mid-run. The animal turns towards the tree before fleeing,
+ // even if a phone misses frames during the approach.
+ for(let i=0;i<320;i++){
+    const dt=i%4===1?.108:1/30
+    const pos=adult.root.position
+    if(i===118)w.at.set(pos.x,pos.y+groundM,pos.z).multiplyScalar(1/unitM)
+    at.copy(pos)
+    draw(eye,{dt},w)
+    facing.set(0,0,1).applyQuaternion(adult.root.quaternion)
+    delta.subVectors(pos,at);delta.y=0
+    assert.ok(delta.dot(facing)>=-.0001,'retreat reversed direction on a long frame '+i)
+    assert.ok(delta.length()<=3.4*dt)
+ }
+ const camera=new Vector3(),socket=new Vector3()
+ for(let i=0;i<485;i++){
+    guide.update(null,1/60)
+    guide.bones.trunk.localToWorld(socket.set(-.548,.745,0))
+    camera.copy(socket);camera.z-=3.1
+    draw(camera,{dt:1/60},null)
+    assert.ok(!adult.root.visible&&cub.root.visible)
+    const d=cub.root.position.distanceTo(socket)
+    assert.ok(d>.14&&d<.158,'lost shoulder contact')
+ }
+})
+
+test('The gardener picks a flower, carries it across the meadow and leaves it at the mossy sentinel',async()=>{
+ const {gardener}=await import('../v3/内景/向导.js')
+ const {sprig}=await import('../v3/内景/花事.js')
+ const source=travel.rooms.get('grove').guide
+ const patch=new Vector3(...shrine(1.762,.279,74.781)),rest=new Vector3(...shrine(4.306,.27,65.167))
+ const point=new Vector3()
+ for(const [night,showers] of [[0,0],[1,0],[0,1]]){
+    const g=gardener(new Scene(),{probe:()=>groundM/unitM},source)
+    const k=g.duty
+    k.night=night;k.showers=showers
+    let picking=0,placing=0,care=0,old=false
+    for(let i=0;i<30*113;i++){
+       g.update(null,1/30)
+       care=Math.max(k.reach,care)
+       if(k.held!==old){
+          const target=k.held?patch:rest
+          assert.ok(sprig(g,point).distanceTo(target)<.071,'stem and fingers separated')
+          assert.ok(g.speed<.012)
+          if(k.held)picking++
+          else placing++
+          old=k.held
+       }
+    }
+    assert.ok(care>.94,'skipped the flower bed')
+    assert.equal(picking,night||showers?0:1)
+    assert.equal(placing,picking)
+    assert.equal(k.laid,!!placing)
+    assert.equal(k.held,false)
+ }
+})
+
+test('interior strips and slopes keep the original precision across batch pages',async()=>{
+ const T=await import('three')
+ const {batch}=await import('../v3/内景/造型.js')
+ const b=batch({bark:true}),p=[],dye=[],uv=[],faces=[]
+ const origin=[100,-60,23],o=new T.Vector3(...origin)
+ const slope=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),new T.Vector3(-.313,1,.129).normalize())
+ const tint=new T.Color(0x794216)
+ let rotate
+ for(let i=0;i<9000;i++){
+    if(i===250)rotate=b.onSlope(origin,.313,-.129)
+    const v=new T.Vector3(100+i/3897,-60+Math.cos(i*.07),23+Math.sin(i*.41))
+    const tone=.73+i*.00003,form=[v,v.toArray(),new Float64Array(v.toArray())][i%3]
+    assert.equal(b.point(form,tint,tone,i%41,i*13),i)
+    if(i>=250&&i<8755)v.sub(o).applyQuaternion(slope).add(o)
+    if(i===8754)rotate()
+    p.push(...v.toArray())
+    dye.push(tint.r*tone,tint.g*tone,tint.b*tone)
+    uv.push(i%41,i*13)
+    if(i>=5&&i%3===2){
+       b.strip(3,false)
+       for(const a of [i-2,i-1])faces.push(a-3,a-2,a+1,a+1,a,a-3)
+    }
+ }
+ const g=b.geometry()
+ assert.deepEqual(g.attributes.position.array,new Float32Array(p))
+ assert.deepEqual(g.attributes.color.array,new Float32Array(dye))
+ assert.deepEqual(g.attributes.fibre.array,new Uint16Array(uv))
+ assert.deepEqual(g.index.array,new Uint16Array(faces))
+ b.point([2,3,4],0xaabbcc)
+ assert.equal(b.geometry().attributes.position.count,9001)
+ assert.equal(g.attributes.position.count,9000)
+})
+
+test('interior batches preserve numeric and mutable dyes and independent egg transforms',async()=>{
+ const T=await import('three')
+ const {batch}=await import('../v3/内景/造型.js')
+ const set=batch(),tint=new T.Color(0x346598),expected=[]
+ for(const [index,value] of [0x56712a,0x56712a,tint,tint,0x56712a].entries()){
+    if(index===3)tint.setHex(0xefa928)
+    const k=.72+index*.14
+    set.point([index,0,1],value,k)
+    expected.push(...new T.Color(value).multiplyScalar(k).toArray())
+ }
+ const points=[]
+ for(const [detail,seed] of [[1,.83],[0,.45],[1,1.75]]){
+    const p=[2,3,seed],r=[.3,.17,.88]
+    set.egg(p,r,0xeed589,seed,detail)
+    const g=new T.IcosahedronGeometry(1,detail),a=g.attributes.position
+    for(let i=0;i<a.count;i++){
+       const x=a.getX(i),y=a.getY(i),z=a.getZ(i)
+       const k=1+.081*Math.sin(6*x+8*y+seed)*Math.cos(7*z+seed)
+       a.setXYZ(i,x*k,y*k,z*k)
+    }
+    g.scale(...r).rotateY(seed).translate(...p)
+    points.push(...a.array)
+ }
+ const g=set.geometry()
+ assert.deepEqual(g.attributes.color.array.slice(0,15),Float32Array.from(expected))
+ assert.deepEqual(g.attributes.position.array.slice(15),Float32Array.from(points))
+})
+
+test('The resting pilot brushes the outside of the pilot cap and releases it',async()=>{
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[a,,b]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(a-x,b-z),dt=1/60
+ await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ const friend=trip.friend,n=friend.actor.link,index=n['finger-1_0c']
+ // Track a point on the index pad in head space. Keep the fingertip on
+ // the forward part of the brim, beyond the metal buckle.
+ const pad=new Vector3(.000448,-.020257,.000888)
+ let last,count=0,low=Infinity,high=-Infinity
+ for(let i=0;i<480;i++){
+    trip.step(dt,{})
+    trip.frame(dt,48,false,i===0)
+    if(!friend.settle||friend.hat<1.44||friend.hat>2.17)continue
+    const p=n.head.worldToLocal(index.localToWorld(pad.clone()))
+    assert.ok(p.x<-.087&&p.x>-.099&&p.y>.114&&p.y<.128&&p.z>.088&&p.z<.095,
+              'index left the forward brim at '+friend.hat+'s '+p.toArray())
+    if(last)assert.ok(last.distanceTo(p)<.0015,'abrupt grip')
+    last=p;count++
+    low=Math.min(low,p.y);high=Math.max(high,p.y)
+ }
+ assert.ok(count>=42&&high-low>.007,'missed the press and release')
+ assert.equal(friend.settle,0)
+})
+
+test('Approaching, answering and passing the keeper keeps the hands clear of the walking gear',async()=>{
+ const {Box3,Matrix4}=await import('three')
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[a,,b]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(a-x,b-z),dt=1/60
+ const leader=await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ const friend=trip.friend,{bones,rig}=trip.rooms.get('grove').guide
+ const {position,skinIndex}=rig.geometry.attributes
+ // Each plate is rigid with an identity bind. Compare the mesh extents
+ // in both joint frames, including the thumb on the returning hand.
+ const bounds=new Map(rig.skeleton.bones.map(j=>[j,new Box3()]))
+ const v=new Vector3(),matrix=new Matrix4(),to=new Box3()
+ for(let i=0;i<position.count;i++){
+    const j=rig.skeleton.bones[skinIndex.getX(i)]
+    bounds.get(j).expandByPoint(v.fromBufferAttribute(position,i))
+ }
+ function apart(a,b){
+    matrix.copy(a.matrixWorld).invert().multiply(b.matrixWorld)
+    to.copy(bounds.get(b)).applyMatrix4(matrix)
+    return !bounds.get(a).intersectsBox(to)
+ }
+ const hands=[],legs=[]
+ for(const s of [-1,1]){
+    hands.push(bones['hand'+s],bones['thumb'+s])
+    for(let j=0;j<4;j++)hands.push(bones['digit'+s+'_'+j])
+    legs.push(bones['shin'+s],bones['foot'+s])
+ }
+ for(const bone of [...hands,...legs])assert.ok(!bounds.get(bone).isEmpty())
+ let stop,nod=0,wave=0,low=Infinity,high=-Infinity
+ const restShift=[0,0],knee=[[],[]]
+ const lastKnee=new Map(),lastBend=new Map(),previousHip=new Map()
+ let closed=false,closures=0,lids=0,fullyClosed=0
+ let closest=Infinity,home=0,hip,lastDelta,screenGap=Infinity,previousSide=0
+ const sideLens=new PerspectiveCamera(39,16/9,.25,60)
+ for(let i=0;i<780;i++){
+    const p=bones.root.position
+    if(stop==null&&Math.hypot(p.x/unitM-leader.at.x,p.z/unitM-leader.at.z)<.434)stop=i
+    const rest=i<15||stop!=null&&i<stop+256||i>734
+    trip.step(dt,rest?{}:{heading,amount:1})
+    const shot=trip.frame(dt,48,false,i===0)
+    // At 60 Hz the greeting should ease into the travelling shot even
+    // when the idle clock drops to zero on the first step away.
+    assert.ok(Math.abs(shot.keeperSide-previousSide)<.0025,'abrupt shoulder shift at '+i)
+    previousSide=shot.keeperSide
+    assert.ok(trip.friend===friend&&!leader.leap&&!friend.leap)
+    // Carry the check through the final gathering step. A check that
+    // ends at first contact misses the rise as the rear foot lifts.
+    const braking=stop!=null&&i>=stop&&i<=stop+44
+    if(braking){
+       const height=friend.actor.link.hips.position.y
+       if(hip!=null){
+          const d=height-hip
+          assert.ok(Math.abs(d)<.008,'a sudden drop on the last heel strike at '+i)
+          if(lastDelta!=null)assert.ok(Math.abs(d-lastDelta)<.005,'rebound at '+i)
+          lastDelta=d
+       }
+       hip=height
+    }
+    // Start walking out of both replies without dropping a full step
+    // in one frame. Cancel changes of the rig origin on paving seams.
+    if(stop!=null&&i>=stop+246&&i<=stop+281){
+       for(const actor of [leader,friend]){
+          const {x,y}=actor.actor.link.hips.position
+          const height=y+actor.at.y*unitM
+          const prev=previousHip.get(actor)
+          const yaw=actor.actor.link.waist.rotation.y
+          if(prev){
+             if(prev.turn!=null)assert.ok(Math.abs(yaw-prev.yaw-prev.turn)<.021,'waist snapped out of greeting at '+i)
+             assert.ok(Math.abs(x-prev.x)<.0038,'hip snapped sideways on restart at '+i)
+             assert.ok(Math.abs(height-prev.height)<.009,'hip dropped on restart at '+i)
+          }
+          previousHip.set(actor,{x,height,yaw,turn:prev?yaw-prev.yaw:null})
+       }
+    }
+    // A stable footprint alone won't reveal an almost straight knee
+    // snapping back between two frames when the rear foot lets go.
+    for(const p of [leader,friend])for(const s of [-1,1]){
+       const joint=p.actor.link['knee'+s],angle=joint.rotation.x
+       if(lastKnee.has(joint)){
+          const delta=angle-lastKnee.get(joint)
+          assert.ok(Math.abs(delta)<14*Math.PI/180,'abrupt knee extension at '+i)
+          const reversal=braking&&p===friend?10:16
+          if(lastBend.has(joint))assert.ok(Math.abs(delta-lastBend.get(joint))<reversal*Math.PI/180,
+             'knee reversed too quickly at '+i)
+          lastBend.set(joint,delta)
+       }
+       lastKnee.set(joint,angle)
+    }
+    bones.root.updateMatrixWorld(true)
+    for(const hand of hands)for(const leg of legs){
+       assert.ok(apart(hand,leg)||apart(leg,hand),hand.name+' and '+leg.name+' at '+i)
+    }
+    // At the last half-step a grout joint runs beneath the outside
+    // of the right boot, with level support before and after it.
+    if(i>=312&&i<=330)assert.ok(Math.abs(friend.feet[1].roll)<.04,
+       'companion standing on the edge of a flag at '+i)
+    if(i>=488&&i<=553){
+       for(const [j,q] of [leader,friend].entries()){
+          restShift[j]=Math.max(restShift[j],Math.abs(q.replyLean||0))
+          const links=q.actor.link
+          knee[j].push(links['knee1'].rotation.x-links['knee-1'].rotation.x)
+          assert.ok(q.feet.every(f=>!f.air),'a load change moved a planted foot')
+       }
+    }
+    if(trip.rooms.get('grove').guide.bird.state==='back'){
+       const eye=bones.head.localToWorld(v.set(.083,.187,.236))
+       closest=Math.min(closest,eye.distanceTo(bones.birdhead.getWorldPosition(new Vector3())))
+       // A side view of the returning wing can cover either lens long
+       // before there is physical contact. Compare projected centres.
+       const focus=p.clone()
+       focus.y+=1.84
+       const heading=bones.root.rotation.y-57*Math.PI/180
+       sideLens.position.set(7.6*Math.sin(heading),7.6*.134,7.6*Math.cos(heading)).add(focus)
+       sideLens.lookAt(focus)
+       sideLens.updateMatrixWorld()
+       const pixels=v=>v.project(sideLens).multiply(new Vector3(256,144,0))
+       const small=bones.head.localToWorld(new Vector3(-.097,.146,.236))
+       for(const lamp of [pixels(eye),pixels(small)])for(const part of [bones.finch,bones.birdhead]){
+          screenGap=Math.min(screenGap,lamp.distanceTo(pixels(part.getWorldPosition(new Vector3()))))
+       }
+       home++
+    }
+    nod=Math.max(nod,leader.keeperNod||0)
+    if(leader.keeperNod>.53){
+       const down=leader.actor.look.z>.5
+       if(down&&!closed)closures++
+       if(down)lids++
+       if(leader.actor.look.z>.995)fullyClosed++
+       closed=down
+    }
+    if(friend.wave&&friend.settle>.8&&friend.hat>1.1&&friend.hat<2.4){
+       wave++
+       const turn=friend.actor.link.waist.rotation.y
+       high=Math.max(high,turn);low=Math.min(low,turn)
+    }
+ }
+ assert.ok(stop>0&&nod>.8&&wave>40&&high-low>.035,'lost torso follow-through during the reply')
+ assert.ok(closures===1&&lids>=8&&lids<=21,'the nod should include one brief eye closure')
+ assert.ok(fullyClosed>=3&&fullyClosed<=16,'the lids should meet briefly, without a long hold')
+ assert.ok(home>30&&closest>.44,'return flight too close to the lens')
+ assert.ok(screenGap>6,'the returning bird crosses a lens in the side view')
+ assert.ok(restShift.every(a=>a>.8)&&knee.every(a=>Math.max(...a)-Math.min(...a)>.025),
+    'lost the change of support after the salute')
+ assert.ok(Math.abs(leader.replyLean)<.01&&Math.abs(friend.replyLean)<.01)
+ assert.ok(friend.settle<.1&&leader.keeperNod<.1,'the reply never returned to rest')
+})
+
+test('A toe spanning the groove between flags stays level on the slow approach',async()=>{
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[a,,b]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(a-x,b-z),dt=1/30
+ await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ for(let i=0;i<=135;i++){
+    trip.step(dt,i<8?{}:{heading,amount:1})
+    trip.frame(dt,48,false,i===0)
+    const foot=trip.friend.feet[0]
+    if(i>=124)assert.ok(!foot.air&&Math.abs(foot.pitch)<.04,'shoe pitched into grout at '+i)
+ }
+})
+
+test('Relaxed fingers cup across the palm without flaring the little finger or stacking the tips',async()=>{
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31))
+ const leader=await trip.teleportTo({room:'grove',spawn:[x,z,0,y,2.5,.621]},false,2.5)
+ for(let i=0;i<18;i++){
+   trip.step(1/60,{})
+   trip.frame(1/60,48,false,i===0)
+   for(const actor of [leader,trip.friend])for(const side of [-1,1]){
+      const n=actor.actor.link,palm=n['hand'+side],tips=[]
+      palm.updateWorldMatrix(true,true)
+      // Compare distal pad centres in wrist space, independent of
+      // world orientation, individual arm swing and the cuff.
+      let bend=0
+      for(let j=0;j<4;j++){
+         const key='finger'+side+'_'+j,tip=n[key+'c']
+         const pad=new Vector3(0,-.728*tip.position.length(),0)
+         tips.push(palm.worldToLocal(tip.localToWorld(pad)))
+         const angle=-side*(n[key].rotation.z+n[key+'b'].rotation.z+tip.rotation.z)
+         assert.ok(angle>bend+.085&&angle<1.75,'implausible resting curl')
+         bend=angle
+         if(j)assert.ok(tips[j].distanceTo(tips[j-1])>.014,'overlapping distal pads')
+         if(j<2)assert.ok(-side*tip.rotation.z>.085&&-side*tip.rotation.z<.3,'unbent or hooked distal joint')
+      }
+      // Allow a full fingertip of vertical relief at the short edge
+      // of a loose hand, even on the side carrying less weight.
+      assert.ok(tips[3].y-tips[2].y>.011,'little finger level with the ring finger')
+      const spread=Math.abs(tips[0].z-tips[3].z)
+      assert.ok(spread>.048&&spread<(actor.boy?.069:.063),'hand fanned at rest '+spread)
+   }
+ }
+})
+
+test('The palm web and all four finger sockets have outward faces on both sides',async()=>{
+ const {hand}=await import('../v2/旅人/hand.js')
+ for(const boy of [false,true])for(const side of [-1,1]){
+   const kit={parts:[],bone(){},at(){return this},piece(g){this.parts.push({g})}}
+   hand(kit,{boy,armX:0,wrist:0},side)
+   const {g}=kit.parts[0],{position,normal}=g.attributes,ix=g.index.array
+   const a=new Vector3(),b=new Vector3(),c=new Vector3(),n=new Vector3()
+   let worst=1
+   for(let i=0;i<ix.length;i+=3){
+      a.fromBufferAttribute(position,ix[i])
+      b.fromBufferAttribute(position,ix[i+1]).sub(a)
+      c.fromBufferAttribute(position,ix[i+2]).sub(a)
+      b.cross(c).normalize()
+      for(let j=i;j<i+3;j++)worst=Math.min(worst,b.dot(n.fromBufferAttribute(normal,ix[j])))
+   }
+   assert.ok(worst>0,'folded palm at '+[boy,side,worst])
+ }
+})
+
+test('The gallery herbs stay on or above the flaring paving',async()=>{
+ const {inPortal}=await import('../v3/中轴.js')
+ const {width}=await import('../v3/内景/门厅.js')
+ const geometry=travel.rooms.get('grove').ivy.geometry
+ const {position,normal}=geometry.attributes
+ const counts=[0,0],roots=new Set()
+ for(let i=0;i<position.count;i++){
+   const y=position.getY(i)
+   if(y>.86)continue
+   const [across,d]=inPortal(position.getX(i),position.getZ(i))
+   if(d<37||d>44||Math.abs(across)<3||Math.abs(across)>width(d)+.07)continue
+   counts[Number(across>0)]++
+   // The top of every floor block is at -.146+.28/2.
+   assert.ok(y>=-.00601,'leaf below the flags at '+[across,d,y])
+   if(y<-.00599)roots.add(i)
+ }
+ assert.ok(Math.min(...counts)>300,'missing gallery plants on one side')
+ // Triangles emerging from the stone must have distinct corners and
+ // wind the same way as the smoothly shaded blade.
+ const a=new Vector3(),b=new Vector3(),c=new Vector3(),ix=geometry.index.array
+ assert.ok(roots.size>20,'missing stems')
+ let faces=0
+ for(let i=0;i<ix.length;i+=3){
+    if(!roots.has(ix[i])&&!roots.has(ix[i+1])&&!roots.has(ix[i+2]))continue
+    a.fromBufferAttribute(position,ix[i])
+    b.fromBufferAttribute(position,ix[i+1]).sub(a)
+    c.fromBufferAttribute(position,ix[i+2]).sub(a)
+    b.cross(c)
+    for(let j=i;j<i+3;j++)assert.ok(b.dot(a.fromBufferAttribute(normal,ix[j]))>0,'collapsed or folded leaf at '+ix[i])
+    faces++
+ }
+ assert.ok(faces>=roots.size,'unattached stems')
 })

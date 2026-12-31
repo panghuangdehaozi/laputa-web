@@ -52,7 +52,7 @@ export function transport(room,precast=false){
     packet.rest=room.sleepers.map(o=>o.rig.boundingSphere)
  }else{
     if(precast||!room.purses)packet.struck=room.impressions()
-    else packet.purses=room.purses
+    else {packet.purses=room.purses;packet.veils=room.veils}
     packet.courses=room.courses.map(({item,name,mode,wall})=>({
        g:store(item.geometry,mode===1||mode===4),name,mode,wall
     }))

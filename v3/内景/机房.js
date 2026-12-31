@@ -127,22 +127,54 @@ function governor({aged:b,gold:g,lamp:l},[x,y,z],a,r,kind){
  disc(b,.165,.082,.059,verdigris,6)
 }
 
-function register(p,[x,y,z],a){
+function register(p,[x,y,z],a,kind=0){
  const {aged:b,gold:g,lamp:l}=p
  const at=(u,v,d)=>[x+u*cos(a)+d*sin(a),y+v,z+d*cos(a)-u*sin(a)]
  b.box(at(0,0,.039),[3.98,4.47,.16],dark,a)
  for(let i=-2;i<=2;i++){
-    const d=1.72-.543*abs(i)+.14*i,x=i*.667
+    const d=(kind?[.92,-.44,1.91,.73,-.12]:[-.39,1.12,.32,1.77,.78])[i+2],x=i*.667
     b.beam(at(x,-2.21,.256),at(x,-1.63,.256),.19,verdigris,.21,9)
     b.beam(at(x,d-.12,.256),at(x,2.12,.256),.19,verdigris,.21,9)
     for(const [u,v,c] of [[-1.73,-1.58,gilt],[d-.22,d+.18,gilt],[d+.29,d+.35,ash]])
        g.beam(at(x,u,.256),at(x,v,.256),.25,c,.227,10)
-    l.beam(at(x,-1.57,.28),at(x,d-.22,.28),.201,i%2?jade:0x609898,.164,9)
+    l.beam(at(x,-1.57,.28),at(x,d-.22,.28),.201,i===kind-1?amber:i%2?jade:0x609898,.164,9)
+    for(let k=-1;k<=2;k++){
+       const tick=-1.16+.69*k
+       b.beam(at(x,tick,.263),at(x,tick+.045,.263),.216,band,.216,8)
+    }
  }
  for(const s of steps){
    b.box(at(0,s*2.14,.212),[4.38,.26,.39],ash,a)
    b.box(at(s*2.016,0,.14),[.18,4.41,.24],gilt,a)
  }
+}
+
+// Exposed mechanisms sit in the deep upper bays, clear of the walking
+// aisles. Each has its own cast backing and pipes that turn into the wall.
+function drive(p,a,r,h,kind){
+ const {gold:g,aged:b,lamp:l}=p
+ const at=(u,v,d)=>[(r-d)*sin(a)+u*cos(a),h+v,(r-d)*cos(a)-u*sin(a)]
+ const patina=kind?verdigris:0x906443
+ b.box(at(0,0,.121),[5.98,7.63,.424],dark,a)
+ for(const sign of steps){
+    const x=2.61*sign
+    const low=at(x,-3.44,.589),high=at(x,3.44,.589)
+    b.beam(low,high,.221,patina,.194,10)
+    for(const v of [-3.46,-2.63,1.98,3.31]){
+       g.beam(at(x,v-.115,.589),at(x,v+.115,.589),.314,gilt,.314,9)
+       b.box(at(x,v,.192),[.41,.214,.567],band,a)
+    }
+    for(let k=0;k<3;k++){
+       const u=(.44+k*.68)*sign
+       const v=sign*(2.56+.144*k)
+       b.tube([at(u,1.6*sign,.268),at(u,v,.44),at(u-.146,v+.33*sign,.73),
+          at(u-.27,v+.62*sign,.39),at(u-.192,3.59*sign,-.37)],
+          [.132,.154,.132,.111],k===1?patina:band,8,12,k,.019,true)
+    }
+    l.box(at(0,sign*3.56,.351),[4.37,.064,.082],kind===1?amber:jade,a)
+ }
+ if(kind)governor(p,at(0,0,.371),a+PI,2.274,kind)
+ else register(p,at(0,0,.336),a+PI,1)
 }
 
 // Three different structural spans mark the descent. Their ribs sit
@@ -341,8 +373,86 @@ function mosaic(p){
     }
  }
 }
+// Three open rams break the ring of carved weights. A stationary
+// spindle would slide out of its shoe as the room wakes, so the
+// turning and the rails share the very same piston id as the tablet.
+function ram(m,a,r,foot,H,W,D,code){
+ const [x,,z]=rim(a,r,foot),R=min(W,D)*.436
+ const cold=code===9,brass=cold?verdigris:gilt
+ // Face ids 0..5 are carved flats and 6..11 are collars. On a turned
+ // surface use a folded azimuth instead of a seam across the last tooth.
+ function sleeve(rows,c,n=18){
+    let i=0
+    const point=(p,color,k)=>{
+       const u=Math.abs(2*(i%n)/n-1),v=Math.floor(i/n)/(rows.length-1)
+       m.point(p,color,k,code*4096+32+Math.round(4032*u),12*4096+32+Math.round(4032*v))
+       i++
+    }
+    lathe({point,strip:m.strip},[x,foot,z],rows,c,n,1,a)
+ }
+ const end=H*.61
+ sleeve([[.068,.001],[.068,.46],[.243,.577],[.416,.653],[.419,R*.448],
+    [.024,R*.494,brass],[.013,R*.61,brass],[.123,R*.64],[.123,R*.84],
+    [.009,R*.867,brass],[.003,R*.966,brass],[.143,R],[.419,R],[.504,R*.827],
+    [.686,R*.82],[.726,R*.55],[end-.216,R*.55],[end,R*.732],[end+.202,R*.74]],dark)
+ // The tenons seat above the travelling shoe. Leave a shadow
+ // between them rather than painting a bevel across each gap.
+ const count=code===5?16:12
+ for(let i=0;i<count;i++){
+    const q=a+i*tau/count,d=R*.746
+    tablet(m,[x+d*sin(q),foot+.059,z+d*cos(q)],R*(i%4?.083:.154),.245,R*.219,
+       i%4?brass:ash,q,code,true)
+ }
+ sleeve([[-.041,R*.536],[-.056,R*.582],[.017,R*.606],[.079,R*.61]],brass,24)
+ sleeve([[-.065,R*.911],[-.061,R*.928],[.041,R*.939]],ash,24)
+ sleeve([[.079,.438],[.096,.528],[.2,.626],[.28,.578]],azur,18)
+ for(const h of [.19,.561,1.067,end-.708,end-.343]){
+    const s=h<.26?R:h<.59?R*.818:R*.543
+    sleeve([[h-.041,s-.013],[h,s+.057],[h+.098,s+.047],[h+.132,s-.031]],brass)
+ }
+ for(let k=0;k<6;k++){
+    const q=a+k*PI/3,t=R*.783
+    const place=[x+sin(q)*t,foot+end*.5+.206,z+cos(q)*t]
+    tablet(m,place,k%3?.271:.497,end-.34,.329,k%3?band:brass,q,code,true)
+ }
+ tablet(m,rim(a,r,foot+(H+end)/2),W,H-end+.027,D,cold?band:ash,a,code)
+ tablet(m,rim(a,r,foot+end+.028),W+.17,.381,D+.167,brass,a,code,true)
+}
+
+// Three copper risers emerge from each working bank and feed the
+// upper wall. At the closed banks the casting ends in cooling fins.
+// Both start above the existing casings, outside the walkable ring.
+function risers({aged:b,gold:g,lamp:l},a,r,h,bank){
+ const at=(x,y,z=0)=>[(r+z)*sin(a)+x*cos(a),h+y,(r+z)*cos(a)-x*sin(a)]
+ const metal=bank===1?0x976348:verdigris
+ if(bank===0){
+    block(b,a,r,h+.43,5.24,.519,4.97,dark)
+    lathe(b,at(0,.47),[[0,2.33],[.326,2.15],[1.93,1.46],[2.35,1.11],[2.38,0]],band,12)
+    for(let j=0;j<5;j++){
+       const w=2.596-.214*j
+       disk(b,...at(0,.94+.392*j),w,.14,j===4?gilt:verdigris,12)
+    }
+    disk(g,...at(0,2.7),.937,.237,gilt,12)
+    disk(l,...at(0,2.926),.667,.041,amber,12)
+    return
+ }
+ const lift=bank===1?4.87:7.39
+ for(let k=-1;k<=1;k++){
+    const x=k*1.59,t=lift-.749*k*bank,z=.372*k,y=t-1.986
+    const path=[at(x,.24,z),at(x,1.2,z),at(x,y,z),at(x,t-.519,z+.57),
+       at(x,t,z+1.83),at(x,t,4.77),at(x,t,10.71)]
+    b.tube(path,[.492,.548,.476,.522],k?metal:ash,10,16,0,0,true)
+    lathe(b,at(x,.199,z),[[0,.762],[.432,.72],[.493,.79,gilt],[.681,.79],
+       [.761,.636],[.937,.586,gilt],[.951,.421]],dark,12)
+    for(const u of [1.259,y])disk(g,...at(x,u,z),.62,.262,gilt,12)
+    b.beam(at(x,t,4.273),at(x,t,4.951),.676,dark,.666,10)
+    g.beam(at(x,t,4.482),at(x,t,4.648),.705,gilt,.705,10)
+    disk(l,...at(x,1.136,z),.596,.129,bank===2?jade:amber,10)
+ }
+}
+
 export function stoneEngine(p){
- const {stone:q,aged:b,lamp:l,moving:m,script:v,mist:air,contact:f}=p
+ const {stone:q,aged:b,gold:g,lamp:l,moving:m,script:v,mist:air,contact:f}=p
  const R=rng(1277),y=engine
  mosaic(p)
  const tones=[0x536660,0x435d60,0x6f8178,0x556f74]
@@ -355,7 +465,9 @@ export function stoneEngine(p){
        if(row<2&&abs(sin(a))*r<10.79)continue
        const h=7.98,R0=r+(row===0?0:R(-1.39,.98)),w=2*(r-3.42)*Math.tan(PI/n)-.231
        const X=rim(a,R0,y+row*8.84+4.16)
-       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,i%14+1)
+       const exposed=row>0&&row<4&&(i+3*row)%5===0
+       tablet(v,X,w,h,d,tones[(i+row*5)%4],a,(i+7*row+3*((i+row)%3))%14+1)
+       if(exposed)drive(p,a,R0-d/2,X[1],(i*3+row)%4)
        if(!row)f.box(X,[w,8.32,d],0,a)
        if(row<4){
           block(b,a,r-.12,y+row*8.84+8.61,w+.83,.49,7.42,band)
@@ -368,13 +480,15 @@ export function stoneEngine(p){
  for(const s of steps){
     for(let i=0;i<7;i++){
        const a=s*(.51+i*(PI-1.02)/6),r=i%3?32.1:31.913
-       const H=i%3===1?11.6:i%3===2?6.33:17.11
+       const H=(i%3===1?11.6:i%3===2?6.33:17.11)+1.44*sin(3.042*i+1.36*s)
        const base=rim(a,r,y)
        stone(q,base,6.13,1.18,6.47,ash,a,.14)
        f.box(rim(a,r,y+H*.5),[6.03,H,6.31],0,a)
        tablet(v,rim(a,r,y+H*.5+.57),5.47,H-1.18,5.97,tones[(i+1)%4],a,12-i)
        block(b,a,r,y+H,5.98,.39,6.22,gilt)
        block(l,a,r,y+H+.22,4.289,.047,4.38,0x317675)
+       const bank=s<0?[0,-1,2,1,-1,0,2][i]:[1,2,0,-1,2,1,-1][i]
+       if(bank>=0)risers(p,a,r,y+H,bank)
     }
     for(let i=0;i<5;i++){
        const a=s*(.71+.428*i),r=18.8+R(-1.52,1.34),count=i%2?2:1
@@ -390,6 +504,23 @@ export function stoneEngine(p){
              b.box(at(j*2.742,t*2.742,h),[.808,.245,.81],i%2?verdigris:gilt,a)
              l.egg(at(j*2.902,t*3.135,h),[.091,.09,.074],i%2?jade:amber,h,0)
           }
+       }
+       // Deep copper ties hold the double stack together. Bolt heads,
+       // shoes and indicator lights fit inside the surveyed stone plinth.
+       if(count===2){
+          const at=(x,h,d=3.003)=>[r*sin(a)+x*cos(a)-d*sin(a),y+h,r*cos(a)-x*sin(a)-d*cos(a)]
+          for(const t of steps){
+             const x=t*(i===3?1.93:1.38)
+             b.box(at(x,6.141),[.436,9.626,.27],dark,a)
+             g.box(at(x,6.135,3.146),[.143,9.123,.116],i===3?gilt:verdigris,a)
+             for(let h of [1.846,6.246,10.523]){
+                b.box(at(x,h,3.049),[.773,.724,.369],t===s?band:ash,a)
+                g.beam(at(x,h,3.202),at(x,h,3.355),.213,gilt,.141,6)
+             }
+          }
+          b.box(at(0,6.247,2.999),[5.639,.407,.21],dark,a)
+          for(const t of steps)g.box(at(0,6.247+.179*t,3.131),[5.78,.069,.105],gilt,a)
+          for(let k=-1;k<2;k++)l.box(at(.297*k,6.246,3.102),[.173,.149,.062],s*k>0?amber:jade,a)
        }
        // The north and south ends expose opposite sides of the drive.
        // Their caps remain inside the four iron feet used by the survey.
@@ -407,15 +538,22 @@ export function stoneEngine(p){
  // Counterweights suspended in an uneven double ring. The oldest bank
  // is off-centre. Light catches its underside before its lettering.
  for(let i=0;i<10;i++){
-    const a=i*tau/10+.24,r=11.6+R(-.49,.69),low=R(9.14,14.35)
+    const a=i*tau/10+.24,r=11.6+R(-.49,.69)
+    // The third guide passes over the tall register on the east side.
+    // At the bottom of its stroke the entire shoe must clear that cap.
+    const low=max(i===2?13.364:0,R(9.14,14.35))
     // A shoulder, narrow slide and iron shoe distinguish banks even
     // in silhouette. The throat travels with the stone on either side.
-    const [W,H,D,neck]=[[4.14,5.76,4.74,2.64],[5.71,7.49,5.53,3.41],
+    const [width,H,D,neck]=[[4.14,5.76,4.74,2.64],[5.71,7.49,5.53,3.41],
        [5.39,4.24,5.23,1.99],[3.81,8.23,4.61,2.41],[5.57,6.43,5.56,3.78]][i%5]
+    // Inside corners travel on the smallest radius. Size the casting
+    // there, allowing for both projecting lips on the same sector.
+    const W=min(width,2*(r-D*.5-.1)*Math.tan(PI/10)-.482)
     const foot=y+low-.225,lip=foot+H,shoulder=y+low+(i%5===3?9.12:8.31)
     const top=y+low+11.64
     const cast=(x,base,h,w,d,c,cap=false)=>tablet(m,rim(a,x,base+h/2),w,h,d,c,a,i+1,cap)
-    cast(r,foot,H,W,D,tones[(2*i+1)%4])
+    if(i===1||i===4||i===8)ram(m,a,r,foot,H,W,D,i+1)
+    else cast(r,foot,H,W,D,tones[(2*i+1)%4])
     cast(r+.14,lip-.12,shoulder-lip+.31,neck,neck+.17,band,true)
     cast(r,lip-.27,.48,W+.206,D+.18,i%2?gilt:verdigris,true)
     cast(r+.43,shoulder,top-shoulder,i%3?5.02:5.57,i%3?5.33:4.38,tones[i%4])

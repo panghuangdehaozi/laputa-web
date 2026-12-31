@@ -18,7 +18,7 @@ h1{font:normal min(6.45vw,12vh)/1.26 var(--serif);letter-spacing:.085em;margin:.
 .subtitle{font:normal min(1.38vw,2.98vh)/1.4 var(--serif);letter-spacing:.59em;display:flex;align-items:center;gap:1em}
 .subtitle i{height:1px;width:3.55em;background:linear-gradient(90deg,transparent,#ffefcd)}
 .subtitle i+i{transform:rotate(180deg);margin-left:-.59em}
-.departure{--cel:clamp(46px,min(5.7vw,9.6vh),94px);width:86%;height:calc(var(--cel) + 38px);margin-top:min(2.7vh,1.8vw);display:grid;place-items:center}
+.departure{--cel:clamp(46px,min(5.7vw,9.6vh),94px);width:86%;min-height:calc(var(--cel) + 38px);margin-top:min(2.7vh,1.8vw);display:grid;place-items:center}
 #loading{width:100%;padding-top:var(--cel);--p:0%;--glide:.37s var(--curve)}
 .rail{height:4px;background:#eaf6ff70;box-shadow:0 1px 7px #17386972,inset 0 0 0 1px #fff5;border-radius:5px;position:relative}
 .fill{height:100%;border-radius:5px;background:linear-gradient(90deg,#fffde6,#ffd079);width:var(--p);transition:width var(--glide);position:relative}
@@ -33,14 +33,15 @@ h1{font:normal min(6.45vw,12vh)/1.26 var(--serif);letter-spacing:.085em;margin:.
 .pazu img{top:-100%}
 @keyframes run{to{transform:translateX(-100%)}}
 .status{display:flex;justify-content:space-between;padding-top:10px;letter-spacing:.1em;font:500 clamp(12px,1vw,18px)/1.45 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-shadow:0 1px 3px #103960,0 1px 7px #204376,0 1px 14px #214877}
-#go,#retry{border-radius:99px;background:#fffae9;color:#18517a;box-shadow:0 6px 21px #12395636,inset 0 0 0 2px #fffcf4,inset 0 0 0 3px #d9ab606e;transition:transform .27s var(--curve),background .3s}
+#go,#retry,#slowRetry{border-radius:99px;background:#fffae9;color:#18517a;box-shadow:0 6px 21px #12395636,inset 0 0 0 2px #fffcf4,inset 0 0 0 3px #d9ab606e;transition:transform .27s var(--curve),background .3s}
 #go{display:flex;align-items:center;justify-content:center;gap:.8em;min-width:9.2em;font:600 clamp(16px,1.5vw,25px)/1.35 var(--serif);letter-spacing:.46em;padding:.68em 1.32em .68em 1.82em;animation:arrive .45s var(--curve) both}
 #go svg{width:1.2em;fill:none;stroke:currentColor;stroke-linecap:round;stroke-width:1.4;transition:translate .3s}
 #go:hover{background:white}
 #go:hover svg{translate:4px 0}
 #go:active{scale:.96}
 #failure{text-align:center;background:#10354ebf;border-radius:16px;padding:14px 16px;max-width:350px}
-#retry{padding:5px 18px;display:block;margin:8px auto 0}
+#slowRetry{min-height:44px}
+#retry,#slowRetry{padding:5px 18px;display:block;margin:8px auto 0}
 noscript{position:fixed;inset:auto 10% 10%;text-align:center}
 @keyframes arrive{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
 #mist{z-index:4;overflow:hidden;pointer-events:none;visibility:hidden}

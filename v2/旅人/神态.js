@@ -76,6 +76,9 @@ function onTheWay(w,dt,interest){
 export function attention(w,dt){
    const t=w.clock,u=w.idle,move=w.strength
    const a=w.heading
+   const drops=w.rain||0,stars=w.stars||0
+   w.rainTime=drops>.26?(w.rainTime||0)+dt:0
+   let study=0
    const beat=(w.pauseCount||0)
    const sideBeat=sin(beat*2.149+.36)
    const glance=(u*(1.+.091*sideBeat)+(w.boy?.43:0))%19.763
@@ -150,7 +153,7 @@ export function attention(w,dt){
    }
    const [landmark,nod]=onTheWay(w,dt,best)
    const stable=move*(1-.817*w.running)
-   let answer=0,shoulders=0
+   let answer=0,shoulders=0,recognition=0
    side+=landmark
    up+=nod-.104*max(w.grade,w.riser)*stable
    // The second gaze answers a beat later. Keep the actor's independent
@@ -173,6 +176,7 @@ export function attention(w,dt){
          const turn=(1-smooth(.43,.93,d))*(1-smooth(.89,1.95,abs(theta)))*(1-.76*w.running)
          const wait=arc((u+gap)%13.5,.06,.71,4.6,6.22)
          const notice=turn*(.58+.42*wait)
+         recognition=notice
          side=lerp(side,clamp(.82*theta,-.71,.71),notice)
          shoulders=clamp(theta*.532,-.534,.534)*notice*smooth(.06,.623,u)
          side-=shoulders*.357
@@ -191,6 +195,29 @@ export function attention(w,dt){
             const seek=draw*(.2+.77*pause)
             up=lerp(up,(engine?.56:min(.42,atan2(1.86,d)))+.023*cos(1.3*t),seek)
             side=lerp(side,clamp(theta,-.62,.62)+.049*sin(1.4*t),seek)
+         }
+      }
+      if(!answer&&!w.settle){
+         // Respond to the actual animal and its elevation. Do not
+         // swivel the whole body or turn the player's camera.
+         const f=w.squirrel
+         if(f){
+            const dx=f.x-x,dz=f.z-z,d=hypot(dx,dz),phi=gaze(dx,dz)
+            const arc0=arc((u+11.64-gap)%11.64,.21,.83,2.93,4.69)
+            const k=arc0*(1-smooth(.897,1.62,abs(phi)))*(1-smooth(.31,.59,d))*(1-w.running)
+            side=lerp(side,clamp(phi*.794,-.718,.718),k)
+            up=lerp(up,clamp(atan2(f.y+.015-y-.126,max(.071,d)),-.481,.479),k)
+            shoulders+=k*clamp(phi*.24,-.27,.27)
+            study=k*(1-smooth(0,.137,f.y-y))
+         }
+         if(stars>.01&&best<.36){
+            const sky=arc((u+gap*4)%14.87,3.85,5.23,7.16,9.26)*stars*(1-move)
+            up=lerp(up,.399+.081*cos(t*.93),sky)
+            side=lerp(side,.218*sin(.67*t),sky)
+         }
+         if(drops>.15){
+            const check=arc(w.rainTime-gap,.084,.47,.89,1.41)*(1-move)
+            up=lerp(up,.28,check)-.094*drops*(1-check)
          }
       }
       // Track the actual height of a nearby traveller's standing hop.
@@ -212,19 +239,35 @@ export function attention(w,dt){
       const incline=atan2(.172,max(.231,hypot(site.x-w.at.x,site.z-w.at.z)))
       up=lerp(up,bell?.54:min(.36,incline*.842),amount)
    }
-   w.keeperTurn=blend(w.keeperTurn||0,shoulders,3.67,dt)
+   w.study=blend(w.study||0,study,4.63,dt)
+   w.huddle=blend(w.huddle||0,w.leap||w.ferry?.ride||w.rest||w.swim>.13?0:drops,5.8,dt)
+   // The eyes acquire the visitor before the slower shoulder turn.
+   // Release attention gradually if either traveller walks away.
+   w.recognition=blend(w.recognition||0,recognition,recognition?7.8:3.9,dt)
+   // Idle ends on a single step. Let the gaze release first, then
+   // unwind the ribcage without a step change in angular velocity.
+   w.keeperAim=blend(w.keeperAim||0,shoulders,17.8,dt)
+   w.keeperTurn=blend(w.keeperTurn||0,w.keeperAim,3.67,dt)
    // A quiet reply after the other traveller starts to wave. The
    // nod can decay on the very next stride, without holding the feet.
    if(answer<0&&t-(w.nodded??-20)>11)w.nodded=t
    const thanks=t-(w.nodded??-20)
-   w.keeperNod=blend(w.keeperNod||0,answer<0||thanks<1.317&&w.nav.keeperOffer!=null&&w.speed<2.1?arc(thanks,.395,.746,.883,1.317):0,12.74,dt)
+   w.keeperNod=blend(w.keeperNod||0,answer<0||thanks<1.803&&w.nav.keeperOffer!=null&&w.speed<2.1?arc(thanks,.692,1.127,1.257,1.803):0,12.74,dt)
+   // Shift onto the other hip as the nod resolves. The answering
+   // traveller starts first, the waving partner settles a beat later.
+   // Unload both as soon as either foot is called back into a stride.
+   const quiet=!(w.active||w.leap||w.ferry?.ride||w.rest||w.visit||w.swim>.02)&&w.speed<1.15
+   const turn=quiet&&w.wave?-(w.waveSide||-1)*w.settle*arc(w.hat,2.151,2.956,3.013,3.628):0
+   const weight=quiet&&!w.wave?arc(thanks,1.68,2.612,2.835,3.574):0
+   w.replyLean=blend(w.replyLean||0,turn+weight,quiet?9.32:8.+8.*smooth(.18,1.3,w.speed),dt)
    w.look=blend(w.look,side*(1-.253*move),5.56,dt)
    w.up=blend(w.up,up,4.89,dt)
    w.bias=blend(w.bias,(.91*near-.699*high)*smooth(.36,1.28,u)+.603*w.sidle,3.9,dt)
    const d=hypot(site.x-w.at.x,site.z-w.at.z)
    const toward=((site.x-w.at.x)*sin(a)+(site.z-w.at.z)*cos(a))/max(.001,d)
    const salute=!!answer||d<.831&&w.at.y>31.9&&toward>.646&&(w.greeting?.weight||0)>.34
-   const exposed=vast&&!salute&&t-(w.lastHorizon??-19)>12.8
+   const drizzle=drops>.35&&t-(w.lastCover??-22)>11.87&&u>(w.boy?.88:2.28)&&w.rainTime>(w.boy?.97:2.64)&&!salute
+   const exposed=drizzle||stars<.27&&vast&&!salute&&t-(w.lastHorizon??-19)>12.8
    const pause=exposed?(w.boy?1.084:1.399):(w.boy?3.407:4.419)+(beat?.466*sideBeat:0)
    const first=salute&&answer>=0&&u>(answer?.466:.758)&&(answer||u<2.427)&&t-(w.greeted??-25)>11
    // Raise a hand to shade the eyes after the last glimmer at the clasp.
@@ -232,7 +275,7 @@ export function attention(w,dt){
    const later=u>restBeat&&u<=restBeat+dt&&!salute&&t-(w.lastHorizon??-19)>6.
    const rest=u>(w.stretchAt??21.38)
    // Let an unfinished gesture trail off when movement is resumed.
-   if(!w.rest&&!w.leap&&(first||later||rest)&&w.settle<.004&&!w.ferry?.ride){
+   if(!w.rest&&!w.leap&&(first||later||rest||drizzle)&&w.settle<.004&&!w.ferry?.ride){
       if(rest)w.stretchAt=u+17.82+4.6*sin(t*.942)
       const roof=w.at.y>=31.96
       // A wave needs room. Don't call a butterfly in the shaded lower
@@ -241,7 +284,9 @@ export function attention(w,dt){
       const keepsake=!first&&!exposed&&(inHarbour||!roof&&!w.boy||
          rest&&(!w.keepsake||!roof)||w.fatigue>.341&&w.boy)
       if(view>.114||w.nav.contact?.(w.at.x,w.at.y,w.at.z,(first||keepsake)?.061:.091))return
-      w.horizon=exposed
+      if(drizzle)w.lastCover=t
+      w.catchRain=!w.boy&&drizzle
+      w.horizon=exposed&&!w.catchRain
       if(exposed)w.lastHorizon=t
       w.keepsake=keepsake
       w.settle=1;w.hat=0;w.release=0;w.wave=first
@@ -266,7 +311,7 @@ export function attention(w,dt){
 function capHold(p,t,opacity,visor=false){
  const n=p.link,s=-1
  const arc=(a,b,c,d)=>smooth(a,b,t)*(1.-smooth(c,d,t))
- const h=visor?arc(.174,1.356,2.529,3.842):arc(.157,1.439,2.172,3.817)
+ const h=visor?arc(.174,1.356,2.529,3.842):arc(.157,1.369,2.323,3.817)
  const castOff=smooth(2.265,2.874,t)
  if(h<1e-6)return
  // The free arm and the hat grip can have the same wrist position
@@ -275,14 +320,17 @@ function capHold(p,t,opacity,visor=false){
  const blend=opacity*arc(.157,.759,3.147,4.118)
  const rest=[]
  if(blend<1)n['arm'+s].traverse(j=>rest.push([j,j.quaternion.clone()]))
- const turn=visor?arc(.578,1.344,2.622,3.517):arc(.668,1.413,2.299,3.284)
- const tip=visor?arc(.467,1.314,2.657,3.577):arc(.562,1.392,2.43,3.556)
+ const turn=visor?arc(.578,1.344,2.622,3.517):arc(.668,1.332,2.39,3.37)
+ const tip=visor?arc(.467,1.314,2.657,3.577):arc(.562,1.321,2.491,3.556)
  const muscle=arc(.054,1.006,2.489,3.893)
  const set=bell(t-1.467,.136)-.46*bell(t-1.723,.244)
  n['arm'+s].position.y+=opacity*(.026*muscle-.007*set)
  n['arm'+s].position.z+=opacity*(.011*muscle+.013*set)
  const head=ori(n.head)
- const brow=visor?V(-.081,.075+.008*Math.cos(2.76*t),.174):V(-.163,.028,.079)
+ // Touch the forward rim past the buckle, with a small give in
+ // the wrist as the fingers curl and settle on the brim.
+ const brow=visor?V(-.081,.075+.008*Math.cos(2.76*t),.174):
+    V(-.1646-.0031*bell(t-1.235,.083)+.0014*bell(t-1.75,.114),.022,.109)
  const brim=brow.applyQuaternion(head).add(loc(n.head))
  const curve=sin(PI*h)
  const wrist=n['hand'+s],start=loc(wrist)
@@ -293,7 +341,7 @@ function capHold(p,t,opacity,visor=false){
  const low=bell(t-3.536,.417)
  pt.addScaledVector(V(-.093+.044*castOff,.058-.074*castOff,.149+.013*castOff).applyQuaternion(torso),curve)
  pt.addScaledVector(V(.037,.044,.073).applyQuaternion(torso),low)
- const point=(visor?V(.961,.187,.284):V(.412,.898,.047)).applyQuaternion(head).normalize()
+ const point=(visor?V(.961,.187,.284):V(.416,.891,.154)).applyQuaternion(head).normalize()
  const palmAxis=visor?V(.248,-1.,.251):V(1.,.181,.139)
  const y=point.negate(),z=palmAxis.applyQuaternion(head).cross(y).normalize()
  const x=y.clone().cross(z)
@@ -302,7 +350,7 @@ function capHold(p,t,opacity,visor=false){
  const length=n['elbow'+s].position.length()+wrist.position.length()
  if(d>length-.029)pt.addScaledVector(reach.normalize(),length-.029+.019*Math.tanh((d-length+.029)/.019)-d)
  const open=smooth(.01,.744,h)
- const bias=V(-.683-.131*open,-.747+(visor?.507:.331)*open,-.318+(visor?.892:.639)*open).applyQuaternion(torso)
+ const bias=V(-.683-.131*open,-.747+(visor?.507:.331)*open,-.318+(visor?.892:.434)*open).applyQuaternion(torso)
  // Bring up the forearm first. Blending a world-space palm that starts
  // pointing down into a palm pointing up can cross the 180 degree seam.
  // Pose in the elbow frame and let the radius turn with the wrist.
@@ -319,7 +367,8 @@ function capHold(p,t,opacity,visor=false){
  for(let j=0;j<4;j++){
    const k='finger-1_'+j
    const close=visor?0:bell(t-1.518-j*.038,.231)-.59*bell(t-2.46-j*.05,.151)
-   const trail=bell(t-3.162-.065*j,.354)-.371*bell(t-3.78-.062*j,.241)
+   const release=visor?bell(t-3.162-.065*j,.354):bell(t-2.906-.094*j,.433)
+   const trail=release-.371*bell(t-3.78-.062*j,.241)
    n[k].rotation.x+=(j-1.5)*(.079*tip+.046*trail-.022*close)
    n[k].rotation.z=lerp(n[k].rotation.z,.097+.034*j,tip)+.076*close+.129*trail
    n[k+'b'].rotation.z=lerp(n[k+'b'].rotation.z,.166+.04*j,tip)+.148*close+.223*trail
@@ -356,18 +405,49 @@ function petal(p,t,gain){
       n[name+'c'].rotation.z*=1-.6*wave
    }
 }
+function catchDrops(p,t,gain){
+   // Turn the empty palm up, separate the fingers, then roll the
+   // wrist back. The elbow stays low, well clear of the cheek.
+   const n=p.link
+   const weight=arc(t,.13,1.24,2.84,3.73)*gain
+   const wrist=arc(t,.74,1.65,2.43,3.23)*gain
+   n['arm-1'].rotation.x-=.731*weight
+   n['arm-1'].rotation.z-=.317*weight
+   n['elbow-1'].rotation.x-=.793*weight
+   n['elbow-1'].rotation.y-=.21*weight
+   n['hand-1'].rotation.y-=1.471*wrist
+   n['hand-1'].rotation.x+=.186*wrist+.133*gain*sin(t*6)*wrist
+   n['hand-1'].rotation.z+=.26*weight
+   for(let i=0;i<4;i++){
+      const name='finger-1_'+i
+      n[name].rotation.x+=(i-1.47)*.103*wrist
+      n[name+'b'].rotation.z*=1-.748*wrist
+      n[name+'c'].rotation.z*=1-.723*wrist
+   }
+}
+// A shoulder counterturn is strongest as the palm changes direction.
+// Use the same clock through interruption and fade with the gesture.
+function counterturn(w,lag=0){
+   if(!w.wave)return 0
+   const t=w.hat-lag
+   const pulse=bell(t-1.306,.183)-.676*bell(t-1.677,.182)+.48*bell(t-2.047,.178)-.284*bell(t-2.37,.176)
+   return w.settle*pulse
+}
 function waveHello(p,t,gain,w){
    const n=p.link,s=w.waveSide||-1,a=n['arm'+s],e=n['elbow'+s],h=n['hand'+s]
-   const raise=arc(t,.167,1.193,2.496,3.796)*gain
-   const bend=arc(t,.116,.997,2.796,3.771)*gain
+   const raise=arc(t,.083,1.024,2.448,3.526)*gain
+   const bend=arc(t,.194,1.121,2.622,3.724)*gain
    const beat=arc(t,.883,1.263,2.292,2.626)
    const body=ori(n.waist)
    const phase=(t-1.146)*(p.m.boy?8.826:8.119)+.157*sin(4.528*t)
-   const swing=beat*sin(phase)
-   const trail=beat*sin(phase-.591)
-   const moving=beat*cos(phase)
-   a.position.y+=.015*raise
-   const target=loc(a).add(V(s*(.206-.034*swing),.139+.011*moving,.197+.024*trail).applyQuaternion(body))
+   // A wider first wave and a softer return. The fingers settle
+   // after the elbow on the last sweep.
+   const envelope=1.16-.571*smooth(1.33,2.105,t)
+   const swing=beat*envelope*sin(phase)
+   const trail=beat*envelope*sin(phase-.591)
+   const moving=beat*envelope*cos(phase)
+   a.position.y+=.027*raise+.012*beat*gain*sin(phase+.53)
+   const target=loc(a).add(V(s*(.206-.051*swing),.139+.024*moving,.197+.033*trail).applyQuaternion(body))
    const rest=[a,e,h].map(b=>b.quaternion.clone())
    const up=V(.296*trail-.123,1,.143+.073*moving).normalize()
    const y=up.clone().negate()
@@ -384,31 +464,72 @@ function waveHello(p,t,gain,w){
    h.quaternion.premultiply(roll.invert())
    a.quaternion.slerp(rest[0],1.-raise)
    e.quaternion.slerp(rest[1],1.-bend)
-   h.quaternion.slerp(rest[2],1.-arc(t,.348,1.012,2.705,3.555)*gain)
-   hands(n,w,s,0,0,w.clock)
+   h.quaternion.slerp(rest[2],1.-arc(t,.331,1.205,2.783,3.799)*gain)
+   hands(n,w,s,0,0,w.clock,1.-raise)
    for(let j=0;j<4;j++){
       const key='finger'+s+'_'+j
       n[key].rotation.z*=1.-.946*raise
-      n[key].rotation.x+=.093*(j-1.5)*raise
+      // The index leads the fan. Let the two shorter fingers lag and
+      // retain some curl as the palm turns back towards the shoulder.
+      n[key].rotation.x+=(-.173+.085*j+.014*j*j)*raise
       n[key+'b'].rotation.z*=1.-.719*raise
-      n[key+'b'].rotation.z-=s*.112*beat*gain*sin(9.24*t-2.1-j*.23)
-      n[key+'c'].rotation.z*=1.-.736*raise
+      const cup=.024*j*j*raise
+      n[key+'b'].rotation.z-=s*(.68*cup+.108*beat*envelope*gain*sin(phase-.74-j*.28))
+      n[key+'c'].rotation.z=n[key+'c'].rotation.z*(1.-.736*raise)-s*.32*cup
    }
 }
-function hands(n,w,s,front,back,t){
+function hands(n,w,s,front,back,t,relaxed=1){
    const k=w.strength,r=w.running
    const curl=w.repose*s
-   const rest=.061*curl+(w.boy?.283:.263)+.037*sin(2.227*t+s*1.842)+.032*front+.083*back+.259*r
+   // The two relaxed hands shouldn't read like matching fists. Open
+   // the index and middle finger a little before the other two.
+   const loose=(1.-r)*(1.-.84*k)
+   const rest=.061*curl+(w.boy?.283:.263)-loose*(w.boy?.037:.091)+.037*sin(2.227*t+s*1.842)+.032*front+.083*back+.259*r
    const tuck=r*(.604+.194*front-.167*back)+.027*k
    grasp(n,s,tuck,rest)
+   const fold=relaxed*loose*(1.-k)
    for(let i=0;i<4;i++){
       const f='finger'+s+'_'+i
-      n[f].rotation.x*=.397
+      // A resting hand cups across the palm. The distal arcs differ
+      // before a reach, but release together as the grip takes over.
+      const fan=[.005,.005,-.022,-.074][i]
+      n[f].rotation.x=n[f].rotation.x*(.397+.504*loose)+fan*loose
+      // Offset the first two pads in depth. Bend the index at the
+      // knuckle and take up the longer middle finger at the next two
+      // joints. This avoids a single pointed silhouette in front view.
+      n[f].rotation.y+=s*[0,0,.013,.056][i]*loose
+      n[f].rotation.z+=s*[-.114,.085,-.029,-.059][i]*loose
+      n[f+'b'].rotation.z+=s*[.091,-.018,-.045,-.099][i]*loose
+      n[f+'c'].rotation.z+=s*[-.01,-.061,.014,0][i]*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
+      // The two shorter digits close towards the palm as the arm
+      // settles. Release this offset as the wave or stride takes over.
+      if(i>=2){
+         const little=i===3
+         if(w.boy){
+            // Draw the last two tips together without a hooked knuckle.
+            n[f].rotation.x+=fold*(little?-.045:.025)
+            if(little){
+               n[f].rotation.z+=s*fold*.065
+               n[f+'c'].rotation.z-=s*fold*.034
+            }
+            n[f+'b'].rotation.z+=s*fold*(little?-.065:.01)
+         }else{
+            // Carry the bend closer to the palm, clear of the index.
+            n[f].rotation.z-=s*fold*(little?.12:.14)
+            n[f+'b'].rotation.z+=s*fold*(little?.015:.06)
+         }
+      }
    }
-   n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl)
+   n['thumb'+s].rotation.z-=s*(.083+.084*r+.072*curl-.064*loose)
+   n['thumb'+s].rotation.x+=.018*loose
+   n['thumb'+s].rotation.y+=s*.119*loose
+   // Let the pad point back towards the index without changing the
+   // grip when another gesture takes control of the hand.
+   n['thumbTip'+s].rotation.x-=.151*loose
+   n['thumbTip'+s].rotation.z+=s*(w.boy?.103:.091)*loose
 }
 function upperBody(w,n,k,r,stride,follow,clock,rock){
  const {boy}=w
@@ -435,21 +556,43 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     const gather=driving*smooth(-.04,.178,lag)
     const pull=driving*back*(bag?.584:1)
     const breathing=.0024*cos(clock*2.57+s*.431)+.0051*s*k*(.718*stride+.284*lag)
+    n['arm'+s].position.y+=.012*(w.huddle||0)*(1-.64*k)
     n['arm'+s].position.y+=.017*gather+breathing*(1-k)+.011*catchArm+stairs*r*(.017*front-.008*back)+.005*r*front+.0054*walk*(front-.421*back)
-    n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm
+    // Carry the clavicle forward with the opposite step before the
+    // wrist catches up. Keep the bag side close to the ribs.
+    const carry=walk*(1.-(w.leap?.pose||0))*(1.-w.riser)*(bag?.58:1)
+    n['arm'+s].position.z+=.008*(front-.88*back)-.011*catchArm-.013*near*carry
+    n['arm'+s].position.y+=.006*carry*(front-.43*back)
     const slack=(boy?.152:.171)+.018*cos(clock*1.46+.742*s)+k*.019*sin(clock*1.669+1.47*s)
     const open=slack+(bag?.132+.093*back:.019)+k*.012+.061*stairs*r+abs(w.twist)*.063+.227*catchArm+.042*back+.025*lag-.052*r*front
     const swing=arcSize*s*(.75*stride+.29*follow)*(bag?.954:1)
-    const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm-.112*folded
+    const position=(bag?.076:.069)+.084*stairs*r-.048*k+.139*r-.047*sprint+walk*(.03+(bag?.077:.067)*back)-(.145+.064*Number(boy))*front*r+swing+.021*sin(clock*1.84+.78*s)-.083*w.brake+.092*catchArm+.066*carry*near-.112*folded
     const elbow=(bag?.414:boy?.303:.268)+stairs*(.186-.168*r-.174*back)+.056*k+.319*front-.263*lag-.159*back*walk+.098*w.brake+.342*folded+.122*catchArm+.934*r+.182*r*front-.048*r*back+sprint*(.104+.114*front-.307*back)
     n['arm'+s].rotation.set(position+.066*gather+.625*pull,s*(.006+.063*near+.034*rock-.135*r*front),s*open,'ZXY')
     n['elbow'+s].rotation.set(-elbow+.136*pull-(boy?.273:.458)*gather,.078*lag,-s*(.13+.112*front+.024*back-.069*r))
-    n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
+    n['hand'+s].rotation.set(.097+.072*gather+.073*k+.143*lag+.114*trail+.187*carry*trail-.072*back-.113*r,-.122*s-.079*trail,-.109*s-.051*s*front+.129*bend+.128*s*front*r)
+    if(w.wave&&s!==w.waveSide){
+       const follow=counterturn(w,.127)*(bag?.68:1)
+       n['arm'+s].rotation.x+=.134*follow
+       n['elbow'+s].rotation.x-=.092*follow
+       n['arm'+s].position.z-=.017*follow
+    }
     const ease=s*w.repose,soft=bag?.71:1
     n['arm'+s].position.y-=.009*ease
     n['arm'+s].rotation.x-=ease*.107*soft
     n['elbow'+s].rotation.x-=ease*.128*soft
-    n['hand'+s].rotation.y+=.119*w.repose
+    // Let the thumb turn in a little as the forearm relaxes. Keep
+    // the hand loose and the inner fingers clear of the trousers.
+    n['hand'+s].rotation.y+=.119*w.repose-.241*s*(1-k)*(1-abs(w.repose)*.48)
+    // A loose hand hangs obliquely. Turn the forearm with the palm
+    // instead of rotating just the cuff. Release before reaching or running.
+    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*((boy?.678:.717)+(s<0 ? .172 : .061))
+    n['elbow'+s].rotateY(-s*.58*uncurl)
+    n['hand'+s].rotation.y-=s*.42*uncurl
+    const trailArm=s*(w.replyLean||0)*(1-k)
+    n['arm'+s].position.y-=.012*trailArm
+    n['arm'+s].rotation.x-=.097*trailArm*soft
+    n['elbow'+s].rotation.x-=.063*trailArm*soft
     n['hand'+s].rotation.z-=.052*w.repose
     // Leave space between a relaxed wrist and the wide trousers. Carry
     // the outside arm farther from the ribs during a banked turn.
@@ -564,8 +707,12 @@ export function balance(w,goal,dt){
  const bias=Math.tanh(1.65*sin(phaseAtRest))
  const target=rest?(1-k)*(1-w.settle)*(1-w.interlude)*(1-.74*w.recover)*
     clamp(.81*bias+.39*w.look+.177*w.bias,-1,1):0
- const repose=w.repose=dt?blend(w.repose??target,target,rest?5.38:14.37,dt):target
- const rock=left+.149*stride+shift*(boy?.303:-.313)+.438*repose
+ // Take up the weight of a resting hip gradually with the first steps.
+ const leaving=w.active&&!w.leap&&!ride&&!w.rest&&!w.visit&&w.swim<=.02
+ const releaseRate=leaving?3.9+11.1*smooth(.05,1.04,w.pace):14.37
+ const repose=w.repose=dt?blend(w.repose??target,target,rest?5.38:releaseRate,dt):target
+ const transfer=(1-k)*(1.-float)*(w.replyLean||0)
+ const rock=left+.149*stride+shift*(boy?.303:-.313)+.438*repose+.626*transfer
  const jump=w.leap
  const coil=jump?jump.duck*jump.takeSide*(1.-.692*r):0
  const lift=jump?jump.bank*jump.reach:0
@@ -577,15 +724,21 @@ export function balance(w,goal,dt){
  const rollTarget=onBank?.136*Math.tanh(12.6*delta):0
  const bank=w.bankRest=dt?blend(w.bankRest||0,rollTarget,13.2,dt):rollTarget
  const rotation=euler(.013*k+.044*r+.109*w.peer+.048*(jump?.tuck||0),
-    -.137*stride+.023*w.twist-.086*coil-.146*lift,.073*rock-.038*w.twist+.074*coil+.29*lift+bank)
+    -.137*stride+.023*w.twist-.086*coil-.146*lift+.042*transfer,.073*rock-.038*w.twist+.074*coil+.29*lift+bank)
  const shiftUp=w.riser*smooth(.086,.346,w.ramp)
  const swingSpeed=(.013+.011*(1.-r)+.0097*r*shiftUp)*k
- let x=.026*repose-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
+ let x=.032*transfer+.026*repose-.026*coil+.033*lift+swingSpeed*carryWeight+(boy?.018:-.011)*shift+.026*w.bias+.0054*sin(1.52*pace)*(1.-k)
  const stagger=(foot[0].mark.z+foot[1].mark.z)*.5
  const support=(1-smooth(.068,.209,abs(foot[0].mark.y-foot[1].mark.y)))*
     smooth(.061,.391,w.idle)*w.riser
  let z=-.039*(jump?.duck||0)*(1.-.519*r)+.008*w.lean-.015*w.brake+.013*r-.031*w.slope*k-.053*w.peer-.018*w.recover+
     support*clamp(stagger,-.116,.141)+(boy?.013:.024)*shiftUp*k*r*(1.-float)
+ // Shift over the planted leg *before* testing knee reach. Never
+ // move a foot to support the wave, including when it is interrupted.
+ const saluteWeight=w.wave?arc(w.hat,.046,.817,2.264,3.694)*w.settle:0
+ const planted=(1.-k)*(1.-float)
+ x+=planted*((w.waveSide||-1)*(.028*saluteWeight+.012*counterturn(w,.132))-.021*(w.keeperNod||0))
+ z+=planted*(.012*saluteWeight+.027*(w.keeperNod||0))
  const airborne=w.leap?.stage==='air'
  const ground=airborne?0:(w.level-w.at.y)*10
  // At a stop, let the feet report the level of their own stone. The
@@ -601,7 +754,7 @@ export function balance(w,goal,dt){
  // A fast ground contact needs some knee flex left at toe-off. Ease
  // into the bend while the heel is rising, then extend in the air.
  const race=r*smooth(3.73,6.44,w.pace)*(1.-stairs)*(1.-.76*float)
- let y=landing+.069*abs(bank)-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
+ let y=landing-.008*abs(transfer)+.069*abs(bank)-.008*tug*Number(boy)+m.seat*unit-.0034-.009*k-.014*r+.0027*breath+
     k*lerp(walkerWave,runWave,r)*(1-.486*stairs)-.009*load-.01*abs(w.twist)-.028*slope*k+
     uphill*(.045+.018*r)+smooth(.077,.418,-w.ramp)*k*.019-.077*w.peer-.019*w.recover
  if(ride){
@@ -651,12 +804,29 @@ export function balance(w,goal,dt){
  // a one-frame change in the height of the head.
  const press=w.riser*smooth(.084,.481,w.ramp)*smooth(.341,1.66,w.pace)*(1.-float)
  y-=press*(boy?.026:.019)
- let ceiling=y+.12
+ // On level ground the rear sole can still be planted as the hip passes
+ // the toe. Leave a small amount of flex before lifting it, then carry
+ // that load over the first part of the swing rather than one tick.
+ const levelWalk=(1-r)*(1-float)*(1-w.riser)*(1-slope)
+ // Follow the centre of the remaining stance before the last foot
+ // gathers. The planted ankle stays fixed as the hips start to rise.
+ const gathering=levelWalk*(1.-smooth(.10,.54,w.pace))*smooth(.016,.074,w.brake)
+ if(!jump&&!ride&&!w.rest)z+=gathering*.55*clamp(stagger-.013,0,.098)
+ const strideLoad=levelWalk*k,braking=smooth(.18,.56,w.brake)
+ // Ease the additional knee flex in with a longer level stride.
+ const loading=braking+(1.-braking)*smooth(1.03,1.58,w.pace)
+ let ceiling=y+.12,rebound=0,settle=0
  for(const [i,s] of both.entries()){
     const a=foot[i].goal,f=w.feet[i],offset=V(s*m.hip*unit,0,0).applyQuaternion(rotation)
     const l2=(a.x-x-offset.x)**2+(a.z-z-offset.z)**2
     const behind=smooth(.064,.265,offset.z+z-a.z)
-    const reach=length-race*(.004+.011*behind)
+    // Keep a little bend as the free heel reaches its furthest point
+    // and the trailing leg pushes off. Fade by reach, not by frame,
+    // so touchdown itself cannot switch the allowance on or off.
+    const extent=a.z-z-offset.z
+    const reserve=strideLoad*((.006+.004*(loading-braking))*smooth(.12,.259,extent)+
+       (.007+.003*loading)*smooth(.158,.326,-extent))
+    const reach=length-race*(.004+.011*behind)-reserve
     const h=sqrt(max(0,reach*reach-l2))
     const short=y+offset.y-a.y-h
     if(f.air){
@@ -666,11 +836,41 @@ export function balance(w,goal,dt){
        // Uphill, the hips can already be two risers above the trailing
        // toe. Transfer reach to the free knee gradually as the heel
        // leaves the tread, instead of snapping to full extension.
+       const release=levelWalk*(f.air.gather?.212:.048)
        const stepUp=f.air.curve?stairs*smooth(.069,.292,(f.air.curve.mark.y-f.air.from.y)*10):0
-       a.y+=over*smooth(.003,.137+.142*stepUp,t)*(1.-smooth(.795,.993,t))
+       // Ease a long reaching heel down sooner. Deferring the whole
+       // release to the last few ticks yanks the pelvis down at contact.
+       const early=f.air.gather?0:levelWalk*(1.-braking)*smooth(.174,.252,extent)
+       const stop=f.air.gather?0:levelWalk*braking*smooth(.135,.218,extent)
+       // Arrive with the heel already accepting weight. This cubic
+       // starts level and still descends as the sole rolls onto the heel.
+       // The first step has little forward momentum. Lower the pelvis
+       // earlier, while both soles are still close to the floor.
+       const leave=f.air.first?levelWalk*smooth(.084,.184,extent):0
+       const travel=f.air.first||f.air.gather?0:levelWalk*(1.-braking)*smooth(.14,.208,extent)*smooth(.004,.016,short)
+       const u=clamp((1.-t)*4.16)
+       const base=1.-smooth(.795-.057*early-.154*leave,.993,t)
+       // On subsequent strides keep the last part of the heel arc
+       // curved up to contact. Cap the extra reach at 14 millimetres.
+       const roll=over*lerp(base,u*(1.+u*(1.-u)),stop)+travel*smooth(.87,.982,t)*(u*(2.-u)-base)*min(.014,over)
+       if(leave>0)settle=max(settle,.029*leave*smooth(.33,.715,t)*(1.-smooth(.825,1.,t)))
+       a.y+=smooth(.003,.137+.142*stepUp+release,t)*roll
+    }
+    // Settle the weight before the lead heel finishes unrolling. Keep
+    // the planted ankle and its rocker unchanged through the hand-off.
+    if(strideLoad>0&&extent>.105){
+       const lead=strideLoad*smooth(.105,.218,extent)
+       if(f.air&&!f.air.gather){
+          const phase=f.air.progress
+          // The last centimetre of heel travel already loads the knee
+          // slightly on a long stride. Accept more load when stopping.
+          const reachLoad=(1.-braking)*smooth(.136,.235,extent)
+          settle=max(settle,(.015+.011*reachLoad)*loading*lead*smooth(.59,.87-.052*reachLoad,phase)*(1.-smooth(.92+.016*reachLoad,.994+.006*braking,phase)))
+       }else if(!f.air)rebound=max(rebound,braking*lead*(1.-smooth(.055,.129,f.age)))
     }
     ceiling=softMin(ceiling,a.y-offset.y+h,.019)
  }
+ y-=settle
  // Follow a lower landing before the heel reaches it. The other leg
  // bends to take the load instead of dropping the body at impact.
  for(const f of w.feet){
@@ -705,7 +905,8 @@ export function balance(w,goal,dt){
     // Carry the descending floor velocity as a feed-forward term. A
     // pure spring would sit behind a runner by most of the next riser.
     const down=w.riser*smooth(.123,.436,-w.ramp)*smooth(.62,2.17,w.speed)*(1.-float)
-    const desired=clamp((world-prior)*39+down*min(0,w.levelSpeed)*10,-2.373-1.05*down,2.276)
+    const gain=world>prior?39-15*rebound:39
+    const desired=clamp((world-prior)*gain+down*min(0,w.levelSpeed)*10,-2.373-1.05*down,2.276)
     const velocity=blend(oldSpeed,desired,41,dt)
     world=softMin(prior+velocity*dt,floor+ceiling,.005)
  }
@@ -719,7 +920,7 @@ export function balance(w,goal,dt){
        target.y=lerp(target.y,softMin(limit,target.y,.059),v)
     }
  }
- w.balance={foot,world,velocity,load,rock,stride,swing,pace,beat,breath,ground,rotation,x,y,z}
+ w.balance={foot,world,velocity,load,transfer,rock,stride,swing,pace,beat,breath,ground,rotation,x,y,z}
 }
 export function perform(w){
  const p=w.actor,n=reset(p),{m}=p
@@ -730,6 +931,7 @@ export function perform(w){
  const answer=arc(chord,.206,.59,.755,1.554)
  const trace=arc(chord,.068,.401,.63,1.22)*(1-.82*k)*(1-(w.leap?.pose||0))
  const {foot,load,rock,stride,swing,pace,beat,breath,rotation,x,y,z}=seatedFrame(w)
+ const {transfer}=w.balance
  const pelvis=n.hips
  pelvis.quaternion.copy(rotation)
  pelvis.position.set(x,y,z)
@@ -743,17 +945,27 @@ export function perform(w){
  const roll=-(.093+.081*pumping)*rock+.027*w.peer*sin(1.39*t)-(.127+.124*r)*w.twist-.118*w.pendulum*r
  n.waist.rotation.set(tilt+.041*pumping*cos(beat-.32),.129*stride+.136*brace*w.twist+(.097+.069*pumping)*w.drive+.068*w.sweep+.134*look+.021*sin(1.374*pace)+.131*w.sidle,roll+.016*sin(1.745*pace),'YXZ')
  n.waist.rotation.y+=.104*w.repose
- n.waist.rotation.z-=.041*w.repose
+ n.waist.rotation.z-=.041*w.repose+.057*transfer
+ n.waist.rotation.y-=.079*transfer
  const {keepsake,reach,tug,study,admire,gesture,headTilt}=w.expression
  if(w.keepsake){
     n.waist.rotation.x+=(boy?.065*reach-.067*tug:.114*reach-.043*tug)
     n.waist.rotation.y+=(boy?.109:-.109)*reach+.031*tug
     n.waist.rotation.z+=(boy?.066:-.021)*reach-(boy?.089:.026)*tug
  }
- if(w.wave)n.waist.rotation.x+=.031*bell(w.hat-1.647,.261)*w.settle
- n.waist.rotation.x+=.034*w.appeal+.074*(w.keeperNod||0)
+ const peek=w.study||0,huddle=w.huddle||0
+ n.waist.rotation.x+=peek*.123+.049*huddle
+ n.waist.rotation.z+=peek*.027*sin(t*1.817)
+ if(w.wave){
+    const weight=arc(w.hat,.063,.752,2.411,3.542)*w.settle
+    const side=w.waveSide||-1
+    n.waist.rotation.y-=side*(.092*weight+.056*counterturn(w))
+    n.waist.rotation.z+=side*(.054*weight+.034*counterturn(w,.073))
+    n.waist.rotation.x+=(.046*bell(w.hat-1.393,.279)+.022*bell(w.hat-2.132,.234))*w.settle
+ }
+ n.waist.rotation.x+=.034*w.appeal+.115*(w.keeperNod||0)
  n.waist.rotation.y+=w.keeperTurn||0
- n.waist.rotation.z+=.058*w.sidle-.894*w.bankRest
+ n.waist.rotation.z+=.051*(w.keeperNod||0)+.058*w.sidle-.894*w.bankRest
  n.head.rotation.set(-.704*tilt+.168*(w.keeperNod||0)+.016*cos(1.889*pace)+.022*k*sin(beat-.6)-headTilt,
     look*(1-.886*reach)+reach*(boy?.369*study-.194*tug:-.114+.056*tug)+.004*stride-.058*w.drive-.034*w.sweep+.019*sin(1.581*pace)-(w.wave?.013:w.horizon?.011:boy?.062:.243)*gesture,
     .043*rock+.012*w.repose+.014*sin(1.346*pace)+.037*w.bias+.036*w.twist,'YXZ')
@@ -805,7 +1017,8 @@ export function perform(w){
        n.head.rotation.z+=g*(.154*w.twist+.032*sway-.098*peek+.493*angle)
     }
  }
- const saccade=.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t)
+ const attention=w.recognition||0
+ const saccade=(.258*Math.tanh(4.21*sin(t*1.27+.22*sin(t*3.87)))+.193*sin(.937*t))*(1-.81*attention)
  p.look.set(clamp((.79*look+saccade)*(1-.926*reach)+1.12*w.guide-(w.wave?.039:w.horizon?.028:.458)*gesture+reach*(boy?.393*study:-.298),-2.37,2.37),
     .214*sin(1.377*pace)+1.87*headTilt+.17*r-(boy?1.143*study:1.137+.217*admire)*reach,0,.732+.122*breath-.27*r+.244*gesture+.209*reach)
  p.life.set(.039+.13*gesture+.16*reach+.059*tug+.074*breath+.45*w.fatigue+.128*r,.162+.633*gesture+.556*reach+.49*admire*keepsake-.31*r-.332*tug+.073*sin(1.317*pace),.018+.07*w.fatigue,.116+.052*sin(2.973*t))
@@ -838,6 +1051,7 @@ export function perform(w){
  if(!w.keepsake&&(gesture>.00001||w.hat>.073&&w.hat<4.116&&w.settle>.001)){
     if(w.wave)waveHello(p,w.hat,w.settle,w)
     else if(boy||w.horizon)capHold(p,w.hat,w.settle,!boy)
+    else if(w.catchRain)catchDrops(p,w.hat,w.settle)
     else petal(p,w.hat,w.settle)
  }
  if(w.ferry?.ride&&w.ferry.step>9.872&&w.ferry.step<14.003&&w.ferry.steady>.0001){
@@ -856,8 +1070,26 @@ export function perform(w){
     else heartbeat(p,w.hat,keepsake)
  }
  const eyeTime=(pace+.829*sin(t*.168))%13.447
- p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+dab(eyeTime,5.626,.118)+dab(eyeTime,10.464,.177))
- p.look.y-=1.184*trace
+ // Only one of the pair answers a blink with a second quick closure.
+ // Leave the other's next blink until the following breath.
+ const nextBlink=boy?dab(eyeTime,7.691,.158):dab(eyeTime,5.626,.118)
+ p.look.z=clamp(.821*keepsake*dab(w.hat,boy?1.742:.527,.147)+dab(eyeTime,1.84,.163)+dab(eyeTime,5.376,.138)+nextBlink+dab(eyeTime,10.464,.177))
+ // A nod closes the lids briefly. Stagger the brow lift and smile
+ // across the two replies, with no change to the gesture's trigger.
+ const reply=w.wave?arc(w.hat,.12,.84,2.49,3.63)*w.settle:0
+ const nod=w.keeperNod||0
+ // Find the visitor before the chin finishes rising. One closure
+ // serves for both the nod and any blink that falls within it.
+ const reopen=smooth(1.237,1.458,t-(w.nodded??-20))
+ p.look.z=max(p.look.z*(1.-smooth(.11,.53,nod)),smooth(.669,.911,nod)*(1.-reopen))
+ // Raise the inner brow as the visitor recognises the offer. The
+ // smile remains after the eyelids lift, through the head's recovery.
+ const welcome=smooth(.08,.81,nod)
+ p.look.w+=.19*attention+.224*reply+.238*welcome
+ p.life.y+=.371*attention+.36*reply+.619*welcome-.45*nod*nod
+ p.life.x+=.21*reply+.151*welcome
+ p.life.z+=.037*attention+.034*welcome
+ p.look.y-=1.184*trace+.54*nod
  p.life.y+=.31*answer
  // Lift the gaze before the knee comes up, then find the landing stone.
  // Breath, brow and lids follow the impact instead of a fixed smile.

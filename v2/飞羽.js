@@ -32,29 +32,78 @@ class Sketch{
    }
  }
  gull(){
-    this.body([0,.009,.069],[.123,.117,.381],0xfffdf5)
-    this.body([0,.076,-.246],[.094,.102,.114],0xfffbf1,8,5)
-    const points=[[.044,.061,-.176,.246],[.196,.119,-.153,.274],[.398,.211,-.121,.237],[.635,.277,-.059,.207],[.852,.276,.046,.296],[1.057,.215,.195,.39],[1.241,.12,.421,.471]]
-    for(let s of [-1,1]){
-       this.body([s*.079,.091,-.302],[.021,.021,.018],0x2c353a,5,4)
-       this.tri([0,.098,-.321],[s*.044,.046,-.315],[0,.033,-.489],0xf5ab48)
-       this.tri([0,.013,-.328],[s*.045,.046,-.316],[0,.033,-.49],0xd29644)
-       // Slight twist and camber from the mantle to the long primary feathers.
-       for(let i=1;i<points.length;i++){
-          const [x,y,z,b]=points[i-1],[X,Y,Z,B]=points[i]
-          let u=[s*x,y,z],v=[s*X,Y,Z],m=[s*x,y+.022,(z+b)*.5],M=[s*X,Y+.022,(Z+B)*.5]
-          let t=[s*x,y-.06,b],T=[s*X,Y-.06,B]
-          this.tri(u,v,m,0xfffdf9,1.048,1);this.tri(m,v,M,0xfffdf6,1.018,1)
-          this.tri(m,M,t,i<5?0xf9f6eb:0xd7e1e7,.99,1)
-          this.tri(t,M,T,i<5?0xfffcf1:0xd0dde5,.981,1)
-          for(let n=0;n<3;n++){
-            let a=n/3,W=x+(X-x)*a,H=y+(Y-y)*a,D=b+(B-b)*a
-            this.tri([s*W,H-.042,D-.056],[s*(W+.107),H-.07,D-.006],[s*(W+.089),H-.092,D+.068],i<6?0xfff9e8:0xd6e2e5,1.,1)
+    // A pale, unbroken breast from bill to rump. The gulls mostly read
+    // as small silhouettes against a tower, so save detail for the tips.
+    const sections=[
+       [-.376,.075,.009,.011],[-.346,.082,.066,.066],[-.297,.085,.091,.088],
+       [-.242,.081,.098,.098],[-.175,.044,.095,.098],[-.106,.024,.112,.113],
+       [-.012,.012,.119,.12],[.147,.008,.105,.102],[.279,.019,.068,.067],[.418,.03,.018,.022]
+    ]
+    for(let j=0;j<sections.length;j++){
+       const [z,y,w,h]=sections[j]
+       for(let i=0;i<8;i++){
+          const a=tau*i/8,l=sin(a)
+          const m=this.point([w*cos(a),y+h*l,z],l<-.15?0xeef5fa:0xfffdf4,.946+.089*l)
+          if(j){
+             const v=i===7?m-7:m+1
+             this.idx.push(m-8,v-8,m,m,v-8,v)
           }
        }
-       this.tri([.04*s,.017,.262],[.193*s,.047,.618],[0,.042,.568],0xe7eef1)
-       this.tri([.11*s,.018,.243],[.19*s,.043,.559],[.192*s,.058,.637],0xfffdf4)
-       this.tri([.04*s,.012,.261],[0,.044,.599],[0,.012,.257],0xf1f5fb)
+    }
+    const points=[
+       // station, leading edge height, front, rear, camber
+       [.043,.059,-.168,.234,.046],[.192,.102,-.158,.262,.043],
+       [.354,.17,-.145,.246,.042],[.544,.24,-.112,.218,.036],
+       [.679,.27,-.067,.219,.033],
+       [.871,.242,.068,.302,.024],[.973,.21,.176,.371,.02],
+       [1.052,.168,.241,.401,.013],[1.151,.128,.314,.427,.009],
+       [1.273,.067,.452,.469,.002]
+    ]
+    const ring=[[0,0],[.264,.61],[.69,.03],[1,-.62],[.57,-.77],[.128,-.578]]
+    const shades=[0xfffefa,0xfffefa,0xe4eef6,0xfffefa,0xebf1f5,0xebf1f5]
+    for(const s of [-1,1]){
+       this.body([s*.073,.093,-.322],[.012,.013,.014],0x26303b,4,3)
+       const tip=[0,.052,-.484]
+       this.tri([0,.095,-.341],[s*.032,.052,-.332],tip,0xf6b343)
+       this.tri([0,.026,-.345],[s*.032,.052,-.332],tip,0xd4923e)
+       // Close both skins around the curved leading edge. The trailing
+       // margin and primaries share the same bend as the wing.
+       for(let j=0;j<points.length;j++){
+          const [x,y,z,b,h]=points[j]
+          for(let k=0;k<ring.length;k++){
+             const [d,w]=ring[k]
+             const c=x>1.14?0x899fb1:x>1?0xc3d2dc:shades[k]
+             const m=this.point([x*s,y+w*h,z+(b-z)*d],c,k<4?1:.955,1)
+             if(j){
+                const n=ring.length,v=k===n-1?m+1-n:m+1
+                this.idx.push(m-n,v-n,m,m,v-n,v)
+             }
+          }
+       }
+       // Sweep the overlapping flight feathers back from the wrist.
+       for(let i=0;i<5;i++){
+          const f=i/4,x=.828-.023*f,y=.262-.01*f,z=.168+.011*f
+          const tip=1.291-.368*f**1.37,back=.476-.112*f+.027*sin(PI*f)
+          for(let j=0;j<=4;j++){
+             const t=j/4,w=(.044-.017*t)*(.024+Math.max(0,sin(PI*(.133+.867*t)))**.58)
+             const u=x+(tip-x)*t,v=y-(.197-.147*f)*t+.012*sin(PI*t)-.014*f
+             const b=z+(back-z)*t-.008*sin(t*PI)
+             const tone=t<.33?0xe4eef4:t>.96?0xfffef4:i>2?0xc8d7e2:0x899fb1
+             for(let k=-1;k<=1;k++){
+                const m=this.point([s*(u-k*w*.064),v+(1-k*k)*w*.13-k*w*.19,b+k*w],tone,k===0?1.061:.984,1)
+                if(j&&k>-1)this.idx.push(m-4,m-3,m,m,m-1,m-4)
+             }
+          }
+       }
+    }
+    // A single shallow fan closes the old gaps along the tail.
+    for(let i=-4;i<=4;i++){
+       const f=i/4,a=Math.abs(f)
+       for(let j=0;j<=3;j++){
+          const t=j/3
+          const m=this.point([f*(.052+.145*t),.019+.028*t*t-.029*f*f*t,.22+t*(.366+.036*a*a)],i%2?0xfffcf1:0xe9f2f8)
+          if(i>-4&&j)this.idx.push(m-5,m-4,m,m,m-1,m-5)
+       }
     }
  }
  dragonfly(){
@@ -153,12 +202,23 @@ export function visitors(scene,env){
          dye=plume;
          ${kind===0?`
            float hinge=abs(q.x);
-           float rise=(.943-.148*hinge)*flutter;
            if(wing.y>.5){
-             q.x*=cos(rise);
-             q.y+=sin(rise)*hinge;
-             q.z+=.074*flutter*hinge;
+             // Inner wing extends from the shoulder to the wrist.
+             // Outer primaries bend back and close on the recovery.
+             float arm=clamp(hinge-.068,0.,.558);
+             float tip=max(0.,hinge-.626);
+             float rise=flutter-.077*sign(q.x)*roll;
+             float lift=rise-.485*flight.w-.126*max(0.,-flutter);
+             float fold=max(0.,flight.w);
+             q.x=sign(q.x)*(min(.068,hinge)+arm*cos(rise)+tip*cos(lift)*(1.-.16*fold));
+             q.y+=sin(rise)*arm+sin(lift)*tip-.079*flight.w*(q.z+.16)*hinge;
+             q.z+=.059*flutter*hinge+.23*tip*fold;
+           }else{
+             float fan=smoothstep(.32,.62,q.z);
+             q.y-=fan*(.051*flutter+.061*roll*sign(q.x));
+             q.x*=1.+fan*(.32*abs(roll)-.11*flight.w);
            }
+           q.y-=.062*flight.w;
            float grey=smoothstep(.226,1.069,hinge);
            dye*=mix(vec3(.864,.919,1.),vec3(1.,.981,.91),clamp(.54+.328*flutter+.367*grey,0.,1.));
          `:kind===1?`
@@ -211,14 +271,25 @@ export function visitors(scene,env){
          const dist=kind===0?5:.081
          const fade=T.MathUtils.smoothstep(d,dist,dist*1.824)
          const size=f.s*fade*(f.opacity??1)
-         const roll=.131*sin(time*1.536+f.seed)+.134*cos(time*.661+.232*f.seed)
+         let roll=.131*sin(time*1.536+f.seed)+.134*cos(time*.661+.232*f.seed)
          const heading=kind===2?f.seed+time*.961+.446*sin(time*1.614+f.seed):Math.atan2(p.x-q.x,p.z-q.z)
          const flight=time*f.speed+f.seed
-         let flap=kind===0?.73*sin(flight)*(.2+.8*T.MathUtils.smoothstep(sin(time*.957+f.seed),-.36,.468))-.057:
-            kind===1?.334*sin(flight):.682+.58*sin(flight)
+         let flap,aux=f.tone??0
+         if(kind===0){
+            // Short bouts of powered flight interrupt a quiet glide.
+            // Use the fourth channel for the stroke velocity, without
+            // adding a per-bird mesh, extra buffer or simulation step.
+            const wind=sin(time*(.963+.16*cos(f.seed))+f.seed+.371*sin(time*.597+f.a))
+            const power=T.MathUtils.smoothstep(wind,-.31,.568)
+            const beat=flight+.19*sin(flight)+.51*sin(time*1.54+f.seed)
+            const cruise=.041*sin(time*2.77+f.seed)-.026
+            flap=cruise+power*(.774*sin(beat)-.055)
+            aux=power*cos(beat)
+            roll=roll*(.81-.456*power)-f.rate*3.21+.086*sin(time*.67+f.a)
+         }else flap=kind===1?.334*sin(flight):.682+.58*sin(flight)
          if(f.quiet)flap=.919+(flap-.919)*(1-f.quiet)
          anchor.setXYZW(i,p.x,p.y,p.z,size)
-         phase.setXYZW(i,heading,roll,flap,(f.tone??0))
+         phase.setXYZW(i,heading,roll,flap,aux)
       }
       anchor.needsUpdate=true;phase.needsUpdate=true
    })
