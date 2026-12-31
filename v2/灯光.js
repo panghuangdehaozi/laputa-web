@@ -436,7 +436,10 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     // diagonal retains both the same footprint and the same weight.
     // Each pair of adjacent pixels transfers the same amount either way.
     vec4 w=max(strength.xyxz,strength.zwyw);
-    w=.102*smoothstep(.102,.308,w);
+    // Low-contrast leaves and dark hair lose their subpixel corners
+    // before bright stonework. Keep the peak and the exact response on
+    // straight strokes; resolve the smaller bends with the same samples.
+    w=.102*smoothstep(uInbound?.102:.039,uInbound?.308:.173,w);
     return p+l*w.x+r*w.y+b*w.z+t*w.w;
  }
  void main(){
