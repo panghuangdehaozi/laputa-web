@@ -210,13 +210,14 @@ body:not(.walking) #leadMark,body:is(.hidden,.quiet) #leadMark{display:none}
         baseline as walk / arrival. Leave the skyline under the toolbar
         clear through the first take-off as well as return flights. */
      #compass #mapZoom{
-       right:calc(100% + 10px);bottom:1px;height:26px;width:max-content;white-space:nowrap;
-       background:#123c40e8;border-radius:14px;padding-inline:8px
+       top:calc(100% + 5px);bottom:auto;right:-5px;height:27px;width:68px;
+       white-space:nowrap;border-radius:5px 15px 15px 5px;padding-inline:4px;
+       background:#123c40f2;box-shadow:0 2px 5px #081d2326
      }
      #compass #location{
-       top:calc(100% + 6px);right:-6px;transform:none;
-       padding:2px 8px;border-radius:13px;
-       background:#123c40e8;box-shadow:0 2px 5px #081d2326
+       top:calc(100% + 5px);right:65px;transform:none;
+       height:27px;display:flex;align-items:center;padding:0 8px;border-radius:15px 5px 5px 15px;
+       background:#123c40f2;box-shadow:0 2px 5px #081d2326
      }
      body[data-camera=pilot] #notice.action{
        bottom:max(17px,env(safe-area-inset-bottom));padding:6px 9px;
@@ -224,6 +225,33 @@ body:not(.walking) #leadMark,body:is(.hidden,.quiet) #leadMark{display:none}
        background:#0b3036ed;border-color:#f6eac465;
        backdrop-filter:none;box-shadow:0 2px 5px #081d2326;
        white-space:pre-line;line-height:1.5;letter-spacing:.015em;border-radius:16px
+     }
+     /* Label the three existing on-screen flight controls instead of
+        listing the same keys in the centre. Keep the full lesson where
+        the buttons are absent, including after resize or input changes. */
+     @media(hover:hover){
+       /* Keep the complete flight instructions in the live region. */
+       body[data-camera=pilot] #notice.action .deckKeys{
+         position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap
+       }
+       [data-camera=pilot] #dash{
+         width:82px;height:56px;display:flex;align-items:center;justify-content:center;
+         padding:0;gap:3px;border-radius:26px
+       }
+       [data-camera=pilot] :is(#jump,#descend,#dash) .icon{display:none}
+       [data-camera=pilot] :is(#jump,#descend,#dash):not(:hover,:focus-visible,:active,.pressed,[aria-pressed=true])::before{
+         max-width:none;inset-inline:1px
+       }
+       [data-camera=pilot] :is(#jump,#descend,#dash)::after{
+         padding:0 3px;margin-left:1px;font:600 12px/17px system-ui;border:1px solid #ffe9bd99;
+         border-radius:4px;background:#fff0cc16;color:#ffe2a4
+       }
+       [data-camera=pilot] #jump::after{content:"E"}
+       [data-camera=pilot] #descend::after{content:"Q"}
+       [data-camera=pilot] #dash::after{content:"Shift"}
+       [data-camera=pilot] :is(#jump,#descend,#dash):is(.pressed,[aria-pressed=true])::after{
+         color:inherit;border-color:currentColor
+       }
      }
      /* Bring the mouse controller closer to the screen edge. Both
         the travel radius and the 108px hit area stay intact. */

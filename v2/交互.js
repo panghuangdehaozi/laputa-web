@@ -122,8 +122,13 @@ function takeControl(){
        const touch=matchMedia('(pointer:coarse)').matches
        if(!touch&&flownLevel&&flownVertical)notice('双人同乘',1600,true)
        else{
-          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动 Q 降 E 升 Shift 加速\n鼠标左键拖动转向　右键拖动环顾'
-          notice('双人同乘 · '+tip,3600,true)
+          if(touch)notice('双人同乘 · 摇杆移动　拖动转向　按住升降',3600,true)
+          else{
+             const keys=document.createElement('span')
+             keys.className='deckKeys'
+             keys.textContent=' Q 降 E 升 Shift 加速'
+             notice(['双人同乘 · WASD 移动',keys,'\n鼠标左键拖动转向　右键拖动环顾'],3600,true)
+          }
        }
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }
@@ -573,7 +578,9 @@ function notice(label,delay=2200,action=false){
  clearLead()
  if(web&&(!guide.hidden||action&&isClean()))return
  const o=$('notice')
- o.textContent=label;o.hidden=false
+ if(Array.isArray(label))o.replaceChildren(...label)
+ else o.textContent=label
+ o.hidden=false
  clearTimeout(softNotice)
  if(web){
     cancelAnimationFrame(noticeFrame)
