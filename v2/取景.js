@@ -54,14 +54,19 @@ export function partyLens(cam,view,width,other){
  if(cam.view)cam.view.enabled=false
  if(!other||!view.traveller||view.distance<.15)return
  if(cam.aspect>=.94){
-    // With the hand and hat separated by the boom, use a smaller film
-    // shift to keep the arch from sweeping across the frame. Follow the
-    // same damped shoulder movement as the collision-tested boom.
+    // Frame the offered hand between the two figures. A shallow push
+    // along the film plane keeps the same eye and collision-tested boom.
+    // Ease to a stop at the lateral limit, even at an oblique approach.
     if(view.keeperSide&&view.traveller.nav?.room==='grove'&&width>0){
        const wide=1-blend(cam.aspect,1.71,1.14)
        const amount=wide*(1-blend(view.distance,.404,.219))
-       const shift=Math.max(-.079,Math.min(.079,.568*view.keeperSide/width))*amount
-       if(Math.abs(shift)>1e-6)cam.setViewOffset(cam.aspect,1,shift*cam.aspect,-.55*Math.abs(shift),cam.aspect,1)
+       const turn=Math.max(-Math.PI/2,Math.min(Math.PI/2,14.16*view.keeperSide/width))
+       const shift=.075*Math.sin(turn)*amount
+       if(Math.abs(shift)>1e-6){
+          const inset=.045*blend(Math.abs(shift),0,.075),scale=1-2*inset
+          cam.setViewOffset(cam.aspect,1,(inset+shift*scale)*cam.aspect,
+             inset-.39*Math.abs(shift)*scale,scale*cam.aspect,scale)
+       }
     }
     return
  }

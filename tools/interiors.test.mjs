@@ -1053,11 +1053,13 @@ test('A wide greeting shares the frame, preserves the camera boom and releases i
  }
  const left=centre()
  assert.ok(left.x>.09&&left.x<.16&&left.y<-.04&&left.y>-.09)
+ assert.ok(camera.view.height>=.91&&camera.view.height<.95,'favour the hand without cropping the keeper')
  view.keeperSide=.08
  const right=centre()
  assert.ok(Math.abs(left.x+right.x)<1e-8&&right.y===left.y)
  view.keeperSide=0
  assert.equal(centre().x,0)
+ assert.equal(camera.view.enabled,false)
  assert.equal(centre().y,0)
  view.keeperSide=-.08
  camera.aspect=1
