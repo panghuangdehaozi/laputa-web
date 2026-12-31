@@ -53,8 +53,7 @@ function drawing(c){
  return {brush,line,circle,rectangle}
 }
 const moss=['#aac383','#afc17a','#8eb378','#819d6a','#8ea45e','#bdc779']
-export function plan(port,ship,dimension){
- const canvas=document.createElement('canvas')
+export function plan(port,ship,dimension,canvas=document.createElement('canvas')){
  canvas.width=canvas.height=dimension
  const c=canvas.getContext('2d'),R=rng(3739325)
  const {brush,line,circle,rectangle}=drawing(c)
@@ -367,6 +366,26 @@ function mariner(c,W,H,X,Y,unit){
  // Occupied ink, including the north letter and distance caption.
  return [[W-88*d,3*d,W-20*d,86*d],[26*d-3,H-24*d-26,26*d+max(39,l+3),H-24*d+3]]
 }
+// The engraving is fixed at overview scale. No traveller, destination,
+// room, route or journal content is baked into this first sheet.
+function backdrop(c,W,H,dx,dz,space,art){
+ c.lineCap=c.lineJoin='round';c.textBaseline='middle'
+ const key=mariner(c,W,H,dx,dz,space)
+ c.imageSmoothingEnabled=true
+ c.imageSmoothingQuality='high'
+ c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
+ return key
+}
+export function printCity({W,H,r,size}){
+ const paper=new OffscreenCanvas(round(W*r),round(H*r))
+ const ctx=paper.getContext('2d',{alpha:false})
+ ctx.setTransform(r,0,0,r,0,0)
+ const art=plan(false,false,size,new OffscreenCanvas(1,1))
+ try{
+    const key=backdrop(ctx,W,H,W/2,H/2,min(W,H)/112,art)
+    return {W,H,r,size,key,bitmap:paper.transferToImageBitmap()}
+ }finally{art.width=art.height=1}
+}
 const westGate=['西门云梯',...radial(lift.r,lift.angle),1]
 export const principal=[westGate,
  ...destinations.map(p=>[p.name,p.x,p.z,1]),
@@ -667,15 +686,49 @@ export function atlas(getBook,onTeleport,canTravel,preview){
  function layer(){
     $('mapTitle').textContent=!port?'拉普达漫游图':hero.nav.room!=='heart'?'北港与下城':below()?'黑色半球 · 第二层':'宝库与巨石机房'
     $('mapLayer').textContent=port?'上城':'北港'
-    art=plan(port,hero.dockScale,matchMedia('(pointer:coarse)').matches?1792:2688)
+    art=null
     pins()
  }
  $('mapLayer').onclick=()=>{port=!port;layer();home()}
  const pixelRatio=()=>clamp(window.devicePixelRatio,1.55,2.37)
  let paintedWidth=0,paintedHeight=0,paintedRatio=0
+ const resolution=()=>matchMedia('(pointer:coarse)').matches?1792:2688
+ let first=null
+ // Measure the real CSS box without opening the dialog or taking focus.
+ function pageSize(){
+    if(dialog.open||typeof OffscreenCanvas==='undefined')return
+    dialog.classList.add('measureChart')
+    try{
+       const W=sheet.clientWidth,H=sheet.clientHeight,r=pixelRatio()
+       if(W&&H&&round(W*r)*round(H*r)<=2500000)return {W,H,r,size:resolution()}
+    }finally{dialog.classList.remove('measureChart')}
+ }
+ function accept(page){
+    first?.bitmap.close()
+    first=page
+ }
+ function background(W,H,r){
+    const size=resolution(),page=first
+    first=null
+    if(page){
+       const {bitmap}=page
+       try{
+          if(!port&&zoom===1&&page.W===W&&page.H===H&&page.r===r&&page.size===size){
+             c.resetTransform()
+             c.drawImage(bitmap,0,0)
+             return page.key
+          }
+       }catch{/* Fall through and draw directly if the transfer was lost. */}
+       finally{
+          c.setTransform(r,0,0,r,0,0)
+          bitmap.close()
+       }
+    }
+    return backdrop(c,W,H,dx,dz,space,art??=plan(port,hero.dockScale,size))
+ }
  function paint(){
     ticket=0
-    if(!dialog.open||!art)return
+    if(!dialog.open||!hero)return
     const W=sheet.clientWidth,H=sheet.clientHeight
     if(!(W&&H))return
     const r=pixelRatio()
@@ -688,13 +741,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     if(zoom===1){du=0;dv=0}
     dx=W/2-du*space;dz=H/2-dv*space
     const points=(x,z)=>[dx+x*space,dz+z*space]
-    // Use the same stroke ends and compass lettering on the very
-    // first pass as on a later pan, after annotate has set them.
-    c.lineCap=c.lineJoin='round';c.textBaseline='middle'
-    const key=mariner(c,W,H,dx,dz,space)
-    c.imageSmoothingEnabled=true
-    c.imageSmoothingQuality='high'
-    c.drawImage(art,dx-space*56,dz-space*56,space*112,space*112)
+    const key=background(W,H,r)
     const here=port===lowerSheet(hero)
     if(port||here&&hero.nav.room&&zoom>1.5)insideChart(c,port?'heart':hero.nav.room,dx,dz,space,false,hero.at)
     if(here)footprint(c,points,tracks[trackIndex(hero)],hero)
@@ -895,5 +942,5 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     }else return
     e.preventDefault()
  })
- return {dialog,record,show,begin,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[],[]]}}
+ return {dialog,record,show,begin,pageSize,accept,get trail(){return route},finish(){if(dialog.open)dialog.close();route=[];tracks=[[],[],[],[],[]]}}
 }

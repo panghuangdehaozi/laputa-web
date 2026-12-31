@@ -380,7 +380,8 @@ noscript{position:fixed;bottom:15%;z-index:10;text-align:center;width:100%}
  color:#264840;background:#fcf6e5;overflow:hidden;padding:0;border:1px solid #ebdcac;
  box-shadow:0 34px 120px #0319235c
 }
-#atlas[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#atlas[open],#atlas.measureChart{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+#atlas.measureChart{position:fixed;visibility:hidden;pointer-events:none}
 .chartBar,.chartKey{display:flex;align-items:center;gap:24px}
 .chartBar{padding:0 20px 0 27px;height:67px}
 .chartBar h2{font:600 22px var(--serif);letter-spacing:.108em}

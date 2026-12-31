@@ -1397,4 +1397,4 @@ export async function reveal(studio){
    setTimeout(()=>$('hint').classList.remove('active'),4200)
  }
 }
-export {failover,step,fill}
+export {failover,step,fill,map}

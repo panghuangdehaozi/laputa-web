@@ -9,7 +9,7 @@ import {generate} from './模型.js'
 import {palettes,fieldTexture} from './绘制.js'
 import {studio,renderer,lighting,screens} from './灯光.js'
 import {views} from './机位.js'
-import {start,fill,reveal,failover,step} from './交互.js'
+import {start,fill,reveal,failover,step,map} from './交互.js'
 
 const canvas=document.getElementById('model')
 const online=typeof PAGES!=='undefined'&&PAGES
@@ -70,7 +70,7 @@ export async function run(){
  // Start worker module downloads before the first WebGL context handshake.
  let receive
  const lake=online&&typeof Worker!=='undefined'&&new Promise(done=>receive=done)
- const early=lake&&assemble(report,platform,undefined,true,receive)
+ const early=lake&&assemble(report,platform,undefined,true,receive,location.hash.startsWith('#view=')?null:map)
  // A fallback builder can finish without a separate water delivery.
  if(early)early.then(()=>receive(),()=>receive())
  // While the opaque departure cover is up, the canvas has no image

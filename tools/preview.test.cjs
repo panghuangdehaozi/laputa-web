@@ -801,11 +801,16 @@ test('The atlas paints once on open and still follows locate, resize and zoom',a
   const dialog=read('界面.html').match(/<dialog id="atlas"[\s\S]*?<\/dialog>/)[0]
   const script=require('esbuild').buildSync({
     stdin:{resolveDir:root,contents:`
-      import {atlas} from './v2/旅人/旅图.js'
+      import {atlas,printCity} from './v2/旅人/旅图.js'
       const book={seen:new Set(['meadow']),lit:new Set()}
       const hero={at:{x:8.949,y:32.043,z:19.62},nav:{berth:false},heading:3.221,distance:0,dockScale:true}
       const chart=atlas(()=>book,()=>{},p=>p.id==='meadow'||p.id==='dock')
       chart.begin(hero)
+      window.preparePage=()=>{
+         const page=printCity(chart.pageSize())
+         chart.accept(page)
+         return page.bitmap
+      }
       window.openChart=center=>chart.show({hero},'希达','树下草甸',center)
     `},bundle:true,write:false
   }).outputFiles[0].text
@@ -837,10 +842,26 @@ test('The atlas paints once on open and still follows locate, resize and zoom',a
         document.getElementById('closeMap').click()
         await settle()
       }
+      for(const stale of [false,true]){
+        const bitmap=preparePage()
+        if(document.getElementById('atlas').open)throw Error('Preparation stole focus')
+        if(stale)document.getElementById('sheet').style.width='100%'
+        let used=false
+        c.drawImage=function(from,...args){
+          used||=from===bitmap
+          return draw.call(this,from,...args)
+        }
+        openChart(false)
+        await settle()
+        // After a resize discard stale pixels and close the handle on both paths.
+        rows.push([used,bitmap.width,el.clientWidth>0])
+        document.getElementById('closeMap').click()
+        await settle()
+      }
       return rows
     })
     assert.deepEqual(errors,[])
-    assert.deepEqual(counts,[[1,2,3,true],[1,2,3,true]])
+    assert.deepEqual(counts,[[1,2,3,true],[1,2,3,true],[true,0,true],[false,0,true]])
   }finally{await browser.close()}
 })
 

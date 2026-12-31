@@ -23,7 +23,7 @@ function concurrency(){
  const capacity=Math.min(navigator.hardwareConcurrency??2,navigator.deviceMemory??8)
  return capacity>=6?true:capacity>=4?'paired':false
 }
-export function assemble(progress,platform=null,parallel=concurrency(),harbour=false,water){
+export function assemble(progress,platform=null,parallel=concurrency(),harbour=false,water,atlas=null){
  if(typeof Worker==='undefined')return sameThread(progress)
  return new Promise((resolve,reject)=>{
    const link=workshopScript(WORKSHOP)
@@ -67,6 +67,7 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
         if(ended)return
         if(data.water)water(data.water)
         else if(data.port)receivePort(data)
+        else if(data.overview)atlas.accept(data.overview)
         else fallback(data.failure)
      }
      return worker
@@ -108,7 +109,9 @@ export function assemble(progress,platform=null,parallel=concurrency(),harbour=f
            const {port1,port2}=new MessageChannel()
            feeders[task]=port1
            const runner=shared||helper(task)
-           runner.postMessage({task,pipe:port2,paired,harbour:harbour&&task==='dwellings',water:!!water&&task==='waters'},[port2])
+           const berth=harbour&&task==='dwellings'
+           const overview=berth&&!paired?atlas?.pageSize():undefined
+           runner.postMessage({task,pipe:port2,paired,harbour:berth,overview,water:!!water&&task==='waters'},[port2])
         }
      }
      worker.postMessage({task:'city',feeders,platform,harbour,paired,water:!!water&&!feeders.waters},Object.values(feeders))
