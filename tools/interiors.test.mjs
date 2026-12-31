@@ -2818,6 +2818,7 @@ test('Relaxed fingers cup across the palm without flaring the little finger or s
          assert.ok(angle>bend+.085&&angle<1.75,'implausible resting curl')
          bend=angle
          if(j)assert.ok(tips[j].distanceTo(tips[j-1])>.014,'overlapping distal pads')
+         if(j<2)assert.ok(-side*tip.rotation.z>.085&&-side*tip.rotation.z<.3,'unbent or hooked distal joint')
       }
       // Allow a full fingertip of vertical relief at the short edge
       // of a loose hand, even on the side carrying less weight.
