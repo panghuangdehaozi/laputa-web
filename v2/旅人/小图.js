@@ -11,6 +11,7 @@ export function compass(book,open,onChange){
  north.onclick=()=>{rotate=!rotate;north.setAttribute('aria-pressed',String(rotate));dirty=true;onChange?.()}
  zoom.onclick=()=>{
     follow=!follow
+    zoom.toggleAttribute('data-overview',!follow)
     zoom.textContent=follow?'看全城':'看附近'
     zoom.title=follow?'看全城，缩小地图比例':'看附近，放大地图比例'
     zoom.setAttribute('aria-label',zoom.title)

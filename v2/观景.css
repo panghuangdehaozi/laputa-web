@@ -501,7 +501,9 @@ body[data-camera=pilot] #caption,body[data-camera=free] #caption{font-size:clamp
 #lock,#mapZoom{position:absolute;bottom:0;font-size:12px;height:31px}
 #lock{left:-6px;width:31px;display:grid;place-items:center}
 #lock[aria-pressed=true],#presets [aria-pressed=true]{background:#ffedbe;color:#164246}
-#mapZoom{right:-8px;padding:0 10px}
+#mapZoom{right:-8px;padding:0 8px}
+#mapZoom::before{content:'−';color:var(--gold);font:600 14px/1 system-ui;margin-right:3px;vertical-align:-.04em}
+#mapZoom[data-overview]::before{content:'+'}
 #location,#fps{font-size:12px;white-space:nowrap;padding:5px 11px}
 #location{position:absolute;top:calc(100% + 9px);right:50%;transform:translateX(50%);max-width:calc(var(--rose) + 32px);overflow:hidden;text-overflow:ellipsis}
 #fps{right:calc(var(--rose) + 40px);top:calc(var(--topHud) + var(--rose) + 9px);font:12px/1.5 monospace}

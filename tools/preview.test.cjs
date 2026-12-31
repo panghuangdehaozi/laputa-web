@@ -862,6 +862,37 @@ test('The atlas paints once on open and still follows locate, resize and zoom',a
     })
     assert.deepEqual(errors,[])
     assert.deepEqual(counts,[[1,2,3,true],[1,2,3,true],[true,0,true],[false,0,true]])
+    // Chinese word boundaries are ambiguous here. 海里 also means nautical
+    // mile, but the ship rises from 云海. Keep the noun on a single line.
+    await p.evaluate(()=>{
+      document.getElementById('sheet').style.width=''
+      openChart(false)
+    })
+    await p.locator('#mapLayer').click()
+    const dock=p.locator('[data-landmark=dock]')
+    await dock.focus()
+    await p.keyboard.press('Enter')
+    const note=p.locator('#tripNote')
+    assert.equal(await note.textContent(),'去码头等一艘从云海里升起的战舰。')
+    for(const [width,height] of [[720,405],[390,844],[844,390]]){
+      await p.setViewportSize({width,height})
+      await note.waitFor()
+      const lines=await note.evaluate(el=>{
+        const text=document.createTreeWalker(el,NodeFilter.SHOW_TEXT)
+        const range=document.createRange(),y=[]
+        for(let n;n=text.nextNode();){
+          for(let i=0;i<n.length;i++)if('云海'.includes(n.data[i])){
+            range.setStart(n,i)
+            range.setEnd(n,i+1)
+            y.push(range.getBoundingClientRect().top)
+          }
+        }
+        return y
+      })
+      assert.equal(lines.length,2)
+      assert.equal(lines[0],lines[1],'云海 split at '+width+'×'+height)
+    }
+    assert.deepEqual(errors,[])
   }finally{await browser.close()}
 })
 

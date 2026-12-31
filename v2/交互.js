@@ -122,8 +122,8 @@ function takeControl(){
        const touch=matchMedia('(pointer:coarse)').matches
        if(!touch&&flownLevel&&flownVertical)notice('双人同乘',1600,true)
        else{
-          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升　Shift 加速'
-          notice('双人同乘　·　'+tip,3600,true)
+          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动 Q 降 E 升 Shift 加速 左拖转向 右拖环顾'
+          notice('双人同乘 · '+tip,3600,true)
        }
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }

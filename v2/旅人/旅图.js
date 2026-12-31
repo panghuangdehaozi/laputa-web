@@ -652,17 +652,21 @@ export function atlas(getBook,onTeleport,canTravel,preview){
           for(const pin of marks.children)pin.setAttribute('aria-expanded',String(pin===b))
           $('tripName').textContent=p.name
           const note=$('tripNote')
-          // Allow the browser to balance CJK lines without splitting
-          // two-character place names. Preserve the exact spoken text.
-          if(typeof Intl.Segmenter==='function'){
+          // Break at Chinese word boundaries without changing spoken text.
+          // ICU interprets the last two characters of 云海里 as a nautical
+          // mile. Keep the whole phrase together, including on older browsers.
+          const words=p.subtitle.split(/(从?云海里?)/).flatMap((part,i)=>{
+             if(i%2)return part
+             if(typeof Intl.Segmenter!=='function')return part.split('')
              segmenter??=new Intl.Segmenter('zh',{granularity:'word'})
-             note.replaceChildren(...Array.from(segmenter.segment(p.subtitle),({segment})=>{
-                if(segment.length<2)return segment
-                const word=document.createElement('span')
-                word.textContent=segment
-                return word
-             }))
-          }else note.textContent=p.subtitle
+             return Array.from(segmenter.segment(part),s=>s.segment)
+          })
+          note.replaceChildren(...words.map(segment=>{
+             if(segment.length<2)return segment
+             const word=document.createElement('span')
+             word.textContent=segment
+             return word
+          }))
           $('travelTo').setAttribute('aria-label','乘风前往'+p.name)
           card.hidden=false
           card.dataset.stop=p.id

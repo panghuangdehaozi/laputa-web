@@ -197,7 +197,8 @@ body.boot.leaving #hud{display:flex}
        background:#123c40e8;box-shadow:0 2px 5px #081d2326
      }
      body[data-camera=pilot] #notice.action{
-       bottom:max(17px,env(safe-area-inset-bottom));padding:6px 13px;
+       bottom:max(17px,env(safe-area-inset-bottom));padding:6px 9px;
+       max-width:calc(100vw - 333px);
        background:#0b3036ed;border-color:#f6eac465;
        backdrop-filter:none;box-shadow:0 2px 5px #081d2326;
        line-height:1.5;letter-spacing:.015em
@@ -212,6 +213,11 @@ body.boot.leaving #hud{display:flex}
 }
 @media(max-width:436px) and (max-height:360px){
  #notice.action{width:max-content;max-width:calc(100vw - 16px);bottom:126px;padding:5px 8px;letter-spacing:.01em}
+}
+/* On a short mouse viewport the two-line lesson fits between the
+   location under the compass and the climb control. */
+@media(max-width:436px) and (max-height:336px) and (pointer:fine){
+ [data-camera=pilot] #notice.action{line-height:1.2;padding-block:1px;border-radius:12px}
 }
 @media(prefers-reduced-motion:reduce){#notice.action{transition:none}}
 @media(max-height:480px) and (orientation:landscape){
