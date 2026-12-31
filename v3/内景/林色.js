@@ -253,7 +253,34 @@ const stone=`
  void colour(inout vec3 c,vec3 p){
     vec2 along=passageAt(p.xz,lintel.xz);
     vec3 n=abs(normalize(vPlane));
-    vec2 uv=mix(vec2(along.x*.72-along.y*.87,-p.y),along,smoothstep(.35,.78,n.y));
+    vec2 wall=vec2(along.x*.72-along.y*.87,-p.y);
+    // Keep one projection on each face. Blending two sets of distant
+    // coordinates with a rounded normal curls the grain around a bevel.
+    vec3 faceNormal=cross(dFdx(p),dFdy(p));
+    vec2 uv=faceNormal.y*faceNormal.y>.46*dot(faceNormal,faceNormal)?along:wall;
+    float cutStone=0.;
+    if(p.y>1.16&&abs(along.x)>2.78&&c.r<=3.){
+       // The window light has a lateral slant. Use the actual centre
+       // of the physical opening, before the light crosses the room.
+       vec3 opening=nearestPane(-4.15,-along.y);
+       vec2 frame=vec2(-along.y-opening.x,p.y-opening.z);
+       vec2 arc=vec2(frame.x,max(0.,frame.y));
+       float radius=length(arc);
+       if(abs(radius-opening.y)<.34){
+          // Unroll both jambs and the arch on a single continuous strip.
+          // Include radial depth so both the return and the front have grain.
+          float course=opening.y*atan(arc.x,max(.000001,arc.y))-sign(arc.x)*min(0.,frame.y);
+          uv=vec2(.93*along.x+.89*radius,opening.x+course);
+          // Bound the capital with a narrow lip and the soft shadow
+          // that its lower edge throws onto the shaft.
+          float waist=frame.y+.18;
+          float reveal=1.-smoothstep(.256,.352,abs(radius-opening.y));
+          float under=1.-smoothstep(0.,.089,-waist);
+          float lip=1.-smoothstep(.005,.029,abs(waist-.018));
+          cutStone=reveal;
+          c*=1.+reveal*(.195*lip-.314*(1.-under)*(1.-smoothstep(.012,.239,-waist)));
+       }
+    }
     vec3 paper=ink(uv*.037),speck=ink(uv*.181+paper.bg*.07);
     vec3 block=texture2D(paint,uv*.091+paper.gg*.018).rgb;
     float d=-along.y,u=abs(along.x);
@@ -368,6 +395,17 @@ const stone=`
           c=mix(vec3(.22,.69,.58),crown,height);
           c*=mix(vec3(1.),vec3(.65,.807,.864),reveal*(.51+.44*paper.g));
        }
+    }
+    if(cutStone>0.){
+       // Reuse the paper and pigment taps. Keep the reveal in shade
+       // and carry the chalk wash onto the small stone capitals.
+       float chalk=smoothstep(.31,.69,.61*speck.r+.39*paper.g);
+       float pits=1.-smoothstep(.064,.21,grain(block));
+       float rake=dot(normalize(vPlane),vec3(-.463,.706,.535));
+       float key=.81+.409*smoothstep(-.72,.869,rake);
+       vec3 tint=mix(vec3(.76,.854,.921),vec3(1.25,1.171,1.065),chalk);
+       c*=mix(vec3(1.),tint*key*(1.-.226*pits),cutStone);
+       c+=vec3(.024,.022,.014)*chalk*(1.-pits)*cutStone;
     }
     // Lime blooms and damp seams on the sheltered courses. Reuse
     // the local tile and paper samples so the stains stay registered

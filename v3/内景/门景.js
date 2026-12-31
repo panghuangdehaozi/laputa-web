@@ -118,7 +118,12 @@ const clouds=`varying vec3 stone;
    vec3 blue=mix(vec3(.71,.904,.979),vec3(.055,.426,.691),y);
    vec3 dawn=mix(vec3(.376,.32,.581),vec3(1.,.745,.548),smoothstep(.35,.89,wash.r));
    dawn=mix(dawn,vec3(1.,.911,.719),smoothstep(.846,.986,wash.r));
-   return mix(mix(blue,wash,.76-.33*y),dawn,hour);
+   // Far inside the arcade keep detail in the pale cloud bank. The
+   // foreground leaves, the city and the actual crossing stay untouched.
+   vec3 skyLight=mix(mix(blue,wash,.76-.33*y),dawn,hour);
+   float deep=smoothstep(8.,26.,distance(stone,cameraPosition));
+   float pearl=smoothstep(.571,.917,min(skyLight.r,min(skyLight.g,skyLight.b)));
+   return skyLight*(1.-vec3(.143,.105,.071)*deep*pearl);
  }`
 function screen(parent,inner,texture,vistaBox,sky){
  const point=(x,y)=>{

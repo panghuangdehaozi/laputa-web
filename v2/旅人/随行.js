@@ -942,7 +942,11 @@ export function routesIn(root,wardrobe,mooredShip=null){
     beside=adjust?share:follow(beside,shoulder,manual?8.35:pace,dt)
     const guardSide=stairShoulder(w,yaw,ideal)
     lane=adjust?guardSide:follow(lane,guardSide,10.32,dt)
-    focus.x+=cos(yaw)*(beside+lane);focus.z-=sin(yaw)*(beside+lane)
+    // Leave room between the cap and the moving palm before the
+    // bird settles. A slightly wider shoulder arc also keeps both
+    // travellers clear of the window jamb. Retain the crop signal.
+    const track=clamp(beside*1.203,-.137,.137)+lane
+    focus.x+=cos(yaw)*track;focus.z-=sin(yaw)*track
     focus.y+=.173*abs(beside)
     if(pan){
        const offset=greet*.284

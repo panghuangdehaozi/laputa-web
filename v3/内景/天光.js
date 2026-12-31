@@ -86,7 +86,7 @@ function shade(env,mate=false){
          float support=min(1.31*dot(heel,heel),dot(ball,ball));
          float pad=exp(-1.11*support/(span*span));
          vec3 soft=q-axis.xyz*clamp(along,-span,span);
-         return .307*exp(-dot(soft,soft)*8250.)+.611*pad;
+         return .276*exp(-dot(soft,soft)*9910.)+.679*pad;
       }
       void main(){
         vec3 s=(transform*vec4(ground,1.)).xyz;
@@ -103,7 +103,9 @@ function shade(env,mate=false){
         float d=length(ground.xz-hero.xz);
         // Composite over the cast shadow instead of saturating it.
         // Preserve the two separate contact lobes even inside its umbra.
-        float shade=shadow*.051+.151*exp(-d*d*212.);
+        // Let the cast silhouette bridge the feet without laying
+        // a second dark oval between a planted sole and a lifted toe.
+        float shade=shadow*.038+.049*exp(-d*d*356.);
         float opacity=(shade+(1.-shade)*feet)*(1.-smoothstep(.168,.227,d));
         gl_FragColor=vec4(.006,.017,.023,opacity);
       }`
