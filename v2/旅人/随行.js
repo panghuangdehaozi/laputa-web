@@ -934,7 +934,10 @@ export function routesIn(root,wardrobe,mooredShip=null){
     // On the first step out of a greeting idle resets immediately.
     // Ease the shoulder target as well as the boom, so its return starts
     // gently. A manual look still releases the assist straight away.
-    const pace=share?7.28:3.92
+    // Keep the slow release across the visible part of the pan.
+    // Ease back to the normal tracking rate over the last centimetre
+    // so a tiny lateral trail doesn't outlive the walk away.
+    const pace=share?7.28:7.28-3.36*smooth(.0001,.001,abs(beside))
     shoulder=adjust||manual?share:follow(shoulder,share,pace,dt)
     beside=adjust?share:follow(beside,shoulder,manual?8.35:pace,dt)
     const guardSide=stairShoulder(w,yaw,ideal)
