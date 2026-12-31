@@ -188,20 +188,23 @@ body.boot.leaving #hud{display:flex}
    }
    [data-camera=pilot] #returnBar #helm{gap:5px}
    @media(min-height:380px){
-     #location{
-       top:45px;padding-block:2px;border-radius:6px 6px 13px 13px;
+     /* Keep navigation beside its dial and the lesson on the same
+        baseline as walk / arrival. Leave the skyline under the toolbar
+        clear through the first take-off as well as return flights. */
+     #compass #location{
+       top:calc(100% + 6px);right:-6px;transform:none;
+       padding:2px 8px;border-radius:13px;
        background:#123c40e8;box-shadow:0 2px 5px #081d2326
      }
-     /* Dock the first lesson to the crew strip. The top centre stays
-        open above the wing and the city emblem, including on first use. */
      body[data-camera=pilot] #notice.action{
-       left:max(14px,env(safe-area-inset-left));right:auto;
-       top:calc(var(--topHud) + 45px);bottom:auto;transform:none;
-       padding:3px 10px;border-radius:6px 6px 13px 13px;
-       background:#0b3036db;border-color:#f6eac436;
+       bottom:max(17px,env(safe-area-inset-bottom));padding:6px 13px;
+       background:#0b3036ed;border-color:#f6eac465;
        backdrop-filter:none;box-shadow:0 2px 5px #081d2326;
-       line-height:1.44;letter-spacing:0;text-shadow:0 1px 2px #031016
+       line-height:1.5;letter-spacing:.015em
      }
+     /* Bring the mouse controller closer to the screen edge. Both
+        the travel radius and the 108px hit area stay intact. */
+     @media(hover:hover){#stick{left:max(1px,env(safe-area-inset-left))}}
    }
  }
  #location{top:51px;right:calc(100% + 10px);width:max-content;font-size:12px;line-height:1.45}
