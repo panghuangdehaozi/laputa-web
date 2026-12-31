@@ -31,7 +31,7 @@ export const landmarks=[
 ].map(([id,name,subtitle,x,y,z,radius,az])=>({id,name,subtitle,x,y,z,radius,
    // Start below the gate crest. Keep the original radius and bearing
    // so the queue and the first step onto the bridge stay together.
-   layer:y<10?'dock':'upper',fastTravel:az!=null,spawn:id==='dock'?[x,z,az,y,5,.62]:[x,z,az??0,y]}))
+   layer:y<10?'dock':'upper',fastTravel:az!=null,spawn:id==='dock'?[x,z,az,y,7,.69]:[x,z,az??0,y]}))
 
 export const crystals=[
  ['star',20.2,32.042,-14],['keeper',8.89,32.03875,18.2],

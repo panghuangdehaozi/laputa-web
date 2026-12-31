@@ -703,7 +703,7 @@ export function atlas(getBook,onTeleport,canTravel,preview){
     // The quay and vault are nearly collinear in the overview. Spread
     // them symmetrically, tapering to exact anchors as the user zooms.
     const gap=port?abs(landmarks.find(p=>p.id==='dock').z-berthEntry.z)*space:0
-    const spread=port?Math.sqrt(max(0,(2*pinRadius+10)**2-gap*gap))*.5:0
+    const spread=port?Math.sqrt(max(0,(2*pinRadius+18)**2-gap*gap))*.5:0
     function place(x,y,r,id=null){
        const [l,t,right,bottom]=tools
        const inside=(u,v)=>u>=r&&u<=W-r&&v>=r&&v<=H-r&&
