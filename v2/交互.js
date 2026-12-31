@@ -52,7 +52,7 @@ function showHelm(pilot){
  if(!web)return
  // Keep both exits in one place, including after a camera switch.
  $('helmLabel').textContent=pilot?'下机漫游':'驾驶小蜜蜂'
- helm.querySelector('kbd').textContent=pilot?'G/P':'G'
+ helm.querySelector('kbd').textContent=keys
  helm.setAttribute('aria-keyshortcuts',pilot?'G P':'G')
 }
 function showMode(){
