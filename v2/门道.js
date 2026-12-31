@@ -2,7 +2,7 @@ import {v,polar,PI,TAU,sin,cos,rng} from './造型.js'
 
 // Round-topped voussoirs. Use individual faces on the stone so the joints
 // remain crisp. Local +Z is always the exposed face of the opening.
-function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0,drop=relief*.47){
+function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0,flush=false){
  const steps=[]
  for(let i=0;i<6;i++){
     const j=4*i
@@ -13,9 +13,10 @@ function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0,d
     const t0=(j+.023)*PI/count,t1=(j+.977)*PI/count
     const key=j*2===count-1,lip=key?relief:0
     let verts=[]
-    const soffit=key?-drop:0
-    const ring=d=>[q(t0,soffit,d),q(t0,thickness+lip,d),q(t1,thickness+lip,d),q(t1,soffit,d)]
-    const F=ring(z+depth*.5+lip*.61),B=ring(z-depth*.5)
+    const soffit=flush?0:-lip*.47
+    const ring=(d,face=d)=>[q(t0,soffit,d),q(t0,thickness+lip,face),q(t1,thickness+lip,face),q(t1,soffit,d)]
+    const front=z+depth*.5,cap=front+lip*.61
+    const F=ring(flush?front:cap,cap),B=ring(z-depth*.5)
     for(const list of [F,B.slice().reverse(),...F.map((p,i)=>[p,B[i],B[(i+1)%4],F[(i+1)%4]])]){
        for(let p of list)verts.push(p.x,p.y,p.z)
     }
@@ -82,7 +83,7 @@ export function gardenGate(W,center,a,r){
  // The nave looks out along the underside of both concentric rings.
  // Keep relief on the face and crown of each key, with an uninterrupted
  // elliptical soffit where the two courses meet above the threshold.
- const arc=(R,H,depth,z,w,n,mat,k)=>arch(W,p,1.077,R,H,w,z,depth,n,mat,k,0)
+ const arc=(R,H,depth,z,w,n,mat,k)=>arch(W,p,1.077,R,H,w,z,depth,n,mat,k,true)
  // The soffit is in shadow, with a second, lighter ring about the mouth.
  arc(.495,.547,.526,-.156,.132,23,(i,key)=>key?'oldGold':i%3?'stone':'chalk',.02)
  arc(.512,.563,.24,.043,.168,21,(i,key)=>key?'ivory':i%4?'chalk':'facing',.047)

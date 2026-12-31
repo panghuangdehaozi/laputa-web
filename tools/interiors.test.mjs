@@ -95,6 +95,25 @@ test('The two southern arch keys follow the summit of the opening',()=>{
     const crown=height(0)
     for(const s of [-1,1])assert.ok(crown>height(s*.52),'lowered keystone at '+d)
  }
+ // Check the silhouette at standing eye height, including the relief
+ // on the front. A square lip on the outer edge would still show up
+ // from the far side of the gallery with a level arch underneath.
+ const face=city.children.filter(o=>o.userData.source==='tower12')
+ const slope=x=>{
+    const eye=new Vector3(...world(portal(x,1.32,40.8)))
+    const axis=new Vector3(...world(portal(x,1.32,30.8))).sub(eye)
+    let a=.29,b=.35
+    for(let j=0;j<14;j++){
+       const s=(a+b)/2
+       const ray=new Raycaster(eye,axis.clone().setY(s).normalize(),4.21,4.87)
+       if(ray.intersectObjects(face).length)b=s
+       else a=s
+    }
+    return a
+ }
+ const summit=slope(0)
+ assert.ok(summit>.32&&summit<.346)
+ for(const sign of [-1,1])assert.ok(summit>=slope(sign*.52),'arch key protrudes beyond the soffit')
 })
 
 test('A summoned flapter can fly the south arch both ways while the patrol keeps moving',async()=>{
