@@ -7,8 +7,11 @@ const {clamp,lerp,smoothstep}=MathUtils
 export const blend=(a,b,r,dt)=>lerp(a,b,1-Math.exp(-r*dt))
 export const angle=(a,b)=>atan2(sin(b-a),cos(b-a))
 
+const quayY=1.262
+const overQueue=(w,p)=>w.nav.berth&&abs(p.x)<7.8&&p.z> -35.56&&p.z< -30.85
 export function boardingLane(w,p=w.at){
- return w.nav.berth&&!w.leap&&abs(p.y-1.262)<.004&&abs(p.x)<7.8&&p.z> -35.56&&p.z< -30.85
+ // Both feet can be down while the landing animation is still settling.
+ return overQueue(w,p)&&abs(p.y-quayY)<.004&&(!w.leap||w.leap.stage==='land')
 }
 
 // Keep the V1 steering convention. The cockpit faces local +Z and the
@@ -212,6 +215,12 @@ export function cruiser(air,local=false){
     // Keep the usual clearance search for low arches and moving decks.
     const queue=boardingLane(w,p)
     const height=queue?[.318,.151,.19,.244,.42,.136,.125,.167]:[.151,.19,.244,.318,.42,.136,.125,.167]
+    // A low glider can reboard just before contact. Prefer the same
+    // absolute runner clearance without granting another powered rise.
+    // A stationary pickup still bobs by up to .00662 in pose().
+    const safeY=quayY+.318+.010
+    if(!queue&&w.leap&&overQueue(w,p)&&p.y>=quayY-.004&&p.y+.151<safeY)
+       height.unshift(safeY-p.y)
     // A brief vertical clearance over a nearby moving guardian is
     // preferable to boarding on the opposite side of its path.
     if(w.nav.keeper)height.push(.479)
@@ -258,7 +267,7 @@ export function cruiser(air,local=false){
                 next.y=pos.y
                 if(air.beam(next,dir.subVectors(pos,next).normalize(),r,.022)<r-.002)continue
              }
-             vel.setScalar(0);power=.36;lowest=0;rise=w.leap||h>.42?0:.84
+             vel.setScalar(0);power=.36;lowest=0;rise=(w.leap&&!queue)||h>.42?0:.84
              // Subtract the height already gained from the normal .302
              // rise, preserving both the easing and the final hover.
              riseSpeed=queue&&h===.318?launchSpeed*(1-(h-.151)/.302):launchSpeed

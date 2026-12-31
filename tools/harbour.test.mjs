@@ -305,6 +305,32 @@ test('Summoning above the boarding queue clears heads and returns to the origina
    assert.ok(pilot.vel.y<0,'manual descent must interrupt lift')
 })
 
+test('Reboarding in the landing crouch clears the quay queue without lifting a glider twice',async()=>{
+   const {cruiser}=await import('../v2/航行/巡航.js')
+   const deck=1.262,heads=ship.children.find(o=>o.userData.source==='figures').geometry.boundingBox.max.y
+   const air={dist:p=>p.y-deck,beam:(o,v,d)=>d,normal:()=>new T.Vector3(0,1,0)}
+   for(const hz of [30,60,120])for(const [stage,dy] of [['land',0],['air',.021],['air',.12],['air',.174]]){
+      const w={at:new T.Vector3(-.139,deck+dy,-32.574),nav:{berth:true,probe:()=>deck},leap:{stage,sailing:true}}
+      const craft=cruiser(air,true)
+      assert.ok(craft.summon(w,0))
+      const y=craft.status().pos[1]
+      for(let i=0;i<=hz*2;i++){
+         assert.ok(craft.plane.at.y-.119>heads,'runner in passenger height range '+[stage,dy,i,hz,craft.plane.at.y-.119,heads])
+         craft.move(1/hz,0,0,0,0,0,false)
+      }
+      const {pos,speed}=craft.status()
+      assert.ok(speed<.01)
+      if(stage==='land')assert.ok(Math.abs(pos[1]-1.715)<.015)
+      else assert.ok(Math.abs(y-pos[1])<1e-6,'an airborne pickup must not gain assisted lift')
+   }
+   for(const [x,z,berth,dy]of [[8,-32,true,0],[0,-27,true,0],[0,-32,false,0],[0,-32,true,.25]]){
+      const w={at:new T.Vector3(x,deck+dy,z),nav:{berth,probe:()=>deck},leap:{stage:'air'}}
+      const craft=cruiser(air,true)
+      assert.ok(craft.summon(w,0))
+      assert.ok(Math.abs(craft.status().pos[1]-deck-dy-.151)<1e-6)
+   }
+})
+
 test('independent street lots keep the index width, unused vertices and material order',()=>{
    function make(split){
       const B=colored('quarters','lane'),root=new T.Group()
