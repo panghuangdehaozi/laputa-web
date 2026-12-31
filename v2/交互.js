@@ -1364,7 +1364,7 @@ export async function reveal(studio){
     winds(true)
     if(hiking){
        const touch=matchMedia('(pointer:coarse)').matches
-       notice(touch?'摇杆行走　拖动环顾':'WASD 行走　拖动环顾　空格跳跃',4800,true)
+       notice(touch?'摇杆行走　拖动环顾':'WASD 行走　Shift 跑步　拖动环顾　空格跳跃',4800,true)
     }
     finder.restore()
     return

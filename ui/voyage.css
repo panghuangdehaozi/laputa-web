@@ -158,11 +158,21 @@ body.boot.leaving #hud{display:flex}
    Use one row for the controls, with instructions under the crew. */
 @media(min-width:700px) and (max-height:560px){
  #hud{anchor-name:--instruments-bar}
+ /* Split the two strips around the axis of the gate and the helm.
+    Without the bar's filter the fixed name can anchor to the viewport. */
  #returnBar{
-   top:calc(var(--topHud) + 2px);
-   left:calc(max(9px,env(safe-area-inset-left)) + 210px);
-   left:calc(anchor(--instruments-bar right, max(211px,env(safe-area-inset-left))) + 8px)
+   top:calc(var(--topHud) + 2px);left:auto;
+   right:calc(max(14px,env(safe-area-inset-right)) + 118px);
+   backdrop-filter:none;background:#123c40f2
  }
+ #returnBar>:is(#playerName,#flightPair){
+   position:fixed;top:calc(var(--topHud) + 2px);height:40px;
+   left:calc(max(9px,env(safe-area-inset-left)) + 210px);
+   left:calc(anchor(--instruments-bar right, max(211px,env(safe-area-inset-left))) + 8px);
+   padding-inline:10px;border:var(--edge);border-radius:22px;
+   background:#123c40f2;box-shadow:0 3px 16px #142f3730
+ }
+ #returnBar>button{padding-inline:3px;gap:2px}
  #location{top:51px;right:calc(100% + 10px);width:max-content}
  [data-camera=pilot] #notice.action{width:max-content;max-width:calc(100vw - 360px);font-size:12px;padding:7px 12px}
 }
