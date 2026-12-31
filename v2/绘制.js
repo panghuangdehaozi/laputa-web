@@ -1934,9 +1934,28 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       vec3 pocks=washes((p.xy+vec2(.435,-.814)*p.z)*54.381);
       float worn=smoothstep(.581,.741,.23*nick.b+.31*nick.r+.24*rolling.g+.22*pocks.b);
       float rim=pow(edge,2.);
-      float sparkle=pow(max(.0,dot(gloss,N)),56.);
+      // The sun spot is narrower than a pixel on the brass rails and
+      // rivets. In the half-vector's tangent plane the original lobe
+      // is (1 + radius²)^-28. Integrate four Gauss nodes without
+      // taking additional samples of the surface textures.
+      float facing=dot(gloss,N);
+      vec3 slope=N/max(facing,.25)-gloss;
+      vec3 dx=dFdx(slope),dy=dFdy(slope);
+      float highlight=0.;
+      if(uKind<33.5&&facing>.25&&dot(dx,dx)+dot(dy,dy)>.000001){
+         vec3 a=.2886751*(dx+dy),b=.2886751*(dx-dy);
+         vec4 r2=vec4(dot(slope+a,slope+a),dot(slope-a,slope-a),
+                      dot(slope+b,slope+b),dot(slope-b,slope-b));
+         vec4 l=1./(1.+r2);
+         l*=l;
+         l*=l;
+         vec4 m=l*l,flash=l*m*m*m;
+         highlight=dot(vec4(.25),.46*smoothstep(.075,.224,flash)+flash*.57);
+      }else{
+         float sparkle=pow(max(.0,facing),56.);
+         highlight=.46*smoothstep(.075,.224,sparkle)+sparkle*.57;
+      }
       vec3 light=vec3(.047,.097,.159)*blue+vec3(.183,.091,.037)*(1.-blue);
-      float highlight=.46*smoothstep(.075,.224,sparkle)+sparkle*.57;
       vec3 trim=vec3(.07,.069,.073)*(1.-sun);
       final=(.413+.683*sun+.326*up)*c+trim;
       if(uKind<33.5){
