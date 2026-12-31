@@ -155,7 +155,7 @@ body.boot.leaving #hud{display:flex}
  #notice.action{bottom:130px;left:50%;max-width:90vw}
 }
 /* Keep the roofline and the approach clear in shallow windows.
-   Use one row for the controls, with instructions under the crew. */
+   Leave room under the flight switch for the temporary lesson. */
 @media(min-width:700px) and (max-height:560px){
  #hud{anchor-name:--instruments-bar}
  /* Split the two strips around the axis of the gate and the helm.
@@ -174,14 +174,17 @@ body.boot.leaving #hud{display:flex}
  }
  #returnBar>button{padding-inline:3px;gap:2px}
  @media(pointer:fine){
-   #returnBar{gap:clamp(1px,calc(1px + (100vw - 700px)*.14),5px)}
+   /* Preserve button targets but trim the surrounding glass in a
+      shallow mouse viewport. Touch controls keep their original size. */
+   #hud,#returnBar{padding-block:1px;box-shadow:0 2px 8px #142f3726}
+   #returnBar{top:var(--topHud);gap:clamp(1px,calc(1px + (100vw - 700px)*.14),5px)}
    #returnBar>button{gap:1.5px}
    /* Group the current traveller with the instruments so the middle
       of the view stays open above the gate and the central tower. */
    body:is(.walking,[data-camera=pilot]) #hud{border-radius:24px 6px 6px 24px}
    #returnBar>:is(#playerName,#flightPair){
      left:calc(anchor(--instruments-bar right, max(211px,env(safe-area-inset-left))) + 2px);
-     border-radius:6px 23px 23px 6px;top:var(--topHud);height:44px
+     border-radius:6px 23px 23px 6px;top:var(--topHud);height:36px
    }
    [data-camera=pilot] #returnBar #helm{gap:5px}
    @media(min-height:380px){
@@ -189,14 +192,13 @@ body.boot.leaving #hud{display:flex}
        top:45px;padding-block:2px;border-radius:6px 6px 13px 13px;
        background:#123c40e8;box-shadow:0 2px 5px #081d2326
      }
-     /* Leave the landmark beside the compass in both modes. The
-        short flight lesson sits under its crew and leaves the view
-        between the two groups clear, including the climb controls. */
+     /* Keep the place name next to the compass. Group the keyboard
+        lesson directly below the flight button, clear of the aircraft. */
      [data-camera=pilot] #notice.action{
-       left:max(14px,env(safe-area-inset-left));right:auto;
+       left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 248px);
        top:calc(var(--topHud) + 46px);bottom:auto;transform:none;
        padding:2px 9px;border-radius:6px 6px 13px 13px;
-       background:#0b3036c7;border-color:#f6eac436;
+       background:#0b3036bf;border-color:#f6eac436;
        backdrop-filter:none;box-shadow:0 2px 5px #081d2326;
        line-height:1.44;letter-spacing:0;text-shadow:0 1px 2px #031016
      }

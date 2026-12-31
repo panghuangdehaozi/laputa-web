@@ -99,6 +99,10 @@ function dissolve(duration=254,lastShot=null){
  screen.animate([{opacity:1},{opacity:0}],{duration,easing:'ease-in-out',fill:'both'})
  shimmer=setTimeout(()=>{screen.hidden=true;screen.width=screen.height=1},duration+176)
 }
+// The first flight needs both steering and altitude cues. Once the player
+// has used both on the keyboard, keep later take-offs brief. A touch
+// flight still receives its own instructions on a hybrid device.
+let flownLevel=false,flownVertical=false
 function takeControl(){
  if(!nav||backup||headingOut)return
  if(!hiking&&nav.mode==='pilot')return join()
@@ -116,8 +120,11 @@ function takeControl(){
  if(!boarding){
     if(web){
        const touch=matchMedia('(pointer:coarse)').matches
-       const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升　Shift 加速'
-       notice('双人同乘　·　'+tip,3600,true)
+       if(!touch&&flownLevel&&flownVertical)notice('双人同乘',1600,true)
+       else{
+          const tip=touch?'摇杆移动　拖动转向　按住升降':'WASD 移动　Q 降 E 升　Shift 加速'
+          notice('双人同乘　·　'+tip,3600,true)
+       }
     }else notice('已接管鼓翼机　·　按 G 或 P 下机漫游')
  }
 }
@@ -125,6 +132,12 @@ function moveInAir(e){
  if(!nav||hiking||headingOut||backup)return false
  const before=nav.mode
  if(!nav.key(e,state,innerWidth,innerHeight))return false
+ if(web&&before==='pilot'&&nav.mode==='pilot'&&(!flownLevel||!flownVertical)){
+    // Match the physical movement keys accepted by the navigator,
+    // even on a layout whose printed letters differ.
+    if(/^Key[WASD]$/.test(e.code))flownLevel=true
+    if(e.code==='KeyQ'||e.code==='KeyE')flownVertical=true
+ }
  if(before!==nav.mode){
     layers(false);$('hint').classList.remove('active');showMode()
  }
@@ -1097,7 +1110,10 @@ function setupHud(){
  document.querySelector('.hud').append(bar)
  $('helm').insertAdjacentHTML('beforeend','<span id="helmLabel">驾驶小蜜蜂</span><kbd>G</kbd>')
  $('swap').innerHTML='<svg class="icon"><use href="#i-change"/></svg>换人 <span id="other" hidden></span><kbd>C</kbd>'
- $('map').querySelector('span').textContent='全图'
+ const atlas=$('map')
+ atlas.querySelector('span').textContent='旅图'
+ atlas.title='打开旅图，选择目的地  M'
+ atlas.setAttribute('aria-label',atlas.title)
  $('return').querySelector('span').textContent='全景'
  $('return').title='回到全景'
  // Use the same name as the guide, including after a map trip or landing.

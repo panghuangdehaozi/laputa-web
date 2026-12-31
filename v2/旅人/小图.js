@@ -9,7 +9,13 @@ export function compass(book,open,onChange){
  const bases=[],trail=[]
  let follow=true,rotate=false,dirty=true,oldX,oldY,oldZ,oldLayer,oldYaw,oldHeading,oldMode,oldAngle,oldPulse,oldCount
  north.onclick=()=>{rotate=!rotate;north.setAttribute('aria-pressed',String(rotate));dirty=true;onChange?.()}
- zoom.onclick=()=>{follow=!follow;zoom.textContent=follow?'全城':'局部';dirty=true;onChange?.()}
+ zoom.onclick=()=>{
+    follow=!follow
+    zoom.textContent=follow?'缩小':'放大'
+    zoom.title=follow?'小地图缩小至全城':'小地图放大至附近'
+    zoom.setAttribute('aria-label',zoom.title)
+    dirty=true;onChange?.()
+ }
  canvas.parentElement.onclick=open
  function circle(x,y,r,color){
     c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,tau);c.fill()
