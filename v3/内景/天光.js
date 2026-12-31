@@ -84,10 +84,14 @@ function shade(env,mate=false){
          float along=dot(q,axis.xyz),span=axis.w;
          vec3 heel=q+axis.xyz*span*1.19;
          vec3 ball=q-axis.xyz*clamp(along,.72*span,1.29*span);
-         float support=min(1.31*dot(heel,heel),dot(ball,ball));
-         float pad=exp(-1.11*support/(span*span));
+         // Widen the contact over the flagstone, while keeping the
+         // falloff steeper in height. A lifting heel loses its shadow
+         // independently of the planted ball on the same shoe.
+         float support=min(1.17*dot(heel,heel)+1.72*heel.y*heel.y,
+                           dot(ball,ball)+1.72*ball.y*ball.y);
+         float pad=exp(-.78*support/(span*span));
          vec3 soft=q-axis.xyz*clamp(along,-span,span);
-         return .276*exp(-dot(soft,soft)*9910.)+.679*pad;
+         return .236*exp(-dot(soft,soft)*9100.)+.755*pad;
       }
       void main(){
         vec3 s=(transform*vec4(ground,1.)).xyz;
