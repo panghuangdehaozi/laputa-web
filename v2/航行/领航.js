@@ -298,8 +298,11 @@ export function navigation(outside,rooms){
     // Look across both seats while hovering above the queue. Use the
     // normal boom sweep so piers still shorten the arm. A manual look
     // or the first thrust hands it back to the pilot without a yaw step.
-    if(looking||!cabin?.pickup||quayView<1)quayView=max(0,quayView-dt*1.85)
-    const a=yaw+lookA-.30*smoothstep(quayView,0,1),b=clamp(pitch+lookB,-1.502,1.488)
+    // A little further around the stern clears the bright cornice and
+    // the lamps behind the two heads. Keep the return under 1 rad/s.
+    if(looking||!cabin?.pickup||quayView<1)quayView=max(0,quayView-dt*1.05)
+    const reveal=smoothstep(quayView,0,1)
+    const a=yaw+lookA-.62*reveal,b=clamp(pitch+lookB,-1.502,1.488)
     let pull=clamp(b-.302+.162*aside,-1.543,1.449)
     const {at,rotation}=craft.plane
     // Lower the tail boom towards the gallery axis on a level pass.
@@ -319,7 +322,7 @@ export function navigation(outside,rooms){
        hall=max(hall,.92*(1-smoothstep(Math.abs(b),.096,.42)))
     }
     corridor=dt===0?hall:blend(corridor,hall,5.49,dt)
-    pull=min(1.449,pull+.263*corridor)
+    pull=clamp(pull+.263*corridor-.024*reveal,-1.543,1.449)
     anchor.copy(at);anchor.y+=.029
     distance=takeoff??blend(distance,wanted,6.81,dt)
     // Under a low lintel the space behind the aircraft can still be

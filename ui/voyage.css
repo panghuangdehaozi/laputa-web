@@ -173,6 +173,10 @@ body.boot.leaving #hud{display:flex}
    background:#123c40f2;box-shadow:0 3px 16px #142f3730
  }
  #returnBar>button{padding-inline:3px;gap:2px}
+ @media(pointer:fine){
+   #returnBar{gap:clamp(1px,calc(1px + (100vw - 700px)*.14),5px)}
+   #returnBar>button{gap:1.5px}
+ }
  #location{top:51px;right:calc(100% + 10px);width:max-content}
  [data-camera=pilot] #notice.action{width:max-content;max-width:calc(100vw - 360px);font-size:12px;padding:7px 12px}
 }
