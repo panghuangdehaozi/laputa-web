@@ -1479,3 +1479,28 @@ test('P hands every point on the submerged route to the free lens without a cut'
  nav.panorama()
  assert(!nav.diving)
 })
+
+test('Workshop shell normals match Three at shared edges, poles and the Uint32 boundary',()=>{
+ const w=workshop()
+ function check(g){
+    const ref=new BufferGeometry()
+    ref.setIndex(g.index)
+    ref.setAttribute('position',g.attributes.position)
+    ref.computeVertexNormals()
+    const a=g.attributes.normal,b=ref.attributes.normal
+    assert.equal(a.version,b.version)
+    assert.equal(a.itemSize,b.itemSize)
+    assert.deepEqual(a.array,b.array)
+ }
+ const p=[0,1,0, 0,0,1, 1,0,-2, 1e-7,.138,1, 0,0,1, 4,1,2]
+ check(w.raw(p,null))
+ check(w.raw(p,[0,1,2,2,1,3,2,4,3,0,2,2,0,4,1]))
+ assert.equal(w.raw(p,[0,1,2],false).attributes.normal,undefined)
+ const large=new Float32Array(65536*3)
+ large.set(p)
+ large.set([2,-.013,5],65535*3)
+ check(w.raw(large,[0,1,65535,65535,0,2,1,2,3]))
+ const rings=Array.from({length:7},(_,j)=>Array.from({length:11},(_,i)=>
+    new Vector3(j*Math.cos(i*.6),.11*j,j*Math.sin(i*.6))))
+ for(const flip of [true,false])for(const close of [true,false])check(w.skin(rings,flip,close))
+})

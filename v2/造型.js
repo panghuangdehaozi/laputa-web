@@ -12,6 +12,35 @@ export function rng(s){return (a=0,b=1)=>{s=(s*1664525+1013904223)>>>0;return le
 const U=v(0,1,0), zero=v(0,0,0)
 export const dims={outer:100,base:57,levels:[0,12.5,23.5,31.5],top:62.5,axis:[0,17,0]}
 
+// New workshop shells have a tightly packed Float32 position stream.
+// Accumulate in face order, rounding on every store just as Three does.
+// Retain Three's general path for raw triangle soup or custom indices.
+function smoothNormals(g){
+ const index=g.index
+ if(!index||index.itemSize!==1||index.normalized||index.isInterleavedBufferAttribute){
+    g.computeVertexNormals()
+    return
+ }
+ const p=g.attributes.position.array,ids=index.array,n=new Float32Array(p.length)
+ for(let i=0;i<ids.length;i+=3){
+    const a=ids[i]*3,b=ids[i+1]*3,c=ids[i+2]*3
+    const x=p[c]-p[b],y=p[c+1]-p[b+1],z=p[c+2]-p[b+2]
+    const u=p[a]-p[b],v=p[a+1]-p[b+1],w=p[a+2]-p[b+2]
+    const nx=y*w-z*v,ny=z*u-x*w,nz=x*v-y*u
+    n[a]+=nx;n[a+1]+=ny;n[a+2]+=nz
+    n[b]+=nx;n[b+1]+=ny;n[b+2]+=nz
+    n[c]+=nx;n[c+1]+=ny;n[c+2]+=nz
+ }
+ for(let i=0;i<n.length;i+=3){
+    const x=n[i],y=n[i+1],z=n[i+2]
+    const inv=1/(Math.sqrt(x*x+y*y+z*z)||1)
+    n[i]=x*inv;n[i+1]=y*inv;n[i+2]=z*inv
+ }
+ const normals=new T.BufferAttribute(n,3)
+ normals.needsUpdate=true
+ g.setAttribute('normal',normals)
+}
+
 export function workshop(){
  const bodies=[], finishes=new Map(), root=new T.Group(), cache=new Map()
  const mat=new T.MeshStandardMaterial({color:0xf3f2ed,roughness:.96,metalness:0,side:T.DoubleSide})
@@ -154,7 +183,7 @@ export function workshop(){
    let m=new T.BufferGeometry()
    m.setAttribute('position',new T.Float32BufferAttribute(x,3))
    m.setIndex(ind)
-   if(normal)m.computeVertexNormals()
+   if(normal)smoothNormals(m)
    return m
  }
  // Closed shell wrapped between two equal-length loops, with continuous normals.
@@ -175,7 +204,7 @@ export function workshop(){
    }
    mesh.setAttribute('position',new T.BufferAttribute(points,3))
    mesh.setIndex(new T.BufferAttribute(ids,1))
-   mesh.computeVertexNormals()
+   smoothNormals(mesh)
    return mesh
  }
  function sweep(points,radii,n=10,segments=0,ridges=0,ground=null,bank=false){
