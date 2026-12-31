@@ -2699,8 +2699,8 @@ test('The resting pilot brushes the outside of the pilot cap and releases it',as
  const heading=Math.atan2(a-x,b-z),dt=1/60
  await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
  const friend=trip.friend,n=friend.actor.link,index=n['finger-1_0c']
- // Track a point on the index pad in head space. The visible outer seam
- // curves outwards as the finger relaxes, not along a flat tangent.
+ // Track a point on the index pad in head space. Keep the fingertip on
+ // the forward part of the brim, beyond the metal buckle.
  const pad=new Vector3(.000448,-.020257,.000888)
  let last,count=0,low=Infinity,high=-Infinity
  for(let i=0;i<480;i++){
@@ -2708,8 +2708,8 @@ test('The resting pilot brushes the outside of the pilot cap and releases it',as
     trip.frame(dt,48,false,i===0)
     if(!friend.settle||friend.hat<1.44||friend.hat>2.17)continue
     const p=n.head.worldToLocal(index.localToWorld(pad.clone()))
-    assert.ok(p.x<-.133&&p.x>-.139&&p.y>.118&&p.y<.13&&p.z>.048&&p.z<.054,
-              'index left the cap strap at '+friend.hat+'s '+p.toArray())
+    assert.ok(p.x<-.087&&p.x>-.099&&p.y>.114&&p.y<.128&&p.z>.088&&p.z<.095,
+              'index left the forward brim at '+friend.hat+'s '+p.toArray())
     if(last)assert.ok(last.distanceTo(p)<.0015,'abrupt grip')
     last=p;count++
     low=Math.min(low,p.y);high=Math.max(high,p.y)

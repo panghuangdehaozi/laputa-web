@@ -311,7 +311,7 @@ export function attention(w,dt){
 function capHold(p,t,opacity,visor=false){
  const n=p.link,s=-1
  const arc=(a,b,c,d)=>smooth(a,b,t)*(1.-smooth(c,d,t))
- const h=visor?arc(.174,1.356,2.529,3.842):arc(.157,1.439,2.172,3.817)
+ const h=visor?arc(.174,1.356,2.529,3.842):arc(.157,1.369,2.323,3.817)
  const castOff=smooth(2.265,2.874,t)
  if(h<1e-6)return
  // The free arm and the hat grip can have the same wrist position
@@ -320,17 +320,17 @@ function capHold(p,t,opacity,visor=false){
  const blend=opacity*arc(.157,.759,3.147,4.118)
  const rest=[]
  if(blend<1)n['arm'+s].traverse(j=>rest.push([j,j.quaternion.clone()]))
- const turn=visor?arc(.578,1.344,2.622,3.517):arc(.668,1.413,2.299,3.284)
- const tip=visor?arc(.467,1.314,2.657,3.577):arc(.562,1.392,2.43,3.556)
+ const turn=visor?arc(.578,1.344,2.622,3.517):arc(.668,1.332,2.39,3.37)
+ const tip=visor?arc(.467,1.314,2.657,3.577):arc(.562,1.321,2.491,3.556)
  const muscle=arc(.054,1.006,2.489,3.893)
  const set=bell(t-1.467,.136)-.46*bell(t-1.723,.244)
  n['arm'+s].position.y+=opacity*(.026*muscle-.007*set)
  n['arm'+s].position.z+=opacity*(.011*muscle+.013*set)
  const head=ori(n.head)
- // The index pad lands against the raised strap, outside the cap.
- // Let the wrist give a few millimetres as the fingers curl around it.
+ // Touch the forward rim past the buckle, with a small give in
+ // the wrist as the fingers curl and settle on the brim.
  const brow=visor?V(-.081,.075+.008*Math.cos(2.76*t),.174):
-    V(-.2055-.00512*bell(t-1.519,.313),.028,.079)
+    V(-.1646-.0031*bell(t-1.235,.083)+.0014*bell(t-1.75,.114),.022,.109)
  const brim=brow.applyQuaternion(head).add(loc(n.head))
  const curve=sin(PI*h)
  const wrist=n['hand'+s],start=loc(wrist)
@@ -341,7 +341,7 @@ function capHold(p,t,opacity,visor=false){
  const low=bell(t-3.536,.417)
  pt.addScaledVector(V(-.093+.044*castOff,.058-.074*castOff,.149+.013*castOff).applyQuaternion(torso),curve)
  pt.addScaledVector(V(.037,.044,.073).applyQuaternion(torso),low)
- const point=(visor?V(.961,.187,.284):V(.412,.898,.047)).applyQuaternion(head).normalize()
+ const point=(visor?V(.961,.187,.284):V(.416,.891,.154)).applyQuaternion(head).normalize()
  const palmAxis=visor?V(.248,-1.,.251):V(1.,.181,.139)
  const y=point.negate(),z=palmAxis.applyQuaternion(head).cross(y).normalize()
  const x=y.clone().cross(z)
@@ -350,7 +350,7 @@ function capHold(p,t,opacity,visor=false){
  const length=n['elbow'+s].position.length()+wrist.position.length()
  if(d>length-.029)pt.addScaledVector(reach.normalize(),length-.029+.019*Math.tanh((d-length+.029)/.019)-d)
  const open=smooth(.01,.744,h)
- const bias=V(-.683-.131*open,-.747+(visor?.507:.331)*open,-.318+(visor?.892:.639)*open).applyQuaternion(torso)
+ const bias=V(-.683-.131*open,-.747+(visor?.507:.331)*open,-.318+(visor?.892:.434)*open).applyQuaternion(torso)
  // Bring up the forearm first. Blending a world-space palm that starts
  // pointing down into a palm pointing up can cross the 180 degree seam.
  // Pose in the elbow frame and let the radius turn with the wrist.
@@ -367,7 +367,8 @@ function capHold(p,t,opacity,visor=false){
  for(let j=0;j<4;j++){
    const k='finger-1_'+j
    const close=visor?0:bell(t-1.518-j*.038,.231)-.59*bell(t-2.46-j*.05,.151)
-   const trail=bell(t-3.162-.065*j,.354)-.371*bell(t-3.78-.062*j,.241)
+   const release=visor?bell(t-3.162-.065*j,.354):bell(t-2.906-.094*j,.433)
+   const trail=release-.371*bell(t-3.78-.062*j,.241)
    n[k].rotation.x+=(j-1.5)*(.079*tip+.046*trail-.022*close)
    n[k].rotation.z=lerp(n[k].rotation.z,.097+.034*j,tip)+.076*close+.129*trail
    n[k+'b'].rotation.z=lerp(n[k+'b'].rotation.z,.166+.04*j,tip)+.148*close+.223*trail
