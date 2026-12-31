@@ -17,7 +17,8 @@ import {programs,settle} from '../../v2/预热.js'
 const sunVector=new T.Vector3(-104,100,23).normalize()
 const darkVector=new T.Vector3(-.23,.61,-.77).normalize()
 const gold=new T.Color(0xffbf76),silver=new T.Color(0xbad5ff)
-const warmFill=new T.Color(0xded8fa),haze=new T.Color(0xd7a18e)
+const reflected=new T.Color(0xffbd83)
+const warmFill=new T.Color(0xffdfcd),haze=new T.Color(0xd7a18e)
 function daylight(room,q,tex,env){
  const {scene}=room
  pigments(room,tex,env)
@@ -435,7 +436,11 @@ export function interiorLight(gl,stage,travel,target,lens,tex,outer,pick,street,
         if(light.dusk===null&&!light.sun.shadow.map)gl.shadowMap.needsUpdate=light.sun.shadow.needsUpdate=true
         light.dusk=hour;light.cloud=cloud;light.night=night
         light.sun.color.setHex(0xfff3cf).lerp(gold,hour).lerp(silver,night)
-        light.fill.color.setHex(0xe5f7ff).lerp(warmFill,hour)
+        // Let ochre reflected from the gallery floor lift the shaded
+        // side of the travellers. The last bounce fades under cloud.
+        const sunset=hour*(1.-night)*(1.-.74*cloud)
+        light.fill.color.setHex(0xe5f7ff).lerp(warmFill,sunset)
+        light.fill.groundColor.setHex(0x9ab483).lerp(reflected,.79*sunset)
         light.sun.intensity=2.63-.34*hour-1.48*cloud-.763*night
         light.fill.intensity=1.32-.23*hour+.19*cloud
         room.scene.fog.color.setHex(0x68b8b3).lerp(haze,hour)

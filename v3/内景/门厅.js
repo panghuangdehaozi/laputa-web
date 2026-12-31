@@ -114,7 +114,18 @@ function lightWells(arch,curve){
       }
    }
    if(r>1.4){
-      arch.beam(loc(.39,1.2,0),loc(.39,h,0),.164,0x858775,.124,12)
+      // Each inner arch lands on an engaged shaft at its jamb. Carry
+      // the shafts into the sill and overlap the soffit with the abacus.
+      // Keep the whole order inside the existing deep window recess.
+      for(const k of [-1,0,1]){
+         const z=k*(r-.032),stem=(a,b,foot,neck,c)=>
+            arch.beam(loc(.39,a,z),loc(.39,b,z),foot,c,neck,10)
+         stem(1.232,1.396,.204,.161,0x888d6d)
+         stem(1.389,h-.184,.151,.124,0x9ca088)
+         stem(h-.193,h-.126,.139,.146,0x777e69)
+         stem(h-.129,h-.039,.143,.192,0xc3b998)
+         stem(h-.047,h+.014,.197,.191,0xd9cca9)
+      }
       for(const j of [-1,1]){
          const pts=Array.from({length:13},(_,i)=>loc(.39,h+r*.5*sin(i*PI/12),r*(j+cos(i*PI/12))*.5))
          arch.tube(pts,pts.map(()=>.101),0xbfb699,8,16,1,0)

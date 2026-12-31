@@ -81,6 +81,22 @@ test('Both sides of the enlarged tree gate are traversable at the shoulder and i
  assert.ok(gate.width>=9.3&&gate.height>=9.95)
 })
 
+test('The two southern arch keys follow the summit of the opening',()=>{
+ const up=new Vector3(0,1,0)
+ // At the opening and the outer archivolt the keystone should sit
+ // above the two flanks of the ellipse, even at the deepest return.
+ for(const d of [-1.98,-2.93]){
+    const height=x=>{
+       const foot=new Vector3(...world(portal(x,14,d)))
+       const hit=new Raycaster(foot,up,0,.4).intersectObjects(city.children)[0]
+       assert.ok(hit,'uncovered summit at '+x+'/'+d)
+       return hit.distance*unitM
+    }
+    const crown=height(0)
+    for(const s of [-1,1])assert.ok(crown>height(s*.52),'lowered keystone at '+d)
+ }
+})
+
 test('A summoned flapter can fly the south arch both ways while the patrol keeps moving',async()=>{
  const {navigation}=await import('../v2/航行/领航.js')
  const {airspace}=await import('../v2/航行/空域.js')
@@ -648,6 +664,27 @@ test('The vaulted passage has deep, enclosed light wells and a clear centre aisl
     aim.set(...portal(1.44*side,1.72,54)).sub(start).normalize()
     ray.set(start,aim)
     assert.ok((ray.intersectObjects([arch,ivy],false)[0]?.distance??Infinity)>48)
+ }
+})
+
+test('The paired inner arches bear on the central mullion and both jambs',async()=>{
+ const {arch}=travel.rooms.get('grove')
+ const {width,wells}=await import('../v3/内景/门厅.js')
+ const {d,r,h}=wells.find(w=>w.r>1.4)
+ const ray=new Raycaster()
+ for(const s of [-1,1])for(const j of [-1,0,1]){
+    // The two small arches share the centre shaft. From either side of
+    // the bay their spring should land on a capital above the sill.
+    const start=new Vector3(...portal(s*(width(d+j*r)+.39),h+.102,d+j*r))
+    ray.set(start,new Vector3(0,-1,0))
+    const hits=ray.intersectObject(arch,false)
+    assert.ok(hits.some(hit=>hit.point.y<h+.04&&hit.point.y>h-.14),'no stone under the arch at '+s+'/'+j)
+    const z=d+j*r
+    const inward=new Vector3(...portal(0,2.21,z))
+    const outward=new Vector3(...portal(s,2.21,z)).sub(inward).normalize()
+    ray.set(inward,outward)
+    const faces=ray.intersectObject(arch,false)
+    assert.ok(faces.some(hit=>Math.abs(hit.distance-width(z)-.29)<.08),'missing shaft at '+s+'/'+j)
  }
 })
 

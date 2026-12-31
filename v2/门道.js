@@ -2,7 +2,7 @@ import {v,polar,PI,TAU,sin,cos,rng} from './造型.js'
 
 // Round-topped voussoirs. Use individual faces on the stone so the joints
 // remain crisp. Local +Z is always the exposed face of the opening.
-function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0){
+function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0,drop=relief*.47){
  const steps=[]
  for(let i=0;i<6;i++){
     const j=4*i
@@ -13,7 +13,8 @@ function arch(W,point,spring,width,rise,thickness,z,depth,count,stone,relief=0){
     const t0=(j+.023)*PI/count,t1=(j+.977)*PI/count
     const key=j*2===count-1,lip=key?relief:0
     let verts=[]
-    const ring=d=>[q(t0,-lip*.47,d),q(t0,thickness+lip,d),q(t1,thickness+lip,d),q(t1,-lip*.47,d)]
+    const soffit=key?-drop:0
+    const ring=d=>[q(t0,soffit,d),q(t0,thickness+lip,d),q(t1,thickness+lip,d),q(t1,soffit,d)]
     const F=ring(z+depth*.5+lip*.61),B=ring(z-depth*.5)
     for(const list of [F,B.slice().reverse(),...F.map((p,i)=>[p,B[i],B[(i+1)%4],F[(i+1)%4]])]){
        for(let p of list)verts.push(p.x,p.y,p.z)
@@ -78,7 +79,10 @@ export function gardenGate(W,center,a,r){
  const p=(x,y,z)=>polar(r+z,a,32+y,center.x,center.z).add(polar(x,a+PI*.5,0))
  const b=(mat,x,y,z,w,h,d)=>{tint(mat);box(p(x,y,z),w,h,d,a)}
  const rod=(mat,x,y,X,Y,z,h,k=h)=>{tint(mat);beam(p(x,y,z),p(X,Y,z),h,k,9)}
- const arc=(R,H,depth,z,w,n,mat,k)=>arch(W,p,1.077,R,H,w,z,depth,n,mat,k)
+ // The nave looks out along the underside of both concentric rings.
+ // Keep relief on the face and crown of each key, with an uninterrupted
+ // elliptical soffit where the two courses meet above the threshold.
+ const arc=(R,H,depth,z,w,n,mat,k)=>arch(W,p,1.077,R,H,w,z,depth,n,mat,k,0)
  // The soffit is in shadow, with a second, lighter ring about the mouth.
  arc(.495,.547,.526,-.156,.132,23,(i,key)=>key?'oldGold':i%3?'stone':'chalk',.02)
  arc(.512,.563,.24,.043,.168,21,(i,key)=>key?'ivory':i%4?'chalk':'facing',.047)

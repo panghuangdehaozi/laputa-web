@@ -252,6 +252,7 @@ const stone=`
  ${panes}
  void colour(inout vec3 c,vec3 p){
     vec2 along=passageAt(p.xz,lintel.xz);
+    float slabTint=c.r;
     vec3 n=abs(normalize(vPlane));
     vec2 wall=vec2(along.x*.72-along.y*.87,-p.y);
     // Keep one projection on each face. Blending two sets of distant
@@ -298,14 +299,22 @@ const stone=`
     c*=pow(max(block,vec3(.01)),vec3(.417))*vec3(1.43,1.54,1.83);
     c*=mix(.74,.95,face);
     if(n.y>.57){
-       // Broken mica and the dark edge of exposed stone under the dust.
-       vec3 rake=ink(mat2(.831,-.49,.29,.512)*uv+speck.gr*.38);
-       vec3 chips=texture2D(paint,mat2(.296,.176,-.176,.296)*uv+.113*rake.gb).rgb;
+       // The diffuse wash runs through the whole hall. Cut the mica
+       // and flint on separate beds. Each slab has one baked pigment
+       // value across all its vertices, including the tapered courses.
+       vec2 mineral=uv;
+       if(abs(p.y+.006)<.002){
+          float stock=floor(slabTint*431.+.5);
+          vec2 cut=fract(stock*vec2(.31791,.75487));
+          mineral=mat2(1.,cut.y-.5,.5-cut.y,1.)*uv+cut*7.13;
+       }
+       vec3 rake=ink(mat2(.831,-.49,.29,.512)*mineral+speck.gr*.38);
+       vec3 chips=texture2D(paint,mat2(.296,.176,-.176,.296)*mineral+.113*rake.gb).rgb;
        float vein=grain(chips)+.091*speck.b;
        float grit=1.-smoothstep(2.1,14.,distance(cameraPosition.xz,p.xz));
        float salt=smoothstep(.57,.682,rake.g+.213*rake.r);
        c*=1.+grit*(.49*(vein-.325)+.188*(salt-.43));
-       vec3 flint=texture2D(paint,uv*vec2(.956,1.361)+rake.gr*.074).rgb;
+       vec3 flint=texture2D(paint,mineral*vec2(.956,1.361)+rake.gr*.074).rgb;
        float pit=grain(flint);
        c*=1.+grit*(.287*(pit-.29)-.27*(1.-smoothstep(.026,.093,pit)));
        c+=grit*salt*vec3(.046,.038,.027);
@@ -324,9 +333,7 @@ const stone=`
           // A slow, independent colour wash per flag and broken flecks
           // of lichen by the wall. Tie both to the flaring masonry grid.
           vec2 cell=floor(vec2(along.x/width+.5,row));
-          // A stone is cut and laid independently of its neighbours.
-          // Keep the wash and grit continuous, including their texture
-          // derivatives at the edges. Vary which seams reach the surface.
+          // Vary which seams reach the surface independently of the mica.
           vec3 bed=fract(cell.xyx*vec3(.1773,.2931,.3137)+vec3(.29,.43,.17));
           bed+=dot(bed,bed.yzx+9.71);
           bed=fract((bed.xxy+bed.yzz)*bed.zyx);
@@ -337,7 +344,7 @@ const stone=`
           // Abrasion follows the grain of each flag, with rubbed warm
           // patches on the high points and cool pits along its edges.
           float track=(1.-smoothstep(.78,2.08,u))*grit*(.54+.87*lot);
-          float powder=mix(rake.r,rake.b,bed.y);
+          float powder=mix(rake.r,rake.b,smoothstep(.21,.79,bed.y));
           float rub=smoothstep(.352,.68,.87*vein+.274*powder+.083*lot);
           vec2 bedding=mix(tile.xy,tile.yx,step(.51,bed.y))-.5;
           float cut=abs(bedding.y+(.91-1.82*bed.z)*bedding.x+.71*(bed.x-.5)+.18*(powder-.5));
@@ -346,7 +353,7 @@ const stone=`
           // to a narrow broken vein. Exclude the joint and its bevel.
           float chalk=smoothstep(.52,.78,.44*powder+.34*flint.r+.29*rake.g+.17*lot);
           float body=grit*smoothstep(.024,.146,dist);
-          c*=1.+.151*track*(rub-.39)+body*(.317*(chalk-.26)-.19*veinlet);
+          c*=1.+.151*track*(rub-.39)+body*((.09+.49*bed.z)*(chalk-.26)-.26*veinlet);
           c+=vec3(.027,.019,.009)*track*rub*(.38+.62*salt);
           // The soft seams at the edge of a flag are unevenly
           // bleached. A broken mineral vein follows one of the beds,
@@ -380,6 +387,10 @@ const stone=`
        // At dusk keep the window spill warm and the stone farther
        // from an opening in the cool fill of the vault.
        c*=mix(vec3(1.),mix(vec3(.88,.941,1.076),vec3(1.19,1.011,.786),wash),evening);
+       // The paving picks up low, warm light through the last bay.
+       // Leave the joints and the unlit side of each reveal cool.
+       float bounce=evening*nearFloor*face*smoothstep(23.,35.,d);
+       c*=vec3(1.)+vec3(.49,.097,-.139)*bounce*(.57+.43*paper.g);
        c+=sun*(.066+c)*light*3.92;
        c=mix(base,c,blend);
        if(glass){
