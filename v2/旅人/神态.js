@@ -484,13 +484,13 @@ function hands(n,w,s,front,back,t){
       const f='finger'+s+'_'+i
       // A resting hand cups across the palm. The distal arcs differ
       // before a reach, but release together as the grip takes over.
-      const fan=[.045,.024,-.019,-.071][i]
+      const fan=[.074,.029,-.026,-.106][i]
       n[f].rotation.x=n[f].rotation.x*(.397+.504*loose)+fan*loose
       // Leave the index leading. Fold the ring finger into the palm
       // before the shorter little finger, without splaying the tips.
-      n[f].rotation.z+=s*[.026,-.019,-.016,-.067][i]*loose
-      n[f+'b'].rotation.z+=s*[.068,.031,-.062,-.083][i]*loose
-      n[f+'c'].rotation.z+=s*[.064,.038,.017,-.019][i]*loose
+      n[f].rotation.z+=s*[.071,-.014,-.042,-.062][i]*loose
+      n[f+'b'].rotation.z+=s*[.124,.052,-.075,-.121][i]*loose
+      n[f+'c'].rotation.z+=s*[.072,.032,-.017,-.052][i]*loose
       n[f].rotation.z-=s*([.172,.094,.028,-.061][i]-.036*k)
       n[f+'b'].rotation.z-=s*(.102-.043*i-.104*r+(.041+.019*i)*curl)
       n[f+'c'].rotation.z+=s*(.068-.024*i)
@@ -555,7 +555,7 @@ function upperBody(w,n,k,r,stride,follow,clock,rock){
     n['hand'+s].rotation.y+=.119*w.repose-.241*s*(1-k)*(1-abs(w.repose)*.48)
     // A loose hand hangs obliquely. Turn the forearm with the palm
     // instead of rotating just the cuff. Release before reaching or running.
-    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*((boy?.508:.542)+(s<0 ? .194 : .082))
+    const uncurl=(1-k)*(1-r)*(1-w.settle)*(1-(w.leap?.pose||0))*((boy?.678:.717)+(s<0 ? .172 : .061))
     n['elbow'+s].rotateY(-s*.58*uncurl)
     n['hand'+s].rotation.y-=s*.42*uncurl
     const trailArm=s*(w.replyLean||0)*(1-k)
@@ -1048,10 +1048,13 @@ export function perform(w){
  // serves for both the nod and any blink that falls within it.
  const reopen=smooth(1.237,1.458,t-(w.nodded??-20))
  p.look.z=max(p.look.z*(1.-smooth(.11,.53,nod)),.81*smooth(.58,.97,nod)*(1.-reopen))
- p.look.w+=.19*attention+.224*reply+.114*nod
- p.life.y+=.371*attention+.36*reply-.234*nod
- p.life.x+=.21*reply
- p.life.z+=.037*attention
+ // Raise the inner brow as the visitor recognises the offer. The
+ // smile remains after the eyelids lift, through the head's recovery.
+ const welcome=smooth(.08,.81,nod)
+ p.look.w+=.19*attention+.224*reply+.238*welcome
+ p.life.y+=.371*attention+.36*reply+.619*welcome-.45*nod*nod
+ p.life.x+=.21*reply+.151*welcome
+ p.life.z+=.037*attention+.034*welcome
  p.look.y-=1.184*trace+.54*nod
  p.life.y+=.31*answer
  // Lift the gaze before the knee comes up, then find the landing stone.

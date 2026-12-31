@@ -313,7 +313,20 @@ void main(){
      c*=vec3(1.,1.-.089*warm,1.-.081*warm);
      c+=vec3(.041,.036,.023)*smoothstep(.523,1.,padForce);
    }
-   if(m>10.5&&localPt.z>.018)c=features(c,localPt*400.+vec3(0.,26.,0.),step(11.5,m),k);
+   if(m>10.5&&localPt.z>.018){
+      vec3 head=localPt*400.+vec3(0.,26.,0.);
+      if(roomLight>.5&&roomLight<1.5){
+         // A wash under the cheek and brow survives the warm roll-off
+         // of the gallery windows. Apply before the eye and lip ink.
+         float nose=exp(-abs(head.x)*.16)*smoothstep(19.,30.,head.y)*(1.-smoothstep(34.,41.,head.y));
+         vec2 orbit=(vec2(abs(head.x),head.y)-vec2(18.7,45.+2.*step(11.5,m)))/vec2(12.,9.);
+         float hollow=exp(-dot(orbit,orbit));
+         float fall=1.-smoothstep(-.51,.78,key+.38*n.y);
+         float wash=.064+.127*fall+.121*hollow+.135*nose*(1.-smoothstep(-.34,.24,n.y));
+         c*=1.-vec3(.62,1.,.925)*wash*smoothstep(.32,.73,c.r);
+      }
+      c=features(c,head,step(11.5,m),k);
+   }
  }else if(m==2.){
    c=a*mix(vec3(.833,.743,.785)+vec3(.081,.074,.061)*n.y,vec3(1.092,1.059,1.015),lit);
    c+=vec3(.035,.023,.014)*pow(gleam,7.)*k;
