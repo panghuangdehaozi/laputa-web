@@ -184,14 +184,15 @@ body.boot.leaving #hud{display:flex}
      border-radius:6px 23px 23px 6px;top:var(--topHud);height:44px
    }
    @media(min-height:380px){
-     /* Keep keyboard guidance in the same sightline as G and P. */
-     [data-camera=pilot] #location{
-       position:fixed;left:max(10px,env(safe-area-inset-left));right:auto;
-       top:calc(var(--topHud) + 53px);transform:none
-     }
+     /* Leave the landmark beside the compass in both modes. The
+        short flight lesson sits under its crew and leaves the view
+        between the two groups clear, including the climb controls. */
      [data-camera=pilot] #notice.action{
-       left:auto;right:calc(max(14px,env(safe-area-inset-right)) + 118px);
-       top:calc(var(--topHud) + 49px);bottom:auto;transform:none
+       left:max(11px,env(safe-area-inset-left));right:auto;
+       top:calc(var(--topHud) + 50px);bottom:auto;transform:none;
+       padding:4px 11px;border-radius:7px 14px 14px;
+       border-color:#f6eac451;background:#0c3339cb;
+       box-shadow:0 1px 5px #081d232e;text-shadow:0 1px 2px #051b21
      }
    }
  }

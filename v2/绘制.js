@@ -1821,6 +1821,8 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       float shade=.67+.23*smoothstep(.279,.768,big.g);
       float reflected=.18+.46*smoothstep(.388,.671,detail.r);
       float traffic=.0;
+      vec3 chip=washes(vec2(14.714,12.222)*p.xz+p.y*.23);
+      vec3 dust=washes(37.86*p.xz+1.488*fleck2.rg);
       if(uKind<43.5){
          vec3 stone=mix(c,vec3(.251,.313,.32),.32);
          stone=mix(stone,vec3(.213,.246,.218),oxide*.63);
@@ -1854,6 +1856,29 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float clean=1.-smoothstep(.01,.051,aa);
             vec3 worn=mix(final,c*vec3(.687,.718,.731)*shade+vec3(.086,.078,.065),.32*traffic);
             final=mix(final,worn*(1.-.17*rut)+vec3(.048,.043,.036)*wear,bound);
+            // Match the three- and four-stone courses in quayApron.
+            // Track the splay on the outer walks. Shade only the flag
+            // tops, before the brass trim and the reflected sky.
+            float course=(p.z+33.105)/.329;
+            float halfSpan=.864+.241*(p.z+33.15)/3.34;
+            float across=p.x-lane*6.53*min(1.,-p.z/32.);
+            vec3 cuts=mod(floor(course),2.)<.5 ? vec3(-.57,.046,.545):vec3(-.33,.351,1.);
+            vec3 gap=abs(vec3(across)-halfSpan*cuts);
+            float joint=min(min(gap.x,gap.y),min(gap.z,halfSpan-u))-.004;
+            float row=fract(course)*.329;
+            float reach=min(joint,min(row,.322-row));
+            float closeUp=(1.-smoothstep(.0021,.012,aa))*step(0.,course)
+               *(1.-step(6.+2.*abs(lane),course))*step(0.,reach);
+            float lip=.006+.008*chip.g;
+            float recess=1.-smoothstep(.0,.032+.011*dust.g,reach);
+            float bevel=1.-smoothstep(.0,lip+.55*aa,abs(reach-lip));
+            float pits=1.-smoothstep(.248,.434,.51*dust.g+.49*chip.r);
+            float grit=.23*(chip.g-.46)+.27*(dust.b-.49)-.163*pits;
+            final*=1.+closeUp*((1.-.32*traffic)*grit-.282*recess);
+            final+=closeUp*bevel*vec3(.086,.064,.038)*(.31+.83*wear);
+            // Tie the dark core to the existing animated soles. Let
+            // the light fall back in as either boot leaves the ground.
+            final*=1.-vec3(.318,.288,.215)*smoothstep(.041,.593,touch);
             vec3 trim=mix(faded,gilt,clamp((line+.52*key+punch)*clean,0.,1.));
             final=mix(final,trim*(.819+.333*stria),bound*depth*(.53+.404*wear));
             // Reflected sky breaks up on the damp stones between rails.
@@ -1865,8 +1890,6 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
          vec3 bronze=mix(c*.788+vec3(.132,.094,.097),vec3(.161,.371,.33),.88*patina);
          final=bronze*(.86+.46*reflected)+vec3(.082,.074,.095)*edge;
       }
-      vec3 chip=washes(vec2(14.714,12.222)*p.xz+p.y*.23);
-      vec3 dust=washes(37.86*p.xz+1.488*fleck2.rg);
       float dry=smoothstep(.561,.698,.51*chip.g+.273*fleck.g+.217*dust.b);
       final*=.982+(1.-.41*traffic)*(.13*(dust.r-.481)+.171*(chip.b-.462));
       final+=vec3(.099,.084,.043)*dry*(1.-.54*traffic);
