@@ -184,7 +184,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  Object.assign(u,{uRush:{value:0},uFlightTime:env.uTime,uAoTaps:{value:0},uGroveSteps:{value:0},uCloudMode:{value:0},
     meniscus:{value:0},belowLens:{value:empty},mistGain:{value:0},
     doorMix:{value:0},doorImage:{value:empty},
-   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false},uEdgeResolve:{value:false}})
+   halfTex:{value:empty},halfPixel:{value:new T.Vector2()},useHalf:{value:false},uEdgeResolve:{value:false},uInbound:{value:false}})
  const vertexShader=`varying vec2 uv0;
  void main(){uv0=uv;gl_Position=vec4(position.xy,0.,1.);}`
  const shared=`varying vec2 uv0;
@@ -274,7 +274,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
  uniform sampler2D belowLens;
  uniform float doorMix;
  uniform sampler2D doorImage;
- uniform bool useHalf,uEdgeResolve;
+ uniform bool useHalf,uEdgeResolve,uInbound;
  uniform vec2 halfPixel;
  ${valleyMist}
  ${firmament}
@@ -426,7 +426,12 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
                    edgeValue(texelFetch(src,ivec2(hi.x,lo.y),0)-p-r-b,ink),
                    edgeValue(texelFetch(src,ivec2(lo.x,hi.y),0)-p-l-t,ink),
                    edgeValue(texelFetch(src,hi,0)-p-r-t,ink));
-    vec4 turn=.051*smoothstep(.102,.308,abs(bend));
+    // Fine railings on the distant gates have less contrast as
+    // they cross the atmospheric wash. Start resolving their edges
+    // earlier without widening the filter on stronger silhouettes.
+    vec4 strength=abs(bend);
+    if(uInbound)strength+=clamp(.231-strength,0.,.088);
+    vec4 turn=.051*smoothstep(.102,.308,strength);
     return p+l*(turn.x+turn.z)+r*(turn.y+turn.w)
             +b*(turn.x+turn.y)+t*(turn.z+turn.w);
  }
@@ -886,6 +891,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    if(!state.optics)state=reframe(state,w,h)
    const shipPose=service?.present(state.berthTime)
    if(board&&shipPose===service&&!state.rehearsal)board(service)
+   u.uInbound.value=!!shipPose?.watching
    const {az,el,span,focus,moveX,moveY,hideCrown,hideWall}=state
    if(oldX!==w||oldY!==h){
       oldX=w;oldY=h
