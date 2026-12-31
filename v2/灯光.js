@@ -405,27 +405,29 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
    float trail=axis*smoothstep(.01,.403,1.-pos*2.87)*cover*.11*hero;
    return mix(first,billow,min(.986,density+trail));
  }
- // On the single-sample target only, soften a corner where both axes
- // have contrast. A straight stroke, including one pixel of wire, keeps
- // its centre. Work in premultiplied colour so gaps still show the sky.
- float edgeValue(vec4 p,vec3 skyColor){
-    return dot(p.rgb+skyColor*(1.-p.a),vec3(.25,.625,.125));
- }
+ // On a single-sample, pixel-aligned view use exact neighbour texels.
+ // Avoid a second linear filter on the one-pixel rigging and leaves.
+ float edgeValue(vec4 d,vec4 ink){return dot(d,ink);}
  vec4 softenCorner(vec4 p,vec3 skyColor){
-    vec2 dx=vec2(pixel.x,0.),dy=vec2(0.,pixel.y);
-    vec4 l=texture2D(src,uv0-dx),r=texture2D(src,uv0+dx);
-    vec4 b=texture2D(src,uv0-dy),t=texture2D(src,uv0+dy);
-    // A mixed difference belongs to the whole 2x2 block. Giving both
-    // ends of each edge the same weight avoids widening or losing wires.
-    vec4 h=vec2(edgeValue(l,skyColor),edgeValue(r,skyColor)).xyxy;
-    vec4 v=vec2(edgeValue(b,skyColor),edgeValue(t,skyColor)).xxyy;
-    vec4 diag=vec4(edgeValue(texture2D(src,uv0-dx-dy),skyColor),
-                   edgeValue(texture2D(src,uv0+dx-dy),skyColor),
-                   edgeValue(texture2D(src,uv0-dx+dy),skyColor),
-                   edgeValue(texture2D(src,uv0+dx+dy),skyColor));
-    vec4 turn=smoothstep(.075,.255,abs(edgeValue(p,skyColor)+diag-h-v));
-    return p+.055*((l-p)*(turn.x+turn.z)+(r-p)*(turn.y+turn.w)
-                  +(b-p)*(turn.x+turn.y)+(t-p)*(turn.z+turn.w));
+    ivec2 extent=textureSize(src,0);
+    ivec2 pos=clamp(ivec2(uv0*vec2(extent)),ivec2(0),extent-1);
+    ivec2 lo=max(pos-1,ivec2(0)),hi=min(pos+1,extent-1);
+    vec4 l=texelFetch(src,ivec2(lo.x,pos.y),0)-p,r=texelFetch(src,ivec2(hi.x,pos.y),0)-p;
+    vec4 b=texelFetch(src,ivec2(pos.x,lo.y),0)-p,t=texelFetch(src,ivec2(pos.x,hi.y),0)-p;
+    // Exact for flat colour. Even with maximum corner weights the
+    // omitted contribution here is below a quarter of one 8-bit step.
+    vec4 span=max(max(abs(l),abs(r)),max(abs(t),abs(b)));
+    if(max(max(span.x,span.y),max(span.z,span.w))<.002)return p;
+    vec3 weights=vec3(.25,.625,.125);
+    vec4 ink=vec4(weights,-dot(weights,skyColor));
+    // Each 2x2 corner has a common weight at both ends of a stroke.
+    vec4 bend=vec4(edgeValue(texelFetch(src,lo,0)-p-l-b,ink),
+                   edgeValue(texelFetch(src,ivec2(hi.x,lo.y),0)-p-r-b,ink),
+                   edgeValue(texelFetch(src,ivec2(lo.x,hi.y),0)-p-l-t,ink),
+                   edgeValue(texelFetch(src,hi,0)-p-r-t,ink));
+    vec4 turn=.051*smoothstep(.102,.308,abs(bend));
+    return p+l*(turn.x+turn.z)+r*(turn.y+turn.w)
+            +b*(turn.x+turn.y)+t*(turn.z+turn.w);
  }
  void main(){
    vec2 r=(uv0-.5)*vec2(1.18,1.);
