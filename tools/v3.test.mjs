@@ -662,6 +662,49 @@ test('All four wing films keep the span and chord marks on their own moving hing
  }
 })
 
+test('Dense walking ranges preserve clipped cells, wall bits, mesh slots and large outliers',()=>{
+ // Compare an ordinary pass against the same indices padded to a dense
+ // mesh with one face beyond both decks. No grid entry may change.
+ for(const dock of [false,true]){
+    const y=dock?1.62:32
+    const faces=[
+       [.01,0,.02, .02,0,.29, .43,0,.04],      // tread
+       [-.4,0,-.3, -.4,.94,-.3, -.4,0,.35],  // upright
+       [57.8,0,57.8, 59,0,57.8, 57.8,0,59],   // clipped on two edges
+       [-63,0,-3, -62,0,1, -62,0,4],          // fully outside
+       [-1,0,-1, -1,3,1, 1,1,1],              // coarse, compact
+       [-23,0,-1, -23,0,1, 23,0,1],           // coarse, long run
+       [-.01,0,0, .01,.01,0, 0,0,.01],         // tiny metal detail
+       [-.9,-1,.99, -.1,.2,.99, -.75,.39,.19]
+    ]
+    const p=new Float32Array(faces.concat([[0,95,0, 0,95,1, 1,95,0]]).flat())
+    for(let j=1;j<p.length;j+=3)p[j]+=y
+    const scan=n=>{
+       const index=new Uint16Array(n*3)
+       for(let i=0;i<n;i++){
+          const k=(i===2047?faces.length:i%faces.length)*3
+          index.set([k,k+1,k+2],i*3)
+       }
+       const mesh=(name,indices)=>{
+          const g=new BufferGeometry()
+          g.setAttribute('position',new BufferAttribute(p,3))
+          g.setIndex(new BufferAttribute(indices,1))
+          g.computeBoundingBox()
+          const m=new Mesh(g)
+          m.name=name
+          m.userData={source:'fittings',surface:'bronze'}
+          return m
+       }
+       const root=new Group().add(mesh('pier',new Uint16Array([0,1,2])),mesh('rails',index))
+       return survey(root,dock).packet()
+    }
+    const plain=scan(2047),dense=scan(2048)
+    assert.deepEqual(dense,plain)
+    assert.ok(dense.wide.ids.length>0&&dense.fine.ids.some(id=>id>=0x80000000))
+    assert.ok(dense.fine.ids.includes(1048576))
+ }
+})
+
 const W=workshop()
 terrace(W)
 const surface=W.finish()
