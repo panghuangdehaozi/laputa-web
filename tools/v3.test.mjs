@@ -22,7 +22,7 @@ import {tails,joints} from '../v3/尾随.js'
 import {shoreLife} from '../v3/水庭小兽.js'
 import {visits,gaze,onShore,steerGaze,waterSide} from '../v3/水庭漫游.js'
 import {afloat} from '../v3/浮水.js'
-import {partitions,districtsOf,detailRange} from '../v2/分区.js'
+import {partitions,districtsOf,detailRange,waterOverlay} from '../v2/分区.js'
 import {sections,boxes} from '../v2/索引段.js'
 
 test('The wide harbour shot binds each passenger buffer once and leaves a skip intact',()=>{
@@ -344,6 +344,39 @@ test('Fallen leaves keep their full wind envelope and disappear only outside the
  assert.deepEqual(g.drawRange,{start:3,count:6})
  assert.ok(g.boundingBox.equals(original))
  assert.equal(leaves.matrixAutoUpdate,true)
+})
+
+test('The water overlay reuses the opaque frame and restores automatic transforms after a failed draw',()=>{
+ const scene=new Scene(),eye=new PerspectiveCamera(),parent=new Group(),wheel=new Group()
+ scene.add(parent);parent.add(wheel)
+ const spray=5,gl={
+   autoClear:true,
+   render(world,cam){
+     if(world.matrixWorldAutoUpdate)world.updateMatrixWorld()
+     assert.equal(this.autoClear,false)
+     assert.equal(cam.layers.mask,(1<<1)|(1<<spray))
+     assert.equal(wheel.matrixWorld.elements[13],this.y)
+     if(this.fail)throw new Error('test draw failed')
+   }
+ }
+ let traversals=0
+ const update=scene.updateMatrixWorld
+ scene.updateMatrixWorld=function(...args){traversals++;return update.apply(this,args)}
+ for(const auto of [true,false])for(const fail of [false,true]){
+   scene.matrixWorldAutoUpdate=auto
+   parent.position.y+=.125
+   wheel.position.y+=.25
+   gl.fail=fail;gl.y=parent.position.y+wheel.position.y
+   // The opaque pass prepares the same transforms used for the overlay.
+   scene.updateMatrixWorld()
+   const before=traversals
+   if(fail)assert.throws(()=>waterOverlay(gl,scene,eye,spray),/test draw failed/)
+   else waterOverlay(gl,scene,eye,spray)
+   assert.equal(traversals,before)
+   assert.equal(scene.matrixWorldAutoUpdate,auto)
+   assert.equal(eye.layers.mask,1)
+   assert.equal(gl.autoClear,true)
+ }
 })
 
 test('Fixed exterior matrices stay valid while the escapement, lift and pond animate',()=>{

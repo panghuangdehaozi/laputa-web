@@ -175,6 +175,20 @@ export function districtsOf(object){
  return object.children.map(o=>parcel(o,scratch)?.map(({begin,end,b})=>
     [begin,end,b.min.x,b.min.y,b.min.z,b.max.x,b.max.y,b.max.z])||null)
 }
+// Called only after the opaque draw. The optional underwater copy uses
+// a different scene. Here only camera layers and uniforms have changed,
+// so traversing the city again cannot update a transform.
+export function waterOverlay(gl,scene,cam,sprayLayer){
+ const clear=gl.autoClear,auto=scene.matrixWorldAutoUpdate
+ try{
+    gl.autoClear=false;cam.layers.set(1);cam.layers.enable(sprayLayer)
+    scene.matrixWorldAutoUpdate=false
+    gl.render(scene,cam)
+ }finally{
+    scene.matrixWorldAutoUpdate=auto
+    cam.layers.set(0);gl.autoClear=clear
+ }
+}
 export function partitions(gl,object,eye,mirror){
  const frustum=new T.Frustum(),vp=new T.Matrix4()
  const parcels=new Map(),small=new Map(),frozen=new WeakMap()

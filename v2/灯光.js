@@ -16,7 +16,7 @@ import {turnWindGauge} from './看云台.js'
 import {twilight} from './背光.js'
 import {hoistRig} from './云梯.js'
 import {keeper} from './凝望.js'
-import {partitions,detailRange} from './分区.js'
+import {partitions,detailRange,waterOverlay} from './分区.js'
 import {routesIn} from './旅人/随行.js'
 import {waterField} from './水波.js'
 import {basins,level as poolLevel,mirrorRadius,steadyMirror} from '../v3/水系.js'
@@ -846,13 +846,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
        env.uUnderwaterTex.value=underwater.texture
     }
     gl.setRenderTarget(target)
-    const clear=gl.autoClear
-    try{
-       gl.autoClear=false;cam.layers.set(1);cam.layers.enable(sprayLayer)
-       gl.render(scene,cam)
-    }finally{
-       cam.layers.set(0);gl.autoClear=clear
-    }
+    waterOverlay(gl,scene,cam,sprayLayer)
  }
  const center=v(0,17,0)
  const playable=typeof PAGES!=='undefined'&&!!PAGES
