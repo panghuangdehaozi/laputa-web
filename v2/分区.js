@@ -258,12 +258,13 @@ export function partitions(gl,object,eye,mirror){
        covered.push(o)
     }
  }
- let limits=false,angular=1,inside=false,nave=false
- function prepare(c,lod=false,fixed=false,scale=1,treasury=false){
+ let limits=false,angular=1,inside=false,nave=false,priming=false
+ function prepare(c,lod=false,fixed=false,scale=1,treasury=false,rehearsal=false){
     for(const o of covered)o.visible=true
     covered.length=0
     camera=c;fresh=true;learning=false
     nave=treasury
+    priming=rehearsal&&c===eye&&lod
     if(!c)return
     // Between sunlight refreshes the exterior need not even enter
     // Three's sort lists. Restore it on the very next pass. A pending
@@ -330,6 +331,10 @@ export function partitions(gl,object,eye,mirror){
     const old=g.drawRange,first=old.start,count=old.count
     const exterior=!local&&!depth&&!part.flow
     const limit=limits&&exterior?part.maxRange*angular:Infinity
+    // The flight camera is rehearsed behind the opaque loading page.
+    // Bind the same ranges and run a triangle through every program.
+    // Preserve full geometry for cached shadow maps and reflections.
+    const warm=priming&&c===camera&&exterior
     let begin=-1,last=0
     // Very small holes cost less than an additional state change.
     try{
@@ -340,14 +345,14 @@ export function partitions(gl,object,eye,mirror){
           if(exterior&&(walls.behind(box)||inside&&lookout.hides(box)))continue
           if(begin===-1)begin=k.begin
           else if(k.begin-last>7611){
-             g.setDrawRange(begin,last-begin)
+             g.setDrawRange(begin,warm?min(3,last-begin):last-begin)
              direct.call(gl,c,s,g,m,o,group)
              begin=k.begin
           }
           last=k.end
        }
        if(begin!==-1){
-          g.setDrawRange(begin,last-begin)
+          g.setDrawRange(begin,warm?min(3,last-begin):last-begin)
           direct.call(gl,c,s,g,m,o,group)
        }else if(learning&&c===camera&&exterior&&frozen.get(o)===g)empty.push(o)
     }finally{

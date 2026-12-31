@@ -1114,7 +1114,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    try{
       poolMirror(cam,state,w,h,quick)
       env.uShelter.value=state.shelter||0
-      pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave)
+      pick(cam===walk?cam:null,live,live&&depthHaze.visible,1,nave,state.rehearsal)
       gl.setRenderTarget(target)
       if(!visibleWater)cam.layers.enable(sprayLayer)
       gl.render(scene,cam)
@@ -1152,7 +1152,7 @@ export function studio(c,object,hi,TEX,gl=renderer(c,hi),stage=lighting(gl,TEX,h
    }
    windowsAtDusk(cam,!hideWall&&!state.isolate&&!state.clay&&!state.plain&&!u.doorMix.value&&!immersion)
    gl.setRenderTarget(null);gl.render(quad,lens)
-   composed=state.live
+   composed=state.live&&!state.rehearsal
  }
  function resizeShadow(light,size){
     const shadow=light.shadow

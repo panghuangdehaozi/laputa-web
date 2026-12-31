@@ -410,6 +410,41 @@ test('Fixed exterior matrices stay valid while the escapement, lift and pond ani
  assert.equal(stone.matrixWorld.elements[13],4)
 })
 
+test('Only the hidden flight warm-up can bind exterior ranges with a single triangle',()=>{
+ const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(48,1,.01,90),mirror=eye.clone()
+ world.add(city)
+ const g=new BoxGeometry(),o=new Mesh(g),light=eye.clone()
+ g.clearGroups()
+ g.translate(0,0,-8)
+ g.computeBoundingBox()
+ o.userData={source:'citadel',surface:'wall'}
+ city.add(o)
+ city.parcels=new WeakMap([[g,[[0,36,-.6,-.6,-8.6,.6,.6,-7.4]]]])
+ let fail=false
+ const calls=[],gl={shadowMap:{needsUpdate:false,autoUpdate:false},
+    renderBufferDirect(c,s,g){
+       calls.push([g.drawRange.start,g.drawRange.count])
+       if(fail)throw Error('interrupted')
+    }}
+ const pick=partitions(gl,city,eye,mirror)
+ world.updateMatrixWorld(true)
+ const submit=cam=>gl.renderBufferDirect(cam,world,g,o.material,o,null)
+ pick(eye,true,true,1,false,true)
+ submit(eye)
+ submit(light)
+ assert.deepEqual(calls,[[0,3],[0,Infinity]])
+ fail=true
+ assert.throws(()=>submit(eye),/interrupted/)
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+ fail=false
+ pick(null)
+ pick(eye,true,true)
+ submit(eye)
+ assert.deepEqual(calls.at(-1),[0,36])
+ pick(null)
+ assert.deepEqual(g.drawRange,{start:0,count:Infinity})
+})
+
 test('A stationary eye can skip empty exterior draws without suppressing a shadow, mirror or change of lens',()=>{
  const world=new Scene(),city=new Group(),eye=new PerspectiveCamera(48,1,.01,90),mirror=eye.clone()
  world.add(city)
