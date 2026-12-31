@@ -2693,6 +2693,31 @@ test('interior batches preserve numeric and mutable dyes and independent egg tra
  assert.deepEqual(g.attributes.position.array.slice(15),Float32Array.from(points))
 })
 
+test('The resting pilot brushes the outside of the pilot cap and releases it',async()=>{
+ const trip=routesIn(new Scene(),wardrobe)
+ const [x,y,z]=world(portal(-1.16,0,41.31)),[a,,b]=world(portal(-1.16,0,29))
+ const heading=Math.atan2(a-x,b-z),dt=1/60
+ await trip.teleportTo({room:'grove',spawn:[x,z,heading*180/Math.PI,y,2.5,.621]},false,2.5)
+ const friend=trip.friend,n=friend.actor.link,index=n['finger-1_0c']
+ // Track a point on the index pad in head space. The visible outer seam
+ // curves outwards as the finger relaxes, not along a flat tangent.
+ const pad=new Vector3(.000448,-.020257,.000888)
+ let last,count=0,low=Infinity,high=-Infinity
+ for(let i=0;i<480;i++){
+    trip.step(dt,{})
+    trip.frame(dt,48,false,i===0)
+    if(!friend.settle||friend.hat<1.44||friend.hat>2.17)continue
+    const p=n.head.worldToLocal(index.localToWorld(pad.clone()))
+    assert.ok(p.x<-.133&&p.x>-.139&&p.y>.118&&p.y<.13&&p.z>.048&&p.z<.054,
+              'index left the cap strap at '+friend.hat+'s '+p.toArray())
+    if(last)assert.ok(last.distanceTo(p)<.0015,'abrupt grip')
+    last=p;count++
+    low=Math.min(low,p.y);high=Math.max(high,p.y)
+ }
+ assert.ok(count>=42&&high-low>.007,'missed the press and release')
+ assert.equal(friend.settle,0)
+})
+
 test('Approaching, answering and passing the keeper keeps the hands clear of the walking gear',async()=>{
  const {Box3,Matrix4}=await import('three')
  const trip=routesIn(new Scene(),wardrobe)

@@ -327,7 +327,10 @@ function capHold(p,t,opacity,visor=false){
  n['arm'+s].position.y+=opacity*(.026*muscle-.007*set)
  n['arm'+s].position.z+=opacity*(.011*muscle+.013*set)
  const head=ori(n.head)
- const brow=visor?V(-.081,.075+.008*Math.cos(2.76*t),.174):V(-.163,.028,.079)
+ // The index pad lands against the raised strap, outside the cap.
+ // Let the wrist give a few millimetres as the fingers curl around it.
+ const brow=visor?V(-.081,.075+.008*Math.cos(2.76*t),.174):
+    V(-.2055-.00512*bell(t-1.519,.313),.028,.079)
  const brim=brow.applyQuaternion(head).add(loc(n.head))
  const curve=sin(PI*h)
  const wrist=n['hand'+s],start=loc(wrist)
