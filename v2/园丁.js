@@ -355,10 +355,12 @@ function mossGarden(b){
  }
  // Tiny lobed leaves grow out of the lip of the cushion. The folded
  // centre, uneven shoulders and turned-down tips catch different light.
- function sorrel(p,a,l,shade){
-    const x=sin(a),z=cos(a),k=creep(-.9,.9),tilt=creep(-.84,.31)
+ function sorrel(p,a,l,shade,pick=creep){
+    const x=sin(a),z=cos(a),k=pick(-.9,.9),tilt=pick(-.84,.31)
     b.patch(4,2,(s,t)=>{
-       const w=(2*s-1)*sin(PI*t)**.53,d=l*(t+.139*w*w)
+       // Give the tip and stem a tiny width. A collapsed end row would
+       // leave one side with a zero normal in the light and outline passes.
+       const w=(2*s-1)*max(.042,sin(PI*t)**.53),d=l*(t+.139*w*w)
        const y=l*(.34*sin(t*PI)-.201*abs(w)+tilt*t+k*w*.32)
        return [p[0]+d*x+.479*l*w*z,p[1]+y,p[2]+d*z-.479*l*w*x]
     },[fanInk(colors[shade],4,k),6.14+.063*shade],false)
@@ -471,7 +473,31 @@ function mossGarden(b){
        if(j%4===1)bracken(p,frond(-1.29,1.59),trim*frond(.047,.113),frond(.61,1.41))
        for(let k=0;k<6;k++)tuft(p,trim*frond(.012,.049),frond(0,tau),colors[k%5])
     }
-    b.ball(.445*s,.849,0,.115,.056,.125,moss(0x47633a),[0,0,s*.16],17,8)
+    // A shaded, scalloped bed between the chest and the moving yoke.
+    // Pin the short fronds to the same surface, without displacing the
+    // sockets, flower stalks or the flight and landing points above.
+    const fringe=seeded(52748+s)
+    const bed=(a,t)=>{
+       const r=sin(PI*t),y=-cos(PI*t)
+       const fold=sin(6*a+.8*y+s)+.49*cos(9*a-1.56*y)
+       const lip=r*(1+.089*fold*r)
+       const x=.112*lip*sin(a)
+       return [.445*s+x,.849+.054*y+.16*s*x+.008*fold*r,.116*lip*cos(a)]
+    }
+    const tones=[]
+    b.patch(8,20,(f,t)=>{
+       const a=f*tau
+       const k=t+.125*sin(PI*t)*sin(6*a+s)
+       tones.push(k<.244?0x2d4229:k<.49?0x394f2a:k<.708?0x496333:0x698042)
+       return bed(a,t)
+    },moss(tones))
+    b.fine(()=>{
+       for(let k=0;k<7;k++){
+          const a=(k-3)*.35+fringe(-.116,.116)
+          const p=bed(a,fringe(.51,.687))
+          for(const side of sides)sorrel(p,a+side*fringe(.21,1.19),fringe(.017,.036),floor(fringe(1,5)),fringe)
+       }
+    })
     for(let k=0;k<5;k++){
        const x=s*(.428+k*.016),z=.087*cos(.72*k)
        bracken([x,.883+.009*sin(k),z],s*frond(.27,2.91),frond(.061,.115),.678)
