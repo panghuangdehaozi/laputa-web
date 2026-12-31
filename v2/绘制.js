@@ -1875,13 +1875,19 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
             float reach=min(joint,min(row,.322-row));
             float closeUp=(1.-smoothstep(.0021,.012,aa))*step(0.,course)
                *(1.-step(6.+2.*abs(lane),course))*step(0.,reach);
-            float lip=.006+.008*chip.g;
-            float recess=1.-smoothstep(.0,.032+.011*dust.g,reach);
-            float bevel=1.-smoothstep(.0,lip+.55*aa,abs(reach-lip));
+            // The cut is dark only at the actual stone edge. Keep the
+            // soft stain outside it, with a single flecked plane towards
+            // the light. Broaden the cut by the same footprint as the rail.
+            float lip=.0049+.0057*chip.g+.0021*(dust.r-.5);
+            float recess=1.-smoothstep(.0,.026+.011*dust.g,reach);
+            float incision=1.-smoothstep(.0006,.0037+.93*aa,reach);
+            float plane=abs(reach-lip);
+            float bevel=1.-smoothstep(.0003,.0029+.87*aa,plane);
+            float grain=clamp(.51+1.62*(chip.g-.51)+1.38*(dust.r-.5),.0,1.);
             float pits=1.-smoothstep(.248,.434,.51*dust.g+.49*chip.r);
             float grit=.23*(chip.g-.46)+.27*(dust.b-.49)-.163*pits;
-            final*=1.+closeUp*((1.-.32*traffic)*grit-.282*recess);
-            final+=closeUp*bevel*vec3(.086,.064,.038)*(.31+.83*wear);
+            final*=1.+closeUp*((1.-.32*traffic)*grit-.167*recess-incision*(.351+.134*grain));
+            final+=closeUp*bevel*vec3(.127,.107,.074)*(.28+.61*wear+.55*grain);
             // Tie the dark core to the existing animated soles. Let
             // the light fall back in as either boot leaves the ground.
             final*=1.-vec3(.318,.288,.215)*smoothstep(.041,.593,touch);
@@ -2383,8 +2389,13 @@ vec3 toPaint(vec3 vertexColor,vec3 faceNormal,vec3 lightDir,float shadow,inout f
       // in contact shade and keep the doorway cooler than the apron.
       float shoulder=smoothstep(1.304,1.394,p.y);
       float bounce=shoulder*(.36+.64*up);
-      vec3 cabin=final*vec3(.372,.433,.513);
-      cabin+=vec3(.043,.057,.079)*bounce+vec3(.067,.053,.039)*bounce*edge;
+      // The cabin ceiling is low. Let its warm strip graze hat brims
+      // and shoulders, and let the blue hatch reflect off fabric below.
+      // Leave the floor and shoes in the shadow of the doorway.
+      float coat=smoothstep(1.265,1.317,p.y);
+      vec3 cabin=final*(vec3(.372,.433,.513)+coat*vec3(.182,.158,.127));
+      cabin+=vec3(.041,.067,.087)*bounce+vec3(.029,.041,.058)*coat;
+      cabin+=vec3(.118,.093,.061)*bounce*(.29+.71*edge);
       final=mix(cabin,final,daylight);
    }
 #endif
