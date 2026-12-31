@@ -10,6 +10,7 @@ import {level as poolLevel,southStairs} from '../../v3/水系.js'
 import {chime} from '../旧渡.js'
 import {towers} from '../庭院.js'
 import {corbeilles} from '../花境.js'
+import {landmarks} from './见闻.js'
 import {fromCraft,support} from './下机.js'
 import {passMast} from '../看云台.js'
 import {nearby,takeSeat,restInput,cameraRest} from './坐憩.js'
@@ -25,6 +26,7 @@ import {survey,surveyBatches} from './踏勘.js'
 import {D,polar} from '../造型.js'
 import {berth as harbour} from '../下城.js'
 const {cos,sin,PI,hypot,tan,sqrt,atan2,min,max,abs}=Math
+const quay=landmarks.find(p=>p.id==='dock')
 const fixed=1/120
 // Each entry is on the outside walk associated with a view in the album.
 // Only garden and street floors are used. None leads inside the castle.
@@ -948,6 +950,19 @@ export function routesIn(root,wardrobe,mooredShip=null){
     const track=clamp(beside*1.203,-.137,.137)+lane
     focus.x+=cos(yaw)*track;focus.z-=sin(yaw)*track
     focus.y+=.173*abs(beside)
+    // At the gangway, keep the arch and centre aisle in the same shot
+    // when the walkers trade places. Frame the member nearest the axis,
+    // blending symmetrically across it. The crowd and both feet stay put.
+    // Orbiting, moving on or zooming in releases this before the wall tests.
+    if(nav.berth&&following&&!w.ferry.ride&&!w.leap&&!w.rest&&distance>.48&&abs(at.z-quay.z)<.45){
+       const p=following.at
+       const range=max(hypot(at.x-quay.x,at.z-quay.z),hypot(p.x-quay.x,p.z-quay.z))
+       const hold=(1-smooth(.158,.426,range))*smooth(.48,.66,distance)*
+          smooth(.929,.998,cos(yaw))*(1-smooth(.02,.085,abs(p.y-at.y)))
+       const share=hold*smooth(-.112,.112,abs(at.x-quay.x)-abs(p.x-quay.x))
+       focus.x+=share*(p.x-at.x)
+       focus.z+=share*(p.z-at.z)
+    }
     if(pan){
        const offset=greet*.284
        focus.x+=dx*offset;focus.z+=dz*offset

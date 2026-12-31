@@ -220,6 +220,45 @@ function standing(w,kind,minY,maxY){
    assert.ok(!w.nav.contact(x,y,z,.025),'inside an obstacle at '+where)
 }
 
+test('Changing leader at the gate holds the gangway axis until the party walks away',async()=>{
+   const {landmarks}=await import('../v2/旅人/见闻.js')
+   const dock=landmarks.find(p=>p.id==='dock')
+   const path=routesIn(city,wardrobe,()=>ship)
+   const first=await path.enter(false,9,0,dock.spawn,true)
+   const second=path.friend
+   assert.ok(first.nav.berth&&second&&first.at.distanceTo(second.at)>.12)
+   const initial=path.frame()
+   const pose=[first.at.clone(),second.at.clone()]
+   for(let i=0;i<5;i++){
+      path.change(path.friend.actor)
+      const view=path.frame()
+      assert.equal(view.traveller,i%2?first:second)
+      assert.ok(first.at.equals(pose[0])&&second.at.equals(pose[1]))
+      assert.ok(Math.abs(view.focus[0]-initial.focus[0])<.001,'leader switch panned across the crowd')
+      assert.ok(Math.abs(view.focus[2]-initial.focus[2])<.001,'leader switch changed the gate clearance')
+      assert.ok(Math.abs(initial.el-view.el)<.025&&Math.abs(initial.az-view.az)<.025)
+   }
+   path.orbit(.49,.07)
+   for(let j=0;j<35;j++)path.frame()
+   const turned=path.frame()
+   assert.ok(Math.abs(turned.az-initial.az)>12)
+   assert.ok(Math.abs(turned.focus[0]-second.at.x)<.018,'player did not regain the camera')
+   // Leaving the gangway along the broad apron must not release a full
+   // shoulder width in one frame. Check each step, including the blend out.
+   const start=await path.enter(true,9,0,dock.spawn,true)
+   path.change(path.friend.actor)
+   let last=path.frame()
+   for(let j=0;j<96;j++){
+      path.step(1/60,{amount:1,heading:Math.PI*1.5,run:true})
+      const next=path.frame()
+      assert.ok(Math.abs(next.focus[0]-last.focus[0])<.028,'sudden camera release at '+j)
+      last=next
+   }
+   assert.ok(Math.abs(path.hero.at.x-dock.x)>.45&&path.friend===start)
+   assert.ok(Math.abs(last.focus[0]-path.hero.at.x)<.03)
+   path.exit()
+})
+
 test('A north-facing return to the central quay leaves the gate above both travellers in view',async()=>{
    const {fromCraft}=await import('../v2/旅人/下机.js')
    const surface={berth:true,probe:()=>1.262,contact:()=>false}
