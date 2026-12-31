@@ -418,7 +418,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     // Exact for flat colour. Even with maximum corner weights the
     // omitted contribution here is below a quarter of one 8-bit step.
     vec4 span=max(max(abs(l),abs(r)),max(abs(t),abs(b)));
-    if(max(max(span.x,span.y),max(span.z,span.w))<.002)return p;
+    if(max(max(span.x,span.y),max(span.z,span.w))<.0016)return p;
     vec3 weights=vec3(.25,.625,.125);
     vec4 ink=vec4(weights,-dot(weights,skyColor));
     // Each 2x2 corner has a common weight at both ends of a stroke.
@@ -430,6 +430,15 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     // they cross the atmospheric wash. Start resolving their edges
     // earlier without widening the filter on stronger silhouettes.
     vec4 strength=abs(bend);
+    // Where two strokes cross within a texel, the difference across
+    // the edge reverses on the adjacent row. Spread the isolated end
+    // of a thin rail, but keep more of a continuous diagonal intact.
+    // Both pixels see the same two corners and the same edge contrast.
+    vec4 across=abs(vec4(edgeValue(l,ink),edgeValue(r,ink),edgeValue(b,ink),edgeValue(t,ink)));
+    vec4 first=strength.xyxz,last=strength.zwyw;
+    vec4 flip=clamp(7.*(max(first,last)-1.48*across)-.13,0.,1.);
+    vec4 other=clamp(8.*min(first,last),0.,1.);
+    vec4 amount=.102+flip*(.031-.039*other);
     if(uInbound)strength+=clamp(.231-strength,0.,.088);
     // On a staircase the edge can end at just one of the two corners.
     // Use the larger response there instead of halving it. A true
@@ -439,7 +448,7 @@ export function screens(gl,TEX,stage,hi,warm=false,water){
     // Low-contrast leaves and dark hair lose their subpixel corners
     // before bright stonework. Keep the peak and the exact response on
     // straight strokes; resolve the smaller bends with the same samples.
-    w=.102*smoothstep(uInbound?.102:.039,uInbound?.308:.173,w);
+    w=amount*smoothstep(uInbound?.102:.039,uInbound?.308:.173,w);
     return p+l*w.x+r*w.y+b*w.z+t*w.w;
  }
  void main(){
