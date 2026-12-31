@@ -292,6 +292,18 @@ function assemble(group,packet,asleep=false,weather=null){
             outgoingLight+=bronze*(vec3(.17,.133,.071)*glint+
                brass*vec3(.158,.112,.056)*(.25+.75*sky)*(.61+.39*grain));
             outgoingLight+=vec3(.028,.039,.049)*rim*bronze*(1.-sky);
+            // Give the two bearings a broken, satin arc. Their edges
+            // should roll with the sleeve, below the clear eye glass.
+            if(ox.w>2.16&&ox.w<2.43){
+               float polish=smoothstep(.27,.79,.63*wear+.37*grain);
+               float shade=step(2.31,ox.w);
+               float openFace=.41+.12*polish+.14*sky;
+               // The bore collects oil and shows just a worn inner lip.
+               vec3 stain=vec3(.049,.033,.019)*(.48+.65*polish);
+               float lip=smoothstep(.031,.036,length(q.xy));
+               outgoingLight=mix(outgoingLight*openFace,stain+
+                  outgoingLight*(.063+.049*polish+.071*lip),shade);
+            }
          #endif
       }else if(abs(ox.w-3.)<.09){
          #if HUSK == 0
@@ -391,7 +403,14 @@ function assemble(group,packet,asleep=false,weather=null){
             if(dot(d,d)<1.){
                vec3 a=(keeperPoint-toes[0])*vec3(26.,43.,26.);
                vec3 b=(keeperPoint-toes[1])*vec3(26.,43.,26.);
-               contact+=.331*(1.-smoothstep(.026,1.,min(dot(a,a),dot(b,b))));
+               float reach=min(dot(a,a),dot(b,b));
+               // Separate the narrow imprint of each foot from the
+               // larger body shadow. Let the tufts between them catch
+               // diffuse light, including when one foot lifts in a turn.
+               float leaf=step(5.9,ox.w);
+               float heel=1.-smoothstep(.016,mix(1.,.58,leaf),reach);
+               contact+=.331*heel;
+               contact*=1.-leaf*.32*(1.-heel)*(1.-smoothstep(.12,.55,dot(d,d)));
             }
             outgoingLight*=1.-vec3(.98,1.,.84)*contact;
          }

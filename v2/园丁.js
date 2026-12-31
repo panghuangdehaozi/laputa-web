@@ -278,7 +278,8 @@ function forelimb(b,s){
       const turned=ink=>[ink,2.23]
       b.ring(pivot(.149),.063,.063,.007,turned(0xdeae6b),null,24,6)
       b.rod(pivot(.151),pivot(.159),.054,turned(0xbb8b56),.05,20)
-      b.rod(pivot(.159),pivot(.163),.038,0x281f1a,.036,12)
+      // An unpolished bronze counterbore between the washer and bolt.
+      b.rod(pivot(.159),pivot(.163),.038,[0x5b4332,2.37],.036,12)
       b.rod(pivot(.163),pivot(.166),.022,turned(0xc2965a),.02,6)
    }else if(j===3){
       // A split collar ties the outboard pin to a forward-facing
