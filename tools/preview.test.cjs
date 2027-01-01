@@ -88,8 +88,10 @@ async function inspect(profile,check){
     await p.goto(origin+'/?capture=1',{timeout:90000})
     if(profile.isMobile){
       try{
+        assert.ok(await p.isVisible('#coverSource'))
         await p.locator('#coverUpdates').tap()
         await p.locator('#updates').waitFor()
+        assert.ok(await p.isVisible('#updatesSource'))
         assert.ok(await p.isHidden('#updatesGo'))
         assert.ok(await p.evaluate(()=>document.querySelector('#updatesPercent').textContent===document.querySelector('#number').textContent))
         assert.ok(await p.locator('#updates .entries').evaluate(el=>el.clientWidth>=el.scrollWidth&&el.clientHeight>0))
@@ -147,7 +149,7 @@ async function inspect(profile,check){
       await p.locator('#updatesGo').tap()
     }else await p.locator('#go').click()
     await p.waitForFunction(()=>!document.body.classList.contains('boot'))
-    assert.ok(await p.isHidden('#coverUpdates')&&await p.isHidden('#updates'))
+    assert.ok(await p.isHidden('#coverSource')&&await p.isHidden('#coverUpdates')&&await p.isHidden('#updates'))
     const mode=expected=>p.waitForFunction(s=>document.body.dataset.camera===s,expected,{timeout:30000})
     await mode('walk')
     await p.waitForFunction(()=>opening.scroll)
