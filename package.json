@@ -2,6 +2,16 @@
   "name": "laputa-web",
   "private": true,
   "version": "3.5.0",
+  "description": "Explore a procedurally built floating city in Three.js and WebGL 2.",
+  "homepage": "https://laputa.yaolei.work/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/panghuangdehaozi/laputa-web.git"
+  },
+  "license": "SEE LICENSE IN LICENSE",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "build": "node tools/build.cjs",
     "build:classic": "node tools/build.cjs --classic",
@@ -10,7 +20,7 @@
     "bench": "npm run build && node tools/bench.cjs",
     "bench:mobile": "npm run build && node tools/bench.cjs --mobile",
     "bench:interiors": "node tools/bench-interiors.mjs",
-    "test": "node --test tools/web.test.cjs tools/shader-pack.test.cjs tools/lens.test.mjs tools/seasons.test.mjs tools/v3.test.mjs tools/interiors.test.mjs tools/journey.test.mjs tools/undercroft.test.mjs tools/harbour.test.mjs tools/中轴/几何.test.mjs",
+    "test": "node --test tools/web.test.cjs tools/distribution.test.cjs tools/shader-pack.test.cjs tools/lens.test.mjs tools/seasons.test.mjs tools/v3.test.mjs tools/interiors.test.mjs tools/journey.test.mjs tools/undercroft.test.mjs tools/harbour.test.mjs tools/中轴/几何.test.mjs",
     "preview": "node tools/serve.cjs",
     "pretest": "npm run build",
     "test:city": "node --test tools/geometry.test.cjs",
@@ -20,7 +30,7 @@
     "acorn": "8.15.0",
     "esbuild": "0.25.12",
     "sharp": "0.35.6",
-    "terser": "5.44.1",
+    "terser": "5.51.4",
     "three": "0.170.0"
   },
   "devDependencies": {

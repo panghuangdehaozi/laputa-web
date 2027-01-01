@@ -60,7 +60,8 @@ async function build() {
   fs.writeFileSync(path.join(out,'index.html'), html)
   const rules = read('ui/_headers')
   fs.writeFileSync(path.join(out, '_headers'),legacy?rules:rules.replace("script-src 'self';","script-src 'self'; worker-src 'self';"))
-  fs.writeFileSync(path.join(out, 'credits.txt'), read('CREDITS.txt') + '\n' + read('node_modules/three/LICENSE'))
+  const { credits } = require('../v2/面板.cjs')
+  fs.writeFileSync(path.join(out, 'credits.txt'), credits('node_modules/three/LICENSE'))
   fs.writeFileSync(path.join(out, '404.html'), '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>拉普达</title><a href="/">返回天空之城</a></html>')
   // Only prune stale, generated content hashes under the checked asset directory.
   for (const file of fs.readdirSync(assets)) {

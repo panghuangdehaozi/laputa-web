@@ -1,4 +1,11 @@
-拉普达 · 声音制作说明
+拉普达 · 素材与第三方声明 / Asset and third-party notices
+
+本项目是《天空之城》的非官方同人作品，仅供学习与技术交流。
+原作角色、场景和音乐的相关权利归各自权利人所有。
+This unofficial fan project is for study and technical discussion.
+Rights to the original characters, settings and music remain with their holders.
+
+声音制作 / Audio
 
 《伴随着你》（君をのせて）器乐改编，原曲作曲 久石让。
 本地编写的编配、混音与音效，未使用电影录音或人声。
@@ -12,7 +19,8 @@ CC0, by Sam Gossner and contributors. https://versilian-studios.com/vsco-communi
 https://github.com/sgossner/VSCO-2-CE
 No external connections are used at playback.
 
-fflate 0.8.2 (raw inflate, bundled with Three.js)
+fflate 0.8.2 (bundled with Three.js)
+https://github.com/101arrowz/fflate
 MIT License
 
 Copyright (c) 2023 Arjun Barrett
@@ -34,3 +42,7 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+Three.js r170
+https://threejs.org/
+The Three.js license follows in the web and offline builds.

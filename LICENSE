@@ -1,0 +1,30 @@
+拉普达网页项目学习与交流许可 1.0
+Laputa Web Study License 1.0
+
+本许可仅适用于本项目中权利人有权许可的原创代码。著作权属于各自的权利人。
+
+1. 你可以为非商业性的学习和技术交流阅读、复制到本地、构建、运行和修改代码。
+2. 你可以为向本项目提交改进而创建必要的 GitHub 复刻和分支，并将改动作为补丁或拉取请求提交给本项目。请保留已有的署名和许可声明。
+3. 除上述用途外，本许可不授予商业使用、再许可或向他人分发源码、修改版或构建产物的权利。独立公开部署、发布镜像或打包下载需另获许可。
+4. 本许可不涵盖原作的角色和场景设计、音乐、插画、贴图、截图及其他素材，也不改变第三方软件和素材各自的许可条件。请参阅 ASSETS.md 和 CREDITS.txt。
+5. 法律另有规定的权利不受影响。在适用法律允许的范围内，代码按现状提供，不附带任何保证。
+
+English translation
+
+This license covers only original code that the rights holders are entitled
+to license. Copyright remains with the respective rights holders.
+
+1. You may read, copy locally, build, run and modify the code for
+   noncommercial study and technical discussion.
+2. You may create the GitHub forks and branches needed to contribute
+   improvements back to this project and submit patches or pull requests
+   here. Keep existing attribution and license notices intact.
+3. Apart from those permissions, this license grants no right to use the
+   code commercially, sublicense it or redistribute the source, modified
+   versions or builds. Separate permission is required for independent
+   public deployments, mirrors or downloadable packages.
+4. This license excludes the original work's character and setting designs,
+   music, illustrations, textures, screenshots and other assets. Third-party
+   licenses remain in effect. See ASSETS.md and CREDITS.txt.
+5. Rights granted by law remain unaffected. To the extent permitted by
+   applicable law, the code is provided as is, without warranty.

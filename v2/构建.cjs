@@ -78,7 +78,9 @@ async function build(){
  const html=fs.readFileSync(src('界面.html'),'utf8').replace('/*STYLE*/',()=>fs.readFileSync(src('观景.css'),'utf8').replace('/*COVER*/',()=>art))
  const looms=['A','B'].map(id=>fs.readFileSync(src('旅人/'+id+'.ao')).toString('base64'))
  const js='const LOOMS='+JSON.stringify(looms)+',WARDROBE='+JSON.stringify(bundle('旅人/裁衣线程.js'))+';\nconst WORKSHOP='+JSON.stringify(bundle('造城线程.js'))+';\n'
- const lic=fs.readFileSync(path.resolve(path.dirname(require.resolve('three',{paths:locations})),"../LICENSE"),'utf8')
+ const {credits}=require('./面板.cjs')
+ const lic=credits(path.resolve(path.dirname(require.resolve('three',{paths:locations})),"../LICENSE"))
+ if(lic.includes('-->'))throw Error('License text would terminate the HTML comment')
  const musicPath=[src('../media/theme.mp3'),src('素材/theme.mp3')].find(f=>fs.existsSync(f))
  if(!musicPath)throw Error('Missing media/theme.mp3')
  const program='const WEATHER='+JSON.stringify(weather)+',BOOK='+JSON.stringify(book)+',IMAGES='+JSON.stringify(data)+';\n'+js

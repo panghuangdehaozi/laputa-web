@@ -6,6 +6,11 @@ const local=path.join(__dirname,'网页')
 const root=fs.existsSync(path.join(__dirname,'../ui/index.html'))?path.resolve(__dirname,'..'):local
 const asset=name=>path.join(root,name)
 const ui=name=>fs.readFileSync(asset('ui/'+name),'utf8')
+function credits(threeLicense){
+   // Use the license from the same Three.js installation as the bundle.
+   return [asset('LICENSE'),asset('CREDITS.txt'),threeLicense]
+      .map(file=>fs.readFileSync(file,'utf8').trim()).join('\n\n')+'\n'
+}
 const study=name=>fs.readFileSync(path.join(__dirname,name),'utf8')
 function between(s,begin,end){
    const i=s.indexOf(begin),j=s.indexOf(end,i)
@@ -41,4 +46,4 @@ function style(transform){
    const map=between(css,'#atlas{','#arrival{')+css.slice(css.indexOf('/* Compass */'))
    return transform([ui('screen.css'),map,ui('voyage.css'),ui('updates.css'),ui('scenery.css')].join('\n'),{loader:'css',minify:true,charset:'utf8'}).code
 }
-module.exports={screen,style,asset,ui}
+module.exports={screen,style,asset,ui,credits}

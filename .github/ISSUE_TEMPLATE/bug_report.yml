@@ -1,0 +1,39 @@
+name: 报告问题 / Bug report
+description: 加载、画面、操作、性能或构建异常
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请移除账号、个人路径和令牌。安全问题请参阅 [安全反馈](https://github.com/panghuangdehaozi/laputa-web/blob/main/SECURITY.md)。
+  - type: dropdown
+    id: target
+    attributes:
+      label: 运行方式 / Build
+      options:
+        - 在线体验 / Live site
+        - 本地网页 / Local site
+        - 离线 HTML / Standalone HTML
+        - 构建或测试 / Build or tests
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: 设备与版本 / Environment
+      description: 请提供设备型号、系统、浏览器、项目版本。构建问题请附 Node.js 与 npm 版本。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      description: 从哪个地点开始，点了什么或按了哪些键？手机请注明横竖屏和是否全屏。
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 预期与实际表现 / Expected and actual results
+      description: 如有错误，请附首条报错或截图。摄影问题可附取景码。
+    validations:
+      required: true
