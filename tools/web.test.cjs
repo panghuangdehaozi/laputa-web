@@ -11,9 +11,13 @@ const root=resolve(__dirname,'..')
 const html=readFileSync(join(root,'dist/index.html'),'utf8')
 const manifest=JSON.parse(html.match(/<script id="manifest" type="application\/json">(.+?)<\/script>/)[1])
 const load=url=>readFileSync(join(root,'dist',url))
+// External navigation is opt-in. No script, preload or image may use the repository URL.
+const sourceLinks=/<a id="(coverSource|updatesSource)" href="https:\/\/github\.com\/panghuangdehaozi\/laputa-web" target="_blank" rel="noopener noreferrer"/g
+const withoutSourceLinks=html.replace(sourceLinks,'<a')
 
 test('Pages artifact only references local, content-addressed assets',()=>{
-  assert.doesNotMatch(html,/@@\w+@@|(?:src|href)="https?:|type="file"/)
+  assert.deepEqual([...html.matchAll(sourceLinks)].map(m=>m[1]),['coverSource','updatesSource'])
+  assert.doesNotMatch(withoutSourceLinks,/@@\w+@@|(?:src|href)="(?:https?:)?\/\/|type="file"/i)
   const files=readdirSync(join(root,'dist/assets'))
   const scripts=files.filter(f=>f.endsWith('.js'))
   assert.equal(files.length,Object.keys(manifest).length+2+scripts.length)
@@ -53,7 +57,8 @@ test('The front page and guide share one dated journal, latest entry first',()=>
     assert.equal(label,date.replaceAll('-','.'))
     if(i)assert.ok(date<=notes[i-1][2])
   }
-  assert.doesNotMatch(journal,/\b(?:src|href)=/,'the journal shares the existing cover image')
+  assert.match(journal,/<details open>[\s\S]*?id="updatesSource"/)
+  assert.doesNotMatch(journal.replace(sourceLinks,'<a'),/\b(?:src|href)=/,'the journal shares the existing cover image')
 })
 test('All three Pages entries use the same shorthand for math methods, keeping public data keys',()=>{
   const T=require('three'),{mathMethods,internal}=require('./pages.cjs')
@@ -916,7 +921,7 @@ test('Pages contains V2 navigation, both original light maps, and the launch scr
   for(const id of ['minimap','north','qualityPanel','drs','fpsToggle','weather','stick','jump','descend','dash','progressText','travelTo'])
      assert.ok(html.includes('id="'+id+'"'),id)
   assert.equal((html.match(/data-preset=/g)||[]).length,4)
-  assert.doesNotMatch(html,/(?:href|src)="https?:/)
+  assert.doesNotMatch(withoutSourceLinks,/(?:href|src)="https?:/)
   assert.match(html,/<kbd>H<\/kbd>/)
   assert.match(html,/<kbd>P<\/kbd>/)
   assert.match(html,/<kbd>空格<\/kbd>/)

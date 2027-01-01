@@ -1,9 +1,17 @@
-<button id="coverUpdates" type="button" aria-controls="updates" aria-haspopup="dialog">
-  <svg viewBox="0 0 24 24" aria-hidden="true">
-    <path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/>
-    <path d="M16 4.4v7l1.6-1.6 1.6 1.6v-7.5" class="ribbon"/>
-  </svg>更新日志
-</button>
+<div id="coverLinks" role="group" aria-label="项目与版本">
+  <a id="coverSource" href="https://github.com/panghuangdehaozi/laputa-web" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看项目源码（新标签页）">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="6" cy="5" r="2.6"/><circle cx="6" cy="19" r="2.6"/><circle cx="18" cy="6" r="2.6"/>
+      <path d="M6 7.6v8.8M18 8.6c0 6.7-12 1-12 7.8"/>
+    </svg>GitHub
+  </a>
+  <button id="coverUpdates" type="button" aria-controls="updates" aria-haspopup="dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1v14"/>
+      <path d="M16 4.4v7l1.6-1.6 1.6 1.6v-7.5" class="ribbon"/>
+    </svg>更新日志
+  </button>
+</div>
 <dialog id="updates" aria-labelledby="updatesTitle">
   <header>
     <img id="updatesArt" alt="" draggable="false">
@@ -21,6 +29,7 @@
         <small>V3.5</small>
       </summary>
       <dl>
+        <dt>项目源码</dt><dd>想看看希达的双辫、狐松鼠的尾巴和战舰的螺旋桨是怎么做的？<a id="updatesSource" href="https://github.com/panghuangdehaozi/laputa-web" target="_blank" rel="noopener noreferrer">去 GitHub 看源码<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 12 12 4m-7 0h7v7"/></svg></a></dd>
         <dt>雨后初晴</dt><dd>在临云塔等一场雨停。狐松鼠会甩掉水珠，云海上会升起彩虹。等到入夜，再去星灯旁找萤火虫。</dd>
         <dt>园丁回眸</dt><dd>黄鸟从掌心飞回肩头时，园丁会抬眼跟着它。晴天跟它走一段，还能看到它给树下沉睡的同伴献花。</dd>
         <dt>并肩漫游</dt><dd>巴鲁扶了扶帽檐，希达伸手去接雨。留意两人挥手、点头时的神情。走过石板缝、停下再起步，脚下也更稳了。</dd>
